@@ -40,6 +40,8 @@ export interface SpotDay {
    * max − min of their snow water totals, mm. null when fewer than two models cover that window.
    */
   snowSpreadMm: number | null;
+  /** Each model's own snow on the ground at 08:00 that morning, cm (#40); models without a value left out. A 0 counts. */
+  modelDepthsCm: number[];
   /** Level 1–5, null (no bulletin for this spot) or 'unknown' (a bulletin exists, its level isn't available). */
   avalancheLevel: AvalancheLevel;
 }
@@ -53,6 +55,8 @@ export interface Score {
   /** A hard rule failed; `reasons` says which. */
   excluded: boolean;
   confidence: Confidence;
+  /** Why confidence is lower than the snowfall alone says, e.g. the models' snow on the ground disagreeing (#40); null if nothing to add. */
+  confidenceWhy: string | null;
   /** The day's avalanche danger, as in SpotDay, on every score, excluded or not, so no view can drop it. */
   avalancheLevel: AvalancheLevel;
   /** Plain words: the exclusion if any, then the avalanche note, then the rest by weight. */

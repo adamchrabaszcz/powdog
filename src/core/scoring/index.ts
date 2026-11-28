@@ -3,7 +3,7 @@
 
 import { scoreDog } from './dog.ts';
 import { scoreLift } from './lift.ts';
-import { type Tally, confidenceOf, result } from './parts.ts';
+import { type Tally, confidenceOf, depthConfidence, result, worse } from './parts.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './settings.ts';
 import { scoreSplitboard } from './splitboard.ts';
 import type { Mode, Score, SpotDay } from './types.ts';
@@ -21,12 +21,15 @@ const byMode: Record<Mode, (d: SpotDay, s: ScoringSettings) => Tally> = {
   dog: scoreDog,
 };
 
+/** Confidence is the worse of the snowfall spread and the depth check (#40), which also says why. */
 export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SCORING): Score {
+  const depth = depthConfidence(d.snowpack.depthCm, d.modelDepthsCm, s);
   return {
     spotId: d.spot.id,
     date: d.date,
     mode,
-    confidence: confidenceOf(d.snowSpreadMm, s),
+    confidence: worse(confidenceOf(d.snowSpreadMm, s), depth.confidence),
+    confidenceWhy: depth.reason,
     avalancheLevel: d.avalancheLevel,
     ...result(byMode[mode](d, s)),
   };

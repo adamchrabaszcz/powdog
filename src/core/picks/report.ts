@@ -47,5 +47,7 @@ export function formatPicks(r: PicksReport): string {
 function line(n: number, s: Score, names: Record<string, string>): string {
   const [note, ...rest] = s.reasons;
   const name = (names[s.spotId] ?? s.spotId).padEnd(26);
-  return `    ${n}. ${name} ${String(s.score).padStart(3)}  ${s.confidence.padEnd(6)}  ${[note, ...rest.slice(0, REASONS)].join(' · ')}`;
+  // Why confidence is lower always shows, whatever the reasons cut-off (#40).
+  const why = s.confidenceWhy ? [s.confidenceWhy] : [];
+  return `    ${n}. ${name} ${String(s.score).padStart(3)}  ${s.confidence.padEnd(6)}  ${[note, ...rest.slice(0, REASONS), ...why].join(' · ')}`;
 }
