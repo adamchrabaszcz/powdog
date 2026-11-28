@@ -214,11 +214,11 @@ describe('ranking and settings', () => {
     });
 
     it('says why, in cm, on Sunday 29 Nov at Praděd: ours 9.5 cm, models 17 / 4 / 26 cm', () => {
-      const s = scoreDay(at(9.5, [17, 4, 26]), 'splitboard');
+      const s = scoreDay(at(9.5, [17, 4, 26]), 'lift'); // lift: the ground rule (#41) doesn't exclude thin snow
       expect(s.confidence).toBe('medium');
       expect(s.confidenceWhy).toBe('snow on the ground uncertain: models say 4–26 cm, ours 9.5 cm');
       expect(s.reasons[0]).toMatch(/avalanche/); // the avalanche note stays first
-      expect(scoreDay(at(30, [31, 32]), 'splitboard').confidenceWhy).toBeNull();
+      expect(scoreDay(at(30, [31, 32]), 'lift').confidenceWhy).toBeNull();
     });
 
     it('never changes the score or the ranking', () => {
