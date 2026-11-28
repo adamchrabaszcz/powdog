@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-27
+- Changed: 2026-11-29, the runs start at minute 17 and come from GitHub Actions (ADR 0012); the throttling fallback is now a Worker on the paid plan
 
 ## Context
 Scoring needs snowfall, snow depth, temperature, freezing level, wind, cloud and sun at summit height, several models to show disagreement, past weather for the snowpack, ensembles for planning ahead and pressure-level data for fronts. Paid APIs are out (ADR 0008).

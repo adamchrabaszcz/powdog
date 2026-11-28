@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-27
+- Changed: 2026-11-29, GitHub Actions added to the free services (ADR 0012)
 
 ## Context
 powdog is a personal tool first. It should cost nothing to run, and adding a paid piece should be a conscious choice rather than drift.

@@ -3,7 +3,10 @@
 One file per decision that is costly to reverse, or that people will ask "why?" about. `docs/architecture.md` says what the code does; these say why.
 
 - **Name:** `NNNN-decision-title.md`, numbered in order; numbers are never reused.
-- **Never deleted.** A changed decision gets a new record, and the old one's status becomes `Superseded by NNNN`; a record that only changes part of an older one says `Amends: NNNN`, and the older one's status gets `amended by NNNN`.
+- **Never deleted.** How a record changes depends on whether its decision is built yet:
+  - **Not built yet:** edit the record in place and add a line under its date, `Changed: YYYY-MM-DD, what and why`. Git keeps the earlier wording.
+  - **Built:** a change is a new record, and the old one's status becomes `Superseded by NNNN`.
+  - **A part likely to change** (a runner, a provider) gets its own record, so changing it later supersedes only that record.
 - **Short:** a page at most, written in the pull request that makes the decision.
 
 ## Template
@@ -11,8 +14,9 @@ One file per decision that is costly to reverse, or that people will ask "why?" 
 ```markdown
 # NNNN. Decision title
 
-- Status: Proposed | Accepted | Accepted, amended by NNNN | Superseded by NNNN
+- Status: Proposed | Accepted | Superseded by NNNN
 - Date: YYYY-MM-DD
+- Changed: YYYY-MM-DD, what and why (only while not built; one line per change)
 
 ## Context
 What forces the decision: the problem, the constraints, the options considered.
@@ -27,7 +31,7 @@ What becomes easier, what becomes harder, what we now have to keep doing.
 ## Records
 
 - [0001. Record architecture decisions](0001-record-architecture-decisions.md)
-- [0002. One Cloudflare Worker with static assets](0002-cloudflare-worker.md)
+- [0002. One Cloudflare Worker stores and serves](0002-cloudflare-worker.md)
 - [0003. Open-Meteo as the weather source](0003-open-meteo.md)
 - [0004. Avalanche danger from the EAWS feed](0004-eaws-avalanche-feed.md)
 - [0005. Rebuild the snowpack each run; keep every forecast in D1](0005-snowpack-and-history.md)

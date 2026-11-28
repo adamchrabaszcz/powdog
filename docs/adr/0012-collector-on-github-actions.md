@@ -2,10 +2,9 @@
 
 - Status: Accepted
 - Date: 2026-11-29
-- Amends: [0002](0002-cloudflare-worker.md)
 
 ## Context
-ADR 0002 put the collector in the Worker's Cron Triggers. On the Workers Free plan a cron invocation gets 10 ms of CPU time. One collector run needs far more: measured on 2026-11-28/29 with live data for 18 spots (60 past days, three models), parsing the 3.3 MB response takes 12–19 ms, turning it into series 30–43 ms, and the snowpacks and days 100–120 ms, so about 170 ms in all, 17 times the limit. It grows with every spot and with every planned feature (ensembles, fronts, per-spot bias).
+The collector fetches forecasts and bulletins 4 times a day (ADR 0003) and computes the results the Worker stores and serves (ADR 0002). ADR 0002 first put it in the Worker's Cron Triggers. On the Workers Free plan a cron invocation gets 10 ms of CPU time. One collector run needs far more: measured on 2026-11-28/29 with live data for 18 spots (60 past days, three models), parsing the 3.3 MB response takes 12–19 ms, turning it into series 30–43 ms, and the snowpacks and days 100–120 ms, so about 170 ms in all, 17 times the limit. It grows with every spot and with every planned feature (ensembles, fronts, per-spot bias).
 
 Options considered:
 - **Workers Paid ($5 a month per account):** the simplest, one platform, 30 s per cron run; but it breaks free-only (ADR 0008), and a fork would need its own paid plan.
