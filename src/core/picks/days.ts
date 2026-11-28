@@ -12,11 +12,11 @@ import {
   daytimeWeather,
   localise,
   localTime,
-  snowSpreadCm,
+  snowSpreadMm,
 } from '../scoring/index.ts';
 import { buildSnowpack, type WeatherHour } from '../snowpack/index.ts';
 import type { Spot } from '../spots.ts';
-import { snowfallCmToWaterMm } from '../units.ts';
+import { OPEN_METEO_SNOW_CM_PER_MM, snowfallCmToWaterMm } from '../units.ts';
 
 export const PICKS_VARIABLES: Variable[] = [
   'snowfall',
@@ -54,7 +54,7 @@ export const avalancheFor = (spot: Spot): AvalancheLevel => (spot.avalanche === 
 
 /**
  * Each model's snow water, mm: `snowfall_water_equivalent` where it has a value, otherwise its
- * snowfall cm turned back into water (#46). A model missing the variable shows up in the data problems.
+ * snowfall cm turned back into water (#46). `snowWaterFallbacks` says where that happened.
  */
 export function withSnowWater(series: SpotSeries): SpotSeries {
   const values = Object.fromEntries(
@@ -69,6 +69,17 @@ export function withSnowWater(series: SpotSeries): SpotSeries {
     }),
   );
   return { ...series, values };
+}
+
+/**
+ * One data-problem line per model whose snow water was worked out from snowfall cm because the
+ * water itself never came, so the report says the value was derived, not lost (#48 review).
+ */
+export function snowWaterFallbacks(series: SpotSeries): string[] {
+  const has = (v: (number | null)[] | undefined) => !!v?.some((x) => typeof x === 'number');
+  return (Object.keys(series.values) as Model[])
+    .filter((m) => !has(series.values[m]?.snowfall_water_equivalent) && has(series.values[m]?.snowfall))
+    .map((m) => `${series.id}: snow water from ${m} worked out from snowfall / ${OPEN_METEO_SNOW_CM_PER_MM}`);
 }
 
 /** The models averaged into the hourly input the snowpack takes. */
@@ -101,7 +112,8 @@ export function forecastDates(local: LocalHour[], nowIso: string, count: number,
 /** One SpotDay per date: snowpack and snowfall up to 08:00, daytime weather, the models' spread. */
 export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
   const local = localise(series.times, s);
-  const hours = weatherHours(series);
+  const water = withSnowWater(series);
+  const hours = weatherHours(water);
   const snow = hours.map((h) => h.snowWaterMm);
   return dates.flatMap((date) => {
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);
@@ -113,7 +125,7 @@ export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: Sco
       snowpack: buildSnowpack(hours.slice(0, morning)),
       hoursSinceSnowfall: hoursSinceSnowfall(snow, morning),
       daytime: daytimeWeather(series, local, date, s),
-      snowSpreadCm: snowSpreadCm(series, local, date, s),
+      snowSpreadMm: snowSpreadMm(water, local, date, s),
       avalancheLevel: avalancheFor(spot),
     }];
   });

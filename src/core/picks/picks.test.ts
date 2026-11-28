@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../../config/spots.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
-import { localise, DEFAULT_SCORING } from '../scoring/index.ts';
+import { localise, DEFAULT_SCORING, snowSpreadMm } from '../scoring/index.ts';
 import type { Catalogue } from '../spots.ts';
 import {
   PICKS_MODELS,
@@ -14,6 +14,7 @@ import {
   hoursSinceSnowfall,
   picks,
   picksQuery,
+  snowWaterFallbacks,
   spotDays,
   withSnowWater,
 } from './index.ts';
@@ -50,7 +51,7 @@ describe('spotDays on real data', () => {
   });
 
   it('gives day 1 a real confidence spread, thanks to the past days (#37 review)', () => {
-    expect(days[0]!.snowSpreadCm).not.toBeNull();
+    expect(days[0]!.snowSpreadMm).not.toBeNull();
   });
 
   it('builds the snowpack and weather for each day', () => {
@@ -93,6 +94,30 @@ describe('snow water (#46)', () => {
     });
     expect(s.values.icon_d2!.snowfall_water_equivalent).toEqual([0.9, 1, null]);
     expect(s.values.ecmwf_ifs025!.snowfall_water_equivalent).toEqual([0.5, 0, 2]);
+  });
+
+  it('says in the data problems where the snow water was worked out from cm (#48 review)', () => {
+    const lines = snowWaterFallbacks({
+      id: 'x',
+      times,
+      values: {
+        icon_d2: { snowfall: [0.63, 0.7, null], snowfall_water_equivalent: [0.9, null, null] }, // has water: fine
+        ecmwf_ifs025: { snowfall: [0.35, 0, 1.4] }, // water never came
+        gfs_seamless: { snowfall: [null, null, null] }, // nothing at all: the parser already reports it
+      },
+    });
+    expect(lines).toEqual(['x: snow water from ecmwf_ifs025 worked out from snowfall / 0.7']);
+  });
+
+  it('counts a model that sends only snow water in the confidence spread (#48 review)', () => {
+    const local = localise(hrs, DEFAULT_SCORING);
+    const series: SpotSeries = {
+      id: 'x',
+      times: hrs,
+      values: { ecmwf_ifs025: { snowfall_water_equivalent: flat(0.5) }, gfs_seamless: { snowfall: flat(0) } },
+    };
+    // 72 h × 0.5 mm against nothing: without the water-only model there would be one model and no spread.
+    expect(snowSpreadMm(withSnowWater(series), local, '2026-11-29', DEFAULT_SCORING)).toBe(36);
   });
 
   // Twelve hours of snow before Sunday. Praděd: 0.7 cm/h at −10 °C (1 mm of water an hour, 60 kg/m³).
