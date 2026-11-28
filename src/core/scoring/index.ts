@@ -8,7 +8,7 @@ import { DEFAULT_SCORING, type ScoringSettings } from './settings.ts';
 import { scoreSplitboard } from './splitboard.ts';
 import type { Mode, Score, SpotDay } from './types.ts';
 
-export { SPREAD_WINDOW_HOURS, blend, daytimeHours, daytimeWeather, localise, localTime, snowSpreadCm } from './day.ts';
+export { SPREAD_WINDOW_HOURS, blend, daytimeHours, daytimeWeather, localise, localTime, snowSpreadMm } from './day.ts';
 export type { LocalHour } from './day.ts';
 export { DEFAULT_SCORING, withOverrides } from './settings.ts';
 export type { ScoringSettings } from './settings.ts';
@@ -26,7 +26,7 @@ export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SC
     spotId: d.spot.id,
     date: d.date,
     mode,
-    confidence: confidenceOf(d.snowSpreadCm, s),
+    confidence: confidenceOf(d.snowSpreadMm, s),
     avalancheLevel: d.avalancheLevel,
     ...result(byMode[mode](d, s)),
   };

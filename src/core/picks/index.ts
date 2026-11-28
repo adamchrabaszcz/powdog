@@ -3,10 +3,22 @@
 import type { SpotSeries } from '../open-meteo.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings, localise, rank } from '../scoring/index.ts';
 import type { Spot } from '../spots.ts';
-import { forecastDates, spotDays } from './days.ts';
+import { forecastDates, snowWaterFallbacks, spotDays } from './days.ts';
 import type { PicksReport } from './report.ts';
 
-export { PICKS_MODELS, PICKS_PAST_DAYS, PICKS_VARIABLES, avalancheFor, forecastDates, hoursSinceSnowfall, picksQuery, spotDays, weatherHours } from './days.ts';
+export {
+  PICKS_MODELS,
+  PICKS_PAST_DAYS,
+  PICKS_VARIABLES,
+  avalancheFor,
+  forecastDates,
+  hoursSinceSnowfall,
+  picksQuery,
+  snowWaterFallbacks,
+  spotDays,
+  weatherHours,
+  withSnowWater,
+} from './days.ts';
 export { formatPicks } from './report.ts';
 export type { PicksReport } from './report.ts';
 
@@ -28,11 +40,12 @@ export function picks(
   ) as Record<Mode, Record<string, Score[]>>;
 
   const missing = spots.filter((spot) => !byId.has(spot.id)).map((spot) => `${spot.id}: no forecast data`);
+  const derived = series.flatMap(snowWaterFallbacks);
   return {
     generatedAt: opts.now,
     spotNames: Object.fromEntries(spots.map((spot) => [spot.id, spot.name])),
     ranked,
-    problems: [...opts.problems, ...missing],
+    problems: [...opts.problems, ...derived, ...missing],
     top: opts.top,
   };
 }

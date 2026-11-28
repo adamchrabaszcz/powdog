@@ -37,9 +37,9 @@ export interface SpotDay {
   daytime: DaytimeWeather;
   /**
    * How far apart the models are on the snow the score counts: the 72 h up to 08:00 that morning,
-   * max − min of their totals, cm. null when fewer than two models cover that window.
+   * max − min of their snow water totals, mm. null when fewer than two models cover that window.
    */
-  snowSpreadCm: number | null;
+  snowSpreadMm: number | null;
   /** Level 1–5, null (no bulletin for this spot) or 'unknown' (a bulletin exists, its level isn't available). */
   avalancheLevel: AvalancheLevel;
 }

@@ -27,10 +27,10 @@ describe('settings', () => {
 });
 
 describe('walk steps', () => {
-  it('adds a layer as water, with its density', () => {
+  it('adds the snow water as it is, with its fresh density (#46)', () => {
     const state = { layers: [] as Layer[] };
     addSnow(state, 10, -12, 3, s);
-    expect(state.layers).toEqual([{ swe: 6, density: 60, hour: 3 }]);
+    expect(state.layers).toEqual([{ swe: 10, density: 60, hour: 3 }]);
   });
 
   it('melts from the top layer down and removes empty layers', () => {

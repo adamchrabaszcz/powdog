@@ -20,7 +20,7 @@ const day = (id: string, over: Partial<Omit<SpotDay, 'spot'>> & { spot?: Partial
   weekday: 6,
   hoursSinceSnowfall: null,
   avalancheLevel: 2,
-  snowSpreadCm: 2,
+  snowSpreadMm: 2,
   ...over,
   spot: { id, name: id, lifts: true, dogs: 'leash', ...over.spot },
   snowpack: over.snowpack ?? snowpack(),
@@ -171,11 +171,11 @@ describe('ranking and settings', () => {
     expect(ranked.map((s) => [s.spotId, s.excluded])).toEqual([['ok', false], ['banned', true]]);
   });
 
-  it('reports confidence from the model spread', () => {
+  it('reports confidence from the model spread in snow water', () => {
     expect(scoreDay(day('a'), 'lift').confidence).toBe('high');
-    expect(scoreDay(day('a', { snowSpreadCm: 12 }), 'lift').confidence).toBe('medium');
-    expect(scoreDay(day('a', { snowSpreadCm: 25 }), 'lift').confidence).toBe('low');
-    expect(scoreDay(day('a', { snowSpreadCm: null }), 'lift').confidence).toBe('low');
+    expect(scoreDay(day('a', { snowSpreadMm: 12 }), 'lift').confidence).toBe('medium');
+    expect(scoreDay(day('a', { snowSpreadMm: 30 }), 'lift').confidence).toBe('low');
+    expect(scoreDay(day('a', { snowSpreadMm: null }), 'lift').confidence).toBe('low');
   });
 
   it('takes settings, so weights can be tuned without editing code', () => {

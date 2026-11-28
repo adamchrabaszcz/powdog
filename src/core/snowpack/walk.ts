@@ -40,7 +40,7 @@ function step(state: State, h: WeatherHour, i: number, s: SnowpackSettings): voi
   countGaps(state.gaps, h);
   const t = h.temperatureC;
   if (t === null) return; // skipped, never guessed
-  addSnow(state, h.snowfallCm ?? 0, t, i, s);
+  addSnow(state, h.snowWaterMm ?? 0, t, i, s);
   if ((h.rainMm ?? 0) > 0 && totalSwe(state.layers) > 0) state.lastRainOnSnowHour = i;
   if (t > 0) thaw(state, t, i, s);
   else freeze(state, t, i, s);
@@ -52,15 +52,18 @@ export function countGaps(gaps: Gaps, h: WeatherHour): void {
     gaps.temperature++;
     return;
   }
-  if (h.snowfallCm === null) gaps.snowfall++;
+  if (h.snowWaterMm === null) gaps.snowfall++;
   if (h.rainMm === null) gaps.rain++;
   if (h.windKmh === null) gaps.wind++;
 }
 
-export function addSnow(state: Pick<Walk, 'layers'>, snowCm: number, t: number, i: number, s: SnowpackSettings): void {
-  if (snowCm <= 0) return;
-  const density = freshDensity(t, s);
-  state.layers.push({ swe: (snowCm * density) / 100, density, hour: i });
+/**
+ * A new layer from the hour's snow water. The water is what the model forecasts; the depth follows
+ * from the fresh density (#46: reading Open-Meteo's cm as depth at our density lost half the water).
+ */
+export function addSnow(state: Pick<Walk, 'layers'>, waterMm: number, t: number, i: number, s: SnowpackSettings): void {
+  if (waterMm <= 0) return;
+  state.layers.push({ swe: waterMm, density: freshDensity(t, s), hour: i });
 }
 
 /** Melts from the top down. */

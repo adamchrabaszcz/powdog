@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import forecastFixture from '../fixtures/open-meteo-forecast.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
-import { DEFAULT_SCORING, blend, daytimeHours, daytimeWeather, localTime, localise, snowSpreadCm } from './index.ts';
+import { DEFAULT_SCORING, blend, daytimeHours, daytimeWeather, localTime, localise, snowSpreadMm } from './index.ts';
 
 const query: ForecastQuery = {
   locations: [
@@ -64,42 +64,42 @@ describe('daytime window', () => {
   });
 });
 
-describe('snowSpreadCm: confidence comes from the snow the score counts', () => {
+describe('snowSpreadMm: confidence comes from the snow water the score counts', () => {
   // Three models over 80 hours from midnight UTC, 2026-12-10; 08:00 local on 12-13 is hour 79.
   const times = Array.from({ length: 80 }, (_, i) => new Date(Date.UTC(2026, 11, 10, i)).toISOString());
   const local = localise(times, DEFAULT_SCORING);
   const series = (values: Record<string, (number | null)[]>): SpotSeries => ({
     id: 'x',
     times,
-    values: Object.fromEntries(Object.entries(values).map(([m, v]) => [m, { snowfall: v }])),
+    values: Object.fromEntries(Object.entries(values).map(([m, v]) => [m, { snowfall_water_equivalent: v }])),
   });
-  const flat = (cmPerHour: number) => times.map(() => cmPerHour);
+  const flat = (mmPerHour: number) => times.map(() => mmPerHour);
 
   it('compares each model’s total over the 72 h up to 08:00', () => {
     const s = series({ ecmwf_ifs025: flat(0.5), gfs_seamless: flat(0.1), icon_d2: flat(0.3) });
-    expect(snowSpreadCm(s, local, '2026-12-13', DEFAULT_SCORING)).toBe(Math.round(72 * 0.4 * 10) / 10);
+    expect(snowSpreadMm(s, local, '2026-12-13', DEFAULT_SCORING)).toBe(Math.round(72 * 0.4 * 10) / 10);
   });
 
   it('sees disagreement on an overnight dump even when the scored day itself is dry', () => {
-    const dump = (cm: number) => times.map((_, i) => (i >= 70 && i < 79 ? cm : 0)); // night before, dry after 08:00
+    const dump = (mm: number) => times.map((_, i) => (i >= 70 && i < 79 ? mm : 0)); // night before, dry after 08:00
     const s = series({ ecmwf_ifs025: dump(4), gfs_seamless: dump(0.5) });
-    expect(snowSpreadCm(s, local, '2026-12-13', DEFAULT_SCORING)).toBeGreaterThan(20);
+    expect(snowSpreadMm(s, local, '2026-12-13', DEFAULT_SCORING)).toBeGreaterThan(DEFAULT_SCORING.confidence.lowFromSpreadMm);
   });
 
   it('leaves out a model that doesn’t cover the whole window', () => {
     const short = times.map((_, i) => (i < 48 ? 0.3 : null)); // horizon ends early, like ICON-D2
     const s = series({ ecmwf_ifs025: flat(0.2), gfs_seamless: flat(0.2), icon_d2: short });
-    expect(snowSpreadCm(s, local, '2026-12-13', DEFAULT_SCORING)).toBe(0);
+    expect(snowSpreadMm(s, local, '2026-12-13', DEFAULT_SCORING)).toBe(0);
   });
 
   it('is null with fewer than two models covering the window', () => {
-    expect(snowSpreadCm(series({ gfs_seamless: flat(0.2) }), local, '2026-12-13', DEFAULT_SCORING)).toBeNull();
+    expect(snowSpreadMm(series({ gfs_seamless: flat(0.2) }), local, '2026-12-13', DEFAULT_SCORING)).toBeNull();
   });
 
   it('is null, not a shorter window, when the series starts less than 72 h before 08:00', () => {
     // Without past days the series starts at midnight UTC on the scored day: 08:00 local is hour 7.
-    // A 2 cm/h vs 0 cm/h disagreement must not shrink to a 7-hour spread and look like medium confidence.
+    // A 2 mm/h vs 0 mm/h disagreement must not shrink to a 7-hour spread and look like medium confidence.
     const s = series({ ecmwf_ifs025: flat(2), gfs_seamless: flat(0) });
-    expect(snowSpreadCm(s, local, '2026-12-10', DEFAULT_SCORING)).toBeNull();
+    expect(snowSpreadMm(s, local, '2026-12-10', DEFAULT_SCORING)).toBeNull();
   });
 });

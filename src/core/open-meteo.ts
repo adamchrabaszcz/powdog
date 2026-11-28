@@ -11,7 +11,8 @@ export type Model = 'ecmwf_ifs025' | 'gfs_seamless' | 'icon_d2';
 
 /** Hourly variables powdog uses, in the units Open-Meteo returns. The parser passes values through unchanged. */
 export type Variable =
-  | 'snowfall' // cm
+  | 'snowfall' // cm, converted from water at a fixed 0.7 cm per mm (units.ts)
+  | 'snowfall_water_equivalent' // mm; served for every model though the hourly docs don't list it (#46)
   | 'rain' // mm
   | 'temperature_2m' // °C
   | 'wind_speed_10m' // km/h
