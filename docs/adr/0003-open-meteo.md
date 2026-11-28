@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-27
-- Changed: 2026-11-29, the runs start at minute 17 and come from GitHub Actions (ADR 0012); the throttling fallback is now a Worker on the paid plan
+- Changed: 2026-11-29, the runs start at minute 17 and come from GitHub Actions (ADR 0012); the throttling fallback is a different runner or self-hosting
 
 ## Context
 Scoring needs snowfall, snow depth, temperature, freezing level, wind, cloud and sun at summit height, several models to show disagreement, past weather for the snowpack, ensembles for planning ahead and pressure-level data for fronts. Paid APIs are out (ADR 0008).
@@ -21,5 +21,5 @@ Scheduled runs use UTC, and times are stored in UTC (`AGENTS.md`), so the runs a
   - pressure levels for fronts, with the 4 runs: ~20 × 2 × 4 ≈ 160 a day.
 
   About 600–900 a day, well under the limit. Fetching more often would mostly download the same model run again. Step 1 measures the real weighting, and the wider catalogue in step 8 has to fit the remaining budget.
-- Its limits are per IP, and GitHub's runners (ADR 0012), like Workers, share outgoing IPs; staying far below the limit keeps the risk low. If runs get throttled, the fallback is to collect from a Worker on the paid plan (the move ADR 0012 describes).
+- Its limits are per IP, and GitHub's runners (ADR 0012), like Workers, share outgoing IPs; staying far below the limit keeps the risk low. If runs get throttled, the fallback is to fetch from a different runner or to self-host Open-Meteo (ADR 0010).
 - A public page (step 11) needs its terms checked first. Open-Meteo is open source and can be self-hosted if it ever has to be (ADR 0010).

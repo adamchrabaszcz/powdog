@@ -7,17 +7,19 @@ Keep this to what a newcomer needs before changing something: the parts, where e
 ## The parts (planned)
 
 ```
-GitHub Actions, 4× a day ─► collect(): the same core as `npm run picks`, no personal data, no Cloudflare token (ADR 0012)
-                   ├─ Open-Meteo: forecast, ensemble, past weather, pressure levels (batched, summit elevation)
-                   ├─ EAWS feed: avalanche danger per region
-                   ├─ core: snowpack model, front detection, shared scoring per riding mode
-                   └─ one signed POST ─► Worker /api/ingest
-Worker /api/ingest ─► store(): checks the signature and the run, then
-                   ├─ KV: the latest shared result and the alerts already sent
-                   ├─ D1: forecast history (one lean row per spot and run)
-                   ├─ personal step per user, then ntfy notifications
-                   └─ AI digest, once or twice a day (Workers AI)
-Worker: fetch()   ─► /api/latest.json: shared result + the user's personal step, marked out of date after 8 h (behind Cloudflare Access)
+GitHub Actions, 4× a day ─► collect()   (+ once a day: past weather and ensemble)
+                             │  the same core as `npm run picks`; no personal data, no Cloudflare token (ADR 0012)
+                             ├─ Open-Meteo: forecast, ensemble, past weather, pressure levels (batched, summit elevation)
+                             ├─ EAWS feed: avalanche danger per region, with each bulletin's validity
+                             ├─ core: snowpack model, front detection, shared scoring per riding mode
+                             └─ one signed POST ─► Worker /api/ingest (outside Access)
+Worker /api/ingest ─► store(): checks the signature, keeps only a newer run, then
+                             ├─ KV: the latest shared result and the alerts already sent
+                             ├─ D1: forecast history (one lean row per spot and run)
+                             ├─ personal step per user, then ntfy notifications
+                             └─ AI digest, once or twice a day (Workers AI)
+Worker: scheduled() ─► hourly: alerts the owner when the latest run is over 8 h old
+Worker: fetch()   ─► /api/latest.json: shared result + the user's personal step, flagged out of date after 8 h (behind Cloudflare Access)
                     D1: users, home base, favourites, trips, ratings
 Static assets     ─► the dashboard (behind Cloudflare Access)
 macOS             ─► a SwiftBar script that reads /api/latest.json
