@@ -72,6 +72,11 @@ export interface ScoringSettings {
    * Splitboard and dog modes exclude a spot below it; lift mode keeps its own base weight.
    */
   ground: { minDepthCm: Record<Ground, number> };
+  /**
+   * Which models' own snow depth may lift ours when it's deeper (#55). ICON-D2's starts from DWD's snow
+   * analysis (station reports, satellite); past its horizon its last value is carried forward with our change.
+   */
+  depth: { liftFrom: Partial<Record<Model, boolean>> };
 }
 
 export const DEFAULT_SCORING: ScoringSettings = scoringJson;

@@ -37,6 +37,10 @@ describe('config/scoring.json', () => {
     expect(until).toBeGreaterThan(from);
   });
 
+  it('lifts the depth only with models the picks fetch (#55)', () => {
+    for (const model of Object.keys(scoringJson.depth.liftFrom)) expect(PICKS_MODELS).toContain(model);
+  });
+
   it('has a minimum depth for every kind of ground, and only those (#41)', () => {
     expect(Object.keys(scoringJson.ground.minDepthCm).sort()).toEqual([...GROUNDS].sort());
   });

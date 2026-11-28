@@ -14,7 +14,7 @@ import {
   localTime,
   snowSpreadMm,
 } from '../scoring/index.ts';
-import { buildSnowpack, type WeatherHour } from '../snowpack/index.ts';
+import { buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/index.ts';
 import type { Spot } from '../spots.ts';
 import { OPEN_METEO_SNOW_CM_PER_MM, metresToCm, snowfallCmToWaterMm } from '../units.ts';
 
@@ -105,6 +105,31 @@ export function modelDepthsCm(series: SpotSeries, i: number): number[] {
   });
 }
 
+/**
+ * The depth scoring uses at hour `morning` (#55): ours, or the deeper depth of a model in
+ * `s.depth.liftFrom`. Past a model's horizon its last value is carried forward with our snowpack's
+ * change since that hour, so day 3 doesn't fall back to our number. `oursAt(i)` is our depth at hour i.
+ */
+export function liftedDepth(
+  series: SpotSeries,
+  morning: number,
+  oursAt: (i: number) => number,
+  s: ScoringSettings = DEFAULT_SCORING,
+): SpotDay['depth'] {
+  const ours = oursAt(morning);
+  let best: SpotDay['depth'] = { cm: ours, source: null };
+  for (const m of (Object.keys(s.depth.liftFrom) as Model[]).filter((k) => s.depth.liftFrom[k])) {
+    const v = series.values[m]?.snow_depth;
+    let j = Math.min(morning, (v?.length ?? 0) - 1);
+    while (j >= 0 && typeof v?.[j] !== 'number') j--;
+    if (j < 0) continue;
+    const carried = metresToCm(v![j] as number) + (j < morning ? ours - oursAt(j) : 0);
+    const cm = Math.max(0, Math.round(carried * 10) / 10);
+    if (cm > best.cm) best = { cm, source: m };
+  }
+  return best;
+}
+
 /** Hours from the last snowing hour before `morning` to `morning`; null if it didn't snow in the series. */
 export function hoursSinceSnowfall(snowWaterMm: (number | null)[], morning: number): number | null {
   for (let i = morning - 1; i >= 0; i--) if ((snowWaterMm[i] ?? 0) >= SNOWING_MM_PER_HOUR) return morning - i;
@@ -124,6 +149,11 @@ export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: Sco
   const water = withSnowWater(series);
   const hours = weatherHours(water, s);
   const snow = hours.map((h) => h.snowWaterMm);
+  const snowpackAt = new Map<number, Snowpack>();
+  const packAt = (i: number) => {
+    if (!snowpackAt.has(i)) snowpackAt.set(i, buildSnowpack(hours.slice(0, i)));
+    return snowpackAt.get(i)!;
+  };
   return dates.flatMap((date) => {
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);
     if (morning < 0) return [];
@@ -131,7 +161,8 @@ export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: Sco
       spot: { id: spot.id, name: spot.name, lifts: spot.lifts, dogs: spot.dogs, ground: spot.ground },
       date,
       weekday: local[morning]!.weekday,
-      snowpack: buildSnowpack(hours.slice(0, morning)),
+      snowpack: packAt(morning),
+      depth: liftedDepth(series, morning, (i) => packAt(i).depthCm, s),
       hoursSinceSnowfall: hoursSinceSnowfall(snow, morning),
       daytime: daytimeWeather(series, local, date, s),
       snowSpreadMm: snowSpreadMm(water, local, date, s),

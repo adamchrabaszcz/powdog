@@ -13,6 +13,7 @@ import {
   formatPicks,
   nearMisses,
   hoursSinceSnowfall,
+  liftedDepth,
   modelDepthsCm,
   picks,
   picksQuery,
@@ -89,6 +90,38 @@ describe('modelDepthsCm (#40)', () => {
 
   it('asks for snow depth in the one picks request', () => {
     expect(PICKS_VARIABLES).toContain('snow_depth');
+  });
+});
+
+describe('liftedDepth (#55)', () => {
+  // Four hours; 08:00 is hour 3. Our snowpack grows 9 → 9.5 cm; ICON-D2 has 26 cm, then its horizon ends.
+  const times = ['2026-11-29T04:00Z', '2026-11-29T05:00Z', '2026-11-29T06:00Z', '2026-11-29T07:00Z'];
+  const ours = [9, 9.2, 9.4, 9.5];
+  const oursAt = (i: number) => ours[i]!;
+  const at = (icon: (number | null)[], ecmwf: (number | null)[] = [null, null, null, null]): SpotSeries => ({
+    id: 'praded',
+    times,
+    values: { icon_d2: { snow_depth: icon }, ecmwf_ifs025: { snow_depth: ecmwf } },
+  });
+
+  it('takes ICON-D2’s depth where it is deeper than ours, and says so', () => {
+    expect(liftedDepth(at([0.25, 0.25, 0.26, 0.26]), 3, oursAt)).toEqual({ cm: 26, source: 'icon_d2' });
+  });
+
+  it('keeps ours where ICON-D2 is shallower or has no data', () => {
+    expect(liftedDepth(at([0.05, 0.05, 0.05, 0.05]), 3, oursAt)).toEqual({ cm: 9.5, source: null });
+    expect(liftedDepth(at([null, null, null, null]), 3, oursAt)).toEqual({ cm: 9.5, source: null });
+  });
+
+  it('carries ICON-D2’s last depth forward with our change since, past its horizon', () => {
+    // Last ICON-D2 value at hour 1 (25 cm); ours grew 9.2 → 9.5 since: 25.3 cm.
+    expect(liftedDepth(at([0.25, 0.25, null, null]), 3, oursAt)).toEqual({ cm: 25.3, source: 'icon_d2' });
+  });
+
+  it('only lifts with the models the settings name', () => {
+    expect(liftedDepth(at([null, null, null, null], [0.4, 0.4, 0.4, 0.4]), 3, oursAt)).toEqual({ cm: 9.5, source: null });
+    const none = { ...DEFAULT_SCORING, depth: { liftFrom: {} } };
+    expect(liftedDepth(at([0.26, 0.26, 0.26, 0.26]), 3, oursAt, none)).toEqual({ cm: 9.5, source: null });
   });
 });
 

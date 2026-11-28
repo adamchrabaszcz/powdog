@@ -1,5 +1,6 @@
 // Shapes for scoring a spot on a day for one riding mode (#23, rules on the issue).
 
+import type { Model } from '../open-meteo.ts';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { DogRule, Ground } from '../spots.ts';
 
@@ -42,6 +43,12 @@ export interface SpotDay {
   snowSpreadMm: number | null;
   /** Each model's own snow on the ground at 08:00 that morning, cm (#40); models without a value left out. A 0 counts. */
   modelDepthsCm: number[];
+  /**
+   * The snow on the ground scoring uses at 08:00, cm (#55): our snowpack's depth, or a model's where it
+   * is deeper (`source` names that model; null when it's ours). Base scores, the ground minimums and the
+   * dog's "settled on a base" read this; new snow, quality and surface stay from `snowpack`.
+   */
+  depth: { cm: number; source: Model | null };
   /** Level 1–5, null (no bulletin for this spot) or 'unknown' (a bulletin exists, its level isn't available). */
   avalancheLevel: AvalancheLevel;
 }
