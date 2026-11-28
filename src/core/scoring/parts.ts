@@ -1,5 +1,6 @@
 // Small helpers every mode uses: turning measurements into points, collecting reasons, confidence.
 
+import { MODEL_LABELS } from '../open-meteo.ts';
 import type { Ground } from '../spots.ts';
 import type { AvalancheLevel, Confidence, SpotDay } from './types.ts';
 import type { ScoringSettings } from './settings.ts';
@@ -94,6 +95,12 @@ export function avalancheNote(a: AvalancheLevel): string {
   return `avalanche danger ${a}`;
 }
 
+/** The base reason every mode shows; names the model when its depth was used instead of ours (#55). */
+export function baseReason(d: SpotDay): string {
+  const { cm, source } = d.depth;
+  return source ? `base ${cm} cm (${MODEL_LABELS[source]}; ours ${d.snowpack.depthCm})` : `base ${cm} cm`;
+}
+
 /** Why there's no level to go by, for the penalty reason. */
 export const missingLevelReason = (a: AvalancheLevel) => (a === null ? 'no bulletin' : 'bulletin not loaded');
 
@@ -105,7 +112,7 @@ const GROUND_WORDS: Record<Ground, string> = { grassy: 'grassy ground', mixed: '
  */
 export function groundRule(t: Tally, d: SpotDay, s: ScoringSettings): void {
   const min = s.ground.minDepthCm;
-  const depth = d.snowpack.depthCm;
+  const depth = d.depth.cm;
   const ground = d.spot.ground;
   if (depth < min[ground]) {
     exclude(t, `${depth} cm of snow: too thin to ride on ${GROUND_WORDS[ground]}`);

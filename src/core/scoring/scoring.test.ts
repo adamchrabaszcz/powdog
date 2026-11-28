@@ -26,6 +26,8 @@ const day = (id: string, over: Partial<Omit<SpotDay, 'spot'>> & { spot?: Partial
   ...over,
   spot: { id, name: id, lifts: true, dogs: 'leash', ground: 'grassy', ...over.spot },
   snowpack: over.snowpack ?? snowpack(),
+  // The depth scoring uses follows our snowpack unless a test lifts it with a model's (#55).
+  depth: over.depth ?? { cm: (over.snowpack ?? snowpack()).depthCm, source: null },
   daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 20, tempMinC: -6, ...over.daytime },
 });
 
@@ -300,5 +302,41 @@ describe('what’s under the snow (#41)', () => {
 
   it('leaves lift mode alone: resorts groom their runs', () => {
     expect(scoreDay(on('rocky', 12), 'lift').excluded).toBe(false);
+  });
+});
+
+describe('the depth scoring uses (#55)', () => {
+  // Sunday 29 Nov 2026 at Praděd: our snowpack 9.5 cm, ICON-D2 26 cm, the resort reported 15–35 cm.
+  const thin = snowpack({ depthCm: 9.5, newSnow72hCm: 8, newSnowQuality: 'light', surface: 'powder' });
+  const praded = (depth: SpotDay['depth']) =>
+    day('praded', { spot: { lifts: false }, snowpack: thin, depth, hoursSinceSnowfall: 50, avalancheLevel: 'unknown' });
+  const ours = praded({ cm: 9.5, source: null });
+  const lifted = praded({ cm: 26, source: 'icon_d2' });
+
+  it('lets the dog go where ICON-D2’s depth clears the grassy minimum ours doesn’t', () => {
+    expect(scoreDay(ours, 'dog').reasons[0]).toBe('9.5 cm of snow: too thin to ride on grassy ground');
+    const s = scoreDay(lifted, 'dog');
+    expect(s.excluded).toBe(false);
+    expect(s.reasons).toContain('base 26 cm (ICON-D2; ours 9.5)');
+  });
+
+  it('ranks the lifted day above the same day on our depth, in every touring mode', () => {
+    for (const mode of ['splitboard', 'dog'] as const) {
+      const ranked = rank([{ ...ours, spot: { ...ours.spot, id: 'ours' } }, { ...lifted, spot: { ...lifted.spot, id: 'lifted' } }], mode);
+      expect(ranked.map((x) => [x.spotId, x.excluded])).toEqual([['lifted', false], ['ours', true]]);
+    }
+  });
+
+  it('keeps new snow, its quality and the surface from our snowpack', () => {
+    const reasons = scoreDay(lifted, 'splitboard').reasons.join(' · ');
+    expect(reasons).toContain('8 cm new in 72 h');
+    expect(reasons).toContain('new snow is light');
+  });
+
+  it('counts a deep model depth as a base for settled deep snow (rule 7)', () => {
+    const storm = snowpack({ depthCm: 12, newSnow24hCm: 0, newSnow72hCm: 20 });
+    const deepStorm = (depth: SpotDay['depth']) => day('a', { snowpack: storm, depth, hoursSinceSnowfall: 50 });
+    expect(scoreDay(deepStorm({ cm: 12, source: null }), 'dog').reasons[0]).toMatch(/not settled yet/);
+    expect(scoreDay(deepStorm({ cm: 30, source: 'icon_d2' }), 'dog').excluded).toBe(false);
   });
 });

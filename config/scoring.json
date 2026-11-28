@@ -48,5 +48,6 @@
   },
   "ground": {
     "minDepthCm": { "grassy": 10, "mixed": 25, "rocky": 50, "glacier": 15 }
-  }
+  },
+  "depth": { "liftFrom": { "icon_d2": true } }
 }

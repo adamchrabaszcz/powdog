@@ -13,6 +13,7 @@ export {
   avalancheFor,
   forecastDates,
   hoursSinceSnowfall,
+  liftedDepth,
   modelDepthsCm,
   picksQuery,
   snowWaterFallbacks,

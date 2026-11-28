@@ -8,6 +8,8 @@ export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 export const ENSEMBLE_URL = 'https://ensemble-api.open-meteo.com/v1/ensemble';
 
 export type Model = 'ecmwf_ifs025' | 'gfs_seamless' | 'icon_d2';
+/** How a model is named in what riders read. */
+export const MODEL_LABELS: Record<Model, string> = { ecmwf_ifs025: 'ECMWF', gfs_seamless: 'GFS', icon_d2: 'ICON-D2' };
 
 /** Hourly variables powdog uses, in the units Open-Meteo returns. The parser passes values through unchanged. */
 export type Variable =
