@@ -2,10 +2,16 @@
 // below is checked against that file at compile time, so the two can't drift apart.
 
 import scoringJson from '../../../config/scoring.json' with { type: 'json' };
+import type { Model, Variable } from '../open-meteo.ts';
 import type { Quality, Surface } from '../snowpack/index.ts';
 
 export interface ScoringSettings {
   daytime: { fromHour: number; toHour: number; timeZone: string };
+  /**
+   * How much each model counts when the models are blended, per variable (#39). Relative: ICON-D2 at 3
+   * with the others at 1 is 3 of 5 shares. A model or variable not listed counts 1.
+   */
+  modelWeights: Partial<Record<Variable, Partial<Record<Model, number>>>>;
   /** How good each new-snow quality is, 0–1. */
   quality: Record<Quality, number>;
   /**

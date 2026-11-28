@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import scoringJson from '../../../config/scoring.json' with { type: 'json' };
+import { PICKS_MODELS, PICKS_VARIABLES } from '../picks/index.ts';
 import { SURFACES } from '../snowpack/index.ts';
 
 // The settings type catches a missing key at compile time; these catch the other direction,
@@ -9,6 +10,18 @@ describe('config/scoring.json', () => {
   it('names only real surfaces in the surface penalties', () => {
     for (const key of Object.keys(scoringJson.splitboard.surfacePenalty)) {
       expect(SURFACES).toContain(key);
+    }
+  });
+
+  it('weights only models and variables the picks fetch, each above zero', () => {
+    // Read as plain records: with the default `{}` the JSON's own type has no keys to iterate.
+    const weights: Record<string, Record<string, number>> = scoringJson.modelWeights;
+    for (const [variable, models] of Object.entries(weights)) {
+      expect(PICKS_VARIABLES).toContain(variable);
+      for (const [model, weight] of Object.entries(models)) {
+        expect(PICKS_MODELS).toContain(model);
+        expect(weight).toBeGreaterThan(0);
+      }
     }
   });
 

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import forecastFixture from '../fixtures/open-meteo-forecast.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
-import { DEFAULT_SCORING, blend, daytimeHours, daytimeWeather, localTime, localise, snowSpreadMm } from './index.ts';
+import {
+  DEFAULT_SCORING,
+  type ScoringSettings,
+  blend,
+  daytimeHours,
+  daytimeWeather,
+  localTime,
+  localise,
+  modelWeight,
+  snowSpreadMm,
+} from './index.ts';
 
 const query: ForecastQuery = {
   locations: [
@@ -29,14 +39,53 @@ describe('localTime', () => {
 });
 
 describe('blend', () => {
-  it('averages the models that have a value, hour by hour', () => {
+  const EQUAL: ScoringSettings = { ...DEFAULT_SCORING, modelWeights: {} };
+  // The recorded fixture has snowfall, not snow water; the weighting is the same for any variable.
+  const ICON_2X: ScoringSettings = { ...DEFAULT_SCORING, modelWeights: { snowfall: { icon_d2: 2 } } };
+
+  it('averages the models that have a value, hour by hour, with equal weights', () => {
     // First hour on the recorded day: ECMWF 0.49, GFS 0.42, ICON-D2 0.28 cm.
-    expect(blend(praded, 'snowfall')[0]).toBeCloseTo((0.49 + 0.42 + 0.28) / 3, 5);
+    expect(blend(praded, 'snowfall', EQUAL)[0]).toBeCloseTo((0.49 + 0.42 + 0.28) / 3, 5);
+  });
+
+  it('counts a model more when the settings weigh it more (#39)', () => {
+    expect(blend(praded, 'snowfall', ICON_2X)[0]).toBeCloseTo((0.49 + 0.42 + 2 * 0.28) / 4, 5);
+  });
+
+  it('weighs ICON-D2 twice for snow water and rain by default, everything else equally (#39)', () => {
+    expect(modelWeight('icon_d2', 'snowfall_water_equivalent', DEFAULT_SCORING)).toBe(2);
+    expect(modelWeight('icon_d2', 'rain', DEFAULT_SCORING)).toBe(2);
+    expect(modelWeight('ecmwf_ifs025', 'snowfall_water_equivalent', DEFAULT_SCORING)).toBe(1);
+    expect(modelWeight('icon_d2', 'temperature_2m', DEFAULT_SCORING)).toBe(1);
+  });
+
+  it('keeps equal weights for a variable the settings leave out', () => {
+    const temps = (['ecmwf_ifs025', 'gfs_seamless', 'icon_d2'] as const).map((m) => praded.values[m]!.temperature_2m![0]!);
+    expect(blend(praded, 'temperature_2m', ICON_2X)[0]).toBeCloseTo(temps.reduce((a, b) => a + b, 0) / 3, 5);
   });
 
   it('skips a model without data instead of counting it as zero', () => {
     // ECMWF has no freezing level at all; the blend uses GFS (60 m) and ICON-D2 (720 m).
-    expect(blend(praded, 'freezing_level_height')[0]).toBe((60 + 720) / 2);
+    expect(blend(praded, 'freezing_level_height', DEFAULT_SCORING)[0]).toBe((60 + 720) / 2);
+  });
+
+  it('falls back to the plain mean of the others where ICON-D2 has no value', () => {
+    // Sunday 29 Nov 2026 at Praděd, as the models had it on the 28th: ECMWF 0, GFS 4, ICON-D2 26 cm;
+    // the second hour is past ICON-D2's horizon.
+    const sunday: SpotSeries = {
+      id: 'praded',
+      times: ['2026-11-29T06:00Z', '2026-11-29T07:00Z'],
+      values: { ecmwf_ifs025: { snowfall: [0, 0] }, gfs_seamless: { snowfall: [4, 4] }, icon_d2: { snowfall: [26, null] } },
+    };
+    const [weighted, past] = blend(sunday, 'snowfall', ICON_2X);
+    expect(weighted).toBeCloseTo((0 + 4 + 2 * 26) / 4, 5); // 14 cm, against 10 with equal weights
+    expect(blend(sunday, 'snowfall', EQUAL)[0]).toBeCloseTo(10, 5);
+    expect(past).toBe(2);
+  });
+
+  it('is null in an hour no model has', () => {
+    const empty: SpotSeries = { id: 'x', times: ['2026-11-29T06:00Z'], values: { icon_d2: { snowfall: [null] } } };
+    expect(blend(empty, 'snowfall', DEFAULT_SCORING)[0]).toBeNull();
   });
 });
 

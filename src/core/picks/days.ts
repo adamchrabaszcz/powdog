@@ -82,11 +82,11 @@ export function snowWaterFallbacks(series: SpotSeries): string[] {
     .map((m) => `${series.id}: snow water from ${m} worked out from snowfall / ${OPEN_METEO_SNOW_CM_PER_MM}`);
 }
 
-/** The models averaged into the hourly input the snowpack takes. */
-export function weatherHours(series: SpotSeries): WeatherHour[] {
+/** The models blended (weighted, #39) into the hourly input the snowpack takes. */
+export function weatherHours(series: SpotSeries, s: ScoringSettings = DEFAULT_SCORING): WeatherHour[] {
   const vars = ['temperature_2m', 'snowfall_water_equivalent', 'rain', 'wind_speed_10m'] as const;
   const withWater = withSnowWater(series);
-  const [temp, snow, rain, wind] = vars.map((v) => blend(withWater, v));
+  const [temp, snow, rain, wind] = vars.map((v) => blend(withWater, v, s));
   return series.times.map((time, i) => ({
     time,
     temperatureC: temp![i] ?? null,
@@ -113,7 +113,7 @@ export function forecastDates(local: LocalHour[], nowIso: string, count: number,
 export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
   const local = localise(series.times, s);
   const water = withSnowWater(series);
-  const hours = weatherHours(water);
+  const hours = weatherHours(water, s);
   const snow = hours.map((h) => h.snowWaterMm);
   return dates.flatMap((date) => {
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);

@@ -15,7 +15,7 @@ export type Confidence = 'high' | 'medium' | 'low';
  */
 export type AvalancheLevel = number | null | 'unknown';
 
-/** Weather in the daytime window (08:00–16:00 local), models averaged. null where no model had a value. */
+/** Weather in the daytime window (08:00–16:00 local), models blended. null where no model had a value. */
 export interface DaytimeWeather {
   windMaxKmh: number | null;
   gustMaxKmh: number | null;
