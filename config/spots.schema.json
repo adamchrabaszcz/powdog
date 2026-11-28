@@ -18,7 +18,7 @@
     "spot": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "country", "range", "lat", "lon", "topElevationM", "baseElevationM", "lifts", "avalanche", "dogs", "webcams"],
+      "required": ["id", "name", "country", "range", "lat", "lon", "topElevationM", "baseElevationM", "lifts", "avalanche", "dogs", "ground", "webcams"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "Stable key, lowercase with hyphens; never reused." },
         "name": { "type": "string", "minLength": 1 },
@@ -45,6 +45,10 @@
           ]
         },
         "dogs": { "enum": ["allowed", "leash", "banned", "unknown"], "description": "Dog rules for the riding area (national parks differ)." },
+        "ground": {
+          "enum": ["grassy", "mixed", "rocky", "glacier"],
+          "description": "What's under the snow where you'd tour and ride: grassy runs or meadows, mixed (some stones, dwarf pine), rocky (boulders, scree, karst), glacier. Each has its own minimum depth (config/scoring.json)."
+        },
         "webcams": { "type": "array", "items": { "type": "string", "pattern": "^https://[^\\s]+$" } },
         "verify": {
           "type": "array",

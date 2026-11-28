@@ -1,7 +1,7 @@
 // Splitboard touring (rule 6): deep light snow, sun, little ridge wind, a sound snowpack;
 // avalanche danger weighs heavily.
 
-import { add, avalancheNote, exclude, fraction, knownLevel, missingLevelReason, note, sunniness, type Tally, tally } from './parts.ts';
+import { add, avalancheNote, exclude, fraction, groundRule, knownLevel, missingLevelReason, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -15,6 +15,7 @@ export function scoreSplitboard(d: SpotDay, s: ScoringSettings): Tally {
   if (level !== null && level >= c.avalancheExcludeFromLevel) {
     exclude(t, `avalanche danger ${level}: not a touring day`);
   }
+  groundRule(t, d, s);
 
   add(t, c.weights.newSnow * fraction(p.newSnow72hCm, c.newSnowFullCm), `${p.newSnow72hCm} cm new in 72 h`);
   if (p.newSnowQuality) add(t, c.weights.quality * s.quality[p.newSnowQuality], `new snow is ${p.newSnowQuality}`);
