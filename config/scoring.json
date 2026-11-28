@@ -2,7 +2,13 @@
   "daytime": { "fromHour": 8, "toHour": 16, "timeZone": "Europe/Warsaw" },
   "modelWeights": { "snowfall_water_equivalent": { "icon_d2": 2 }, "rain": { "icon_d2": 2 } },
   "quality": { "light": 1, "medium": 0.7, "heavy": 0.4 },
-  "confidence": { "highBelowSpreadMm": 7, "lowFromSpreadMm": 29 },
+  "confidence": {
+    "highBelowSpreadMm": 7,
+    "lowFromSpreadMm": 29,
+    "depthMediumFromSpreadCm": 10,
+    "depthLowFromSpreadCm": 25,
+    "depthOffMedianCm": 15
+  },
   "lift": {
     "weights": { "newSnow": 50, "quality": 15, "base": 20, "visibility": 10, "weekday": 5 },
     "newSnowFullCm": 30,

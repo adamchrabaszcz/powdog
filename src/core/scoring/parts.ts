@@ -42,6 +42,32 @@ export function confidenceOf(snowSpreadMm: number | null, s: ScoringSettings): C
   return snowSpreadMm >= s.confidence.lowFromSpreadMm ? 'low' : 'medium';
 }
 
+const RANK: Record<Confidence, number> = { high: 2, medium: 1, low: 0 };
+/** The less certain of two confidences. */
+export const worse = (a: Confidence, b: Confidence): Confidence => (RANK[a] <= RANK[b] ? a : b);
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+};
+
+/**
+ * The depth check (#40): how far apart the models' own snow on the ground is, and how far our snowpack
+ * is from their median. No models, no check. The reason names the range and ours, in cm.
+ */
+export function depthConfidence(oursCm: number, modelsCm: number[], s: ScoringSettings): { confidence: Confidence; reason: string | null } {
+  if (modelsCm.length === 0) return { confidence: 'high', reason: null };
+  const c = s.confidence;
+  const lo = Math.min(...modelsCm);
+  const hi = Math.max(...modelsCm);
+  const spread = hi - lo;
+  let confidence: Confidence = spread >= c.depthLowFromSpreadCm ? 'low' : spread >= c.depthMediumFromSpreadCm ? 'medium' : 'high';
+  if (Math.abs(oursCm - median(modelsCm)) >= c.depthOffMedianCm) confidence = worse(confidence, 'medium');
+  const range = lo === hi ? `${Math.round(lo)} cm` : `${Math.round(lo)}–${Math.round(hi)} cm`;
+  return { confidence, reason: confidence === 'high' ? null : `snow on the ground uncertain: models say ${range}, ours ${oursCm} cm` };
+}
+
 /** How sunny the day is, 0–1, from mean cloud; unknown counts as half. */
 export const sunniness = (cloudPct: number | null) => (cloudPct === null ? 0.5 : 1 - fraction(cloudPct, 100));
 

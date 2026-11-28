@@ -25,6 +25,12 @@ describe('config/scoring.json', () => {
     }
   });
 
+  it('has the confidence thresholds in order: low starts above medium', () => {
+    const c = scoringJson.confidence;
+    expect(c.lowFromSpreadMm).toBeGreaterThan(c.highBelowSpreadMm);
+    expect(c.depthLowFromSpreadCm).toBeGreaterThan(c.depthMediumFromSpreadCm);
+  });
+
   it('has the best days after a storm as a real range', () => {
     const { from, until } = scoringJson.dog.bestDaysAfterStorm;
     expect(until).toBeGreaterThan(from);

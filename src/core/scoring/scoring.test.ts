@@ -21,6 +21,7 @@ const day = (id: string, over: Partial<Omit<SpotDay, 'spot'>> & { spot?: Partial
   hoursSinceSnowfall: null,
   avalancheLevel: 2,
   snowSpreadMm: 2,
+  modelDepthsCm: [],
   ...over,
   spot: { id, name: id, lifts: true, dogs: 'leash', ...over.spot },
   snowpack: over.snowpack ?? snowpack(),
@@ -190,6 +191,41 @@ describe('ranking and settings', () => {
     expect(scoreDay(day('a', { snowSpreadMm: 12 }), 'lift').confidence).toBe('medium');
     expect(scoreDay(day('a', { snowSpreadMm: 30 }), 'lift').confidence).toBe('low');
     expect(scoreDay(day('a', { snowSpreadMm: null }), 'lift').confidence).toBe('low');
+  });
+
+  describe('depth check (#40)', () => {
+    const at = (oursCm: number, modelDepthsCm: number[]) => day('a', { snowpack: snowpack({ depthCm: oursCm }), modelDepthsCm });
+
+    it.each([
+      ['no model depths: no check', 10, [], 'high'],
+      ['models agree with ours', 30, [31, 32, 28], 'high'],
+      ['models 10 cm apart', 20, [15, 25], 'medium'],
+      ['models 25 cm apart', 20, [5, 30], 'low'],
+      ['a model at 0 counts', 12, [0, 18, 15], 'medium'],
+      ['ours far from the models that agree', 10, [30, 32, 28], 'medium'],
+    ] as const)('%s', (_label, ours, models, expected) => {
+      expect(scoreDay(at(ours, [...models]), 'lift').confidence).toBe(expected);
+    });
+
+    it('takes the worse of the snowfall spread and the depth check', () => {
+      expect(scoreDay(day('a', { snowSpreadMm: 30, modelDepthsCm: [60, 60] }), 'lift').confidence).toBe('low');
+      expect(scoreDay(day('a', { snowSpreadMm: 2, modelDepthsCm: [5, 40] }), 'lift').confidence).toBe('low');
+    });
+
+    it('says why, in cm, on Sunday 29 Nov at Praděd: ours 9.5 cm, models 17 / 4 / 26 cm', () => {
+      const s = scoreDay(at(9.5, [17, 4, 26]), 'splitboard');
+      expect(s.confidence).toBe('medium');
+      expect(s.confidenceWhy).toBe('snow on the ground uncertain: models say 4–26 cm, ours 9.5 cm');
+      expect(s.reasons[0]).toMatch(/avalanche/); // the avalanche note stays first
+      expect(scoreDay(at(30, [31, 32]), 'splitboard').confidenceWhy).toBeNull();
+    });
+
+    it('never changes the score or the ranking', () => {
+      const days = [day('deep', { modelDepthsCm: [0, 60] }), day('thin', { snowpack: snowpack({ depthCm: 20 }) })];
+      const withCheck = rank(days, 'lift');
+      const without = rank(days.map((d) => ({ ...d, modelDepthsCm: [] })), 'lift');
+      expect(withCheck.map((x) => [x.spotId, x.score])).toEqual(without.map((x) => [x.spotId, x.score]));
+    });
   });
 
   it('takes settings, so weights can be tuned without editing code', () => {

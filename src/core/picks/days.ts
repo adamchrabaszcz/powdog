@@ -16,7 +16,7 @@ import {
 } from '../scoring/index.ts';
 import { buildSnowpack, type WeatherHour } from '../snowpack/index.ts';
 import type { Spot } from '../spots.ts';
-import { OPEN_METEO_SNOW_CM_PER_MM, snowfallCmToWaterMm } from '../units.ts';
+import { OPEN_METEO_SNOW_CM_PER_MM, metresToCm, snowfallCmToWaterMm } from '../units.ts';
 
 export const PICKS_VARIABLES: Variable[] = [
   'snowfall',
@@ -26,6 +26,7 @@ export const PICKS_VARIABLES: Variable[] = [
   'wind_speed_10m',
   'wind_gusts_10m',
   'cloud_cover',
+  'snow_depth',
 ];
 export const PICKS_MODELS: Model[] = ['ecmwf_ifs025', 'gfs_seamless', 'icon_d2'];
 /**
@@ -96,6 +97,14 @@ export function weatherHours(series: SpotSeries, s: ScoringSettings = DEFAULT_SC
   }));
 }
 
+/** Each model's own snow on the ground at hour `i`, cm (#40); a model without a value is left out, a 0 counts. */
+export function modelDepthsCm(series: SpotSeries, i: number): number[] {
+  return (Object.keys(series.values) as Model[]).flatMap((m) => {
+    const metres = series.values[m]?.snow_depth?.[i];
+    return typeof metres === 'number' ? [metresToCm(metres)] : [];
+  });
+}
+
 /** Hours from the last snowing hour before `morning` to `morning`; null if it didn't snow in the series. */
 export function hoursSinceSnowfall(snowWaterMm: (number | null)[], morning: number): number | null {
   for (let i = morning - 1; i >= 0; i--) if ((snowWaterMm[i] ?? 0) >= SNOWING_MM_PER_HOUR) return morning - i;
@@ -126,6 +135,7 @@ export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: Sco
       hoursSinceSnowfall: hoursSinceSnowfall(snow, morning),
       daytime: daytimeWeather(series, local, date, s),
       snowSpreadMm: snowSpreadMm(water, local, date, s),
+      modelDepthsCm: modelDepthsCm(series, morning),
       avalancheLevel: avalancheFor(spot),
     }];
   });

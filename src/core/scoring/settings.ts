@@ -17,8 +17,17 @@ export interface ScoringSettings {
   /**
    * Models' spread on the snow water of the 72 h up to 08:00, mm: below `highBelowSpreadMm` is high
    * confidence, from `lowFromSpreadMm` low. 7 and 29 mm are the earlier 5 and 20 cm of Open-Meteo snowfall (#46).
+   * The depth check (#40) compares the models' own snow on the ground at 08:00, cm: their spread from
+   * `depthMediumFromSpreadCm` is at most medium, from `depthLowFromSpreadCm` low; ours this far or more
+   * from their median (`depthOffMedianCm`) is at most medium. Confidence is the worse of the two checks.
    */
-  confidence: { highBelowSpreadMm: number; lowFromSpreadMm: number };
+  confidence: {
+    highBelowSpreadMm: number;
+    lowFromSpreadMm: number;
+    depthMediumFromSpreadCm: number;
+    depthLowFromSpreadCm: number;
+    depthOffMedianCm: number;
+  };
   lift: {
     weights: { newSnow: number; quality: number; base: number; visibility: number; weekday: number };
     newSnowFullCm: number;
