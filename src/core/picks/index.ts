@@ -1,5 +1,6 @@
 // The local picks pipeline (#36): data in, ranked picks out. The command in src/cli/ does the fetch.
 
+import type { HomeBase } from '../drive.ts';
 import type { SpotSeries } from '../open-meteo.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings, localise, rank } from '../scoring/index.ts';
 import type { Spot } from '../spots.ts';
@@ -28,14 +29,15 @@ export type { PicksReport } from './report.ts';
 export function picks(
   spots: Spot[],
   series: SpotSeries[],
-  opts: { now: string; days: number; top: number; problems: string[] },
+  opts: { now: string; days: number; top: number; problems: string[]; home?: HomeBase | null },
   s: ScoringSettings = DEFAULT_SCORING,
 ): PicksReport {
   const byId = new Map(series.map((x) => [x.id, x]));
   const withData = spots.filter((spot) => byId.has(spot.id));
   const first = series[0];
   const dates = first ? forecastDates(localise(first.times, s), opts.now, opts.days, s) : [];
-  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s));
+  const home = opts.home ?? null;
+  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s, home));
 
   const ranked = Object.fromEntries(
     MODES.map((mode) => [mode, Object.fromEntries(dates.map((date) => [date, rank(days.filter((d) => d.date === date), mode, s)]))]),
@@ -49,5 +51,6 @@ export function picks(
     ranked,
     problems: [...opts.problems, ...derived, ...missing],
     top: opts.top,
+    homeBase: home !== null,
   };
 }

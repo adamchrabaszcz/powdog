@@ -12,6 +12,8 @@ export interface PicksReport {
   ranked: Record<Mode, Record<string, Score[]>>;
   problems: string[];
   top: number;
+  /** Whether a home base was given, so dog mode could limit the drive (#43). */
+  homeBase: boolean;
 }
 
 const MODE_TITLES: Record<Mode, string> = { lift: 'LIFT POWDER', splitboard: 'SPLITBOARD', dog: 'SPLITBOARD WITH THE DOG' };
@@ -25,6 +27,9 @@ export function formatPicks(r: PicksReport): string {
   const out: string[] = [
     `powdog picks · ${r.generatedAt.slice(0, 16).replace('T', ' ')} UTC · Open-Meteo (ECMWF, GFS, ICON-D2) · ${Object.keys(r.spotNames).length} spots`,
     'Avalanche levels are not read yet (step 2): where a bulletin exists, check it yourself before going.',
+    r.homeBase
+      ? 'Drive times are estimates from your home base (straight line, not a route).'
+      : 'No home base (config/home.local.json): the dog’s drive limit is off.',
   ];
   for (const mode of Object.keys(MODE_TITLES) as Mode[]) {
     out.push('', MODE_TITLES[mode]);

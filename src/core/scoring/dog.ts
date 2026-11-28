@@ -19,6 +19,8 @@ export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
   note(t, avalancheNote(d.avalancheLevel));
 
   if (d.spot.dogs === 'banned') exclude(t, 'dogs are not allowed here', { fact: true });
+  // Dog days are short trips (#43); a judgement call, so a far spot can still be a near miss.
+  if (d.driveHours !== null && d.driveHours > c.maxDriveHours) exclude(t, `about ${d.driveHours} h drive: too far for a dog day`);
   const level = knownLevel(d.avalancheLevel);
   if (level !== null && level > g.maxAvalancheLevel) exclude(t, `avalanche danger ${level}: too high for the dog`);
   if (w.cloudMeanPct === null) exclude(t, 'no cloud data: can’t confirm a sunny day');
