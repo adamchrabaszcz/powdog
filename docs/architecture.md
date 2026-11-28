@@ -7,16 +7,18 @@ Keep this to what a newcomer needs before changing something: the parts, where e
 ## The parts (planned)
 
 ```
-GitHub Actions, 4× a day ─► collector (Node, the same core as `npm run picks`; ADR 0012)
+GitHub Actions, 4× a day ─► collect(): the same core as `npm run picks`, no personal data, no Cloudflare token (ADR 0012)
                    ├─ Open-Meteo: forecast, ensemble, past weather, pressure levels (batched, summit elevation)
                    ├─ EAWS feed: avalanche danger per region
-                   ├─ core: snowpack model, front detection, shared scoring per riding mode (no personal data)
-                   ├─ AI digest, once or twice a day (Workers AI, REST API)
-                   ├─ KV (REST API): the latest shared result and the alerts already sent
-                   ├─ D1 (REST API): forecast history
-                   └─ ntfy: notifications when something crosses a threshold, per user
-Worker: fetch()   ─► /api/latest.json: shared result + the user's personal step (behind Cloudflare Access)
-                    D1: users, home base and drive times, favourites, trips, ratings
+                   ├─ core: snowpack model, front detection, shared scoring per riding mode
+                   └─ one signed POST ─► Worker /api/ingest
+Worker /api/ingest ─► store(): checks the signature and the run, then
+                   ├─ KV: the latest shared result and the alerts already sent
+                   ├─ D1: forecast history (one lean row per spot and run)
+                   ├─ personal step per user, then ntfy notifications
+                   └─ AI digest, once or twice a day (Workers AI)
+Worker: fetch()   ─► /api/latest.json: shared result + the user's personal step, marked out of date after 8 h (behind Cloudflare Access)
+                    D1: users, home base, favourites, trips, ratings
 Static assets     ─► the dashboard (behind Cloudflare Access)
 macOS             ─► a SwiftBar script that reads /api/latest.json
 ```

@@ -3,7 +3,7 @@
 One file per decision that is costly to reverse, or that people will ask "why?" about. `docs/architecture.md` says what the code does; these say why.
 
 - **Name:** `NNNN-decision-title.md`, numbered in order; numbers are never reused.
-- **Never deleted.** A changed decision gets a new record, and the old one's status becomes `Superseded by NNNN`.
+- **Never deleted.** A changed decision gets a new record, and the old one's status becomes `Superseded by NNNN`; a record that only changes part of an older one says `Amends: NNNN`, and the older one's status gets `amended by NNNN`.
 - **Short:** a page at most, written in the pull request that makes the decision.
 
 ## Template
@@ -11,7 +11,7 @@ One file per decision that is costly to reverse, or that people will ask "why?" 
 ```markdown
 # NNNN. Decision title
 
-- Status: Proposed | Accepted | Superseded by NNNN
+- Status: Proposed | Accepted | Accepted, amended by NNNN | Superseded by NNNN
 - Date: YYYY-MM-DD
 
 ## Context
@@ -37,4 +37,4 @@ What becomes easier, what becomes harder, what we now have to keep doing.
 - [0009. Ready for more users from day one](0009-multi-user-ready.md)
 - [0010. Portability and growth](0010-portability-and-growth.md)
 - [0011. Modular code that follows SOLID](0011-modular-solid-code.md)
-- [0012. The collector runs on GitHub Actions; the Worker serves](0012-collector-on-github-actions.md)
+- [0012. The collector runs on GitHub Actions; the Worker stores and serves](0012-collector-on-github-actions.md)
