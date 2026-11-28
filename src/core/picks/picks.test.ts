@@ -109,7 +109,7 @@ describe('model weights in the ranking (#39)', () => {
   // Two spots, the same cold calm weather. At Praděd only ICON-D2 sees the overnight dump (30 cm, the
   // global models nothing), as in the Sudetes on 28–29 Nov 2026; at Kasprowy every model says 12 cm.
   const times = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
-  const night = (h: number) => h >= 3 * 24 + 22 && h < 4 * 24 + 6; // 28 Nov 22:00Z – 29 Nov 06:00Z, 8 hours
+  const night = (h: number) => h >= 3 * 24 + 14 && h < 4 * 24 + 6; // 28 Nov 14:00Z – 29 Nov 06:00Z, 16 hours
   const flat = (x: number) => times.map(() => x);
   const weather = (snowPerHour: number) => ({
     snowfall: times.map((_, h) => (night(h) ? snowPerHour : 0)),
@@ -120,8 +120,8 @@ describe('model weights in the ranking (#39)', () => {
     cloud_cover: flat(10),
   });
   const synthetic: SpotSeries[] = [
-    { id: 'praded', times, values: { ecmwf_ifs025: weather(0), gfs_seamless: weather(0), icon_d2: weather(30 / 8) } },
-    { id: 'kasprowy-wierch', times, values: { ecmwf_ifs025: weather(1.5), gfs_seamless: weather(1.5), icon_d2: weather(1.5) } },
+    { id: 'praded', times, values: { ecmwf_ifs025: weather(0), gfs_seamless: weather(0), icon_d2: weather(30 / 16) } },
+    { id: 'kasprowy-wierch', times, values: { ecmwf_ifs025: weather(12 / 16), gfs_seamless: weather(12 / 16), icon_d2: weather(12 / 16) } },
   ];
   // Splitboard, not lift: Praděd has no lifts, so lift mode would exclude it whatever the snow.
   const sunday = (s: ScoringSettings) =>
@@ -133,7 +133,7 @@ describe('model weights in the ranking (#39)', () => {
     expect(ranked.some((x) => x.excluded)).toBe(false);
   });
 
-  it('with ICON-D2 at 3×, the dump it sees (18 cm blended) comes first', () => {
+  it('with ICON-D2 at the default 2×, the dump it sees (15 cm blended) comes first', () => {
     const ranked = sunday(DEFAULT_SCORING);
     expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'kasprowy-wierch']);
     expect(ranked.some((x) => x.excluded)).toBe(false);

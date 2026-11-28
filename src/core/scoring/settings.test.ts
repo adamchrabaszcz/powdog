@@ -14,7 +14,9 @@ describe('config/scoring.json', () => {
   });
 
   it('weights only models and variables the picks fetch, each above zero', () => {
-    for (const [variable, models] of Object.entries(scoringJson.modelWeights)) {
+    // Read as plain records: with the default `{}` the JSON's own type has no keys to iterate.
+    const weights: Record<string, Record<string, number>> = scoringJson.modelWeights;
+    for (const [variable, models] of Object.entries(weights)) {
       expect(PICKS_VARIABLES).toContain(variable);
       for (const [model, weight] of Object.entries(models)) {
         expect(PICKS_MODELS).toContain(model);

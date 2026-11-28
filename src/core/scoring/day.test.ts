@@ -36,8 +36,8 @@ describe('blend', () => {
     expect(blend(praded, 'snowfall', EQUAL)[0]).toBeCloseTo((0.49 + 0.42 + 0.28) / 3, 5);
   });
 
-  it('counts ICON-D2 three times for snowfall by default (#39)', () => {
-    expect(blend(praded, 'snowfall', DEFAULT_SCORING)[0]).toBeCloseTo((0.49 + 0.42 + 3 * 0.28) / 5, 5);
+  it('counts ICON-D2 twice for snowfall by default (#39)', () => {
+    expect(blend(praded, 'snowfall', DEFAULT_SCORING)[0]).toBeCloseTo((0.49 + 0.42 + 2 * 0.28) / 4, 5);
   });
 
   it('keeps equal weights for a variable the settings leave out', () => {
@@ -59,7 +59,7 @@ describe('blend', () => {
       values: { ecmwf_ifs025: { snowfall: [0, 0] }, gfs_seamless: { snowfall: [4, 4] }, icon_d2: { snowfall: [26, null] } },
     };
     const [weighted, past] = blend(sunday, 'snowfall', DEFAULT_SCORING);
-    expect(weighted).toBeCloseTo((0 + 4 + 3 * 26) / 5, 5); // 16.4 cm, against 10 with equal weights
+    expect(weighted).toBeCloseTo((0 + 4 + 2 * 26) / 4, 5); // 14 cm, against 10 with equal weights
     expect(blend(sunday, 'snowfall', EQUAL)[0]).toBeCloseTo(10, 5);
     expect(past).toBe(2);
   });
