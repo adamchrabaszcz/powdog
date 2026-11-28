@@ -4,8 +4,8 @@ export interface WeatherHour {
   /** Hour start, ISO 8601 UTC. */
   time: string;
   temperatureC: number | null;
-  /** New snow in this hour, cm. */
-  snowfallCm: number | null;
+  /** New snow in this hour as water, mm; the snowpack works out its depth from the density (#46). */
+  snowWaterMm: number | null;
   /** Liquid rain in this hour, mm. */
   rainMm: number | null;
   windKmh: number | null;

@@ -16,8 +16,17 @@ import {
 } from '../scoring/index.ts';
 import { buildSnowpack, type WeatherHour } from '../snowpack/index.ts';
 import type { Spot } from '../spots.ts';
+import { snowfallCmToWaterMm } from '../units.ts';
 
-export const PICKS_VARIABLES: Variable[] = ['snowfall', 'rain', 'temperature_2m', 'wind_speed_10m', 'wind_gusts_10m', 'cloud_cover'];
+export const PICKS_VARIABLES: Variable[] = [
+  'snowfall',
+  'snowfall_water_equivalent',
+  'rain',
+  'temperature_2m',
+  'wind_speed_10m',
+  'wind_gusts_10m',
+  'cloud_cover',
+];
 export const PICKS_MODELS: Model[] = ['ecmwf_ifs025', 'gfs_seamless', 'icon_d2'];
 /**
  * Past days of weather in the request. Confidence needs at least 3 (the 72 h before 08:00 of day 1,
@@ -26,8 +35,8 @@ export const PICKS_MODELS: Model[] = ['ecmwf_ifs025', 'gfs_seamless', 'icon_d2']
  * 2026-11-28: data from 26–30 September onwards).
  */
 export const PICKS_PAST_DAYS = 60;
-/** An hour with at least this much snow counts as snowing, for "hours since the snowfall", cm. */
-export const SNOWING_CM_PER_HOUR = 0.2;
+/** An hour with at least this much snow water counts as snowing, for "hours since the snowfall", mm (about 0.2 cm in Open-Meteo's terms). */
+export const SNOWING_MM_PER_HOUR = 0.3;
 
 /** One request for every spot, at its summit, with the past days the snowpack and confidence need. */
 export function picksQuery(spots: Spot[], forecastDays = 3): ForecastQuery {
@@ -43,21 +52,42 @@ export function picksQuery(spots: Spot[], forecastDays = 3): ForecastQuery {
 /** Until avalanche bulletins are read (step 2): no bulletin stays null, an existing one is 'unknown'. */
 export const avalancheFor = (spot: Spot): AvalancheLevel => (spot.avalanche === null ? null : 'unknown');
 
+/**
+ * Each model's snow water, mm: `snowfall_water_equivalent` where it has a value, otherwise its
+ * snowfall cm turned back into water (#46). A model missing the variable shows up in the data problems.
+ */
+export function withSnowWater(series: SpotSeries): SpotSeries {
+  const values = Object.fromEntries(
+    Object.entries(series.values).map(([model, v]) => {
+      const water = series.times.map((_, i) => {
+        const swe = v?.snowfall_water_equivalent?.[i];
+        if (typeof swe === 'number') return swe;
+        const cm = v?.snowfall?.[i];
+        return typeof cm === 'number' ? snowfallCmToWaterMm(cm) : null;
+      });
+      return [model, { ...v, snowfall_water_equivalent: water }];
+    }),
+  );
+  return { ...series, values };
+}
+
 /** The models averaged into the hourly input the snowpack takes. */
 export function weatherHours(series: SpotSeries): WeatherHour[] {
-  const [temp, snow, rain, wind] = (['temperature_2m', 'snowfall', 'rain', 'wind_speed_10m'] as const).map((v) => blend(series, v));
+  const vars = ['temperature_2m', 'snowfall_water_equivalent', 'rain', 'wind_speed_10m'] as const;
+  const withWater = withSnowWater(series);
+  const [temp, snow, rain, wind] = vars.map((v) => blend(withWater, v));
   return series.times.map((time, i) => ({
     time,
     temperatureC: temp![i] ?? null,
-    snowfallCm: snow![i] ?? null,
+    snowWaterMm: snow![i] ?? null,
     rainMm: rain![i] ?? null,
     windKmh: wind![i] ?? null,
   }));
 }
 
 /** Hours from the last snowing hour before `morning` to `morning`; null if it didn't snow in the series. */
-export function hoursSinceSnowfall(snowCm: (number | null)[], morning: number): number | null {
-  for (let i = morning - 1; i >= 0; i--) if ((snowCm[i] ?? 0) >= SNOWING_CM_PER_HOUR) return morning - i;
+export function hoursSinceSnowfall(snowWaterMm: (number | null)[], morning: number): number | null {
+  for (let i = morning - 1; i >= 0; i--) if ((snowWaterMm[i] ?? 0) >= SNOWING_MM_PER_HOUR) return morning - i;
   return null;
 }
 
@@ -72,7 +102,7 @@ export function forecastDates(local: LocalHour[], nowIso: string, count: number,
 export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
   const local = localise(series.times, s);
   const hours = weatherHours(series);
-  const snow = hours.map((h) => h.snowfallCm);
+  const snow = hours.map((h) => h.snowWaterMm);
   return dates.flatMap((date) => {
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);
     if (morning < 0) return [];

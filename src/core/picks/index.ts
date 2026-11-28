@@ -6,7 +6,7 @@ import type { Spot } from '../spots.ts';
 import { forecastDates, spotDays } from './days.ts';
 import type { PicksReport } from './report.ts';
 
-export { PICKS_MODELS, PICKS_PAST_DAYS, PICKS_VARIABLES, avalancheFor, forecastDates, hoursSinceSnowfall, picksQuery, spotDays, weatherHours } from './days.ts';
+export { PICKS_MODELS, PICKS_PAST_DAYS, PICKS_VARIABLES, avalancheFor, forecastDates, hoursSinceSnowfall, picksQuery, spotDays, weatherHours, withSnowWater } from './days.ts';
 export { formatPicks } from './report.ts';
 export type { PicksReport } from './report.ts';
 
