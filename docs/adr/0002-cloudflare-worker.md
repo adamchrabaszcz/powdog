@@ -1,6 +1,6 @@
 # 0002. One Cloudflare Worker with static assets
 
-- Status: Accepted
+- Status: Accepted, amended by [0012](0012-collector-on-github-actions.md): the collector runs on GitHub Actions; the Worker serves
 - Date: 2026-11-27
 
 ## Context

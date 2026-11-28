@@ -7,15 +7,16 @@ Keep this to what a newcomer needs before changing something: the parts, where e
 ## The parts (planned)
 
 ```
-Cron, 4× a day ─► Worker: scheduled()   (+ once a day: past weather and ensemble)
+GitHub Actions, 4× a day ─► collector (Node, the same core as `npm run picks`; ADR 0012)
                    ├─ Open-Meteo: forecast, ensemble, past weather, pressure levels (batched, summit elevation)
                    ├─ EAWS feed: avalanche danger per region
-                   ├─ core: snowpack model, front detection, scoring per riding mode
-                   ├─ AI digest, once or twice a day (Workers AI)
-                   ├─ KV: the latest result per user and the alerts already sent
-                   ├─ D1: spot catalogue, forecast history, users, trips, ratings
-                   └─ ntfy: notifications when something crosses a threshold
-Worker: fetch()   ─► /api/latest.json (behind Cloudflare Access)
+                   ├─ core: snowpack model, front detection, shared scoring per riding mode (no personal data)
+                   ├─ AI digest, once or twice a day (Workers AI, REST API)
+                   ├─ KV (REST API): the latest shared result and the alerts already sent
+                   ├─ D1 (REST API): forecast history
+                   └─ ntfy: notifications when something crosses a threshold, per user
+Worker: fetch()   ─► /api/latest.json: shared result + the user's personal step (behind Cloudflare Access)
+                    D1: users, home base and drive times, favourites, trips, ratings
 Static assets     ─► the dashboard (behind Cloudflare Access)
 macOS             ─► a SwiftBar script that reads /api/latest.json
 ```
