@@ -68,6 +68,8 @@ export interface ScoringSettings {
     noBulletinPenalty: number;
     /** Length of the dog's tour window, hours (#42): sun, wind and cold are judged on the sunniest such stretch. */
     windowHours: number;
+    /** Longest drive from the home base for a dog day, hours (#43); farther spots are out. */
+    maxDriveHours: number;
   };
   /**
    * What's under the snow (#41): the least depth, cm, to tour and ride on each kind of ground.
@@ -79,6 +81,8 @@ export interface ScoringSettings {
    * analysis (station reports, satellite); past its horizon its last value is carried forward with our change.
    */
   depth: { liftFrom: Partial<Record<Model, boolean>> };
+  /** The drive-time estimate until real routing (#43): straight-line km × `roadFactor` ÷ `averageKmh`. */
+  drive: { roadFactor: number; averageKmh: number };
 }
 
 export const DEFAULT_SCORING: ScoringSettings = scoringJson;

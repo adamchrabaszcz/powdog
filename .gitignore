@@ -1,4 +1,6 @@
 .DS_Store
 .plan/
+# Personal settings for the local command, e.g. config/home.local.json (ADR 0009): never committed.
+*.local.json
 node_modules/
 .wrangler/

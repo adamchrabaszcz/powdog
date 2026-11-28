@@ -241,7 +241,7 @@ describe('picks and the report', () => {
       avalancheLevel: 'unknown',
       reasons: ['avalanche level not available: check the bulletin before going', 'a', 'b', 'c', 'd', 'e'],
     };
-    const out = formatPicks({ generatedAt: NOW, spotNames: { praded: 'Praděd' }, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': [score] } }, problems: [], top: 3 });
+    const out = formatPicks({ generatedAt: NOW, spotNames: { praded: 'Praděd' }, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': [score] } }, problems: [], top: 3, homeBase: false });
     const line = out.split('\n').find((l) => l.includes('Praděd'))!;
     expect(line).toMatch(/· c · snow on the ground uncertain: models say 4–26 cm, ours 9\.5 cm$/);
     expect(line).not.toContain(' d ');
@@ -278,7 +278,7 @@ describe('picks and the report', () => {
       }),
     ];
     const names = { ramzova: 'Ramzová', 'czarna-gora': 'Czarna Góra', praded: 'Praděd', snieznik: 'Śnieżnik', 'kasprowy-wierch': 'Kasprowy', 'jasna-chopok': 'Jasná' };
-    const text = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': scores } }, problems: [], top: 3 });
+    const text = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': scores } }, problems: [], top: 3, homeBase: false });
     const lines = text.split('\n').filter((l) => /^\s+(\d\.|–) /.test(l));
 
     it('puts the real pick first, then the closest misses by their score without the rule', () => {
@@ -297,7 +297,7 @@ describe('picks and the report', () => {
 
     it('ranks misses on fewer rules first, and names every rule a miss failed (#56 review)', () => {
       expect(nearMisses(scores, 5).map((s) => s.spotId)).toEqual(['praded', 'czarna-gora', 'snieznik', 'jasna-chopok']);
-      const all = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': [scores[5]!] } }, problems: [], top: 1 });
+      const all = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': [scores[5]!] } }, problems: [], top: 1, homeBase: false });
       expect(all).toMatch(/\(76\).*out: -16 °C: too cold for the dog; wind 45 km\/h: too windy for the dog; 80% cloud: not sunny enough · avalanche/);
     });
 
@@ -309,6 +309,18 @@ describe('picks and the report', () => {
     it('adds nothing when the list is already full', () => {
       expect(nearMisses(scores, 0)).toEqual([]);
     });
+  });
+
+  it('passes the drive from a home base into each day, and says in the header whether there is one (#43)', () => {
+    const home = { lat: 49, lon: 18 }; // made up, as in config/home.example.json
+    const withHome = picks(two, series, { now: NOW, days: 1, top: 3, problems: [], home });
+    const praded = withHome.ranked.dog['2026-11-28']!.find((x) => x.spotId === 'praded')!;
+    expect(withHome.homeBase).toBe(true);
+    expect(praded.reasons.join(' ')).not.toMatch(/too far/); // about 2.5 h from the made-up home
+    expect(formatPicks(withHome)).toContain('Drive times are estimates from your home base');
+    expect(formatPicks(report)).toContain('No home base set: the dog’s drive limit is off.');
+    const days = spotDays(two[0]!, series.find((x) => x.id === two[0]!.id)!, ['2026-11-28'], DEFAULT_SCORING, home);
+    expect(days[0]!.driveHours).toBeGreaterThan(0);
   });
 
   it('reports a spot without data instead of skipping it silently', () => {

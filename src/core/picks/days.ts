@@ -16,6 +16,7 @@ import {
   snowSpreadMm,
 } from '../scoring/index.ts';
 import { buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/index.ts';
+import { type HomeBase, driveHours } from '../drive.ts';
 import type { Spot } from '../spots.ts';
 import { OPEN_METEO_SNOW_CM_PER_MM, metresToCm, snowfallCmToWaterMm } from '../units.ts';
 
@@ -144,9 +145,13 @@ export function forecastDates(local: LocalHour[], nowIso: string, count: number,
   return dates.filter((d) => d >= today).slice(0, count);
 }
 
-/** One SpotDay per date: snowpack and snowfall up to 08:00, daytime weather, the models' spread. */
-export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
+/**
+ * One SpotDay per date: snowpack and snowfall up to 08:00, daytime weather, the models' spread, and the
+ * drive from `home` when one is given (#43).
+ */
+export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING, home: HomeBase | null = null): SpotDay[] {
   const local = localise(series.times, s);
+  const drive = home ? driveHours(home, spot, s) : null;
   const water = withSnowWater(series);
   const hours = weatherHours(water, s);
   const snow = hours.map((h) => h.snowWaterMm);
@@ -167,6 +172,7 @@ export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: Sco
       hoursSinceSnowfall: hoursSinceSnowfall(snow, morning),
       daytime: daytimeWeather(series, local, date, s),
       dogWindow: bestWindow(series, local, date, s.dog.windowHours, s),
+      driveHours: drive,
       snowSpreadMm: snowSpreadMm(water, local, date, s),
       modelDepthsCm: modelDepthsCm(series, morning),
       avalancheLevel: avalancheFor(spot),
