@@ -23,6 +23,7 @@ const day = (id: string, over: Partial<Omit<SpotDay, 'spot'>> & { spot?: Partial
   avalancheLevel: 2,
   snowSpreadMm: 2,
   modelDepthsCm: [],
+  dogWindow: null, // dog mode falls back to the daytime weather; tests set a window where it matters (#42)
   ...over,
   spot: { id, name: id, lifts: true, dogs: 'leash', ground: 'grassy', ...over.spot },
   snowpack: over.snowpack ?? snowpack(),
@@ -144,6 +145,34 @@ describe('dog mode', () => {
     const ranked = rank([good('thin', { snowpack: thin }), good('deep')], 'dog');
     expect(ranked.map((x) => x.spotId)).toEqual(['deep', 'thin']);
     expect(ranked.some((x) => x.excluded)).toBe(false);
+  });
+
+  describe('the best sunny stretch, not the daytime average (#42)', () => {
+    // Szrenica-like: 53% cloud on average, but clear 08:00–12:00 and cloudy after.
+    const average = { windMaxKmh: 30, gustMaxKmh: 40, cloudMeanPct: 53, tempMinC: -18 };
+    const morning = { fromHour: 8, toHour: 12, windMaxKmh: 10, gustMaxKmh: 15, cloudMeanPct: 10, tempMinC: -8 };
+    const clearMorning = good('morning', { daytime: average, dogWindow: morning });
+
+    it('takes a sunny morning with a cloudy afternoon, and names the hours', () => {
+      const s = scoreDay(clearMorning, 'dog');
+      expect(s.excluded).toBe(false);
+      expect(s.reasons).toContain('90% sun 08:00–12:00');
+    });
+
+    it('judges wind and cold in the same window: afternoon wind and an early cold dip outside it don’t count', () => {
+      expect(scoreDay(good('a', { daytime: average }), 'dog').excluded).toBe(true); // the whole-day numbers fail
+      expect(scoreDay(clearMorning, 'dog').reasons.join(' ')).not.toMatch(/too windy|too cold/);
+    });
+
+    it('still excludes cloud all day, and says even the best stretch was cloudy', () => {
+      const grey = good('grey', { dogWindow: { ...morning, cloudMeanPct: 70 } });
+      expect(scoreDay(grey, 'dog').reasons[0]).toBe('70% cloud even at its best, 08:00–12:00: not sunny enough');
+    });
+
+    it('ranks a clear morning above a day that is a bit cloudy throughout', () => {
+      const hazy = good('hazy', { dogWindow: { ...morning, cloudMeanPct: 35 } });
+      expect(rank([hazy, clearMorning], 'dog').map((x) => x.spotId)).toEqual(['morning', 'hazy']);
+    });
   });
 
   it('allows the same deep storm once it has settled for 48 hours on a base', () => {

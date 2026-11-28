@@ -66,6 +66,8 @@ export interface ScoringSettings {
     /** Days since the snowfall that score best: from `from` (inclusive) until `until` (exclusive), so 2–4 means days 2 and 3. */
     bestDaysAfterStorm: { from: number; until: number };
     noBulletinPenalty: number;
+    /** Length of the dog's tour window, hours (#42): sun, wind and cold are judged on the sunniest such stretch. */
+    windowHours: number;
   };
   /**
    * What's under the snow (#41): the least depth, cm, to tour and ride on each kind of ground.

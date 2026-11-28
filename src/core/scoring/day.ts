@@ -4,7 +4,7 @@
 
 import type { Model, SpotSeries, Variable } from '../open-meteo.ts';
 import type { ScoringSettings } from './settings.ts';
-import type { DaytimeWeather } from './types.ts';
+import type { DaytimeWeather, DogWindow } from './types.ts';
 
 type Values = (number | null)[];
 
@@ -93,6 +93,34 @@ export function daytimeWeather(series: SpotSeries, local: LocalHour[], date: str
     gustMaxKmh: max(pick(blend(series, 'wind_gusts_10m', s), idx)),
     cloudMeanPct: mean(pick(blend(series, 'cloud_cover', s), idx)),
     tempMinC: min(pick(blend(series, 'temperature_2m', s), idx)),
+  };
+}
+
+/**
+ * The sunniest `hours` in a row inside the daytime window (#42), with their wind, gusts and lowest
+ * temperature, so a clear morning isn't averaged away by a cloudy afternoon. Ties go to the earlier
+ * window; a day shorter than `hours` is one window. null when no hour has cloud data.
+ */
+export function bestWindow(series: SpotSeries, local: LocalHour[], date: string, hours: number, s: ScoringSettings): DogWindow | null {
+  const idx = daytimeHours(local, date, s);
+  if (idx.length === 0) return null;
+  const [wind, gust, cloud, temp] = (['wind_speed_10m', 'wind_gusts_10m', 'cloud_cover', 'temperature_2m'] as const).map((v) => blend(series, v, s));
+  const n = Math.min(hours, idx.length);
+  let best: { at: number; cloud: number } | null = null;
+  for (let k = 0; k + n <= idx.length; k++) {
+    const c = mean(pick(cloud!, idx.slice(k, k + n)));
+    if (c !== null && (best === null || c < best.cloud)) best = { at: k, cloud: c };
+  }
+  if (best === null) return null;
+  const w = idx.slice(best.at, best.at + n);
+  const fromHour = local[w[0]!]!.hour;
+  return {
+    fromHour,
+    toHour: fromHour + n,
+    cloudMeanPct: best.cloud,
+    windMaxKmh: max(pick(wind!, w)),
+    gustMaxKmh: max(pick(gust!, w)),
+    tempMinC: min(pick(temp!, w)),
   };
 }
 

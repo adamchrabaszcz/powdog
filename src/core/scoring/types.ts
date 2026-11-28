@@ -24,6 +24,14 @@ export interface DaytimeWeather {
   tempMinC: number | null;
 }
 
+/** The dog's best stretch of the day (#42): the sunniest `windowHours` in a row, local hours, and its weather. */
+export interface DogWindow extends DaytimeWeather {
+  /** Local hour the window starts, e.g. 8 for 08:00. */
+  fromHour: number;
+  /** Local hour it ends, e.g. 12 for 12:00. */
+  toHour: number;
+}
+
 /** Everything scoring needs about one spot on one day. Built by the pipeline; scoring only reads it. */
 export interface SpotDay {
   spot: { id: string; name: string; lifts: boolean; dogs: DogRule; ground: Ground };
@@ -36,6 +44,8 @@ export interface SpotDay {
   /** Hours since the last snowfall worth counting at 08:00, or null if none in the window. */
   hoursSinceSnowfall: number | null;
   daytime: DaytimeWeather;
+  /** The dog's sunniest stretch of the day and its weather (#42); null when no hour has cloud data. */
+  dogWindow: DogWindow | null;
   /**
    * How far apart the models are on the snow the score counts: the 72 h up to 08:00 that morning,
    * max − min of their snow water totals, mm. null when fewer than two models cover that window.

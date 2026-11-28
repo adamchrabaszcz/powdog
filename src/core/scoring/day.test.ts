@@ -4,6 +4,7 @@ import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-mete
 import {
   DEFAULT_SCORING,
   type ScoringSettings,
+  bestWindow,
   blend,
   daytimeHours,
   daytimeWeather,
@@ -86,6 +87,39 @@ describe('blend', () => {
   it('is null in an hour no model has', () => {
     const empty: SpotSeries = { id: 'x', times: ['2026-11-29T06:00Z'], values: { icon_d2: { snowfall: [null] } } };
     expect(blend(empty, 'snowfall', DEFAULT_SCORING)[0]).toBeNull();
+  });
+});
+
+describe('bestWindow: the dog’s sunniest stretch (#42)', () => {
+  // Sun 29 Nov 2026, UTC hours 0–23; local (UTC+1) 08:00–16:00 is UTC 07–14.
+  const times = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(2026, 10, 29, i)).toISOString());
+  const local = localise(times, DEFAULT_SCORING);
+  const byLocalHour = (f: (localHour: number) => number) => times.map((_, i) => f(i + 1));
+  const day = (cloud: (h: number) => number, wind: (h: number) => number = () => 10, temp: (h: number) => number = () => -8): SpotSeries => ({
+    id: 'x',
+    times,
+    values: { icon_d2: { cloud_cover: byLocalHour(cloud), wind_speed_10m: byLocalHour(wind), wind_gusts_10m: byLocalHour(wind), temperature_2m: byLocalHour(temp) } },
+  });
+
+  it('finds a clear morning before a cloudy afternoon, like Szrenica on Sunday', () => {
+    const w = bestWindow(day((h) => (h < 12 ? 10 : 90)), local, '2026-11-29', 4, DEFAULT_SCORING);
+    expect(w).toEqual({ fromHour: 8, toHour: 12, cloudMeanPct: 10, windMaxKmh: 10, gustMaxKmh: 10, tempMinC: -8 });
+  });
+
+  it('judges wind and cold inside the window only', () => {
+    const w = bestWindow(day((h) => (h < 12 ? 10 : 90), (h) => (h >= 13 ? 50 : 10), (h) => (h >= 14 ? -20 : -8)), local, '2026-11-29', 4, DEFAULT_SCORING);
+    expect(w?.windMaxKmh).toBe(10);
+    expect(w?.tempMinC).toBe(-8);
+  });
+
+  it('finds an afternoon clearing too, and takes the earlier of equal windows', () => {
+    expect(bestWindow(day((h) => (h >= 12 ? 0 : 80)), local, '2026-11-29', 4, DEFAULT_SCORING)?.fromHour).toBe(12);
+    expect(bestWindow(day(() => 30), local, '2026-11-29', 4, DEFAULT_SCORING)?.fromHour).toBe(8);
+  });
+
+  it('is null without cloud data', () => {
+    const none: SpotSeries = { id: 'x', times, values: { icon_d2: { cloud_cover: times.map(() => null) } } };
+    expect(bestWindow(none, local, '2026-11-29', 4, DEFAULT_SCORING)).toBeNull();
   });
 });
 
