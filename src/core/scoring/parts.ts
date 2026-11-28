@@ -36,10 +36,10 @@ export function result(t: Tally): { score: number; excluded: boolean; reasons: s
 }
 
 /** From the models' spread on the snow the score counts (see day.ts). */
-export function confidenceOf(snowSpreadCm: number | null, s: ScoringSettings): Confidence {
-  if (snowSpreadCm === null) return 'low';
-  if (snowSpreadCm < s.confidence.highBelowSpreadCm) return 'high';
-  return snowSpreadCm >= s.confidence.lowFromSpreadCm ? 'low' : 'medium';
+export function confidenceOf(snowSpreadMm: number | null, s: ScoringSettings): Confidence {
+  if (snowSpreadMm === null) return 'low';
+  if (snowSpreadMm < s.confidence.highBelowSpreadMm) return 'high';
+  return snowSpreadMm >= s.confidence.lowFromSpreadMm ? 'low' : 'medium';
 }
 
 /** How sunny the day is, 0–1, from mean cloud; unknown counts as half. */

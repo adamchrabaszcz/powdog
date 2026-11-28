@@ -14,8 +14,11 @@ export interface ScoringSettings {
   modelWeights: Partial<Record<Variable, Partial<Record<Model, number>>>>;
   /** How good each new-snow quality is, 0–1. */
   quality: Record<Quality, number>;
-  /** Models' spread on the snow of the 72 h up to 08:00: below `highBelowSpreadCm` is high confidence, from `lowFromSpreadCm` low. */
-  confidence: { highBelowSpreadCm: number; lowFromSpreadCm: number };
+  /**
+   * Models' spread on the snow water of the 72 h up to 08:00, mm: below `highBelowSpreadMm` is high
+   * confidence, from `lowFromSpreadMm` low. 7 and 29 mm are the earlier 5 and 20 cm of Open-Meteo snowfall (#46).
+   */
+  confidence: { highBelowSpreadMm: number; lowFromSpreadMm: number };
   lift: {
     weights: { newSnow: number; quality: number; base: number; visibility: number; weekday: number };
     newSnowFullCm: number;

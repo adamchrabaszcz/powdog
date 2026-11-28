@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../../config/spots.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
-import { type ScoringSettings, localise, DEFAULT_SCORING } from '../scoring/index.ts';
+import { type ScoringSettings, localise, DEFAULT_SCORING, snowSpreadMm } from '../scoring/index.ts';
 import type { Catalogue } from '../spots.ts';
 import {
   PICKS_MODELS,
@@ -14,7 +14,9 @@ import {
   hoursSinceSnowfall,
   picks,
   picksQuery,
+  snowWaterFallbacks,
   spotDays,
+  withSnowWater,
 } from './index.ts';
 import { summariseProblems, whyNothing } from './summary.ts';
 
@@ -49,7 +51,7 @@ describe('spotDays on real data', () => {
   });
 
   it('gives day 1 a real confidence spread, thanks to the past days (#37 review)', () => {
-    expect(days[0]!.snowSpreadCm).not.toBeNull();
+    expect(days[0]!.snowSpreadMm).not.toBeNull();
   });
 
   it('builds the snowpack and weather for each day', () => {
@@ -75,6 +77,75 @@ describe('hoursSinceSnowfall', () => {
   });
   it('is null when it did not snow in the series', () => {
     expect(hoursSinceSnowfall([0, null, 0], 3)).toBeNull();
+  });
+});
+
+describe('snow water (#46)', () => {
+  const times = ['2026-11-29T05:00Z', '2026-11-29T06:00Z', '2026-11-29T07:00Z'];
+
+  it("takes each model's snowfall water equivalent, and its snowfall cm turned back into water where that is missing", () => {
+    const s = withSnowWater({
+      id: 'x',
+      times,
+      values: {
+        icon_d2: { snowfall: [0.63, 0.7, null], snowfall_water_equivalent: [0.9, null, null] },
+        ecmwf_ifs025: { snowfall: [0.35, 0, 1.4] }, // no water equivalent at all
+      },
+    });
+    expect(s.values.icon_d2!.snowfall_water_equivalent).toEqual([0.9, 1, null]);
+    expect(s.values.ecmwf_ifs025!.snowfall_water_equivalent).toEqual([0.5, 0, 2]);
+  });
+
+  it('says in the data problems where the snow water was worked out from cm (#48 review)', () => {
+    const lines = snowWaterFallbacks({
+      id: 'x',
+      times,
+      values: {
+        icon_d2: { snowfall: [0.63, 0.7, null], snowfall_water_equivalent: [0.9, null, null] }, // has water: fine
+        ecmwf_ifs025: { snowfall: [0.35, 0, 1.4] }, // water never came
+        gfs_seamless: { snowfall: [null, null, null] }, // nothing at all: the parser already reports it
+      },
+    });
+    expect(lines).toEqual(['x: snow water from ecmwf_ifs025 worked out from snowfall / 0.7']);
+  });
+
+  it('counts a model that sends only snow water in the confidence spread (#48 review)', () => {
+    const local = localise(hrs, DEFAULT_SCORING);
+    const series: SpotSeries = {
+      id: 'x',
+      times: hrs,
+      values: { ecmwf_ifs025: { snowfall_water_equivalent: flat(0.5) }, gfs_seamless: { snowfall: flat(0) } },
+    };
+    // 72 h × 0.5 mm against nothing: without the water-only model there would be one model and no spread.
+    expect(snowSpreadMm(withSnowWater(series), local, '2026-11-29', DEFAULT_SCORING)).toBe(36);
+  });
+
+  // Twelve hours of snow before Sunday. Praděd: 0.7 cm/h at −10 °C (1 mm of water an hour, 60 kg/m³).
+  // Kasprowy: 1.4 cm/h at −3 °C (2 mm, 120 kg/m³). Reading Open-Meteo's cm as depth gave 8.4 cm of light
+  // snow against 16.8 cm of medium, so Kasprowy won; as water both get 20 cm, and the lighter snow wins.
+  const hrs = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
+  const storm = (h: number) => h >= 3 * 24 + 18 && h < 4 * 24 + 6; // 28 Nov 18:00Z – 29 Nov 06:00Z
+  const flat = (x: number) => hrs.map(() => x);
+  const weather = (cmPerHour: number, tempC: number) => ({
+    snowfall: hrs.map((_, h) => (storm(h) ? cmPerHour : 0)),
+    snowfall_water_equivalent: hrs.map((_, h) => (storm(h) ? cmPerHour / 0.7 : 0)),
+    rain: flat(0),
+    temperature_2m: flat(tempC),
+    wind_speed_10m: flat(5),
+    wind_gusts_10m: flat(10),
+    cloud_cover: flat(10),
+  });
+  const model = (w: ReturnType<typeof weather>) => ({ ecmwf_ifs025: w, gfs_seamless: w, icon_d2: w });
+  const synthetic: SpotSeries[] = [
+    { id: 'praded', times: hrs, values: model(weather(0.7, -10)) },
+    { id: 'kasprowy-wierch', times: hrs, values: model(weather(1.4, -3)) },
+  ];
+
+  it('ranks cold powder above denser snow that Open-Meteo calls twice the cm', () => {
+    // Splitboard: Praděd has no lifts, so lift mode would exclude it whatever the snow.
+    const ranked = picks(two, synthetic, { now: NOW, days: 2, top: 3, problems: [] }).ranked.splitboard['2026-11-29']!;
+    expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'kasprowy-wierch']);
+    expect(ranked.some((x) => x.excluded)).toBe(false);
   });
 });
 
@@ -106,8 +177,9 @@ describe('picks and the report', () => {
 });
 
 describe('model weights in the ranking (#39)', () => {
-  // Two spots, the same cold calm weather. At Praděd only ICON-D2 sees the overnight dump (30 cm, the
-  // global models nothing), as in the Sudetes on 28–29 Nov 2026; at Kasprowy every model says 12 cm.
+  // Two spots, the same cold calm weather. At Praděd only ICON-D2 sees the overnight dump (30 cm in
+  // Open-Meteo's terms, the global models nothing), as in the Sudetes on 28–29 Nov 2026; at Kasprowy
+  // every model says 12 cm. Amounts below are Open-Meteo cm; the snowpack turns them into water (#46).
   const times = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
   const night = (h: number) => h >= 3 * 24 + 14 && h < 4 * 24 + 6; // 28 Nov 14:00Z – 29 Nov 06:00Z, 16 hours
   const flat = (x: number) => times.map(() => x);
