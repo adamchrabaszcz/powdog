@@ -1,6 +1,7 @@
 // Small helpers every mode uses: turning measurements into points, collecting reasons, confidence.
 
-import type { AvalancheLevel, Confidence } from './types.ts';
+import type { Ground } from '../spots.ts';
+import type { AvalancheLevel, Confidence, SpotDay } from './types.ts';
 import type { ScoringSettings } from './settings.ts';
 
 /** value / full, clamped to 0–1. */
@@ -93,3 +94,20 @@ export function avalancheNote(a: AvalancheLevel): string {
 
 /** Why there's no level to go by, for the penalty reason. */
 export const missingLevelReason = (a: AvalancheLevel) => (a === null ? 'no bulletin' : 'bulletin not loaded');
+
+const GROUND_WORDS: Record<Ground, string> = { grassy: 'grassy ground', mixed: 'mixed ground', rocky: 'rocky ground', glacier: 'the glacier' };
+
+/**
+ * What's under the snow (#41), for the touring modes: below the spot's minimum the day is out; thin snow
+ * that is enough only on grass says so, first after the avalanche note, so nobody reads it as off-piste.
+ */
+export function groundRule(t: Tally, d: SpotDay, s: ScoringSettings): void {
+  const min = s.ground.minDepthCm;
+  const depth = d.snowpack.depthCm;
+  const ground = d.spot.ground;
+  if (depth < min[ground]) {
+    exclude(t, `${depth} cm of snow: too thin to ride on ${GROUND_WORDS[ground]}`);
+  } else if (ground === 'grassy' && depth < min.mixed) {
+    note(t, d.spot.lifts ? 'thin snow: the runs only, not off-piste; check the resort’s uphill rules' : 'thin snow: the meadows only, not off-piste');
+  }
+}

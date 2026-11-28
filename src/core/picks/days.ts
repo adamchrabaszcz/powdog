@@ -128,7 +128,7 @@ export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: Sco
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);
     if (morning < 0) return [];
     return [{
-      spot: { id: spot.id, name: spot.name, lifts: spot.lifts, dogs: spot.dogs },
+      spot: { id: spot.id, name: spot.name, lifts: spot.lifts, dogs: spot.dogs, ground: spot.ground },
       date,
       weekday: local[morning]!.weekday,
       snowpack: buildSnowpack(hours.slice(0, morning)),

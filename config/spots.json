@@ -13,6 +13,7 @@
       "lifts": true,
       "avalanche": null,
       "dogs": "leash",
+      "ground": "grassy",
       "webcams": [],
       "verify": ["avalanche", "dogs", "webcams"]
     },
@@ -28,6 +29,7 @@
       "lifts": false,
       "avalanche": null,
       "dogs": "leash",
+      "ground": "rocky",
       "webcams": [],
       "verify": ["avalanche", "dogs", "webcams"]
     },
@@ -43,6 +45,7 @@
       "lifts": true,
       "avalanche": { "feed": "CZ", "region": "CZ-04" },
       "dogs": "leash",
+      "ground": "grassy",
       "webcams": [],
       "verify": ["dogs", "webcams"]
     },
@@ -58,6 +61,7 @@
       "lifts": true,
       "avalanche": { "feed": "CZ", "region": "CZ-04" },
       "dogs": "leash",
+      "ground": "grassy",
       "webcams": [],
       "verify": ["topElevationM", "dogs", "webcams"]
     },
@@ -73,6 +77,7 @@
       "lifts": false,
       "avalanche": { "feed": "CZ", "region": "CZ-06" },
       "dogs": "leash",
+      "ground": "grassy",
       "webcams": [],
       "verify": ["dogs", "webcams"]
     },
@@ -88,6 +93,7 @@
       "lifts": true,
       "avalanche": { "feed": "CZ", "region": "CZ-06" },
       "dogs": "leash",
+      "ground": "grassy",
       "webcams": [],
       "verify": ["topElevationM", "dogs", "webcams"]
     },
@@ -103,6 +109,7 @@
       "lifts": true,
       "avalanche": { "feed": "CZ", "region": "CZ-06" },
       "dogs": "leash",
+      "ground": "grassy",
       "webcams": [],
       "verify": ["dogs", "webcams"]
     },
@@ -118,6 +125,7 @@
       "lifts": true,
       "avalanche": null,
       "dogs": "unknown",
+      "ground": "grassy",
       "webcams": [],
       "verify": ["dogs", "webcams"]
     },
@@ -133,6 +141,7 @@
       "lifts": false,
       "avalanche": null,
       "dogs": "leash",
+      "ground": "grassy",
       "webcams": [],
       "verify": ["dogs", "webcams"]
     },
@@ -148,6 +157,7 @@
       "lifts": true,
       "avalanche": null,
       "dogs": "allowed",
+      "ground": "grassy",
       "webcams": [],
       "verify": ["dogs", "webcams"]
     },
@@ -163,6 +173,7 @@
       "lifts": true,
       "avalanche": null,
       "dogs": "allowed",
+      "ground": "grassy",
       "webcams": [],
       "verify": ["dogs", "webcams"]
     },
@@ -178,6 +189,7 @@
       "lifts": true,
       "avalanche": { "feed": "PL-12", "region": "PL-12" },
       "dogs": "banned",
+      "ground": "rocky",
       "webcams": [],
       "verify": ["webcams"]
     },
@@ -193,6 +205,7 @@
       "lifts": false,
       "avalanche": { "feed": "PL-12", "region": "PL-12" },
       "dogs": "banned",
+      "ground": "rocky",
       "webcams": [],
       "verify": ["topElevationM", "webcams"]
     },
@@ -208,6 +221,7 @@
       "lifts": true,
       "avalanche": { "feed": "SK", "region": "SK-05" },
       "dogs": "leash",
+      "ground": "mixed",
       "webcams": [],
       "verify": ["avalanche", "dogs", "webcams"]
     },
@@ -223,6 +237,7 @@
       "lifts": true,
       "avalanche": { "feed": "AT-04", "region": "AT-04-01" },
       "dogs": "allowed",
+      "ground": "rocky",
       "webcams": [],
       "verify": ["dogs", "webcams"]
     },
@@ -238,6 +253,7 @@
       "lifts": true,
       "avalanche": { "feed": "AT-05", "region": "AT-05" },
       "dogs": "unknown",
+      "ground": "glacier",
       "webcams": [],
       "verify": ["avalanche", "dogs", "webcams"]
     },
@@ -253,6 +269,7 @@
       "lifts": true,
       "avalanche": { "feed": "AT-07", "region": "AT-07" },
       "dogs": "unknown",
+      "ground": "glacier",
       "webcams": [],
       "verify": ["avalanche", "dogs", "webcams"]
     },
@@ -268,6 +285,7 @@
       "lifts": true,
       "avalanche": { "feed": "AT-07", "region": "AT-07" },
       "dogs": "unknown",
+      "ground": "glacier",
       "webcams": [],
       "verify": ["avalanche", "dogs", "webcams"]
     }

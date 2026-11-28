@@ -4,6 +4,7 @@
 import scoringJson from '../../../config/scoring.json' with { type: 'json' };
 import type { Model, Variable } from '../open-meteo.ts';
 import type { Quality, Surface } from '../snowpack/index.ts';
+import type { Ground } from '../spots.ts';
 
 export interface ScoringSettings {
   daytime: { fromHour: number; toHour: number; timeZone: string };
@@ -66,6 +67,11 @@ export interface ScoringSettings {
     bestDaysAfterStorm: { from: number; until: number };
     noBulletinPenalty: number;
   };
+  /**
+   * What's under the snow (#41): the least depth, cm, to tour and ride on each kind of ground.
+   * Splitboard and dog modes exclude a spot below it; lift mode keeps its own base weight.
+   */
+  ground: { minDepthCm: Record<Ground, number> };
 }
 
 export const DEFAULT_SCORING: ScoringSettings = scoringJson;

@@ -6,8 +6,11 @@
 
 export const COUNTRIES = ['PL', 'CZ', 'SK', 'AT', 'CH', 'IT', 'FR', 'DE'] as const;
 export const DOG_RULES = ['allowed', 'leash', 'banned', 'unknown'] as const;
+/** What's under the snow on the terrain the owner tours there (#41); each kind has its own minimum depth. */
+export const GROUNDS = ['grassy', 'mixed', 'rocky', 'glacier'] as const;
 export type Country = (typeof COUNTRIES)[number];
 export type DogRule = (typeof DOG_RULES)[number];
+export type Ground = (typeof GROUNDS)[number];
 
 export interface AvalancheRegion {
   /** The EAWS feed file, e.g. "CZ", "PL-12", "AT-04". */
@@ -29,6 +32,8 @@ export interface Spot {
   /** null where no avalanche bulletin exists for the area (ADR 0004). */
   avalanche: AvalancheRegion | null;
   dogs: DogRule;
+  /** What's under the snow where you'd tour and ride: grassy runs or meadows, mixed, rocky, glacier. */
+  ground: Ground;
   webcams: string[];
   /** Fields still to be checked against a primary source. */
   verify?: string[];
@@ -41,7 +46,7 @@ export interface Catalogue {
 /** Every field of a spot, checked against the schema's properties in the tests. */
 export const SPOT_FIELDS = [
   'id', 'name', 'country', 'range', 'lat', 'lon', 'topElevationM', 'baseElevationM',
-  'lifts', 'avalanche', 'dogs', 'webcams', 'verify',
+  'lifts', 'avalanche', 'dogs', 'ground', 'webcams', 'verify',
 ] as const satisfies readonly (keyof Spot)[];
 
 // Compile-time check the other way round: a field added to `Spot` but not to the list fails here.
