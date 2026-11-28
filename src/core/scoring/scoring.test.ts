@@ -121,6 +121,15 @@ describe('dog mode', () => {
     expect(scoreDay(both, 'dog').scoreIfAllowed).toBeNull();
   });
 
+  it('keeps every failed rule, first one first, and counts them (#56 review)', () => {
+    const bad = good('a', { daytime: { cloudMeanPct: 80, windMaxKmh: 45, tempMinC: -16 } as SpotDay['daytime'] });
+    const s = scoreDay(bad, 'dog');
+    expect(s.failedRules).toBe(3);
+    expect(s.reasons.slice(0, 3)).toEqual(['80% cloud: not sunny enough', 'wind 45 km/h: too windy for the dog', '-16 °C: too cold for the dog']);
+    expect(s.reasons[3]).toMatch(/avalanche/); // the avalanche note right after the failed rules
+    expect(scoreDay(good('a'), 'dog').failedRules).toBe(0);
+  });
+
   it('takes a few cm of light snow on a sunny calm day: shallow suits the dog (#47)', () => {
     const thin = snowpack({ depthCm: 12, newSnow24hCm: 0, newSnow72hCm: 12, newSnowQuality: 'light', surface: 'powder' });
     const s = scoreDay(good('a', { snowpack: thin, hoursSinceSnowfall: 50 }), 'dog');
@@ -160,8 +169,8 @@ describe('avalanche information is never dropped', () => {
   it.each(['lift', 'splitboard', 'dog'] as const)('%s: every score carries the level, and its note comes first', (mode) => {
     const s = scoreDay(day('a', { snowpack: powder, avalancheLevel: 3 }), mode);
     expect(s.avalancheLevel).toBe(3);
-    const at = s.excluded ? 1 : 0;
-    expect(s.reasons[at]).toBe('avalanche danger 3');
+    // Right after the failed rules, however many there are (#56 review); first when none failed.
+    expect(s.reasons[s.failedRules]).toBe('avalanche danger 3');
   });
 
   it('keeps the avalanche note on an excluded score', () => {

@@ -46,21 +46,26 @@ export function formatPicks(r: PicksReport): string {
 }
 
 /**
- * The closest spots that dropped out, to fill a short list (#54): highest score without the rule
- * first; never one excluded for a fact (dogs banned, no lifts).
+ * The closest spots that dropped out, to fill a short list (#54): fewest failed rules first, then the
+ * highest score without them; never one excluded for a fact (dogs banned, no lifts).
  */
 export function nearMisses(scores: Score[], count: number): Score[] {
   if (count <= 0) return [];
   return scores
     .filter((s) => s.excluded && s.scoreIfAllowed !== null)
-    .sort((a, b) => b.scoreIfAllowed! - a.scoreIfAllowed!)
+    .sort((a, b) => a.failedRules - b.failedRules || b.scoreIfAllowed! - a.scoreIfAllowed!)
     .slice(0, count);
 }
 
-/** A dropped-out spot: its score without the rule in brackets, then why it's out and the safety notes. */
+/**
+ * A dropped-out spot: its score without the failed rules in brackets, then every rule it failed
+ * (#56 review: the number says where it comes from), the safety notes and why confidence is lower.
+ */
 function missLine(s: Score, names: Record<string, string>): string {
   const name = (names[s.spotId] ?? s.spotId).padEnd(26);
-  return `    –  ${name}${`(${s.scoreIfAllowed})`.padStart(4)}  ${s.confidence.padEnd(6)}  out: ${s.reasons.join(' · ')}`;
+  const failed = s.reasons.slice(0, s.failedRules).join('; ');
+  const rest = [...s.reasons.slice(s.failedRules), ...(s.confidenceWhy ? [s.confidenceWhy] : [])];
+  return `    –  ${name}${`(${s.scoreIfAllowed})`.padStart(4)}  ${s.confidence.padEnd(6)}  ${['out: ' + failed, ...rest].join(' · ')}`;
 }
 
 function line(n: number, s: Score, names: Record<string, string>): string {

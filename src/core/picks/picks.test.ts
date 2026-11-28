@@ -202,6 +202,7 @@ describe('picks and the report', () => {
       score: 65,
       excluded: false,
       scoreIfAllowed: null,
+      failedRules: 0,
       confidence: 'medium',
       confidenceWhy: 'snow on the ground uncertain: models say 4–26 cm, ours 9.5 cm',
       avalancheLevel: 'unknown',
@@ -222,20 +223,28 @@ describe('picks and the report', () => {
       score: 0,
       excluded: true,
       scoreIfAllowed: null,
+      failedRules: 1,
       confidence: 'medium',
       confidenceWhy: null,
       avalancheLevel: 'unknown',
       reasons: [avalanche],
       ...over,
     });
+    const why = 'snow on the ground uncertain: models say 4–26 cm, ours 9.5 cm';
     const scores = [
-      score('ramzova', { score: 64, excluded: false, reasons: [avalanche, '95% sun'] }),
+      score('ramzova', { score: 64, excluded: false, failedRules: 0, reasons: [avalanche, '95% sun'] }),
       score('czarna-gora', { scoreIfAllowed: 59, reasons: ['8.9 cm of snow: too thin to ride on grassy ground', avalanche] }),
-      score('praded', { scoreIfAllowed: 65, reasons: ['9.5 cm of snow: too thin to ride on grassy ground', avalanche] }),
+      score('praded', { scoreIfAllowed: 65, confidenceWhy: why, reasons: ['9.5 cm of snow: too thin to ride on grassy ground', avalanche] }),
       score('snieznik', { scoreIfAllowed: 40, reasons: ['60% cloud: not sunny enough', avalanche] }),
       score('kasprowy-wierch', { scoreIfAllowed: null, reasons: ['dogs are not allowed here', avalanche] }),
+      // Fails three rules: a high score without them, but further from going than a one-rule miss (#56 review).
+      score('jasna-chopok', {
+        scoreIfAllowed: 76,
+        failedRules: 3,
+        reasons: ['-16 °C: too cold for the dog', 'wind 45 km/h: too windy for the dog', '80% cloud: not sunny enough', avalanche],
+      }),
     ];
-    const names = { ramzova: 'Ramzová', 'czarna-gora': 'Czarna Góra', praded: 'Praděd', snieznik: 'Śnieżnik', 'kasprowy-wierch': 'Kasprowy' };
+    const names = { ramzova: 'Ramzová', 'czarna-gora': 'Czarna Góra', praded: 'Praděd', snieznik: 'Śnieżnik', 'kasprowy-wierch': 'Kasprowy', 'jasna-chopok': 'Jasná' };
     const text = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': scores } }, problems: [], top: 3 });
     const lines = text.split('\n').filter((l) => /^\s+(\d\.|–) /.test(l));
 
@@ -247,13 +256,20 @@ describe('picks and the report', () => {
       ]);
     });
 
-    it('marks a miss as out, reason first, keeps the avalanche note, and shows the score in brackets', () => {
+    it('marks a miss as out, reason first, keeps the avalanche note and why confidence is lower, score in brackets', () => {
       expect(lines[1]).toContain('(65)');
       expect(lines[1]).toMatch(/out: 9\.5 cm of snow: too thin to ride on grassy ground · avalanche level not available/);
+      expect(lines[1]).toMatch(/· snow on the ground uncertain: models say 4–26 cm, ours 9\.5 cm$/);
+    });
+
+    it('ranks misses on fewer rules first, and names every rule a miss failed (#56 review)', () => {
+      expect(nearMisses(scores, 5).map((s) => s.spotId)).toEqual(['praded', 'czarna-gora', 'snieznik', 'jasna-chopok']);
+      const all = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': [scores[5]!] } }, problems: [], top: 1 });
+      expect(all).toMatch(/\(76\).*out: -16 °C: too cold for the dog; wind 45 km\/h: too windy for the dog; 80% cloud: not sunny enough · avalanche/);
     });
 
     it('never fills the list with a spot out for a fact', () => {
-      expect(nearMisses(scores, 5).map((s) => s.spotId)).toEqual(['praded', 'czarna-gora', 'snieznik']);
+      expect(nearMisses(scores, 6).map((s) => s.spotId)).not.toContain('kasprowy-wierch');
       expect(text).not.toContain('Kasprowy');
     });
 

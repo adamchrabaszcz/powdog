@@ -59,11 +59,13 @@ export interface Score {
    * closest misses (#54). null when not excluded, or when the rule is a fact (dogs banned, no lifts).
    */
   scoreIfAllowed: number | null;
+  /** How many hard rules failed; they lead `reasons`, in the order checked. 0 when not excluded. */
+  failedRules: number;
   confidence: Confidence;
   /** Why confidence is lower than the snowfall alone says, e.g. the models' snow on the ground disagreeing (#40); null if nothing to add. */
   confidenceWhy: string | null;
   /** The day's avalanche danger, as in SpotDay, on every score, excluded or not, so no view can drop it. */
   avalancheLevel: AvalancheLevel;
-  /** Plain words: the exclusion if any, then the avalanche note, then the rest by weight. */
+  /** Plain words: every failed rule if any, then the avalanche note, then the rest by weight. */
   reasons: string[];
 }
