@@ -318,7 +318,7 @@ describe('picks and the report', () => {
     expect(withHome.homeBase).toBe(true);
     expect(praded.reasons.join(' ')).not.toMatch(/too far/); // about 2.5 h from the made-up home
     expect(formatPicks(withHome)).toContain('Drive times are estimates from your home base');
-    expect(formatPicks(report)).toContain('No home base (config/home.local.json): the dog’s drive limit is off.');
+    expect(formatPicks(report)).toContain('No home base set: the dog’s drive limit is off.');
     const days = spotDays(two[0]!, series.find((x) => x.id === two[0]!.id)!, ['2026-11-28'], DEFAULT_SCORING, home);
     expect(days[0]!.driveHours).toBeGreaterThan(0);
   });

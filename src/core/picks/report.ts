@@ -29,7 +29,7 @@ export function formatPicks(r: PicksReport): string {
     'Avalanche levels are not read yet (step 2): where a bulletin exists, check it yourself before going.',
     r.homeBase
       ? 'Drive times are estimates from your home base (straight line, not a route).'
-      : 'No home base (config/home.local.json): the dog’s drive limit is off.',
+      : 'No home base set: the dog’s drive limit is off.',
   ];
   for (const mode of Object.keys(MODE_TITLES) as Mode[]) {
     out.push('', MODE_TITLES[mode]);
