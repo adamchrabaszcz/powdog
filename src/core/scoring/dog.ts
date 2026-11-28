@@ -14,7 +14,7 @@ export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
   const w = d.daytime;
   note(t, avalancheNote(d.avalancheLevel));
 
-  if (d.spot.dogs === 'banned') exclude(t, 'dogs are not allowed here');
+  if (d.spot.dogs === 'banned') exclude(t, 'dogs are not allowed here', { fact: true });
   const level = knownLevel(d.avalancheLevel);
   if (level !== null && level > g.maxAvalancheLevel) exclude(t, `avalanche danger ${level}: too high for the dog`);
   if (w.cloudMeanPct === null) exclude(t, 'no cloud data: can’t confirm a sunny day');

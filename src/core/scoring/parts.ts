@@ -18,21 +18,31 @@ export interface Tally {
   notes: string[];
   /** Set when a hard rule fails: the score becomes 0 and this is the first reason. */
   excludedBecause: string | null;
+  /** A rule failed that is a fact, not a judgement call (dogs banned, no lifts): never a near miss (#54). */
+  excludedForFact: boolean;
 }
 
-export const tally = (): Tally => ({ parts: [], notes: [], excludedBecause: null });
+export const tally = (): Tally => ({ parts: [], notes: [], excludedBecause: null, excludedForFact: false });
 export const add = (t: Tally, points: number, reason: string) => void t.parts.push({ points, reason });
 export const note = (t: Tally, text: string) => void t.notes.push(text);
-export const exclude = (t: Tally, reason: string) => {
+export const exclude = (t: Tally, reason: string, opts: { fact?: boolean } = {}) => {
   t.excludedBecause ??= reason;
+  if (opts.fact) t.excludedForFact = true;
 };
 
-/** 0–100. Reasons: the exclusion (if any), then safety notes, then parts by how much they moved the score. */
-export function result(t: Tally): { score: number; excluded: boolean; reasons: string[] } {
-  if (t.excludedBecause) return { score: 0, excluded: true, reasons: [t.excludedBecause, ...t.notes] };
+/**
+ * 0–100. Reasons: the exclusion (if any), then safety notes, then parts by how much they moved the score.
+ * An excluded day keeps the score it would have had without the rule (`scoreIfAllowed`, #54), unless
+ * the rule is a fact.
+ */
+export function result(t: Tally): { score: number; excluded: boolean; scoreIfAllowed: number | null; reasons: string[] } {
   const total = t.parts.reduce((s, p) => s + p.points, 0);
+  const score = Math.round(Math.max(0, Math.min(100, total)));
+  if (t.excludedBecause) {
+    return { score: 0, excluded: true, scoreIfAllowed: t.excludedForFact ? null : score, reasons: [t.excludedBecause, ...t.notes] };
+  }
   const parts = [...t.parts].sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).map((p) => p.reason);
-  return { score: Math.round(Math.max(0, Math.min(100, total))), excluded: false, reasons: [...t.notes, ...parts] };
+  return { score, excluded: false, scoreIfAllowed: null, reasons: [...t.notes, ...parts] };
 }
 
 /** From the models' spread on the snow the score counts (see day.ts). */

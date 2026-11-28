@@ -20,7 +20,7 @@ export {
   weatherHours,
   withSnowWater,
 } from './days.ts';
-export { formatPicks } from './report.ts';
+export { formatPicks, nearMisses } from './report.ts';
 export type { PicksReport } from './report.ts';
 
 /** Scores every spot with data for each of the next `days` dates, ranked per mode. */

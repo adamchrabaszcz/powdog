@@ -54,6 +54,11 @@ export interface Score {
   score: number;
   /** A hard rule failed; `reasons` says which. */
   excluded: boolean;
+  /**
+   * For an excluded day: the score it would have had without the rule, so the report can show the
+   * closest misses (#54). null when not excluded, or when the rule is a fact (dogs banned, no lifts).
+   */
+  scoreIfAllowed: number | null;
   confidence: Confidence;
   /** Why confidence is lower than the snowfall alone says, e.g. the models' snow on the ground disagreeing (#40); null if nothing to add. */
   confidenceWhy: string | null;

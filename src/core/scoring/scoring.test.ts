@@ -105,6 +105,21 @@ describe('dog mode', () => {
     expect(s.reasons[0]).toMatch(reason);
   });
 
+  it('keeps the score a day would have had without the rule, for the closest misses (#54)', () => {
+    const cloudy = scoreDay(good('a', { daytime: { cloudMeanPct: 70 } as SpotDay['daytime'] }), 'dog');
+    expect(cloudy.score).toBe(0);
+    expect(cloudy.scoreIfAllowed).toBeGreaterThan(0);
+    expect(scoreDay(good('a'), 'dog').scoreIfAllowed).toBeNull(); // not excluded
+  });
+
+  it('keeps no such score when the rule is a fact: dogs banned, no lifts (#54)', () => {
+    expect(scoreDay(good('a', { spot: { dogs: 'banned' } }), 'dog').scoreIfAllowed).toBeNull();
+    expect(scoreDay(day('a', { spot: { lifts: false } }), 'lift').scoreIfAllowed).toBeNull();
+    // A fact anywhere among the failed rules wins, even when another rule failed first.
+    const both = good('a', { spot: { dogs: 'banned' }, daytime: { cloudMeanPct: 70 } as SpotDay['daytime'] });
+    expect(scoreDay(both, 'dog').scoreIfAllowed).toBeNull();
+  });
+
   it('takes a few cm of light snow on a sunny calm day: shallow suits the dog (#47)', () => {
     const thin = snowpack({ depthCm: 8, newSnow24hCm: 0, newSnow72hCm: 8, newSnowQuality: 'light', surface: 'powder' });
     const s = scoreDay(good('a', { snowpack: thin, hoursSinceSnowfall: 50 }), 'dog');

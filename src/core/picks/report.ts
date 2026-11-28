@@ -36,12 +36,31 @@ export function formatPicks(r: PicksReport): string {
         out.push(`    nothing worth going for${why.length ? `: mostly ${why.join('; ')}` : ''}`);
       }
       best.forEach((s, i) => out.push(line(i + 1, s, r.spotNames)));
+      nearMisses(scores, r.top - best.length).forEach((s) => out.push(missLine(s, r.spotNames)));
     }
   }
   if (r.problems.length) {
     out.push('', `DATA PROBLEMS (${r.problems.length})`, ...summariseProblems(r.problems).map((p) => `  ${p}`));
   }
   return out.join('\n');
+}
+
+/**
+ * The closest spots that dropped out, to fill a short list (#54): highest score without the rule
+ * first; never one excluded for a fact (dogs banned, no lifts).
+ */
+export function nearMisses(scores: Score[], count: number): Score[] {
+  if (count <= 0) return [];
+  return scores
+    .filter((s) => s.excluded && s.scoreIfAllowed !== null)
+    .sort((a, b) => b.scoreIfAllowed! - a.scoreIfAllowed!)
+    .slice(0, count);
+}
+
+/** A dropped-out spot: its score without the rule in brackets, then why it's out and the safety notes. */
+function missLine(s: Score, names: Record<string, string>): string {
+  const name = (names[s.spotId] ?? s.spotId).padEnd(26);
+  return `    –  ${name}${`(${s.scoreIfAllowed})`.padStart(4)}  ${s.confidence.padEnd(6)}  out: ${s.reasons.join(' · ')}`;
 }
 
 function line(n: number, s: Score, names: Record<string, string>): string {

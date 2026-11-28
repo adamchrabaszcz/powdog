@@ -11,6 +11,7 @@ import {
   avalancheFor,
   forecastDates,
   formatPicks,
+  nearMisses,
   hoursSinceSnowfall,
   modelDepthsCm,
   picks,
@@ -198,6 +199,7 @@ describe('picks and the report', () => {
       mode: 'dog',
       score: 65,
       excluded: false,
+      scoreIfAllowed: null,
       confidence: 'medium',
       confidenceWhy: 'snow on the ground uncertain: models say 4–26 cm, ours 9.5 cm',
       avalancheLevel: 'unknown',
@@ -207,6 +209,55 @@ describe('picks and the report', () => {
     const line = out.split('\n').find((l) => l.includes('Praděd'))!;
     expect(line).toMatch(/· c · snow on the ground uncertain: models say 4–26 cm, ours 9\.5 cm$/);
     expect(line).not.toContain(' d ');
+  });
+
+  describe('closest misses fill a short list (#54)', () => {
+    const avalanche = 'avalanche level not available: check the bulletin before going';
+    const score = (spotId: string, over: Partial<Score>): Score => ({
+      spotId,
+      date: '2026-11-29',
+      mode: 'dog',
+      score: 0,
+      excluded: true,
+      scoreIfAllowed: null,
+      confidence: 'medium',
+      confidenceWhy: null,
+      avalancheLevel: 'unknown',
+      reasons: [avalanche],
+      ...over,
+    });
+    const scores = [
+      score('ramzova', { score: 64, excluded: false, reasons: [avalanche, '95% sun'] }),
+      score('czarna-gora', { scoreIfAllowed: 59, reasons: ['8.9 cm of snow: too thin to ride on grassy ground', avalanche] }),
+      score('praded', { scoreIfAllowed: 65, reasons: ['9.5 cm of snow: too thin to ride on grassy ground', avalanche] }),
+      score('snieznik', { scoreIfAllowed: 40, reasons: ['60% cloud: not sunny enough', avalanche] }),
+      score('kasprowy-wierch', { scoreIfAllowed: null, reasons: ['dogs are not allowed here', avalanche] }),
+    ];
+    const names = { ramzova: 'Ramzová', 'czarna-gora': 'Czarna Góra', praded: 'Praděd', snieznik: 'Śnieżnik', 'kasprowy-wierch': 'Kasprowy' };
+    const text = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': scores } }, problems: [], top: 3 });
+    const lines = text.split('\n').filter((l) => /^\s+(\d\.|–) /.test(l));
+
+    it('puts the real pick first, then the closest misses by their score without the rule', () => {
+      expect(lines.map((l) => [l.trim()[0], Object.values(names).find((n) => l.includes(n))])).toEqual([
+        ['1', 'Ramzová'],
+        ['–', 'Praděd'],
+        ['–', 'Czarna Góra'],
+      ]);
+    });
+
+    it('marks a miss as out, reason first, keeps the avalanche note, and shows the score in brackets', () => {
+      expect(lines[1]).toContain('(65)');
+      expect(lines[1]).toMatch(/out: 9\.5 cm of snow: too thin to ride on grassy ground · avalanche level not available/);
+    });
+
+    it('never fills the list with a spot out for a fact', () => {
+      expect(nearMisses(scores, 5).map((s) => s.spotId)).toEqual(['praded', 'czarna-gora', 'snieznik']);
+      expect(text).not.toContain('Kasprowy');
+    });
+
+    it('adds nothing when the list is already full', () => {
+      expect(nearMisses(scores, 0)).toEqual([]);
+    });
   });
 
   it('reports a spot without data instead of skipping it silently', () => {

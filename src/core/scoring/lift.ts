@@ -8,7 +8,7 @@ export function scoreLift(d: SpotDay, s: ScoringSettings): Tally {
   const c = s.lift;
   const t = tally();
   note(t, avalancheNote(d.avalancheLevel));
-  if (!d.spot.lifts) exclude(t, 'no lifts here');
+  if (!d.spot.lifts) exclude(t, 'no lifts here', { fact: true });
 
   const p = d.snowpack;
   // Snow from the last 24 h counts fully; snow one to three days old half, as it's been ridden and settled.
