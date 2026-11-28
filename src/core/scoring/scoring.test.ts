@@ -95,13 +95,27 @@ describe('dog mode', () => {
     ['very cold', { daytime: { tempMinC: -20 } as SpotDay['daytime'] }, /too cold/],
     ['no temperature data', { daytime: { tempMinC: null } as SpotDay['daytime'] }, /no temperature data/],
     ['deep fresh snow', { snowpack: powder, hoursSinceSnowfall: 2 }, /too deep for the dog/],
-    ['a dusting on bare ground', { snowpack: snowpack({ depthCm: 1, newSnow24hCm: 1, newSnow72hCm: 1 }), hoursSinceSnowfall: 60 }, /not enough to tour on/],
+    ['a dusting on bare ground', { snowpack: snowpack({ depthCm: 1, newSnow24hCm: 1, newSnow72hCm: 1, surface: 'none' }), hoursSinceSnowfall: 60 }, /not enough to tour on/],
     // 40 cm that stopped 30 h ago: nothing in the last 24 h, but not settled yet either.
     ['a deep storm 30 h ago', { snowpack: snowpack({ depthCm: 60, newSnow24hCm: 0, newSnow72hCm: 40 }), hoursSinceSnowfall: 30 }, /not settled yet/],
   ])('excludes a day that fails a hard rule: %s', (_label, over, reason) => {
     const s = scoreDay(good('a', over), 'dog');
     expect(s.excluded).toBe(true);
     expect(s.reasons[0]).toMatch(reason);
+  });
+
+  it('takes a few cm of light snow on a sunny calm day: shallow suits the dog (#47)', () => {
+    const thin = snowpack({ depthCm: 8, newSnow24hCm: 0, newSnow72hCm: 8, newSnowQuality: 'light', surface: 'powder' });
+    const s = scoreDay(good('a', { snowpack: thin, hoursSinceSnowfall: 50 }), 'dog');
+    expect(s.excluded).toBe(false);
+    expect(s.reasons).toContain('base 8 cm');
+  });
+
+  it('ranks a thin base below a deep one on the same day (#47)', () => {
+    const thin = snowpack({ depthCm: 8, newSnow72hCm: 8, surface: 'powder' });
+    const ranked = rank([good('thin', { snowpack: thin }), good('deep')], 'dog');
+    expect(ranked.map((x) => x.spotId)).toEqual(['deep', 'thin']);
+    expect(ranked.some((x) => x.excluded)).toBe(false);
   });
 
   it('allows the same deep storm once it has settled for 48 hours on a base', () => {
