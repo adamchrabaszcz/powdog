@@ -2,7 +2,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../config/spots.json' with { type: 'json' };
 import schema from '../../config/spots.schema.json' with { type: 'json' };
-import { COUNTRIES, DOG_RULES, SPOT_FIELDS, type Catalogue, type Spot, catalogueProblems } from './spots.ts';
+import { COUNTRIES, DOG_RULES, GROUNDS, SPOT_FIELDS, type Catalogue, type Spot, catalogueProblems } from './spots.ts';
 
 const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
 const catalogue = catalogueJson as Catalogue;
@@ -40,6 +40,9 @@ describe('one source of truth: the TypeScript lists match the schema', () => {
   it('has the same dog rules', () => {
     expect([...DOG_RULES]).toEqual(spotSchema.properties.dogs.enum);
   });
+  it('has the same kinds of ground (#41)', () => {
+    expect([...GROUNDS]).toEqual(spotSchema.properties.ground.enum);
+  });
 });
 
 describe('the schema', () => {
@@ -54,6 +57,12 @@ describe('the schema', () => {
 
   it('rejects an unknown dog rule', () => {
     expect(validate({ spots: [{ ...spot(), dogs: 'sometimes' }] })).toBe(false);
+  });
+
+  it('rejects an unknown kind of ground, and a spot without one (#41)', () => {
+    expect(validate({ spots: [{ ...spot(), ground: 'sandy' }] })).toBe(false);
+    const { ground: _dropped, ...noGround } = spot();
+    expect(validate({ spots: [noGround] })).toBe(false);
   });
 
   it('rejects webcam links that are not https', () => {

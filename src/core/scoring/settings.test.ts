@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import scoringJson from '../../../config/scoring.json' with { type: 'json' };
 import { PICKS_MODELS, PICKS_VARIABLES } from '../picks/index.ts';
 import { SURFACES } from '../snowpack/index.ts';
+import { GROUNDS } from '../spots.ts';
 
 // The settings type catches a missing key at compile time; these catch the other direction,
 // a misspelt key that would be silently ignored.
@@ -28,5 +29,9 @@ describe('config/scoring.json', () => {
   it('has the best days after a storm as a real range', () => {
     const { from, until } = scoringJson.dog.bestDaysAfterStorm;
     expect(until).toBeGreaterThan(from);
+  });
+
+  it('has a minimum depth for every kind of ground, and only those (#41)', () => {
+    expect(Object.keys(scoringJson.ground.minDepthCm).sort()).toEqual([...GROUNDS].sort());
   });
 });

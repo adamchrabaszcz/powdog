@@ -24,6 +24,8 @@ import { summariseProblems, whyNothing } from './summary.ts';
 // for Praděd and Kasprowy Wierch: no network in tests.
 const { spots } = catalogueJson as Catalogue;
 const two = spots.filter((s) => s.id === 'praded' || s.id === 'kasprowy-wierch');
+// Two grassy spots for the made-up weather below, so what's under the snow (#41) doesn't decide the ranking.
+const grassyPair = spots.filter((s) => s.id === 'praded' || s.id === 'szrenica');
 const query: ForecastQuery = { ...picksQuery(two), pastDays: 5 };
 const { series, problems } = parseForecast(fixture, query);
 const NOW = '2026-11-28T11:00:00Z';
@@ -121,8 +123,8 @@ describe('snow water (#46)', () => {
   });
 
   // Twelve hours of snow before Sunday. Praděd: 0.7 cm/h at −10 °C (1 mm of water an hour, 60 kg/m³).
-  // Kasprowy: 1.4 cm/h at −3 °C (2 mm, 120 kg/m³). Reading Open-Meteo's cm as depth gave 8.4 cm of light
-  // snow against 16.8 cm of medium, so Kasprowy won; as water both get 20 cm, and the lighter snow wins.
+  // Szrenica: 1.4 cm/h at −3 °C (2 mm, 120 kg/m³). Reading Open-Meteo's cm as depth gave 8.4 cm of light
+  // snow against 16.8 cm of medium, so Szrenica won; as water both get 20 cm, and the lighter snow wins.
   const hrs = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
   const storm = (h: number) => h >= 3 * 24 + 18 && h < 4 * 24 + 6; // 28 Nov 18:00Z – 29 Nov 06:00Z
   const flat = (x: number) => hrs.map(() => x);
@@ -138,13 +140,13 @@ describe('snow water (#46)', () => {
   const model = (w: ReturnType<typeof weather>) => ({ ecmwf_ifs025: w, gfs_seamless: w, icon_d2: w });
   const synthetic: SpotSeries[] = [
     { id: 'praded', times: hrs, values: model(weather(0.7, -10)) },
-    { id: 'kasprowy-wierch', times: hrs, values: model(weather(1.4, -3)) },
+    { id: 'szrenica', times: hrs, values: model(weather(1.4, -3)) },
   ];
 
   it('ranks cold powder above denser snow that Open-Meteo calls twice the cm', () => {
     // Splitboard: Praděd has no lifts, so lift mode would exclude it whatever the snow.
-    const ranked = picks(two, synthetic, { now: NOW, days: 2, top: 3, problems: [] }).ranked.splitboard['2026-11-29']!;
-    expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'kasprowy-wierch']);
+    const ranked = picks(grassyPair, synthetic, { now: NOW, days: 2, top: 3, problems: [] }).ranked.splitboard['2026-11-29']!;
+    expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'szrenica']);
     expect(ranked.some((x) => x.excluded)).toBe(false);
   });
 });
@@ -178,7 +180,7 @@ describe('picks and the report', () => {
 
 describe('model weights in the ranking (#39)', () => {
   // Two spots, the same cold calm weather. At Praděd only ICON-D2 sees the overnight dump (30 cm in
-  // Open-Meteo's terms, the global models nothing), as in the Sudetes on 28–29 Nov 2026; at Kasprowy
+  // Open-Meteo's terms, the global models nothing), as in the Sudetes on 28–29 Nov 2026; at Szrenica
   // every model says 12 cm. Amounts below are Open-Meteo cm; the snowpack turns them into water (#46).
   const times = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
   const night = (h: number) => h >= 3 * 24 + 14 && h < 4 * 24 + 6; // 28 Nov 14:00Z – 29 Nov 06:00Z, 16 hours
@@ -193,21 +195,21 @@ describe('model weights in the ranking (#39)', () => {
   });
   const synthetic: SpotSeries[] = [
     { id: 'praded', times, values: { ecmwf_ifs025: weather(0), gfs_seamless: weather(0), icon_d2: weather(30 / 16) } },
-    { id: 'kasprowy-wierch', times, values: { ecmwf_ifs025: weather(12 / 16), gfs_seamless: weather(12 / 16), icon_d2: weather(12 / 16) } },
+    { id: 'szrenica', times, values: { ecmwf_ifs025: weather(12 / 16), gfs_seamless: weather(12 / 16), icon_d2: weather(12 / 16) } },
   ];
   // Splitboard, not lift: Praděd has no lifts, so lift mode would exclude it whatever the snow.
   const sunday = (s: ScoringSettings) =>
-    picks(two, synthetic, { now: NOW, days: 2, top: 3, problems: [] }, s).ranked.splitboard['2026-11-29']!;
+    picks(grassyPair, synthetic, { now: NOW, days: 2, top: 3, problems: [] }, s).ranked.splitboard['2026-11-29']!;
 
   it('with equal weights, the 12 cm everyone agrees on beats 10 cm averaged', () => {
     const ranked = sunday({ ...DEFAULT_SCORING, modelWeights: {} });
-    expect(ranked.map((x) => x.spotId)).toEqual(['kasprowy-wierch', 'praded']);
+    expect(ranked.map((x) => x.spotId)).toEqual(['szrenica', 'praded']);
     expect(ranked.some((x) => x.excluded)).toBe(false);
   });
 
   it('with ICON-D2 at the default 2×, the dump it sees (15 cm blended) comes first', () => {
     const ranked = sunday(DEFAULT_SCORING);
-    expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'kasprowy-wierch']);
+    expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'szrenica']);
     expect(ranked.some((x) => x.excluded)).toBe(false);
   });
 });

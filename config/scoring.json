@@ -39,5 +39,8 @@
     "baseFullCm": 40,
     "bestDaysAfterStorm": { "from": 2, "until": 4 },
     "noBulletinPenalty": 10
+  },
+  "ground": {
+    "minDepthCm": { "grassy": 10, "mixed": 25, "rocky": 50, "glacier": 15 }
   }
 }

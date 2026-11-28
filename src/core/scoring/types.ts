@@ -1,7 +1,7 @@
 // Shapes for scoring a spot on a day for one riding mode (#23, rules on the issue).
 
 import type { Snowpack } from '../snowpack/index.ts';
-import type { DogRule } from '../spots.ts';
+import type { DogRule, Ground } from '../spots.ts';
 
 export type Mode = 'lift' | 'splitboard' | 'dog';
 export const MODES: readonly Mode[] = ['lift', 'splitboard', 'dog'];
@@ -25,7 +25,7 @@ export interface DaytimeWeather {
 
 /** Everything scoring needs about one spot on one day. Built by the pipeline; scoring only reads it. */
 export interface SpotDay {
-  spot: { id: string; name: string; lifts: boolean; dogs: DogRule };
+  spot: { id: string; name: string; lifts: boolean; dogs: DogRule; ground: Ground };
   /** Local date, YYYY-MM-DD. */
   date: string;
   /** 0 = Sunday … 6 = Saturday, local. */

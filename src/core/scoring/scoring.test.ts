@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Snowpack } from '../snowpack/index.ts';
+import type { Ground } from '../spots.ts';
 import { type SpotDay, rank, scoreDay, withOverrides } from './index.ts';
 
 // Fixed days, one rule at a time (AGENTS.md: scoring changes come with a ranking test).
@@ -22,7 +23,7 @@ const day = (id: string, over: Partial<Omit<SpotDay, 'spot'>> & { spot?: Partial
   avalancheLevel: 2,
   snowSpreadMm: 2,
   ...over,
-  spot: { id, name: id, lifts: true, dogs: 'leash', ...over.spot },
+  spot: { id, name: id, lifts: true, dogs: 'leash', ground: 'grassy', ...over.spot },
   snowpack: over.snowpack ?? snowpack(),
   daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 20, tempMinC: -6, ...over.daytime },
 });
@@ -95,7 +96,7 @@ describe('dog mode', () => {
     ['very cold', { daytime: { tempMinC: -20 } as SpotDay['daytime'] }, /too cold/],
     ['no temperature data', { daytime: { tempMinC: null } as SpotDay['daytime'] }, /no temperature data/],
     ['deep fresh snow', { snowpack: powder, hoursSinceSnowfall: 2 }, /too deep for the dog/],
-    ['a dusting on bare ground', { snowpack: snowpack({ depthCm: 1, newSnow24hCm: 1, newSnow72hCm: 1, surface: 'none' }), hoursSinceSnowfall: 60 }, /not enough to tour on/],
+    ['a dusting on bare ground', { snowpack: snowpack({ depthCm: 1, newSnow24hCm: 1, newSnow72hCm: 1, surface: 'none' }), hoursSinceSnowfall: 60 }, /too thin to ride on grassy ground/],
     // 40 cm that stopped 30 h ago: nothing in the last 24 h, but not settled yet either.
     ['a deep storm 30 h ago', { snowpack: snowpack({ depthCm: 60, newSnow24hCm: 0, newSnow72hCm: 40 }), hoursSinceSnowfall: 30 }, /not settled yet/],
   ])('excludes a day that fails a hard rule: %s', (_label, over, reason) => {
@@ -105,14 +106,14 @@ describe('dog mode', () => {
   });
 
   it('takes a few cm of light snow on a sunny calm day: shallow suits the dog (#47)', () => {
-    const thin = snowpack({ depthCm: 8, newSnow24hCm: 0, newSnow72hCm: 8, newSnowQuality: 'light', surface: 'powder' });
+    const thin = snowpack({ depthCm: 12, newSnow24hCm: 0, newSnow72hCm: 12, newSnowQuality: 'light', surface: 'powder' });
     const s = scoreDay(good('a', { snowpack: thin, hoursSinceSnowfall: 50 }), 'dog');
     expect(s.excluded).toBe(false);
-    expect(s.reasons).toContain('base 8 cm');
+    expect(s.reasons).toContain('base 12 cm');
   });
 
   it('ranks a thin base below a deep one on the same day (#47)', () => {
-    const thin = snowpack({ depthCm: 8, newSnow72hCm: 8, surface: 'powder' });
+    const thin = snowpack({ depthCm: 12, newSnow72hCm: 12, surface: 'powder' });
     const ranked = rank([good('thin', { snowpack: thin }), good('deep')], 'dog');
     expect(ranked.map((x) => x.spotId)).toEqual(['deep', 'thin']);
     expect(ranked.some((x) => x.excluded)).toBe(false);
@@ -196,5 +197,48 @@ describe('ranking and settings', () => {
     const windy = day('a', { daytime: { windMaxKmh: 30 } as SpotDay['daytime'] });
     expect(scoreDay(windy, 'dog').excluded).toBe(true);
     expect(scoreDay(windy, 'dog', withOverrides({ dog: { gates: { ...withOverrides().dog.gates, maxWindKmh: 40 } } })).excluded).toBe(false);
+  });
+});
+
+describe('what’s under the snow (#41)', () => {
+  // A good settled dog and touring day; only the depth and the ground change.
+  const on = (ground: Ground, depthCm: number, lifts = true) =>
+    day(ground, { spot: { ground, lifts }, snowpack: snowpack({ depthCm, newSnow72hCm: 0 }), hoursSinceSnowfall: 60 });
+
+  it.each([
+    ['grassy', 10],
+    ['mixed', 25],
+    ['rocky', 50],
+    ['glacier', 15],
+  ] as const)('%s ground needs %i cm in both touring modes', (ground, min) => {
+    for (const mode of ['splitboard', 'dog'] as const) {
+      expect(scoreDay(on(ground, min), mode).excluded).toBe(false);
+      const below = scoreDay(on(ground, min - 1), mode);
+      expect(below.excluded).toBe(true);
+      expect(below.reasons[0]).toMatch(/too thin to ride on/);
+    }
+  });
+
+  it('ranks 12 cm on grassy runs above the same 12 cm on rocky ground, which is out', () => {
+    for (const mode of ['splitboard', 'dog'] as const) {
+      const ranked = rank([on('rocky', 12), on('grassy', 12)], mode);
+      expect(ranked.map((x) => [x.spotId, x.excluded])).toEqual([['grassy', false], ['rocky', true]]);
+      expect(ranked[1]!.reasons[0]).toBe('12 cm of snow: too thin to ride on rocky ground');
+    }
+  });
+
+  it('says thin snow is for the runs only, right after the avalanche note, with the uphill reminder', () => {
+    const s = scoreDay(on('grassy', 12), 'splitboard');
+    expect(s.reasons[0]).toMatch(/avalanche/);
+    expect(s.reasons[1]).toBe('thin snow: the runs only, not off-piste; check the resort’s uphill rules');
+    expect(scoreDay(on('grassy', 12, false), 'dog').reasons[1]).toBe('thin snow: the meadows only, not off-piste');
+  });
+
+  it('says nothing about the ground once there is enough for mixed terrain', () => {
+    expect(scoreDay(on('grassy', 30), 'splitboard').reasons.join(' ')).not.toMatch(/thin snow/);
+  });
+
+  it('leaves lift mode alone: resorts groom their runs', () => {
+    expect(scoreDay(on('rocky', 12), 'lift').excluded).toBe(false);
   });
 });
