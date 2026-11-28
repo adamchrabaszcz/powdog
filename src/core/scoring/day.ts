@@ -1,5 +1,5 @@
 // Turning hourly, per-model Open-Meteo series into what scoring reads for one local day:
-// models averaged (rule 3), daytime window in local time (rule 2), and the models' spread on
+// models blended (rule 3, weighted per variable since #39), daytime window in local time (rule 2), and the models' spread on
 // the snow the score counts. Local times are worked out once per series and reused for every day.
 
 import type { Model, SpotSeries, Variable } from '../open-meteo.ts';
@@ -44,12 +44,30 @@ function modelSeries(series: SpotSeries, variable: Variable): Values[] {
   return (Object.keys(series.values) as Model[]).map((m) => series.values[m]?.[variable]).filter((v): v is Values => !!v);
 }
 
-/** Per hour: the mean of the models that have a value; null where none do. */
-export function blend(series: SpotSeries, variable: Variable): Values {
-  const all = modelSeries(series, variable);
+/** How much a model counts for a variable in the blend (#39); 1 where the settings don't say. */
+export const modelWeight = (model: Model, variable: Variable, s: ScoringSettings): number => s.modelWeights[variable]?.[model] ?? 1;
+
+/**
+ * Per hour: the weighted mean of the models that have a value; null where none do. A model without a
+ * value that hour drops out of both sums, so the others' weights rescale (ICON-D2 outside its area or
+ * past its horizon leaves the plain mean of the global models).
+ */
+export function blend(series: SpotSeries, variable: Variable, s: ScoringSettings): Values {
+  const all = (Object.keys(series.values) as Model[]).flatMap((m) => {
+    const v = series.values[m]?.[variable];
+    return v ? [{ v, w: modelWeight(m, variable, s) }] : [];
+  });
   return series.times.map((_, i) => {
-    const vals = all.map((v) => v[i]).filter((v): v is number => typeof v === 'number');
-    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    let sum = 0;
+    let weights = 0;
+    for (const { v, w } of all) {
+      const x = v[i];
+      if (typeof x === 'number') {
+        sum += w * x;
+        weights += w;
+      }
+    }
+    return weights > 0 ? sum / weights : null;
   });
 }
 
@@ -67,14 +85,14 @@ const max = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
 const min = (xs: number[]) => (xs.length ? Math.min(...xs) : null);
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
-/** Daytime weather for one local day, models averaged. */
+/** Daytime weather for one local day, models blended. */
 export function daytimeWeather(series: SpotSeries, local: LocalHour[], date: string, s: ScoringSettings): DaytimeWeather {
   const idx = daytimeHours(local, date, s);
   return {
-    windMaxKmh: max(pick(blend(series, 'wind_speed_10m'), idx)),
-    gustMaxKmh: max(pick(blend(series, 'wind_gusts_10m'), idx)),
-    cloudMeanPct: mean(pick(blend(series, 'cloud_cover'), idx)),
-    tempMinC: min(pick(blend(series, 'temperature_2m'), idx)),
+    windMaxKmh: max(pick(blend(series, 'wind_speed_10m', s), idx)),
+    gustMaxKmh: max(pick(blend(series, 'wind_gusts_10m', s), idx)),
+    cloudMeanPct: mean(pick(blend(series, 'cloud_cover', s), idx)),
+    tempMinC: min(pick(blend(series, 'temperature_2m', s), idx)),
   };
 }
 

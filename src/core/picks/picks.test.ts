@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../../config/spots.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
-import { type ForecastQuery, parseForecast } from '../open-meteo.ts';
-import { localise, DEFAULT_SCORING } from '../scoring/index.ts';
+import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
+import { type ScoringSettings, localise, DEFAULT_SCORING } from '../scoring/index.ts';
 import type { Catalogue } from '../spots.ts';
 import {
   PICKS_MODELS,
@@ -102,6 +102,41 @@ describe('picks and the report', () => {
   it('reports a spot without data instead of skipping it silently', () => {
     const r = picks([...two, spots.find((s) => s.id === 'pilsko')!], series, { now: NOW, days: 1, top: 3, problems: [] });
     expect(r.problems).toContain('pilsko: no forecast data');
+  });
+});
+
+describe('model weights in the ranking (#39)', () => {
+  // Two spots, the same cold calm weather. At Praděd only ICON-D2 sees the overnight dump (30 cm, the
+  // global models nothing), as in the Sudetes on 28–29 Nov 2026; at Kasprowy every model says 12 cm.
+  const times = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
+  const night = (h: number) => h >= 3 * 24 + 22 && h < 4 * 24 + 6; // 28 Nov 22:00Z – 29 Nov 06:00Z, 8 hours
+  const flat = (x: number) => times.map(() => x);
+  const weather = (snowPerHour: number) => ({
+    snowfall: times.map((_, h) => (night(h) ? snowPerHour : 0)),
+    rain: flat(0),
+    temperature_2m: flat(-8),
+    wind_speed_10m: flat(5),
+    wind_gusts_10m: flat(10),
+    cloud_cover: flat(10),
+  });
+  const synthetic: SpotSeries[] = [
+    { id: 'praded', times, values: { ecmwf_ifs025: weather(0), gfs_seamless: weather(0), icon_d2: weather(30 / 8) } },
+    { id: 'kasprowy-wierch', times, values: { ecmwf_ifs025: weather(1.5), gfs_seamless: weather(1.5), icon_d2: weather(1.5) } },
+  ];
+  // Splitboard, not lift: Praděd has no lifts, so lift mode would exclude it whatever the snow.
+  const sunday = (s: ScoringSettings) =>
+    picks(two, synthetic, { now: NOW, days: 2, top: 3, problems: [] }, s).ranked.splitboard['2026-11-29']!;
+
+  it('with equal weights, the 12 cm everyone agrees on beats 10 cm averaged', () => {
+    const ranked = sunday({ ...DEFAULT_SCORING, modelWeights: {} });
+    expect(ranked.map((x) => x.spotId)).toEqual(['kasprowy-wierch', 'praded']);
+    expect(ranked.some((x) => x.excluded)).toBe(false);
+  });
+
+  it('with ICON-D2 at 3×, the dump it sees (18 cm blended) comes first', () => {
+    const ranked = sunday(DEFAULT_SCORING);
+    expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'kasprowy-wierch']);
+    expect(ranked.some((x) => x.excluded)).toBe(false);
   });
 });
 

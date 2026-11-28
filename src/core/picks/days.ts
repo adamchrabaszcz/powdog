@@ -43,9 +43,9 @@ export function picksQuery(spots: Spot[], forecastDays = 3): ForecastQuery {
 /** Until avalanche bulletins are read (step 2): no bulletin stays null, an existing one is 'unknown'. */
 export const avalancheFor = (spot: Spot): AvalancheLevel => (spot.avalanche === null ? null : 'unknown');
 
-/** The models averaged into the hourly input the snowpack takes. */
-export function weatherHours(series: SpotSeries): WeatherHour[] {
-  const [temp, snow, rain, wind] = (['temperature_2m', 'snowfall', 'rain', 'wind_speed_10m'] as const).map((v) => blend(series, v));
+/** The models blended (weighted, #39) into the hourly input the snowpack takes. */
+export function weatherHours(series: SpotSeries, s: ScoringSettings = DEFAULT_SCORING): WeatherHour[] {
+  const [temp, snow, rain, wind] = (['temperature_2m', 'snowfall', 'rain', 'wind_speed_10m'] as const).map((v) => blend(series, v, s));
   return series.times.map((time, i) => ({
     time,
     temperatureC: temp![i] ?? null,
@@ -71,7 +71,7 @@ export function forecastDates(local: LocalHour[], nowIso: string, count: number,
 /** One SpotDay per date: snowpack and snowfall up to 08:00, daytime weather, the models' spread. */
 export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
   const local = localise(series.times, s);
-  const hours = weatherHours(series);
+  const hours = weatherHours(series, s);
   const snow = hours.map((h) => h.snowfallCm);
   return dates.flatMap((date) => {
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);

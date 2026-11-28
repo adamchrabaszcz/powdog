@@ -1,5 +1,6 @@
 {
   "daytime": { "fromHour": 8, "toHour": 16, "timeZone": "Europe/Warsaw" },
+  "modelWeights": { "snowfall": { "icon_d2": 3 }, "rain": { "icon_d2": 3 } },
   "quality": { "light": 1, "medium": 0.7, "heavy": 0.4 },
   "confidence": { "highBelowSpreadCm": 5, "lowFromSpreadCm": 20 },
   "lift": {
