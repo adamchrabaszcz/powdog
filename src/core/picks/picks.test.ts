@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../../config/spots.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
-import { type ScoringSettings, localise, DEFAULT_SCORING, snowSpreadMm } from '../scoring/index.ts';
+import { type Score, type ScoringSettings, localise, DEFAULT_SCORING, snowSpreadMm } from '../scoring/index.ts';
 import type { Catalogue } from '../spots.ts';
 import {
   PICKS_MODELS,
@@ -12,6 +12,7 @@ import {
   forecastDates,
   formatPicks,
   hoursSinceSnowfall,
+  modelDepthsCm,
   picks,
   picksQuery,
   snowWaterFallbacks,
@@ -67,6 +68,26 @@ describe('spotDays on real data', () => {
   it('says a bulletin is not loaded yet, never that there is none, for a spot that has one', () => {
     expect(days[0]!.avalancheLevel).toBe('unknown');
     expect(avalancheFor(spots.find((s) => s.id === 'pilsko')!)).toBeNull();
+  });
+});
+
+describe('modelDepthsCm (#40)', () => {
+  it("takes each model's snow depth at that hour in cm, keeps a 0 and leaves out a missing value", () => {
+    const s: SpotSeries = {
+      id: 'x',
+      times: ['2026-11-29T06:00Z', '2026-11-29T07:00Z'],
+      values: {
+        ecmwf_ifs025: { snow_depth: [0.1, 0] },
+        gfs_seamless: { snow_depth: [0.04, 0.04] },
+        icon_d2: { snow_depth: [0.26, null] },
+      },
+    };
+    expect(modelDepthsCm(s, 0)).toEqual([10, 4, 26]);
+    expect(modelDepthsCm(s, 1)).toEqual([0, 4]);
+  });
+
+  it('asks for snow depth in the one picks request', () => {
+    expect(PICKS_VARIABLES).toContain('snow_depth');
   });
 });
 
@@ -170,6 +191,24 @@ describe('picks and the report', () => {
     const lines = text.split('\n').filter((l) => /^\s+\d\. /.test(l));
     expect(lines.length).toBeGreaterThan(0);
     for (const l of lines) expect(l).toMatch(/\s(avalanche|no avalanche bulletin)/);
+  });
+
+  it('always prints why confidence is lower, past the reasons cut-off (#40)', () => {
+    const score: Score = {
+      spotId: 'praded',
+      date: '2026-11-29',
+      mode: 'dog',
+      score: 65,
+      excluded: false,
+      confidence: 'medium',
+      confidenceWhy: 'snow on the ground uncertain: models say 4–26 cm, ours 9.5 cm',
+      avalancheLevel: 'unknown',
+      reasons: ['avalanche level not available: check the bulletin before going', 'a', 'b', 'c', 'd', 'e'],
+    };
+    const out = formatPicks({ generatedAt: NOW, spotNames: { praded: 'Praděd' }, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': [score] } }, problems: [], top: 3 });
+    const line = out.split('\n').find((l) => l.includes('Praděd'))!;
+    expect(line).toMatch(/· c · snow on the ground uncertain: models say 4–26 cm, ours 9\.5 cm$/);
+    expect(line).not.toContain(' d ');
   });
 
   it('reports a spot without data instead of skipping it silently', () => {
