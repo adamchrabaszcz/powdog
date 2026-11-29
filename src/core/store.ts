@@ -1,0 +1,69 @@
+// Storage (#62, ADR 0010, 0012): one interface for writing and reading the shared runs, so the ingest
+// endpoint and any future cron share one write path. Plain TypeScript, no I/O; adapters live outside core.
+
+import type { Ranking } from './scoring/index.ts';
+
+/** One lean forecast row for a spot (ADR 0005), gzip-compressed JSON in base64, built by the collector. */
+export interface HistoryRow {
+  spotId: string;
+  gz: string;
+}
+
+/** What the collector sends after each run (ADR 0012): the shared results, nothing personal. */
+export interface SharedRun {
+  /** When the run happened, ISO with a zone; stored as `toISOString()`. A run is stored only if this is later than every stored run. */
+  runAt: string;
+  ranking: Ranking;
+  spotNames: Record<string, string>;
+  problems: string[];
+  history: HistoryRow[];
+}
+
+/** What the Worker serves: the latest run without its history rows, which only go to D1. */
+export type LatestRun = Omit<SharedRun, 'history'>;
+
+/** `'not-newer'`: the run is a replay, a duplicate or older than the latest; nothing was written. */
+export type StoreResult = 'stored' | 'not-newer';
+
+export interface Store {
+  store(run: SharedRun): Promise<StoreResult>;
+  latest(): Promise<LatestRun | null>;
+}
+
+export const withoutHistory = ({ history: _, ...rest }: SharedRun): LatestRun => rest;
+
+/** How far ahead of the clock a run time may be: the same window the ingest signature allows (ADR 0012). */
+export const RUN_AHEAD_LIMIT_MS = 10 * 60_000;
+
+const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * The run's time in one form (`toISOString()`), so stored runs compare correctly as text. Throws on
+ * anything that isn't an ISO time with a zone, and on a time ahead of the clock: stored once, it would
+ * block every real run after it and keep an old run looking current.
+ */
+export function runTime(runAt: string, now: number): string {
+  const ms = ISO_WITH_ZONE.test(runAt) ? Date.parse(runAt) : NaN;
+  if (Number.isNaN(ms)) throw new RangeError(`Run time is not an ISO time with a zone: ${runAt}`);
+  if (ms > now + RUN_AHEAD_LIMIT_MS) throw new RangeError(`Run time is ahead of the clock: ${runAt}`);
+  return new Date(ms).toISOString();
+}
+
+/** A store in memory with the same rules as the real one, for tests of anything that takes a `Store`. */
+export function memoryStore(now = () => Date.now()): Store & { history: Map<string, HistoryRow[]> } {
+  const history = new Map<string, HistoryRow[]>();
+  let latest: LatestRun | null = null;
+  return {
+    history,
+    async store(run) {
+      const runAt = runTime(run.runAt, now());
+      if (latest && runAt <= latest.runAt) return 'not-newer';
+      history.set(runAt, run.history);
+      latest = withoutHistory({ ...run, runAt });
+      return 'stored';
+    },
+    async latest() {
+      return latest;
+    },
+  };
+}
