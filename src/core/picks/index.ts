@@ -1,6 +1,6 @@
 // The local picks pipeline (#36): data in, ranked picks out. The command in src/cli/ does the fetch.
 
-import { type HomeBase, driveHours } from '../drive.ts';
+import { type HomeBase, driveTable } from '../drive.ts';
 import { personalise } from '../personal.ts';
 import type { SpotSeries } from '../open-meteo.ts';
 import { DEFAULT_SCORING, MODES, type Ranking, type ScoringSettings, localise, rank } from '../scoring/index.ts';
@@ -46,7 +46,7 @@ export function picks(
     MODES.map((mode) => [mode, Object.fromEntries(dates.map((date) => [date, rank(days.filter((d) => d.date === date), mode, s)]))]),
   ) as Ranking;
   const home = opts.home ?? null;
-  const ranked = home ? personalise(shared, { driveHours: Object.fromEntries(spots.map((spot) => [spot.id, driveHours(home, spot, s)])) }, s) : shared;
+  const ranked = home ? personalise(shared, { driveHours: driveTable(home, spots, s) }, s) : shared;
 
   const missing = spots.filter((spot) => !byId.has(spot.id)).map((spot) => `${spot.id}: no forecast data`);
   const derived = series.flatMap(snowWaterFallbacks);

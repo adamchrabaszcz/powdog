@@ -36,3 +36,8 @@ export function driveHours(home: HomeBase, spot: HomeBase, s: ScoringSettings): 
   const hours = (distanceKm(home, spot) * s.drive.roadFactor) / s.drive.averageKmh;
   return Math.round(hours * 2) / 2;
 }
+
+/** The estimated drive to every spot, by spot id: what the personal step takes (#61). */
+export function driveTable(home: HomeBase, spots: (HomeBase & { id: string })[], s: ScoringSettings): Record<string, number> {
+  return Object.fromEntries(spots.map((spot) => [spot.id, driveHours(home, spot, s)]));
+}

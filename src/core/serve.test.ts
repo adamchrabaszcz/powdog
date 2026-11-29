@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import type { Ranking, Score } from './scoring/index.ts';
+import { latestView } from './serve.ts';
+import type { Spot } from './spots.ts';
+import type { LatestRun } from './store.ts';
+
+// What the Worker serves (#64): one user's picks from the shared run, never shown as current when old
+// (ADR 0012). Places are made up.
+
+const RUN_AT = '2026-11-29T04:17:00.000Z';
+const hoursAfter = (h: number) => Date.parse(RUN_AT) + h * 3_600_000;
+
+const score = (spotId: string, value: number, over: Partial<Score> = {}): Score => ({
+  spotId,
+  date: '2026-11-29',
+  mode: 'dog',
+  score: value,
+  excluded: false,
+  scoreIfAllowed: null,
+  failedRules: 0,
+  facts: 0,
+  notes: 1,
+  confidence: 'high',
+  confidenceWhy: null,
+  avalancheLevel: 'unknown',
+  reasons: ['avalanche level not available: check the bulletin before going', '95% sun 08:00–12:00'],
+  ...over,
+});
+const banned = score('banned', 0, { excluded: true, failedRules: 1, facts: 1, reasons: ['dogs are not allowed here'] });
+const run = (dog: Score[]): LatestRun => ({
+  runAt: RUN_AT,
+  ranking: { lift: {}, splitboard: {}, dog: { '2026-11-29': dog } } as Ranking,
+  spotNames: { near: 'Near', far: 'Far', banned: 'Banned' },
+  problems: [],
+});
+const spot = (id: string, lat: number, lon: number) => ({ id, lat, lon }) as Spot;
+const spots = [spot('near', 50.1, 15.1), spot('far', 47, 11), spot('banned', 50, 15)];
+const view = (dog: Score[], over: Partial<Parameters<typeof latestView>[1]> = {}) =>
+  latestView(run(dog), { now: hoursAfter(1), home: null, spots, top: 3, ...over });
+
+describe('latestView', () => {
+  it('serves a fresh run: the top spots, the best one named, and how old the run is', () => {
+    const v = view([score('far', 80), score('near', 60), banned]);
+    expect(v).toMatchObject({ runAt: RUN_AT, ageHours: 1, outOfDate: false, homeBase: false });
+    const [day] = v.modes.dog;
+    expect(day!.picks.map((s) => s.spotId)).toEqual(['far', 'near']);
+    expect(day!.best).toBe('far');
+    expect(day!.nearMisses).toEqual([]); // a fact never fills the list
+    expect(v.modes.lift).toEqual([]);
+  });
+
+  it('applies the user’s drive limit from their home base, re-ranked, the dropped spot kept as a near miss', () => {
+    const v = view([score('far', 80), score('near', 60)], { home: { lat: 50, lon: 15 } });
+    const [day] = v.modes.dog;
+    expect(v.homeBase).toBe(true);
+    expect(day!.picks.map((s) => s.spotId)).toEqual(['near']);
+    expect(day!.best).toBe('near');
+    expect(day!.nearMisses.map((s) => [s.spotId, s.scoreIfAllowed, s.reasons[0]])).toEqual([['far', 80, expect.stringMatching(/drive: too far/)]]);
+  });
+
+  it('never shows an out-of-date run as current: same picks, its age, and no best pick', () => {
+    expect(view([score('near', 60)], { now: hoursAfter(8) }).outOfDate).toBe(false);
+    const v = view([score('near', 60)], { now: hoursAfter(8.1) });
+    expect(v).toMatchObject({ ageHours: 8.1, outOfDate: true });
+    expect(v.modes.dog[0]).toMatchObject({ best: null, picks: [expect.objectContaining({ spotId: 'near' })] });
+  });
+
+  it('names no best pick when nothing is worth going for', () => {
+    expect(view([banned]).modes.dog[0]!.best).toBeNull();
+  });
+});
