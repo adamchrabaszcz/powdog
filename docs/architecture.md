@@ -36,7 +36,9 @@ macOS             ─► a SwiftBar script that reads /api/latest.json
 | `docs/` | This file and the decision records |
 | `docs/brand/` | The logo in colour and one ink, and the simple icon |
 | `config/` | Versioned shared config: the spot catalogue (`spots.json`) and its JSON Schema, and the scoring weights (`scoring.json`); never personal data. The only exception is git-ignored and never committed: `*.local.json` personal settings for the local command (`home.local.json`, template `home.example.json`), a stopgap until the Worker keeps them in D1 per user (#24, ADR 0009) |
-| `src/core/` | The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010); tests sit next to the code as `*.test.ts`. `drive.ts` estimates the drive from a home base the caller passes in; `personal.ts` is the personal step, applying one user's settings (now the dog's drive limit) to the shared scores |
+| `src/core/` | The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010); tests sit next to the code as `*.test.ts`. `drive.ts` estimates the drive from a home base the caller passes in; `personal.ts` is the personal step, applying one user's settings (now the dog's drive limit) to the shared scores; `store.ts` is the storage interface (`SharedRun`, the collector-to-Worker contract) with an in-memory store for tests |
 | `src/core/picks/` | The local pipeline: real data → per-spot days → scores → the text report |
-| `src/cli/` | Command-line entry points, the only code with I/O so far (`npm run picks` fetches and prints) |
-| `package.json`, `tsconfig.json`, `tsconfig.cli.json` | Scripts and the strict TypeScript setup: the core has no `fetch` or `console`, the CLI config adds them; `npm test` runs both typechecks and the Vitest tests |
+| `src/cli/` | Command-line entry points (`npm run picks` fetches and prints) |
+| `src/worker/` | The Cloudflare Worker (ADR 0002, 0012). `store.ts` keeps runs in D1 and the latest in KV; D1 decides whether a run is newer. Tests run the real migration SQL in Node's built-in SQLite behind small D1 and KV stand-ins (`fake-cloudflare.ts`) |
+| `migrations/` | The D1 schema, applied in order by `wrangler d1 migrations apply`: runs, the lean forecast history, users and favourites |
+| `package.json`, `tsconfig.json`, `tsconfig.cli.json`, `tsconfig.worker.json` | Scripts and the strict TypeScript setup: the core has no `fetch` or `console`, the CLI config adds them, the Worker config adds Cloudflare's types; `npm test` runs the three typechecks and the Vitest tests |

@@ -6,7 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.cli.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.cli.json && tsc --noEmit -p tsconfig.worker.json",
     "test": "npm run typecheck && vitest run",
     "picks": "node --disable-warning=ExperimentalWarning src/cli/picks.ts"
   },
