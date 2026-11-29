@@ -7,15 +7,20 @@ Keep this to what a newcomer needs before changing something: the parts, where e
 ## The parts (planned)
 
 ```
-Cron, 4× a day ─► Worker: scheduled()   (+ once a day: past weather and ensemble)
-                   ├─ Open-Meteo: forecast, ensemble, past weather, pressure levels (batched, summit elevation)
-                   ├─ EAWS feed: avalanche danger per region
-                   ├─ core: snowpack model, front detection, scoring per riding mode
-                   ├─ AI digest, once or twice a day (Workers AI)
-                   ├─ KV: the latest result per user and the alerts already sent
-                   ├─ D1: spot catalogue, forecast history, users, trips, ratings
-                   └─ ntfy: notifications when something crosses a threshold
-Worker: fetch()   ─► /api/latest.json (behind Cloudflare Access)
+GitHub Actions, 4× a day ─► collect()   (+ once a day: past weather and ensemble)
+                             │  the same core as `npm run picks`; no personal data, no Cloudflare token (ADR 0012)
+                             ├─ Open-Meteo: forecast, ensemble, past weather, pressure levels (batched, summit elevation)
+                             ├─ EAWS feed: avalanche danger per region, with each bulletin's validity
+                             ├─ core: snowpack model, front detection, shared scoring per riding mode
+                             └─ one signed POST ─► Worker /api/ingest (outside Access)
+Worker /api/ingest ─► store(): checks the signature, keeps only a newer run, then
+                             ├─ KV: the latest shared result and the alerts already sent
+                             ├─ D1: forecast history (one lean row per spot and run)
+                             ├─ personal step per user, then ntfy notifications
+                             └─ AI digest, once or twice a day (Workers AI)
+Worker: scheduled() ─► hourly: alerts the owner when the latest run is over 8 h old
+Worker: fetch()   ─► /api/latest.json: shared result + the user's personal step, flagged out of date after 8 h (behind Cloudflare Access)
+                    D1: users, home base, favourites, trips, ratings
 Static assets     ─► the dashboard (behind Cloudflare Access)
 macOS             ─► a SwiftBar script that reads /api/latest.json
 ```
