@@ -4,8 +4,8 @@ One file per decision that is costly to reverse, or that people will ask "why?" 
 
 - **Name:** `NNNN-decision-title.md`, numbered in order; numbers are never reused.
 - **Never deleted.** How a record changes depends on whether its decision is built yet:
-  - **Not built yet:** edit the record in place and add a line under its date, `Changed: YYYY-MM-DD, what and why`. Git keeps the earlier wording.
-  - **Built:** a change is a new record, and the old one's status becomes `Superseded by NNNN`.
+  - **Not built yet, or no built code has to change because of the edit:** edit the record in place and add a line under its date, `Changed: YYYY-MM-DD, what and why`. Git keeps the earlier wording.
+  - **Built code would have to change:** a new record, and the old one's status becomes `Superseded by NNNN`.
   - **A part likely to change** (a runner, a provider) gets its own record, so changing it later supersedes only that record.
 - **Short:** a page at most, written in the pull request that makes the decision.
 
@@ -16,7 +16,7 @@ One file per decision that is costly to reverse, or that people will ask "why?" 
 
 - Status: Proposed | Accepted | Superseded by NNNN
 - Date: YYYY-MM-DD
-- Changed: YYYY-MM-DD, what and why (only while not built; one line per change)
+- Changed: YYYY-MM-DD, what and why (only when no built code has to change; one line per change)
 
 ## Context
 What forces the decision: the problem, the constraints, the options considered.
