@@ -1,7 +1,7 @@
 // The Cloudflare store (#62): D1 keeps the runs and their lean forecast history, KV the latest run
 // for fast reads. Implements the core `Store` (ADR 0010).
 
-import { type LatestRun, type SharedRun, type Store, withoutHistory } from '../core/store.ts';
+import { type LatestRun, type SharedRun, type Store, runTime, withoutHistory } from '../core/store.ts';
 
 export const LATEST_KEY = 'latest';
 
@@ -17,26 +17,26 @@ const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCode
 
 /**
  * One batch is one transaction, so a run and its history rows are stored together or not at all. KV is
- * written after D1; if that write fails, sending the same run again rewrites it (a duplicate of the
- * latest run refreshes KV and adds no rows), and a replay of it changes nothing anyone can see.
+ * written after D1. If that write fails, sending the same run again writes it: a duplicate of the latest
+ * run adds no rows and writes KV only when KV doesn't hold that run yet, so a replay changes nothing.
  */
-export function cloudflareStore(db: D1Database, kv: KVNamespace): Store {
+export function cloudflareStore(db: D1Database, kv: KVNamespace, now = () => Date.now()): Store {
+  const latest = () => kv.get<LatestRun>(LATEST_KEY, 'json');
   return {
     async store(run: SharedRun) {
+      const runAt = runTime(run.runAt, now());
       const [inserted] = await db.batch([
-        db.prepare(INSERT_RUN).bind(run.runAt),
-        ...run.history.map((row) => db.prepare(INSERT_ROW).bind(run.runAt, row.spotId, fromBase64(row.gz))),
+        db.prepare(INSERT_RUN).bind(runAt),
+        ...run.history.map((row) => db.prepare(INSERT_ROW).bind(runAt, row.spotId, fromBase64(row.gz))),
       ]);
       const stored = inserted!.meta.changes === 1;
       if (!stored) {
-        const latest = await db.prepare(LATEST_RUN_AT).first<{ run_at: string | null }>();
-        if (latest?.run_at !== run.runAt) return 'not-newer';
+        const inD1 = await db.prepare(LATEST_RUN_AT).first<{ run_at: string | null }>();
+        if (inD1?.run_at !== runAt || (await latest())?.runAt === runAt) return 'not-newer';
       }
-      await kv.put(LATEST_KEY, JSON.stringify(withoutHistory(run)));
+      await kv.put(LATEST_KEY, JSON.stringify(withoutHistory({ ...run, runAt })));
       return stored ? 'stored' : 'not-newer';
     },
-    async latest() {
-      return kv.get<LatestRun>(LATEST_KEY, 'json');
-    },
+    latest,
   };
 }

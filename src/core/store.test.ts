@@ -1,26 +1,52 @@
 import { describe, expect, it } from 'vitest';
 import { run } from './store.fixture.ts';
-import { memoryStore, withoutHistory } from './store.ts';
+import { RUN_AHEAD_LIMIT_MS, memoryStore, runTime, withoutHistory } from './store.ts';
 
 // The store's rules (#62, ADR 0012), on the in-memory store; src/worker/store.test.ts runs the same
 // rules against the real SQL.
 
+const NOW = Date.parse('2026-11-30T00:00:00Z');
+
+describe('runTime', () => {
+  it('gives every ISO form of one moment the same text, so runs compare correctly as text', () => {
+    expect(runTime('2026-11-29T04:17:00Z', NOW)).toBe('2026-11-29T04:17:00.000Z');
+    expect(runTime('2026-11-29T05:17:00+01:00', NOW)).toBe('2026-11-29T04:17:00.000Z');
+    expect(runTime('2026-11-29T04:17:00.500Z', NOW) > runTime('2026-11-29T04:17:00Z', NOW)).toBe(true);
+  });
+
+  it('rejects a time without a zone, a non-date and a time ahead of the clock', () => {
+    for (const bad of ['2026-11-29T04:17:00', 'Nov 29 2026', 'soon', '2026-13-45T99:00:00Z'])
+      expect(() => runTime(bad, NOW)).toThrow(RangeError);
+    expect(runTime(new Date(NOW + RUN_AHEAD_LIMIT_MS).toISOString(), NOW)).toBeTruthy();
+    expect(() => runTime(new Date(NOW + RUN_AHEAD_LIMIT_MS + 1).toISOString(), NOW)).toThrow('ahead of the clock');
+  });
+});
+
 describe('memoryStore', () => {
   it('stores a run and serves it without its history rows', async () => {
-    const s = memoryStore();
+    const s = memoryStore(() => NOW);
     expect(await s.latest()).toBeNull();
-    expect(await s.store(run('2026-11-29T04:17:00Z'))).toBe('stored');
-    expect(await s.latest()).toEqual(withoutHistory(run('2026-11-29T04:17:00Z')));
-    expect(s.history.get('2026-11-29T04:17:00Z')).toEqual([{ spotId: 'praded', gz: 'AAEC' }]);
+    expect(await s.store(run('2026-11-29T04:17:00.000Z'))).toBe('stored');
+    expect(await s.latest()).toEqual(withoutHistory(run('2026-11-29T04:17:00.000Z')));
+    expect(s.history.get('2026-11-29T04:17:00.000Z')).toEqual([{ spotId: 'praded', gz: 'AAEC' }]);
   });
 
   it('keeps only a newer run: a replay or an older run changes nothing', async () => {
-    const s = memoryStore();
-    await s.store(run('2026-11-29T10:17:00Z'));
-    expect(await s.store(run('2026-11-29T10:17:00Z', { problems: ['replayed'] }))).toBe('not-newer');
-    expect(await s.store(run('2026-11-29T04:17:00Z'))).toBe('not-newer');
+    const s = memoryStore(() => NOW);
+    await s.store(run('2026-11-29T10:17:00.000Z'));
+    expect(await s.store(run('2026-11-29T10:17:00.000Z', { problems: ['replayed'] }))).toBe('not-newer');
+    expect(await s.store(run('2026-11-29T04:17:00.000Z'))).toBe('not-newer');
     expect((await s.latest())!.problems).toEqual([]);
-    expect(await s.store(run('2026-11-29T16:17:00Z'))).toBe('stored');
-    expect((await s.latest())!.runAt).toBe('2026-11-29T16:17:00Z');
+    expect(await s.store(run('2026-11-29T16:17:00.000Z'))).toBe('stored');
+    expect((await s.latest())!.runAt).toBe('2026-11-29T16:17:00.000Z');
+  });
+
+  it('compares the moment, not the text, and never stores a run ahead of the clock', async () => {
+    const s = memoryStore(() => NOW);
+    await s.store(run('2026-11-29T10:17:00Z'));
+    expect(await s.store(run('2026-11-29T11:17:00+01:00'))).toBe('not-newer'); // the same moment
+    expect(await s.store(run('2026-11-29T10:17:00.500Z'))).toBe('stored'); // later, though '.' < 'Z'
+    await expect(s.store(run('2027-01-01T00:00:00Z'))).rejects.toThrow('ahead of the clock');
+    expect((await s.latest())!.runAt).toBe('2026-11-29T10:17:00.500Z');
   });
 });
