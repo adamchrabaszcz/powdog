@@ -37,16 +37,24 @@ export const exclude = (t: Tally, reason: string, opts: { fact?: boolean } = {})
  * score. An excluded day keeps the score it would have had without those rules (`scoreIfAllowed`, #54)
  * and how many failed (`failedRules`), unless one of them is a fact.
  */
-export function result(t: Tally): { score: number; excluded: boolean; scoreIfAllowed: number | null; failedRules: number; reasons: string[] } {
+export function result(t: Tally): {
+  score: number;
+  excluded: boolean;
+  scoreIfAllowed: number | null;
+  failedRules: number;
+  notes: number;
+  reasons: string[];
+} {
   const total = t.parts.reduce((s, p) => s + p.points, 0);
   const score = Math.round(Math.max(0, Math.min(100, total)));
   const failedRules = t.excludedBecause.length;
+  const notes = t.notes.length;
   if (failedRules > 0) {
     const scoreIfAllowed = t.excludedForFact ? null : score;
-    return { score: 0, excluded: true, scoreIfAllowed, failedRules, reasons: [...t.excludedBecause, ...t.notes] };
+    return { score: 0, excluded: true, scoreIfAllowed, failedRules, notes, reasons: [...t.excludedBecause, ...t.notes] };
   }
   const parts = [...t.parts].sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).map((p) => p.reason);
-  return { score, excluded: false, scoreIfAllowed: null, failedRules: 0, reasons: [...t.notes, ...parts] };
+  return { score, excluded: false, scoreIfAllowed: null, failedRules: 0, notes, reasons: [...t.notes, ...parts] };
 }
 
 /** From the models' spread on the snow the score counts (see day.ts). */

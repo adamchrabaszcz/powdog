@@ -236,6 +236,7 @@ describe('picks and the report', () => {
       excluded: false,
       scoreIfAllowed: null,
       failedRules: 0,
+      notes: 1,
       confidence: 'medium',
       confidenceWhy: 'snow on the ground uncertain: models say 4–26 cm, ours 9.5 cm',
       avalancheLevel: 'unknown',
@@ -257,6 +258,7 @@ describe('picks and the report', () => {
       excluded: true,
       scoreIfAllowed: null,
       failedRules: 1,
+      notes: 1,
       confidence: 'medium',
       confidenceWhy: null,
       avalancheLevel: 'unknown',
@@ -311,16 +313,20 @@ describe('picks and the report', () => {
     });
   });
 
-  it('passes the drive from a home base into each day, and says in the header whether there is one (#43)', () => {
+  it('applies the drive limit from a home base as the personal step, and says in the header whether there is one (#43, #61)', () => {
     const home = { lat: 49, lon: 18 }; // made up, as in config/home.example.json
     const withHome = picks(two, series, { now: NOW, days: 1, top: 3, problems: [], home });
-    const praded = withHome.ranked.dog['2026-11-28']!.find((x) => x.spotId === 'praded')!;
+    const dog = (r: typeof report) => r.ranked.dog['2026-11-28']!;
     expect(withHome.homeBase).toBe(true);
-    expect(praded.reasons.join(' ')).not.toMatch(/too far/); // about 2.5 h from the made-up home
+    // Praděd is about 2.5 h from the made-up home: in; Kasprowy about 0.5 h: dogs banned there anyway.
+    expect(dog(withHome).find((x) => x.spotId === 'praded')!.reasons.join(' ')).not.toMatch(/too far/);
     expect(formatPicks(withHome)).toContain('Drive times are estimates from your home base');
     expect(formatPicks(report)).toContain('No home base set: the dog’s drive limit is off.');
-    const days = spotDays(two[0]!, series.find((x) => x.id === two[0]!.id)!, ['2026-11-28'], DEFAULT_SCORING, home);
-    expect(days[0]!.driveHours).toBeGreaterThan(0);
+    // A home far away puts both out for the dog, while the shared run (no home) is unchanged.
+    const far = picks(two, series, { now: NOW, days: 1, top: 3, problems: [], home: { lat: 45, lon: 5 } });
+    expect(dog(far).every((x) => x.excluded)).toBe(true);
+    expect(dog(far).find((x) => x.spotId === 'praded')!.reasons.join(' ')).toMatch(/h drive: too far for a dog day/);
+    expect(dog(picks(two, series, { now: NOW, days: 1, top: 3, problems: [] }))).toEqual(dog(report));
   });
 
   it('reports a spot without data instead of skipping it silently', () => {

@@ -44,8 +44,6 @@ export interface SpotDay {
   /** Hours since the last snowfall worth counting at 08:00, or null if none in the window. */
   hoursSinceSnowfall: number | null;
   daytime: DaytimeWeather;
-  /** Estimated drive from the user's home base, hours (#43); null when no home base is set. */
-  driveHours: number | null;
   /** The dog's sunniest stretch of the day and its weather (#42); null when no hour has cloud data. */
   dogWindow: DogWindow | null;
   /**
@@ -80,6 +78,8 @@ export interface Score {
   scoreIfAllowed: number | null;
   /** How many hard rules failed; they lead `reasons`, in the order checked. 0 when not excluded. */
   failedRules: number;
+  /** How many safety notes come right after the failed rules (they lead `reasons` when not excluded). */
+  notes: number;
   confidence: Confidence;
   /** Why confidence is lower than the snowfall alone says, e.g. the models' snow on the ground disagreeing (#40); null if nothing to add. */
   confidenceWhy: string | null;

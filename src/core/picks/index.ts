@@ -1,6 +1,7 @@
 // The local picks pipeline (#36): data in, ranked picks out. The command in src/cli/ does the fetch.
 
-import type { HomeBase } from '../drive.ts';
+import { type HomeBase, driveHours } from '../drive.ts';
+import { personalise } from '../personal.ts';
 import type { SpotSeries } from '../open-meteo.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings, localise, rank } from '../scoring/index.ts';
 import type { Spot } from '../spots.ts';
@@ -25,7 +26,10 @@ export {
 export { formatPicks, nearMisses } from './report.ts';
 export type { PicksReport } from './report.ts';
 
-/** Scores every spot with data for each of the next `days` dates, ranked per mode. */
+/**
+ * Scores every spot with data for each of the next `days` dates, ranked per mode: the shared run, then
+ * the personal step for the one local user when a home base is given (#61).
+ */
 export function picks(
   spots: Spot[],
   series: SpotSeries[],
@@ -36,12 +40,13 @@ export function picks(
   const withData = spots.filter((spot) => byId.has(spot.id));
   const first = series[0];
   const dates = first ? forecastDates(localise(first.times, s), opts.now, opts.days, s) : [];
-  const home = opts.home ?? null;
-  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s, home));
+  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s));
 
-  const ranked = Object.fromEntries(
+  const shared = Object.fromEntries(
     MODES.map((mode) => [mode, Object.fromEntries(dates.map((date) => [date, rank(days.filter((d) => d.date === date), mode, s)]))]),
   ) as Record<Mode, Record<string, Score[]>>;
+  const home = opts.home ?? null;
+  const ranked = home ? personalise(shared, { driveHours: Object.fromEntries(spots.map((spot) => [spot.id, driveHours(home, spot, s)])) }, s) : shared;
 
   const missing = spots.filter((spot) => !byId.has(spot.id)).map((spot) => `${spot.id}: no forecast data`);
   const derived = series.flatMap(snowWaterFallbacks);
