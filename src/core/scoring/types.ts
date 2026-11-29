@@ -44,8 +44,6 @@ export interface SpotDay {
   /** Hours since the last snowfall worth counting at 08:00, or null if none in the window. */
   hoursSinceSnowfall: number | null;
   daytime: DaytimeWeather;
-  /** Estimated drive from the user's home base, hours (#43); null when no home base is set. */
-  driveHours: number | null;
   /** The dog's sunniest stretch of the day and its weather (#42); null when no hour has cloud data. */
   dogWindow: DogWindow | null;
   /**
@@ -78,8 +76,12 @@ export interface Score {
    * closest misses (#54). null when not excluded, or when the rule is a fact (dogs banned, no lifts).
    */
   scoreIfAllowed: number | null;
-  /** How many hard rules failed; they lead `reasons`, in the order checked. 0 when not excluded. */
+  /** How many hard rules failed; they lead `reasons`, facts first, then in the order checked. 0 when not excluded. */
   failedRules: number;
+  /** How many of the failed rules are facts (dogs banned, no lifts); they come first. */
+  facts: number;
+  /** How many safety notes come right after the failed rules (they lead `reasons` when not excluded). */
+  notes: number;
   confidence: Confidence;
   /** Why confidence is lower than the snowfall alone says, e.g. the models' snow on the ground disagreeing (#40); null if nothing to add. */
   confidenceWhy: string | null;
@@ -88,3 +90,6 @@ export interface Score {
   /** Plain words: every failed rule if any, then the avalanche note, then the rest by weight. */
   reasons: string[];
 }
+
+/** Scores per mode and date, best first: the shared run's output, and each user's view of it (#61, ADR 0012). */
+export type Ranking = Record<Mode, Record<string, Score[]>>;

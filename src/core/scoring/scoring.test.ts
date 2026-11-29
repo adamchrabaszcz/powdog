@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { Ground } from '../spots.ts';
 import { type SpotDay, rank, scoreDay, withOverrides } from './index.ts';
+import { exclude, note, result, tally } from './parts.ts';
 
 // Fixed days, one rule at a time (AGENTS.md: scoring changes come with a ranking test).
 
@@ -24,7 +25,6 @@ const day = (id: string, over: Partial<Omit<SpotDay, 'spot'>> & { spot?: Partial
   snowSpreadMm: 2,
   modelDepthsCm: [],
   dogWindow: null, // dog mode falls back to the daytime weather; tests set a window where it matters (#42)
-  driveHours: null, // no home base unless a test sets one (#43)
   ...over,
   spot: { id, name: id, lifts: true, dogs: 'leash', ground: 'grassy', ...over.spot },
   snowpack: over.snowpack ?? snowpack(),
@@ -125,6 +125,22 @@ describe('dog mode', () => {
     expect(scoreDay(both, 'dog').scoreIfAllowed).toBeNull();
   });
 
+  it('puts facts first among the failed rules, whatever order they were checked in, and counts them (#66 review)', () => {
+    const t = tally();
+    exclude(t, '70% cloud: not sunny enough');
+    exclude(t, 'dogs are not allowed here', { fact: true });
+    note(t, 'avalanche danger 2');
+    expect(result(t)).toMatchObject({
+      failedRules: 2,
+      facts: 1,
+      scoreIfAllowed: null,
+      reasons: ['dogs are not allowed here', '70% cloud: not sunny enough', 'avalanche danger 2'],
+    });
+    const both = good('a', { spot: { dogs: 'banned' }, daytime: { cloudMeanPct: 70 } as SpotDay['daytime'] });
+    expect(scoreDay(both, 'dog')).toMatchObject({ facts: 1, failedRules: 2 });
+    expect(scoreDay(good('a'), 'dog').facts).toBe(0);
+  });
+
   it('keeps every failed rule, first one first, and counts them (#56 review)', () => {
     const bad = good('a', { daytime: { cloudMeanPct: 80, windMaxKmh: 45, tempMinC: -16 } as SpotDay['daytime'] });
     const s = scoreDay(bad, 'dog');
@@ -146,29 +162,6 @@ describe('dog mode', () => {
     const ranked = rank([good('thin', { snowpack: thin }), good('deep')], 'dog');
     expect(ranked.map((x) => x.spotId)).toEqual(['deep', 'thin']);
     expect(ranked.some((x) => x.excluded)).toBe(false);
-  });
-
-  describe('only a short drive from home (#43)', () => {
-    it('excludes a spot beyond 2.5 h, saying it is an estimate, and keeps it as a possible near miss', () => {
-      const s = scoreDay(good('far', { driveHours: 3 }), 'dog');
-      expect(s.excluded).toBe(true);
-      expect(s.reasons[0]).toBe('about 3 h drive: too far for a dog day');
-      expect(s.scoreIfAllowed).toBeGreaterThan(0);
-    });
-
-    it('takes 2.5 h and closer, and anything when no home base is set', () => {
-      expect(scoreDay(good('a', { driveHours: 2.5 }), 'dog').excluded).toBe(false);
-      expect(scoreDay(good('a', { driveHours: null }), 'dog').excluded).toBe(false);
-    });
-
-    it('ranks a near spot above an equally good far one, which is out', () => {
-      const ranked = rank([good('far', { driveHours: 4 }), good('near', { driveHours: 1.5 })], 'dog');
-      expect(ranked.map((x) => [x.spotId, x.excluded])).toEqual([['near', false], ['far', true]]);
-    });
-
-    it('leaves the other modes alone', () => {
-      expect(scoreDay(good('far', { driveHours: 6 }), 'splitboard').excluded).toBe(false);
-    });
   });
 
   describe('the best sunny stretch, not the daytime average (#42)', () => {
@@ -347,6 +340,11 @@ describe('what’s under the snow (#41)', () => {
     expect(s.reasons[0]).toMatch(/avalanche/);
     expect(s.reasons[1]).toBe('thin snow: the runs only, not off-piste; check the resort’s uphill rules');
     expect(scoreDay(on('grassy', 12, false), 'dog').reasons[1]).toBe('thin snow: the meadows only, not off-piste');
+  });
+
+  it('counts its safety notes, so a later step can keep exactly those (#61)', () => {
+    expect(scoreDay(on('grassy', 12), 'splitboard').notes).toBe(2); // avalanche + thin snow
+    expect(scoreDay(on('grassy', 30), 'splitboard').notes).toBe(1); // avalanche only
   });
 
   it('says nothing about the ground once there is enough for mixed terrain', () => {
