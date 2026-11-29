@@ -18,43 +18,44 @@ export interface Tally {
   parts: Part[];
   /** Safety notes (avalanche): always shown first, and kept even when the day is excluded. */
   notes: string[];
-  /** Every hard rule that failed, in the order checked: the score becomes 0 and these lead the reasons. */
+  /** Failed rules that are facts, not judgement calls (dogs banned, no lifts): never a near miss (#54). */
+  facts: string[];
+  /** Every other hard rule that failed, in the order checked. */
   excludedBecause: string[];
-  /** A rule failed that is a fact, not a judgement call (dogs banned, no lifts): never a near miss (#54). */
-  excludedForFact: boolean;
 }
 
-export const tally = (): Tally => ({ parts: [], notes: [], excludedBecause: [], excludedForFact: false });
+export const tally = (): Tally => ({ parts: [], notes: [], facts: [], excludedBecause: [] });
 export const add = (t: Tally, points: number, reason: string) => void t.parts.push({ points, reason });
 export const note = (t: Tally, text: string) => void t.notes.push(text);
-export const exclude = (t: Tally, reason: string, opts: { fact?: boolean } = {}) => {
-  t.excludedBecause.push(reason);
-  if (opts.fact) t.excludedForFact = true;
-};
+export const exclude = (t: Tally, reason: string, opts: { fact?: boolean } = {}) =>
+  void (opts.fact ? t.facts : t.excludedBecause).push(reason);
 
 /**
- * 0–100. Reasons: every failed rule (if any), then safety notes, then parts by how much they moved the
- * score. An excluded day keeps the score it would have had without those rules (`scoreIfAllowed`, #54)
- * and how many failed (`failedRules`), unless one of them is a fact.
+ * 0–100. Reasons: every failed rule (if any), facts first, then the rest in the order checked; then
+ * safety notes; then parts by how much they moved the score. An excluded day keeps the score it would
+ * have had without those rules (`scoreIfAllowed`, #54) and how many failed (`failedRules`), unless one
+ * of them is a fact.
  */
 export function result(t: Tally): {
   score: number;
   excluded: boolean;
   scoreIfAllowed: number | null;
   failedRules: number;
+  facts: number;
   notes: number;
   reasons: string[];
 } {
   const total = t.parts.reduce((s, p) => s + p.points, 0);
   const score = Math.round(Math.max(0, Math.min(100, total)));
-  const failedRules = t.excludedBecause.length;
+  const facts = t.facts.length;
+  const failedRules = facts + t.excludedBecause.length;
   const notes = t.notes.length;
   if (failedRules > 0) {
-    const scoreIfAllowed = t.excludedForFact ? null : score;
-    return { score: 0, excluded: true, scoreIfAllowed, failedRules, notes, reasons: [...t.excludedBecause, ...t.notes] };
+    const scoreIfAllowed = facts > 0 ? null : score;
+    return { score: 0, excluded: true, scoreIfAllowed, failedRules, facts, notes, reasons: [...t.facts, ...t.excludedBecause, ...t.notes] };
   }
   const parts = [...t.parts].sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).map((p) => p.reason);
-  return { score, excluded: false, scoreIfAllowed: null, failedRules: 0, notes, reasons: [...t.notes, ...parts] };
+  return { score, excluded: false, scoreIfAllowed: null, failedRules: 0, facts: 0, notes, reasons: [...t.notes, ...parts] };
 }
 
 /** From the models' spread on the snow the score counts (see day.ts). */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { personalise } from './personal.ts';
-import type { Mode, Score } from './scoring/index.ts';
+import type { Mode, Ranking, Score } from './scoring/index.ts';
 
 // The drive limit (#43), applied per user after the shared scores (#61). Same results as when it sat
 // inside dog scoring; now one shared ranking gives each user their own view.
@@ -14,6 +14,7 @@ const score = (spotId: string, over: Partial<Score> = {}): Score => ({
   excluded: false,
   scoreIfAllowed: null,
   failedRules: 0,
+  facts: 0,
   notes: 1,
   confidence: 'high',
   confidenceWhy: null,
@@ -22,8 +23,8 @@ const score = (spotId: string, over: Partial<Score> = {}): Score => ({
   ...over,
 });
 const ranked = (scores: Score[], mode: Mode = 'dog') =>
-  ({ lift: {}, splitboard: {}, dog: {}, [mode]: { '2026-11-29': scores } }) as Record<Mode, Record<string, Score[]>>;
-const dogDay = (r: Record<Mode, Record<string, Score[]>>) => r.dog['2026-11-29']!;
+  ({ lift: {}, splitboard: {}, dog: {}, [mode]: { '2026-11-29': scores } }) as Ranking;
+const dogDay = (r: Ranking) => r.dog['2026-11-29']!;
 
 describe('personalise: the dog’s drive limit (#43, #61)', () => {
   it('excludes a spot beyond 2.5 h for this user, saying it is an estimate, and keeps it as a possible near miss', () => {
@@ -57,10 +58,23 @@ describe('personalise: the dog’s drive limit (#43, #61)', () => {
   });
 
   it('keeps a day out for a fact out for good, the fact first and the drive second', () => {
-    const banned = score('far', { score: 0, excluded: true, scoreIfAllowed: null, failedRules: 1, reasons: ['dogs are not allowed here', avalanche] });
+    const banned = score('far', { score: 0, excluded: true, scoreIfAllowed: null, failedRules: 1, facts: 1, reasons: ['dogs are not allowed here', avalanche] });
     const [s] = dogDay(personalise(ranked([banned]), { driveHours: { far: 3 } }));
     expect(s!.scoreIfAllowed).toBeNull();
     expect(s!.reasons).toEqual(['dogs are not allowed here', 'about 3 h drive: too far for a dog day', avalanche]);
+  });
+
+  it('goes after however many facts scoring put first, not after a fixed one (#66 review)', () => {
+    const twoFacts = score('far', {
+      score: 0,
+      excluded: true,
+      scoreIfAllowed: null,
+      failedRules: 3,
+      facts: 2,
+      reasons: ['fact one', 'fact two', '70% cloud: not sunny enough', avalanche],
+    });
+    const [s] = dogDay(personalise(ranked([twoFacts]), { driveHours: { far: 3 } }));
+    expect(s!.reasons).toEqual(['fact one', 'fact two', 'about 3 h drive: too far for a dog day', '70% cloud: not sunny enough', avalanche]);
   });
 
   it('leaves the other modes alone', () => {

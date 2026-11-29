@@ -1,7 +1,7 @@
 // The picks as text for a terminal: per mode, per day, the top spots with their reasons.
 // Every number says where it comes from (AGENTS.md): the header names the source and what's missing.
 
-import type { Mode, Score } from '../scoring/index.ts';
+import type { Mode, Ranking, Score } from '../scoring/index.ts';
 import { summariseProblems, whyNothing } from './summary.ts';
 
 export interface PicksReport {
@@ -9,7 +9,7 @@ export interface PicksReport {
   generatedAt: string;
   spotNames: Record<string, string>;
   /** mode → date → ranked scores. */
-  ranked: Record<Mode, Record<string, Score[]>>;
+  ranked: Ranking;
   problems: string[];
   top: number;
   /** Whether a home base was given, so dog mode could limit the drive (#43). */

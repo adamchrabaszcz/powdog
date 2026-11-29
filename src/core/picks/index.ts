@@ -3,7 +3,7 @@
 import { type HomeBase, driveHours } from '../drive.ts';
 import { personalise } from '../personal.ts';
 import type { SpotSeries } from '../open-meteo.ts';
-import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings, localise, rank } from '../scoring/index.ts';
+import { DEFAULT_SCORING, MODES, type Ranking, type ScoringSettings, localise, rank } from '../scoring/index.ts';
 import type { Spot } from '../spots.ts';
 import { forecastDates, snowWaterFallbacks, spotDays } from './days.ts';
 import type { PicksReport } from './report.ts';
@@ -44,7 +44,7 @@ export function picks(
 
   const shared = Object.fromEntries(
     MODES.map((mode) => [mode, Object.fromEntries(dates.map((date) => [date, rank(days.filter((d) => d.date === date), mode, s)]))]),
-  ) as Record<Mode, Record<string, Score[]>>;
+  ) as Ranking;
   const home = opts.home ?? null;
   const ranked = home ? personalise(shared, { driveHours: Object.fromEntries(spots.map((spot) => [spot.id, driveHours(home, spot, s)])) }, s) : shared;
 

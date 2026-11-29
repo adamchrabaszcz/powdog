@@ -236,6 +236,7 @@ describe('picks and the report', () => {
       excluded: false,
       scoreIfAllowed: null,
       failedRules: 0,
+      facts: 0,
       notes: 1,
       confidence: 'medium',
       confidenceWhy: 'snow on the ground uncertain: models say 4–26 cm, ours 9.5 cm',
@@ -258,6 +259,7 @@ describe('picks and the report', () => {
       excluded: true,
       scoreIfAllowed: null,
       failedRules: 1,
+      facts: 0,
       notes: 1,
       confidence: 'medium',
       confidenceWhy: null,
@@ -271,7 +273,7 @@ describe('picks and the report', () => {
       score('czarna-gora', { scoreIfAllowed: 59, reasons: ['8.9 cm of snow: too thin to ride on grassy ground', avalanche] }),
       score('praded', { scoreIfAllowed: 65, confidenceWhy: why, reasons: ['9.5 cm of snow: too thin to ride on grassy ground', avalanche] }),
       score('snieznik', { scoreIfAllowed: 40, reasons: ['60% cloud: not sunny enough', avalanche] }),
-      score('kasprowy-wierch', { scoreIfAllowed: null, reasons: ['dogs are not allowed here', avalanche] }),
+      score('kasprowy-wierch', { scoreIfAllowed: null, facts: 1, reasons: ['dogs are not allowed here', avalanche] }),
       // Fails three rules: a high score without them, but further from going than a one-rule miss (#56 review).
       score('jasna-chopok', {
         scoreIfAllowed: 76,

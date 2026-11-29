@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { Ground } from '../spots.ts';
 import { type SpotDay, rank, scoreDay, withOverrides } from './index.ts';
+import { exclude, note, result, tally } from './parts.ts';
 
 // Fixed days, one rule at a time (AGENTS.md: scoring changes come with a ranking test).
 
@@ -122,6 +123,22 @@ describe('dog mode', () => {
     // A fact anywhere among the failed rules wins, even when another rule failed first.
     const both = good('a', { spot: { dogs: 'banned' }, daytime: { cloudMeanPct: 70 } as SpotDay['daytime'] });
     expect(scoreDay(both, 'dog').scoreIfAllowed).toBeNull();
+  });
+
+  it('puts facts first among the failed rules, whatever order they were checked in, and counts them (#66 review)', () => {
+    const t = tally();
+    exclude(t, '70% cloud: not sunny enough');
+    exclude(t, 'dogs are not allowed here', { fact: true });
+    note(t, 'avalanche danger 2');
+    expect(result(t)).toMatchObject({
+      failedRules: 2,
+      facts: 1,
+      scoreIfAllowed: null,
+      reasons: ['dogs are not allowed here', '70% cloud: not sunny enough', 'avalanche danger 2'],
+    });
+    const both = good('a', { spot: { dogs: 'banned' }, daytime: { cloudMeanPct: 70 } as SpotDay['daytime'] });
+    expect(scoreDay(both, 'dog')).toMatchObject({ facts: 1, failedRules: 2 });
+    expect(scoreDay(good('a'), 'dog').facts).toBe(0);
   });
 
   it('keeps every failed rule, first one first, and counts them (#56 review)', () => {
