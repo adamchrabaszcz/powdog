@@ -25,7 +25,7 @@ Dog days are short trips: to leave out spots more than about 2.5 hours' drive aw
 
 ### The menu bar (macOS)
 
-The best pick in the menu bar, the top 3 per mode for three days in its menu, refreshed every 30 minutes by [SwiftBar](https://swiftbar.app). Until a service token is set up it shows a **local preview**, computed on your Mac without a home base, and says so.
+The best pick in the menu bar, the top 3 per mode for three days in its menu, refreshed every 30 minutes by [SwiftBar](https://swiftbar.app). It only reads your picks from the Worker, through a read-only Access service token; until that's set up it says so.
 
 ```sh
 brew install --cask swiftbar

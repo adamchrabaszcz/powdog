@@ -55,10 +55,11 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       const caller = await getUser(request, env);
       if (!caller) return reply(403, { error: 'sign in through Cloudflare Access' });
       const { user } = caller;
+      // A service token only reads, on every route present and future: changing anything needs the
+      // person's own sign-in.
+      if (caller.via !== 'browser' && request.method !== 'GET') return reply(403, { error: 'a service token can only read' });
 
       if (route === 'PUT /api/me/home') {
-        // A service token only reads: changing settings needs the person's own sign-in.
-        if (caller.via !== 'browser') return reply(403, { error: 'a service token can only read' });
         const home = parseHomeBase(await request.json().catch(() => null));
         if (!home) return reply(400, { error: 'send {"lat": number, "lon": number}' });
         return reply(200, { home: await setHome(env.DB, user.id, home) });

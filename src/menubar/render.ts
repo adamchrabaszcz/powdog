@@ -14,11 +14,14 @@ const WHEN = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit
 const clean = (s: string) => s.replace(/\|/g, '/');
 const dayLabel = (date: string) => DAY.format(new Date(`${date}T12:00:00Z`));
 
+/** Today's date in Warsaw, YYYY-MM-DD: a run's first day is yesterday after midnight until the next run. */
+const today = (now: number) => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(new Date(now));
+
 /** The best pick of today or tomorrow across the modes, or null when there's none worth going for. */
-function bestPick(v: LatestView): { mode: Mode; score: Score } | null {
+function bestPick(days: Record<Mode, DayPicks[]>): { mode: Mode; score: Score } | null {
   let best: { mode: Mode; score: Score } | null = null;
   for (const mode of MODES) {
-    for (const day of v.modes[mode].slice(0, 2)) {
+    for (const day of days[mode].slice(0, 2)) {
       const top = day.best ? day.picks.find((s) => s.spotId === day.best) : undefined;
       if (top && (!best || top.score > best.score.score)) best = { mode, score: top };
     }
@@ -26,16 +29,27 @@ function bestPick(v: LatestView): { mode: Mode; score: Score } | null {
   return best;
 }
 
-function pickLines(day: DayPicks, names: Record<string, string>): string[] {
+/**
+ * A score's reasons; when the run is out of date, its safety notes (the avalanche line first) say so and
+ * when they're from (ADR 0012: kept, marked not current).
+ */
+function reasonLines(s: Score, stale: string | null): string[] {
+  const notesFrom = s.excluded ? s.failedRules : 0;
+  return s.reasons.map((r, i) =>
+    stale && i >= notesFrom && i < notesFrom + s.notes ? `--${clean(r)} (not current, ${stale}) | color=gray` : `--${clean(r)}`,
+  );
+}
+
+function pickLines(day: DayPicks, names: Record<string, string>, stale: string | null): string[] {
   const out: string[] = [];
   for (const s of day.picks) {
     out.push(`${clean(names[s.spotId] ?? s.spotId)}   ${s.score}  ·  ${s.confidence} | font=Menlo size=13`);
-    for (const r of s.reasons) out.push(`--${clean(r)}`);
+    out.push(...reasonLines(s, stale));
     if (s.confidenceWhy) out.push(`--${clean(s.confidenceWhy)} | color=gray`);
   }
   for (const s of day.nearMisses) {
     out.push(`– ${clean(names[s.spotId] ?? s.spotId)}   (${s.scoreIfAllowed})  out | color=gray font=Menlo size=13`);
-    for (const r of s.reasons) out.push(`--${clean(r)}`);
+    out.push(...reasonLines(s, stale));
   }
   if (!day.picks.length && !day.nearMisses.length) out.push('nothing worth going for | color=gray');
   return out;
@@ -43,12 +57,17 @@ function pickLines(day: DayPicks, names: Record<string, string>): string[] {
 
 /** The whole plugin output. `source` says where the picks come from, shown in the menu. */
 export function renderMenu(v: LatestView, source: string, now: number): string {
-  const best = bestPick(v);
+  // Days before today (Warsaw) are gone: never a pick for yesterday.
+  const from = today(now);
+  const days = Object.fromEntries(MODES.map((m) => [m, v.modes[m].filter((d) => d.date >= from)])) as Record<Mode, DayPicks[]>;
+  const best = bestPick(days);
+  const stale = v.outOfDate ? `run of ${WHEN.format(new Date(v.runAt))}` : null;
   const name = (id: string) => clean(v.spotNames[id] ?? id);
+  // Every number says how sure it is (AGENTS.md).
   const title = v.outOfDate
     ? `powdog ⚠ ${Math.floor(v.ageHours)} h`
     : best
-      ? `${ICON[best.mode]} ${name(best.score.spotId)} ${best.score.score}`
+      ? `${ICON[best.mode]} ${name(best.score.spotId)} ${best.score.score} · ${best.score.confidence}`
       : 'powdog –';
   const lines = [title, '---'];
   lines.push(`Run ${WHEN.format(new Date(v.runAt))} (Warsaw time), ${v.ageHours} h ago · ${source} | color=gray`);
@@ -56,9 +75,9 @@ export function renderMenu(v: LatestView, source: string, now: number): string {
   if (!v.homeBase) lines.push('No home base: the dog’s drive limit is off | color=gray');
   for (const mode of MODES) {
     lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);
-    for (const day of v.modes[mode]) {
+    for (const day of days[mode]) {
       lines.push(`${dayLabel(day.date)} | color=gray size=11`);
-      lines.push(...pickLines(day, v.spotNames));
+      lines.push(...pickLines(day, v.spotNames, stale));
     }
   }
   lines.push('---');

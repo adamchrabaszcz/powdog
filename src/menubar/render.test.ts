@@ -39,7 +39,7 @@ const view = (over: Partial<LatestView> = {}): LatestView => ({
 describe('renderMenu', () => {
   it('puts the best pick across the modes in the title, the run in Warsaw time below', () => {
     const [title, , runLine] = renderMenu(view(), 'live', NOW).split('\n');
-    expect(title).toBe('🐕 Czarna Góra 71');
+    expect(title).toBe('🐕 Czarna Góra 71 · high'); // every number says how sure it is
     expect(runLine).toMatch(/^Run Mon 11:17 \(Warsaw time\), 1.7 h ago · live/);
   });
 
@@ -50,10 +50,29 @@ describe('renderMenu', () => {
     expect(lines[at + 2]).toBe('--sunny / calm'); // a | would start SwiftBar options
   });
 
-  it('never shows an out-of-date run as current: its age in the title and a warning', () => {
+  it('never shows an out-of-date run as current: its age in the title, a warning, avalanche lines marked', () => {
     const menu = renderMenu(view({ outOfDate: true, ageHours: 9.4 }), 'live', NOW);
     expect(menu.split('\n')[0]).toBe('powdog ⚠ 9 h');
     expect(menu).toMatch(/Out of date/);
+    // Kept with its level, marked not current (ADR 0012); the other reasons as they were.
+    expect(menu).toContain('--avalanche level not available: check the bulletin before going (not current, run of Mon 11:17) | color=gray');
+    expect(menu).toContain('--sunny / calm\n');
+  });
+
+  it('marks the safety notes of a near miss, after its failed rules', () => {
+    const miss: Score = { ...score('czarna', 0, 'dog'), excluded: true, scoreIfAllowed: 71, failedRules: 1, reasons: ['too far', 'avalanche danger 2'] };
+    const v = view({ outOfDate: true, ageHours: 9, modes: { lift: [], splitboard: [], dog: [{ date: '2026-11-30', picks: [], nearMisses: [miss], best: null }] } });
+    const menu = renderMenu(v, 'live', NOW);
+    expect(menu).toContain('--too far\n');
+    expect(menu).toContain('--avalanche danger 2 (not current, run of Mon 11:17) | color=gray');
+  });
+
+  it('drops days before today in Warsaw: never yesterday’s pick after midnight', () => {
+    const yesterday = { date: '2026-11-29', picks: [score('praded', 90, 'lift')], nearMisses: [], best: 'praded' };
+    const v = view({ modes: { ...view().modes, lift: [yesterday, ...view().modes.lift] } });
+    const menu = renderMenu(v, 'live', NOW);
+    expect(menu.split('\n')[0]).toBe('🐕 Czarna Góra 71 · high');
+    expect(menu).not.toContain('Sun 29 Nov');
   });
 
   it('says when nothing is worth going for', () => {
