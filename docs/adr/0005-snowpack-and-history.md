@@ -2,14 +2,15 @@
 
 - Status: Accepted
 - Date: 2026-11-27
+- Changed: 2026-11-30, for now past weather comes in the same request as the forecast on every run (once a day is #74, needed before the catalogue grows); the lean row keeps each model's snow depth instead of freezing level, which ECMWF doesn't have (#76)
 
 ## Context
 Whether new snow is good depends on the base under it: cold or melted, crusted, wind-packed. Keeping a running snowpack state between runs would make every run depend on the last. Learning from forecasts later needs the forecasts as they were at the time.
 
 ## Decision
-- The snowpack for each spot is rebuilt from scratch from Open-Meteo's past weather at summit height (degree-day melt, crust, rain-on-snow and wind-packing flags). No snowpack state is stored. Past weather barely changes within a day, so it's fetched **once a day**; the four forecast runs a day (ADR 0003) reuse it.
+- The snowpack for each spot is rebuilt from scratch from Open-Meteo's past weather at summit height (degree-day melt, crust, rain-on-snow and wind-packing flags). No snowpack state is stored. Past weather barely changes within a day, so it's to be fetched **once a day**, the four forecast runs a day (ADR 0003) reusing it (#74); until then each run fetches it with the forecast in one request, far inside Open-Meteo's free limits for today's catalogue.
 - Every forecast run is saved to D1 from the first version, append only, so later steps can compare forecast with what happened. **Shape: one row per spot per run**, not one row per spot, hour and model. The row is **lean**: it keeps only what checking forecasts against reality needs, not the raw response. Scoring still uses the full fresh forecast on every run.
-  - 5 variables: snowfall, temperature, wind, freezing level and cloud;
+  - 5 variables: snowfall (as water), temperature, wind, cloud and each model's own snow depth (what the mid-winter check, #50, compares; freezing level is left out, ECMWF has none);
   - hourly values for the first 3 days, daily values for days 4–16 (beyond 3 days hourly detail is noise);
   - per model, as far as each model reaches (ICON-D2 covers 2 days; ECMWF and GFS the rest);
   - stored as gzip-compressed JSON (compression is built into Workers).

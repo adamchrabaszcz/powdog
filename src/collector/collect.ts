@@ -1,0 +1,57 @@
+// The collector (#76, ADR 0012): fetch the forecasts, score every spot, mode and date with the core, and
+// send the shared run, signed, to the Worker. Web-standard APIs only (fetch, CompressionStream, Web
+// Crypto), no Node: on Workers Paid the Worker's scheduled() could call these as they are.
+
+import { historyRow } from '../core/history.ts';
+import { forecastUrl, parseForecast } from '../core/open-meteo.ts';
+import { picks, picksQuery } from '../core/picks/index.ts';
+import type { Spot } from '../core/spots.ts';
+import type { SharedRun } from '../core/store.ts';
+import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
+import { signature } from '../worker/sign.ts';
+
+/** Today and the next two days, as `npm run picks`. */
+export const COLLECT_DAYS = 3;
+
+async function gzipBase64(value: unknown): Promise<string> {
+  const stream = new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary);
+}
+
+/**
+ * One run: the shared scores (no personal data: no home base, so no drive limit) and a lean history
+ * row per spot with data. Throws when the forecast can't be fetched or no spot has data, so nothing
+ * is sent and the latest good run stays.
+ */
+export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[]): Promise<SharedRun> {
+  const query = picksQuery(spots, COLLECT_DAYS);
+  const res = await fetchFn(forecastUrl(query));
+  if (!res.ok) throw new Error(`Open-Meteo: HTTP ${res.status} ${res.statusText}`);
+  const { series, problems } = parseForecast(await res.json(), query);
+  if (series.length === 0) throw new Error(`Open-Meteo: no spot has data${problems.length ? ` (${problems[0]})` : ''}`);
+
+  const runAt = now.toISOString();
+  const report = picks(spots, series, { now: runAt, days: COLLECT_DAYS, top: 3, problems });
+  // The forecast part only: from the start of today, UTC.
+  const from = `${runAt.slice(0, 10)}T00:00:00Z`;
+  const known = new Set(spots.map((s) => s.id));
+  const history = await Promise.all(
+    series.filter((s) => known.has(s.id)).map(async (s) => ({ spotId: s.id, gz: await gzipBase64(historyRow(s, from)) })),
+  );
+  return { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, history };
+}
+
+/** Sends a run, signed with the shared key, to the Worker's `/api/ingest`. */
+export async function send(fetchFn: typeof fetch, url: string, key: string, run: SharedRun, now: Date): Promise<{ ok: boolean; status: number; text: string }> {
+  const body = JSON.stringify(run);
+  const timestamp = String(Math.floor(now.getTime() / 1000));
+  const res = await fetchFn(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', [TIMESTAMP_HEADER]: timestamp, [SIGNATURE_HEADER]: await signature(key, timestamp, body) },
+    body,
+  });
+  return { ok: res.ok, status: res.status, text: await res.text() };
+}
