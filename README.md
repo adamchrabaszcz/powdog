@@ -31,7 +31,7 @@ npm run collect
 
 One collector run: the same forecasts and scoring as `npm run picks`, for every spot, mode and day, without anyone's home base, plus a small compressed forecast row per spot for later checks. It's a dry run: it says what it would send. With `-- --post` it signs the run and sends it to `INGEST_URL` with `INGEST_KEY`; that's what the `collect` workflow does at 04:17, 10:17, 16:17 and 22:17 UTC.
 
-- **GitHub pauses scheduled workflows** after 60 days without activity in the repository, and emails the owner first. Re-enable it in the **Actions** tab: `collect` → **Enable workflow**. The Worker alerts you when runs stop arriving (#77).
+- **GitHub pauses scheduled workflows** after 60 days without activity in the repository, and emails the owner first. Re-enable it in the **Actions** tab: `collect` → **Enable workflow**. The Worker checks every hour and sends you one ntfy message when the latest run is over 8 hours old, once per outage.
 - **Run it now:** Actions tab → `collect` → **Run workflow**.
 
 ### The Worker, on your Cloudflare account
@@ -48,7 +48,8 @@ The Worker serves each signed-in user their picks from the latest run (`GET /api
    key=$(openssl rand -hex 32); printf %s "$key" | npx wrangler secret put INGEST_KEY; printf %s "$key" | gh secret set INGEST_KEY; unset key
    ```
    Run the same line again to rotate it, at the first suspicion of a leak: a leaked key could push fake picks
-7. Deploy with `npx wrangler deploy`, or connect Workers Builds to the repository with builds for forks' pull requests switched off
+7. The missed-run alert (#77): install the ntfy app, pick a long random topic name (it works like a password: anyone who knows it can read and send to it), subscribe to it in the app, then `npx wrangler secret put NTFY_TOPIC` and type it in. Without it the Worker only logs a missed run
+8. Deploy with `npx wrangler deploy`, or connect Workers Builds to the repository with builds for forks' pull requests switched off
 
 The Worker checks Access's signed token on every request itself, so a request that gets past Access some other way still gets nothing. `/api/ingest` takes only a run signed with the key less than 10 minutes ago, whole, and newer than the latest stored one.
 
