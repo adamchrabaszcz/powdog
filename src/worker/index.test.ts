@@ -1,0 +1,83 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { run } from '../core/store.fixture.ts';
+import type { LatestView } from '../core/serve.ts';
+import { CFG, testTeam } from './access-fixture.ts';
+import { fakeD1, fakeKV } from './fake-cloudflare.ts';
+import { type Env, worker } from './index.ts';
+import { cloudflareStore } from './store.ts';
+
+// The Worker's routes (#64) on a fake env: the real migration SQL, a made-up Access team.
+
+const RUN_AT = '2026-11-29T04:17:00.000Z';
+const NOW = Date.parse(RUN_AT) + 3_600_000;
+let team: Awaited<ReturnType<typeof testTeam>>;
+beforeAll(async () => {
+  team = await testTeam();
+});
+
+const setup = (now = NOW) => {
+  const { d1, sqlite } = fakeD1();
+  const env: Env = { POWDOG: fakeKV(), DB: d1, ACCESS_TEAM_DOMAIN: CFG.teamDomain, ACCESS_AUD: CFG.aud };
+  const w = worker({ now: () => now, keys: () => team.keyFor });
+  const call = async (method: string, path: string, opts: { token?: string | null; body?: unknown } = {}) => {
+    const token = opts.token === undefined ? await team.token(now) : opts.token;
+    const headers: Record<string, string> = token ? { 'Cf-Access-Jwt-Assertion': token } : {};
+    const body = opts.body === undefined ? null : JSON.stringify(opts.body);
+    const res = await w.fetch(new Request(`https://powdog.example${path}`, { method, headers, body }), env);
+    return { status: res.status, cache: res.headers.get('cache-control'), json: (await res.json()) as Record<string, unknown> };
+  };
+  const users = () => sqlite.prepare('SELECT email, home_lat, home_lon FROM users').all();
+  const store = (runAt = RUN_AT) => cloudflareStore(d1, env.POWDOG, () => now).store(run(runAt));
+  return { call, users, store };
+};
+
+describe('worker', () => {
+  it('refuses a request without a valid Access token, and stores no user for it', async () => {
+    const { call, users } = setup();
+    expect((await call('GET', '/api/latest.json', { token: null })).status).toBe(403);
+    expect((await call('GET', '/api/latest.json', { token: 'forged.token.here' })).status).toBe(403);
+    expect(users()).toEqual([]);
+  });
+
+  it('serves the signed-in user the latest run as picks, never cached', async () => {
+    const { call, store, users } = setup();
+    expect((await call('GET', '/api/latest.json')).status).toBe(503); // nothing stored yet
+    await store();
+    const res = await call('GET', '/api/latest.json');
+    expect(res).toMatchObject({ status: 200, cache: 'private, no-store' });
+    const view = res.json as unknown as LatestView;
+    expect(view).toMatchObject({ runAt: RUN_AT, ageHours: 1, outOfDate: false, homeBase: false, spotNames: { praded: 'Praděd' } });
+    expect(Object.keys(view.modes)).toEqual(['lift', 'splitboard', 'dog']);
+    expect(users()).toEqual([{ email: 'rider@example.com', home_lat: null, home_lon: null }]); // created once…
+    await call('GET', '/api/latest.json');
+    expect(users()).toHaveLength(1); // …and found after
+  });
+
+  it('marks a run over 8 h old as out of date', async () => {
+    const { call, store } = setup(Date.parse(RUN_AT) + 9 * 3_600_000);
+    await store();
+    expect((await call('GET', '/api/latest.json')).json).toMatchObject({ ageHours: 9, outOfDate: true });
+  });
+
+  it('saves the home base rounded to about 1 km, and uses it from the next request', async () => {
+    const { call, store, users } = setup();
+    await store();
+    const res = await call('PUT', '/api/me/home', { body: { lat: 50.123456, lon: 15.987654 } });
+    expect(res).toMatchObject({ status: 200, json: { home: { lat: 50.12, lon: 15.99 } } });
+    expect(users()).toEqual([{ email: 'rider@example.com', home_lat: 50.12, home_lon: 15.99 }]);
+    expect((await call('GET', '/api/latest.json')).json.homeBase).toBe(true);
+  });
+
+  it('refuses a home base that is not a place, and changes nothing', async () => {
+    const { call, users } = setup();
+    for (const body of [{ lat: 'x', lon: 15 }, { lat: 91, lon: 15 }, 'nope'])
+      expect((await call('PUT', '/api/me/home', { body })).status).toBe(400);
+    expect(users()).toEqual([{ email: 'rider@example.com', home_lat: null, home_lon: null }]);
+  });
+
+  it('answers 404 for other paths and 405 for other methods, before any sign-in check', async () => {
+    const { call } = setup();
+    expect((await call('GET', '/', { token: null })).status).toBe(404);
+    expect((await call('POST', '/api/latest.json', { token: null })).status).toBe(405);
+  });
+});

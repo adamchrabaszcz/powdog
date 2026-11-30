@@ -1,0 +1,56 @@
+// What the Worker serves (#64): the latest shared run made personal for one user, as ready-made picks,
+// so the menu bar and the dashboard only show them. Plain TypeScript, no I/O.
+
+import { type HomeBase, driveTable } from './drive.ts';
+import { personalise } from './personal.ts';
+import { nearMisses } from './picks/report.ts';
+import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings } from './scoring/index.ts';
+import type { Spot } from './spots.ts';
+import type { LatestRun } from './store.ts';
+
+/** A run older than this is out of date (ADR 0012): shown with its age, and no pick is the best. */
+export const OUT_OF_DATE_HOURS = 8;
+
+/** One mode on one day: the top spots, then the closest that dropped out to fill a short list (#54). */
+export interface DayPicks {
+  date: string;
+  picks: Score[];
+  nearMisses: Score[];
+  /** The spot to go to; null when nothing is worth going for, or when the run is out of date. */
+  best: string | null;
+}
+
+export interface LatestView {
+  runAt: string;
+  /** How old the run is, hours, one decimal. */
+  ageHours: number;
+  /** Over `OUT_OF_DATE_HOURS`: the picks are the last known ones, never shown as current. */
+  outOfDate: boolean;
+  spotNames: Record<string, string>;
+  problems: string[];
+  /** Whether the user has a home base, so the dog's drive limit applies (#43). */
+  homeBase: boolean;
+  modes: Record<Mode, DayPicks[]>;
+}
+
+export function latestView(
+  run: LatestRun,
+  opts: { now: number; home: HomeBase | null; spots: Spot[]; top: number },
+  s: ScoringSettings = DEFAULT_SCORING,
+): LatestView {
+  const ageMs = opts.now - Date.parse(run.runAt);
+  const ageHours = Math.round(ageMs / 360_000) / 10;
+  // On the exact age: 8 h 2 min is out of date though it shows as 8.0.
+  const outOfDate = ageMs > OUT_OF_DATE_HOURS * 3_600_000;
+  const ranked = opts.home ? personalise(run.ranking, { driveHours: driveTable(opts.home, opts.spots, s) }, s) : run.ranking;
+  const modes = Object.fromEntries(
+    MODES.map((mode) => [
+      mode,
+      Object.entries(ranked[mode] ?? {}).map(([date, scores]): DayPicks => {
+        const picks = scores.filter((x) => !x.excluded).slice(0, opts.top);
+        return { date, picks, nearMisses: nearMisses(scores, opts.top - picks.length), best: outOfDate ? null : (picks[0]?.spotId ?? null) };
+      }),
+    ]),
+  ) as Record<Mode, DayPicks[]>;
+  return { runAt: run.runAt, ageHours, outOfDate, spotNames: run.spotNames, problems: run.problems, homeBase: opts.home !== null, modes };
+}
