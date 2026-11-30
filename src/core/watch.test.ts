@@ -16,8 +16,15 @@ describe('missedRun', () => {
     const alert = missedRun(RUN, null, after(8.1))!;
     expect(alert).toMatchObject({ runAt: RUN, title: 'powdog: no new run for 8 h' });
     expect(alert.title.length).toBeLessThanOrEqual(40);
-    expect(alert.message).toMatch(/30 Nov, 04:17 UTC/);
+    // Stored UTC, shown in Warsaw time: 04:17 UTC is 05:17 in winter.
+    expect(alert.message).toMatch(/30 Nov, 05:17 \(Warsaw time\)/);
     expect(alert.message).toMatch(/GitHub Actions/);
+  });
+
+  it('shows the time in the zone it is given, summer time included', () => {
+    const summer = '2026-07-01T04:17:00.000Z';
+    expect(missedRun(summer, null, Date.parse(summer) + 9 * 3_600_000)!.message).toMatch(/1 Jul, 06:17 \(Warsaw time\)/);
+    expect(missedRun(RUN, null, after(9), 'America/New_York')!.message).toMatch(/29 Nov, 23:17 \(New York time\)/);
   });
 
   it('alerts once per outage, not every hour', () => {
