@@ -74,4 +74,11 @@ describe('checkRun', () => {
     expect(problem((r) => (r.history[0].gz = 'H4sIA'))).toBe('a broken history row'); // atob would refuse it
     expect(problem((r) => delete r.history)).toBe('no history');
   });
+
+  it('takes a run with or without a snowfall summary (#84), but not a broken one', () => {
+    expect(problem((r) => (r.snow = { a: { '2026-11-30': { cm: 12.6, byModel: { gfs_seamless: 16.8 } } } }))).toBeNull();
+    expect(problem((r) => (r.snow = { a: { '2026-11-30': { cm: '12' , byModel: {} } } }))).toBe('a broken snowfall summary');
+    expect(problem((r) => (r.snow = { a: { '2026-11-30': { cm: 1, byModel: { gfs_seamless: null } } } }))).toBe('a broken snowfall summary');
+    expect(problem((r) => (r.snow = []))).toBe('a broken snowfall summary');
+  });
 });

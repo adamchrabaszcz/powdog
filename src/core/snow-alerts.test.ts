@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import type { Mode, Score } from './scoring/index.ts';
+import type { DayPicks, LatestView } from './serve.ts';
+import { snowAlerts } from './snow-alerts.ts';
+import type { SnowSummary } from './snowfall.ts';
+
+// The snowfall heads-up (#84): a big snowfall for a range, told once (plus one update), with the picks after it.
+
+const NOW = Date.parse('2026-12-03T09:00:00Z'); // Thu
+const pick = (spotId: string, value: number, mode: Mode, date: string): Score => ({
+  spotId,
+  date,
+  mode,
+  score: value,
+  excluded: false,
+  scoreIfAllowed: null,
+  failedRules: 0,
+  facts: 0,
+  notes: 1,
+  confidence: 'high',
+  confidenceWhy: null,
+  avalancheLevel: 'unknown',
+  reasons: ['avalanche level not available: check the bulletin before going'],
+});
+const day = (date: string, picks: Score[]): DayPicks => ({ date, picks, nearMisses: [], best: picks[0]?.spotId ?? null });
+const view = (over: Partial<LatestView> = {}): LatestView => ({
+  runAt: '2026-12-03T04:17:00.000Z',
+  ageHours: 4.7,
+  outOfDate: false,
+  spotNames: { czarna: 'Czarna Góra', snieznik: 'Śnieżnik', praded: 'Praděd' },
+  problems: [],
+  homeBase: true,
+  modes: {
+    lift: [],
+    splitboard: [day('2026-12-05', [pick('snieznik', 66, 'splitboard', '2026-12-05')])],
+    dog: [day('2026-12-05', [pick('czarna', 74, 'dog', '2026-12-05')])],
+  },
+  ...over,
+});
+const rangeOf = { czarna: 'Masyw Śnieżnika', snieznik: 'Masyw Śnieżnika', praded: 'Jeseníky' };
+const snow = (thu: number, fri: number, spread = 5): SnowSummary => ({
+  czarna: {
+    '2026-12-03': { cm: thu, byModel: { ecmwf_ifs025: thu - spread, icon_d2: thu + spread } },
+    '2026-12-04': { cm: fri, byModel: { ecmwf_ifs025: fri - spread, icon_d2: fri + spread } },
+  },
+  snieznik: { '2026-12-03': { cm: 1, byModel: {} }, '2026-12-04': { cm: 1, byModel: {} } },
+  praded: { '2026-12-03': { cm: 2, byModel: {} }, '2026-12-04': { cm: 3, byModel: {} } },
+});
+
+describe('snowAlerts', () => {
+  it('tells a range about a big snowfall: how much, the models’ range, when, then the best pick after it', () => {
+    const [a, ...rest] = snowAlerts(snow(11, 13), rangeOf, view(), {}, NOW);
+    expect(rest).toEqual([]); // Jeseníky's 5 cm is below the bar
+    expect(a).toMatchObject({ range: 'Masyw Śnieżnika', title: '❄️ Masyw Śnieżnika: 14–34 cm Thu–Fri', sent: { cm: 24, until: '2026-12-04', updated: false } });
+    expect(a!.message.split('\n')).toEqual([
+      'Heaviest at Czarna Góra: about 24 cm in 48 h (models 14–34 cm), Thu 3 Dec–Fri 4 Dec.',
+      'After it:',
+      'Sat 5 Dec: 🐕 Czarna Góra 74 · high (avalanche level not available: check the bulletin before going)',
+    ]);
+  });
+
+  it('stays quiet below 15 cm in 48 h and for an out-of-date run', () => {
+    expect(snowAlerts(snow(7, 7), rangeOf, view(), {}, NOW)).toEqual([]);
+    expect(snowAlerts(snow(11, 13), rangeOf, view({ outOfDate: true }), {}, NOW)).toEqual([]);
+  });
+
+  it('tells a snowfall once; one update when the forecast grows half again, then nothing more', () => {
+    const told = { 'Masyw Śnieżnika': { cm: 24, until: '2026-12-04', updated: false } };
+    expect(snowAlerts(snow(12, 14), rangeOf, view(), told, NOW)).toEqual([]); // 26 cm: same snowfall
+    const [update] = snowAlerts(snow(18, 20), rangeOf, view(), told, NOW); // 38 cm ≥ 24 × 1.5
+    // The models' 48 h: 13 + 15 and 23 + 25; the range name is cut to keep the title within 40 characters.
+    expect(update).toMatchObject({ title: '❄️ More: Masyw Śnieżn…: 28–48 cm Thu–Fri', sent: { cm: 38, updated: true } });
+    expect([...update!.title].length).toBeLessThanOrEqual(40);
+    expect(update!.message).toMatch(/^More snow than first forecast\./);
+    expect(snowAlerts(snow(30, 30), rangeOf, view(), { 'Masyw Śnieżnika': update!.sent }, NOW)).toEqual([]);
+  });
+
+  it('tells a new snowfall after the last one is over', () => {
+    const over = { 'Masyw Śnieżnika': { cm: 30, until: '2026-12-02', updated: true } };
+    expect(snowAlerts(snow(11, 13), rangeOf, view(), over, NOW).map((a) => a.sent.updated)).toEqual([false]);
+  });
+
+  it('says “about” when fewer than two models cover it, and that it’s too early for picks when none are after it', () => {
+    const one: SnowSummary = { czarna: { '2026-12-03': { cm: 9, byModel: { gfs_seamless: 9 } }, '2026-12-04': { cm: 9, byModel: {} } } };
+    const [a] = snowAlerts(one, rangeOf, view({ modes: { lift: [], splitboard: [], dog: [] } }), {}, NOW);
+    expect(a!.title).toBe('❄️ Masyw Śnieżnika: about 18 cm Thu–Fri');
+    expect(a!.message).toMatch(/Too early to name spots after it/);
+  });
+
+  it('never looks at a day that has passed', () => {
+    const past: SnowSummary = { czarna: { '2026-12-01': { cm: 40, byModel: {} }, '2026-12-02': { cm: 40, byModel: {} } } };
+    expect(snowAlerts(past, rangeOf, view(), {}, NOW)).toEqual([]);
+  });
+});

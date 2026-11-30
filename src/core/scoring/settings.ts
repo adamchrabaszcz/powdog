@@ -89,6 +89,11 @@ export interface ScoringSettings {
    * `priority` (1–5).
    */
   alerts: { minScore: number; days: number; allowLowConfidence: boolean; maxPerRun: number; priority: number };
+  /**
+   * Snowfall heads-up (#84): at least `minCm48h` of new snow in two days at some spot of a range; once per
+   * snowfall, and one update when the forecast grows to `updateFactor` times what was announced.
+   */
+  snowAlerts: { minCm48h: number; updateFactor: number };
 }
 
 export const DEFAULT_SCORING: ScoringSettings = scoringJson;

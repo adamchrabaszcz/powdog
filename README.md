@@ -79,7 +79,7 @@ The Worker serves each signed-in user their picks from the latest run (`GET /api
      ```sh
      npx wrangler d1 execute powdog --remote --command "UPDATE users SET ntfy_topic = '<your topic>' WHERE email = '<your email>'"
      ```
-     After each new run you get one message per really good pick coming up (score 70+, medium or high confidence, today and the next two days; `alerts` in `config/scoring.json`), once per mode, day and spot
+     After each new run you get one message per really good pick coming up (score 70+, medium or high confidence, today and the next two days; `alerts` in `config/scoring.json`), once per mode, day and spot. And a **snowfall heads-up** (#84) when a range gets 15 cm or more in 48 h in the next days (`snowAlerts`): how much (the models' range), when, and the best pick per day after it; once per snowfall, plus one update if the forecast grows by half
 8. Deploy with `npx wrangler deploy`, or connect Workers Builds to the repository with builds for forks' pull requests switched off
 
 The Worker checks Access's signed token on every request itself, so a request that gets past Access some other way still gets nothing. `/api/ingest` takes only a run signed with the key less than 10 minutes ago, whole, and newer than the latest stored one.

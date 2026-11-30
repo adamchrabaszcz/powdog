@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Mode, Ranking, Score } from '../core/scoring/index.ts';
 import type { LatestRun } from '../core/store.ts';
-import { sendPickAlerts, sentKey } from './alerts.ts';
+import { sendPickAlerts, sendSnowAlerts, sentKey, snowSentKey } from './alerts.ts';
 import { fakeD1, fakeKV } from './fake-cloudflare.ts';
 
 // Pick alerts after a stored run (#83): each user with a topic, once per alert, one user's failure
@@ -82,5 +82,30 @@ describe('sendPickAlerts', () => {
     await kv.put(sentKey('u1'), JSON.stringify({ 'dog:2026-11-28:old': '2026-11-28' }));
     await sendPickAlerts(d1, kv, run(), NOW, fetchFn);
     expect(Object.keys(JSON.parse(kv.data.get(sentKey('u1'))!))).toEqual(['dog:2026-12-05:czarna-gora']);
+  });
+});
+
+describe('sendSnowAlerts', () => {
+  const snowy = (cm: number): LatestRun => ({
+    ...run(),
+    snow: { 'czarna-gora': { '2026-12-03': { cm, byModel: {} }, '2026-12-04': { cm, byModel: {} } } },
+  });
+
+  it('tells each user with a topic about a big snowfall in a range once, remembered per range', async () => {
+    const { d1, kv, addUser, sent, fetchFn } = setup();
+    addUser('u1', 'topic-one');
+    expect(await sendSnowAlerts(d1, kv, snowy(10), NOW, fetchFn)).toBe(1);
+    expect(sent).toEqual([{ url: 'https://ntfy.sh/topic-one', title: '❄️ Masyw Śnieżnika: about 20 cm Thu–Fri' }]);
+    expect(JSON.parse(kv.data.get(snowSentKey('u1'))!)).toEqual({ 'Masyw Śnieżnika': { cm: 20, until: '2026-12-04', updated: false } });
+    expect(await sendSnowAlerts(d1, kv, snowy(11), NOW, fetchFn)).toBe(0);
+  });
+
+  it('sends nothing for a small snowfall or a run without a snowfall summary', async () => {
+    const { d1, kv, addUser, sent, fetchFn } = setup();
+    addUser('u1', 'topic-one');
+    expect(await sendSnowAlerts(d1, kv, snowy(5), NOW, fetchFn)).toBe(0);
+    expect(await sendSnowAlerts(d1, kv, run(), NOW, fetchFn)).toBe(0);
+    expect(sent).toEqual([]);
+    expect(kv.data.size).toBe(0);
   });
 });
