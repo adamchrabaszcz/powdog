@@ -5,15 +5,13 @@ import catalogue from '../../config/spots.json' with { type: 'json' };
 import { parseHomeBase } from '../core/drive.ts';
 import { latestView } from '../core/serve.ts';
 import type { Catalogue } from '../core/spots.ts';
-import { type AccessConfig, type KeyLookup, accessEmail, accessKeys } from './access.ts';
+import type { AccessConfig, KeyLookup } from './access.ts';
+import { type IdentityEnv, identity } from './identity.ts';
 import { cloudflareStore } from './store.ts';
-import { setHome, userFor } from './users.ts';
+import { setHome } from './users.ts';
 
-export interface Env {
+export interface Env extends IdentityEnv {
   POWDOG: KVNamespace;
-  DB: D1Database;
-  ACCESS_TEAM_DOMAIN: string;
-  ACCESS_AUD: string;
 }
 
 /** Top spots per mode and day, as in the local command. */
@@ -31,8 +29,7 @@ const reply = (status: number, body: unknown) =>
 /** The Worker, with its clock and Access keys passed in so tests can fake them. */
 export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup } = {}) {
   const now = deps.now ?? (() => Date.now());
-  const keyLookups = new Map<string, KeyLookup>();
-  const keysFor = deps.keys ?? ((cfg: AccessConfig) => accessKeys(cfg.teamDomain));
+  const getUser = identity(deps.keys ? { now, keys: deps.keys } : { now });
 
   return {
     async fetch(request: Request, env: Env): Promise<Response> {
@@ -41,11 +38,8 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       if (pathname !== '/api/latest.json' && pathname !== '/api/me/home') return reply(404, { error: 'not found' });
       if (route !== 'GET /api/latest.json' && route !== 'PUT /api/me/home') return reply(405, { error: 'method not allowed' });
 
-      const cfg = { teamDomain: env.ACCESS_TEAM_DOMAIN, aud: env.ACCESS_AUD };
-      if (!keyLookups.has(cfg.teamDomain)) keyLookups.set(cfg.teamDomain, keysFor(cfg));
-      const email = await accessEmail(request.headers.get('Cf-Access-Jwt-Assertion'), cfg, keyLookups.get(cfg.teamDomain)!, now());
-      if (!email) return reply(403, { error: 'sign in through Cloudflare Access' });
-      const user = await userFor(env.DB, email, now());
+      const user = await getUser(request, env);
+      if (!user) return reply(403, { error: 'sign in through Cloudflare Access' });
 
       if (route === 'PUT /api/me/home') {
         const home = parseHomeBase(await request.json().catch(() => null));

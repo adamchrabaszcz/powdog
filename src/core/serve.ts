@@ -38,8 +38,10 @@ export function latestView(
   opts: { now: number; home: HomeBase | null; spots: Spot[]; top: number },
   s: ScoringSettings = DEFAULT_SCORING,
 ): LatestView {
-  const ageHours = Math.round((opts.now - Date.parse(run.runAt)) / 360_000) / 10;
-  const outOfDate = ageHours > OUT_OF_DATE_HOURS;
+  const ageMs = opts.now - Date.parse(run.runAt);
+  const ageHours = Math.round(ageMs / 360_000) / 10;
+  // On the exact age: 8 h 2 min is out of date though it shows as 8.0.
+  const outOfDate = ageMs > OUT_OF_DATE_HOURS * 3_600_000;
   const ranked = opts.home ? personalise(run.ranking, { driveHours: driveTable(opts.home, opts.spots, s) }, s) : run.ranking;
   const modes = Object.fromEntries(
     MODES.map((mode) => [

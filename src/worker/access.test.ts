@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CFG, KID, testTeam } from './access-fixture.ts';
-import { accessEmail, accessKeys } from './access.ts';
+import { KEY_REFETCH_MS, accessEmail, accessKeys } from './access.ts';
 
 // Only a token Access signed for this application, still valid, gives a user (#64).
 
@@ -43,17 +43,24 @@ describe('accessEmail', () => {
 });
 
 describe('accessKeys', () => {
-  it('fetches the team’s keys once, and again only for a key id it has not seen', async () => {
+  it('fetches the team’s keys once, and again for a key id it has not seen, at most once a minute', async () => {
     const jwk = { ...(await crypto.subtle.exportKey('jwk', team.pair.publicKey)), kid: KID };
     const urls: string[] = [];
     const fetchFn = (async (url: string) => {
       urls.push(url);
       return new Response(JSON.stringify({ keys: [jwk] }));
     }) as unknown as typeof fetch;
-    const keyFor = accessKeys(CFG.teamDomain, fetchFn);
+    let clock = NOW;
+    const keyFor = accessKeys(CFG.teamDomain, fetchFn, () => clock);
     expect(await keyFor(KID)).not.toBeNull();
     expect(await keyFor(KID)).not.toBeNull();
     expect(urls).toEqual([`https://${CFG.teamDomain}/cdn-cgi/access/certs`]);
+    // Made-up key ids in junk requests: no fetch for each one…
+    expect(await keyFor('made-up-1')).toBeNull();
+    expect(await keyFor('made-up-2')).toBeNull();
+    expect(urls).toHaveLength(1);
+    // …but a rotated key is picked up a minute later.
+    clock += KEY_REFETCH_MS;
     expect(await keyFor('rotated')).toBeNull();
     expect(urls).toHaveLength(2);
   });

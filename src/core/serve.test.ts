@@ -60,6 +60,7 @@ describe('latestView', () => {
 
   it('never shows an out-of-date run as current: same picks, its age, and no best pick', () => {
     expect(view([score('near', 60)], { now: hoursAfter(8) }).outOfDate).toBe(false);
+    expect(view([score('near', 60)], { now: hoursAfter(8 + 2 / 60) })).toMatchObject({ ageHours: 8, outOfDate: true });
     const v = view([score('near', 60)], { now: hoursAfter(8.1) });
     expect(v).toMatchObject({ ageHours: 8.1, outOfDate: true });
     expect(v.modes.dog[0]).toMatchObject({ best: null, picks: [expect.objectContaining({ spotId: 'near' })] });

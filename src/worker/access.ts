@@ -17,20 +17,25 @@ const RS256 = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
 const fromBase64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const json = (s: string): unknown => JSON.parse(new TextDecoder().decode(fromBase64url(s)));
 
+/** How often an unknown key id may fetch the keys again: a made-up one in a junk request can't make it every time. */
+export const KEY_REFETCH_MS = 60_000;
+
 /**
  * The team's signing keys (`/cdn-cgi/access/certs`), kept for the isolate's life and fetched again for
- * a key id it hasn't seen, since Access rotates them.
+ * a key id it hasn't seen, since Access rotates them; at most once per `KEY_REFETCH_MS`.
  */
-export function accessKeys(teamDomain: string, fetchFn: typeof fetch = fetch): KeyLookup {
+export function accessKeys(teamDomain: string, fetchFn: typeof fetch = fetch, now = () => Date.now()): KeyLookup {
   let keys = new Map<string, CryptoKey>();
+  let loadedAt = -Infinity;
   const load = async () => {
+    loadedAt = now();
     const res = await fetchFn(`https://${teamDomain}/cdn-cgi/access/certs`);
     if (!res.ok) throw new Error(`Access keys: HTTP ${res.status}`);
     const { keys: jwks } = (await res.json()) as { keys: (JsonWebKey & { kid: string })[] };
     keys = new Map(await Promise.all(jwks.map(async (k) => [k.kid, await crypto.subtle.importKey('jwk', k, RS256, false, ['verify'])] as const)));
   };
   return async (kid) => {
-    if (!keys.has(kid)) await load();
+    if (!keys.has(kid) && now() - loadedAt >= KEY_REFETCH_MS) await load();
     return keys.get(kid) ?? null;
   };
 }
