@@ -25,15 +25,21 @@ Dog days are short trips: to leave out spots more than about 2.5 hours' drive aw
 
 ### The Worker, on your Cloudflare account
 
-The Worker serves each signed-in user their picks from the latest run (`GET /api/latest.json`) and keeps their home base (`PUT /api/me/home`, `{"lat": …, "lon": …}`, rounded to about 1 km). Everything stays on the free plans. Runs reach it from the collector (#63); until then `/api/latest.json` answers 503. Once:
+The Worker serves each signed-in user their picks from the latest run (`GET /api/latest.json`), keeps their home base (`PUT /api/me/home`, `{"lat": …, "lon": …}`, rounded to about 1 km) and takes the collector's signed runs (`POST /api/ingest`). Everything stays on the free plans. Until the first run arrives, `/api/latest.json` answers 503. Once:
 
 1. `npx wrangler login`
 2. `npx wrangler kv namespace create POWDOG` and `npx wrangler d1 create powdog --jurisdiction eu`, then put your account id (`npx wrangler whoami`) and both new ids in `wrangler.jsonc`. They're identifiers, not secrets; a separate Cloudflare account for powdog keeps its credentials away from anything else you run
 3. `npx wrangler d1 migrations apply powdog --remote`
-4. In Cloudflare Zero Trust, an Access application for the Worker's hostname with a policy allowing only your email; leave `/api/ingest` out of it when #63 adds it. Put the team domain and the application's audience tag in `wrangler.jsonc` (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`)
-5. Deploy with `npx wrangler deploy`, or connect Workers Builds to the repository with builds for forks' pull requests switched off
+4. In Cloudflare Zero Trust, an Access application for the Worker's hostname (scope: all traffic) with a policy allowing only you. Put the team domain and the application's audience tag in `wrangler.jsonc` (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`)
+5. A second Access application for the same hostname with the path `/api/ingest` and a **Bypass** policy (include: Everyone), so the collector reaches it; its signature is its gate
+6. The signing key, the same random value in the Worker and in the repository's Actions secrets, never printed or saved anywhere else:
+   ```sh
+   key=$(openssl rand -hex 32); printf %s "$key" | npx wrangler secret put INGEST_KEY; printf %s "$key" | gh secret set INGEST_KEY; unset key
+   ```
+   Run the same line again to rotate it, at the first suspicion of a leak: a leaked key could push fake picks
+7. Deploy with `npx wrangler deploy`, or connect Workers Builds to the repository with builds for forks' pull requests switched off
 
-The Worker checks Access's signed token on every request itself, so a request that gets past Access some other way still gets nothing.
+The Worker checks Access's signed token on every request itself, so a request that gets past Access some other way still gets nothing. `/api/ingest` takes only a run signed with the key less than 10 minutes ago, whole, and newer than the latest stored one.
 
 ## Docs
 

@@ -1,5 +1,5 @@
 // The Worker (#64, ADR 0002, 0012): serves each signed-in user their picks from the latest shared run,
-// and lets them set their home base. The collector's ingest endpoint comes with #63.
+// lets them set their home base, and takes the collector's signed runs (#75).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { parseHomeBase } from '../core/drive.ts';
@@ -7,12 +7,17 @@ import { latestView } from '../core/serve.ts';
 import type { Catalogue } from '../core/spots.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
 import { type IdentityEnv, identity } from './identity.ts';
+import { ingest } from './ingest.ts';
 import { cloudflareStore } from './store.ts';
 import { setHome } from './users.ts';
 
 export interface Env extends IdentityEnv {
   POWDOG: KVNamespace;
+  /** The collector's signing key, a Worker secret (#75); unset until the owner adds it. */
+  INGEST_KEY?: string;
 }
+
+const ROUTES = ['GET /api/latest.json', 'PUT /api/me/home', 'POST /api/ingest'];
 
 /** Top spots per mode and day, as in the local command. */
 const TOP = 3;
@@ -35,8 +40,14 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
     async fetch(request: Request, env: Env): Promise<Response> {
       const { pathname } = new URL(request.url);
       const route = `${request.method} ${pathname}`;
-      if (pathname !== '/api/latest.json' && pathname !== '/api/me/home') return reply(404, { error: 'not found' });
-      if (route !== 'GET /api/latest.json' && route !== 'PUT /api/me/home') return reply(405, { error: 'method not allowed' });
+      if (!ROUTES.some((r) => r.endsWith(` ${pathname}`))) return reply(404, { error: 'not found' });
+      if (!ROUTES.includes(route)) return reply(405, { error: 'method not allowed' });
+
+      // Outside Access (ADR 0012): the signature is the gate, checked in ingest().
+      if (route === 'POST /api/ingest') {
+        const { status, body } = await ingest(request, env.INGEST_KEY, cloudflareStore(env.DB, env.POWDOG, now), now());
+        return reply(status, body);
+      }
 
       const user = await getUser(request, env);
       if (!user) return reply(403, { error: 'sign in through Cloudflare Access' });
