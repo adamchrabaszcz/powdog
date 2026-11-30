@@ -28,7 +28,7 @@ Dog days are short trips: to leave out spots more than about 2.5 hours' drive aw
 The Worker serves each signed-in user their picks from the latest run (`GET /api/latest.json`) and keeps their home base (`PUT /api/me/home`, `{"lat": …, "lon": …}`, rounded to about 1 km). Everything stays on the free plans. Runs reach it from the collector (#63); until then `/api/latest.json` answers 503. Once:
 
 1. `npx wrangler login`
-2. `npx wrangler kv namespace create POWDOG` and `npx wrangler d1 create powdog --jurisdiction eu`, then put both ids in `wrangler.jsonc`
+2. `npx wrangler kv namespace create POWDOG` and `npx wrangler d1 create powdog --jurisdiction eu`, then put your account id (`npx wrangler whoami`) and both new ids in `wrangler.jsonc`. They're identifiers, not secrets; a separate Cloudflare account for powdog keeps its credentials away from anything else you run
 3. `npx wrangler d1 migrations apply powdog --remote`
 4. In Cloudflare Zero Trust, an Access application for the Worker's hostname with a policy allowing only your email; leave `/api/ingest` out of it when #63 adds it. Put the team domain and the application's audience tag in `wrangler.jsonc` (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`)
 5. Deploy with `npx wrangler deploy`, or connect Workers Builds to the repository with builds for forks' pull requests switched off

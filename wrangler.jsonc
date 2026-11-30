@@ -1,17 +1,20 @@
-// The Worker (#64, ADR 0002, 0012). Ids aren't secrets; the owner fills them in once (see the PR).
+// The Worker (#64, ADR 0002, 0012). Ids aren't secrets. A copy of powdog on another account replaces them
+// with its own (README).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "powdog",
+  // powdog's own Cloudflare account: deploys and migrations can't land anywhere else
+  "account_id": "b6f442b7e2c422ed23945e1a382487cf",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-29",
   "workers_dev": true,
   "kv_namespaces": [
     // The latest shared run (#62)
-    { "binding": "POWDOG", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }
+    { "binding": "POWDOG", "id": "c656287709c24b37a599819c2ee90138" }
   ],
   "d1_databases": [
     // Created in the EU jurisdiction: users and history stay in the EU (ADR 0009)
-    { "binding": "DB", "database_name": "powdog", "database_id": "REPLACE_WITH_D1_DATABASE_ID", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "powdog", "database_id": "8af729ac-ef28-4e90-8968-d213d58909be", "migrations_dir": "migrations" }
   ],
   "vars": {
     // From the Access application (Zero Trust → Access → Applications)
