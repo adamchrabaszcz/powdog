@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { checkRun } from './run-check.ts';
+import type { Mode, Ranking, Score } from './scoring/index.ts';
+import type { SharedRun } from './store.ts';
+
+// Only a whole run is stored (#75): a partial one would replace good picks with fewer.
+
+const score = (spotId: string, mode: Mode): Score => ({
+  spotId,
+  date: '2026-11-30',
+  mode,
+  score: 60,
+  excluded: false,
+  scoreIfAllowed: null,
+  failedRules: 0,
+  facts: 0,
+  notes: 1,
+  confidence: 'high',
+  confidenceWhy: null,
+  avalancheLevel: 'unknown',
+  reasons: ['avalanche level not available: check the bulletin before going'],
+});
+const whole = (): SharedRun => ({
+  runAt: '2026-11-30T04:17:00.000Z',
+  ranking: Object.fromEntries((['lift', 'splitboard', 'dog'] as Mode[]).map((m) => [m, { '2026-11-30': [score('a', m), score('b', m)] }])) as unknown as Ranking,
+  spotNames: { a: 'A', b: 'B' },
+  problems: ['c: no forecast data'],
+  history: [
+    { spotId: 'a', gz: 'H4sIAAAAAAAAA6uuBQBDv6ajAgAAAA==' },
+    { spotId: 'b', gz: 'H4sIAAAAAAAAA6uuBQBDv6ajAgAAAA==' },
+  ],
+});
+const problem = (change: (r: Record<string, any>) => void) => {
+  const r = whole() as unknown as Record<string, any>;
+  change(r);
+  const out = checkRun(r);
+  return 'problem' in out ? out.problem : null;
+};
+
+describe('checkRun', () => {
+  it('takes a whole run, spots without data named in its problems', () => {
+    expect(checkRun(whole())).toEqual({ run: whole() });
+  });
+
+  it('refuses anything that is not a run', () => {
+    for (const v of [null, [], 'run', 1]) expect(checkRun(v)).toEqual({ problem: 'not a run' });
+    expect(problem((r) => delete r.runAt)).toBe('no run time');
+    expect(problem((r) => (r.problems = 'none'))).toBe('no problems list');
+    expect(problem((r) => (r.spotNames = { a: 1 }))).toBe('no spot names');
+  });
+
+  it('refuses a run missing a mode, a day’s scores, or with a broken score', () => {
+    expect(problem((r) => delete r.ranking.dog)).toBe('no days for dog');
+    expect(problem((r) => (r.ranking.lift = {}))).toBe('no days for lift');
+    expect(problem((r) => (r.ranking.lift['2026-11-30'] = []))).toBe('no scores for lift on 2026-11-30');
+    expect(problem((r) => (r.ranking.lift['2026-11-30'][0].mode = 'dog'))).toBe('a broken score for lift on 2026-11-30');
+    expect(problem((r) => delete r.ranking.dog['2026-11-30'][1].reasons)).toBe('a broken score for dog on 2026-11-30');
+  });
+
+  it('refuses a run whose history misses a ranked spot, repeats one, or is not base64', () => {
+    expect(problem((r) => r.history.pop())).toBe('no history row for b');
+    expect(problem((r) => (r.history[1].spotId = 'a'))).toBe('two history rows for a');
+    expect(problem((r) => (r.history[0].gz = 'not base64!'))).toBe('a broken history row');
+    expect(problem((r) => delete r.history)).toBe('no history');
+  });
+});

@@ -1,0 +1,54 @@
+// Is a posted run whole? (#75, ADR 0012) The ingest endpoint stores only a complete shared run: a partial
+// one would replace good picks with fewer. Plain TypeScript, no I/O; whether each history row really
+// decompresses is checked by the Worker, which has the APIs for it.
+
+import { MODES } from './scoring/index.ts';
+import type { SharedRun } from './store.ts';
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** Enough of a score to show it: the rest is the core's own output, built by the same code. */
+function isScore(v: unknown, mode: string, date: string): boolean {
+  return (
+    isObject(v) &&
+    typeof v.spotId === 'string' &&
+    v.mode === mode &&
+    v.date === date &&
+    typeof v.score === 'number' &&
+    typeof v.excluded === 'boolean' &&
+    isStrings(v.reasons)
+  );
+}
+
+/** The run, or what's wrong with it: the first problem found, worded for the collector's log. */
+export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
+  if (!isObject(v)) return { problem: 'not a run' };
+  if (typeof v.runAt !== 'string') return { problem: 'no run time' };
+  if (!isObject(v.spotNames) || !Object.values(v.spotNames).every((n) => typeof n === 'string')) return { problem: 'no spot names' };
+  if (!isStrings(v.problems)) return { problem: 'no problems list' };
+  if (!isObject(v.ranking)) return { problem: 'no ranking' };
+
+  const ranked = new Set<string>();
+  for (const mode of MODES) {
+    const byDate = v.ranking[mode];
+    if (!isObject(byDate) || Object.keys(byDate).length === 0) return { problem: `no days for ${mode}` };
+    for (const [date, scores] of Object.entries(byDate)) {
+      if (!Array.isArray(scores) || scores.length === 0) return { problem: `no scores for ${mode} on ${date}` };
+      if (!scores.every((s) => isScore(s, mode, date))) return { problem: `a broken score for ${mode} on ${date}` };
+      for (const s of scores as { spotId: string }[]) ranked.add(s.spotId);
+    }
+  }
+
+  if (!Array.isArray(v.history)) return { problem: 'no history' };
+  const rows = new Set<string>();
+  for (const row of v.history as unknown[]) {
+    if (!isObject(row) || typeof row.spotId !== 'string' || typeof row.gz !== 'string' || !BASE64.test(row.gz)) return { problem: 'a broken history row' };
+    if (rows.has(row.spotId)) return { problem: `two history rows for ${row.spotId}` };
+    rows.add(row.spotId);
+  }
+  const missing = [...ranked].filter((id) => !rows.has(id));
+  if (missing.length) return { problem: `no history row for ${missing.join(', ')}` };
+  return { run: v as unknown as SharedRun };
+}
