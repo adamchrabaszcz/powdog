@@ -6,3 +6,8 @@ declare const process: {
   env: Record<string, string | undefined>;
   exitCode?: number;
 };
+
+// The menu bar reads its token from the macOS Keychain with the `security` command (#25).
+declare module 'node:child_process' {
+  export function execFileSync(file: string, args: string[], options: { encoding: 'utf8'; stdio: ('ignore' | 'pipe')[] }): string;
+}

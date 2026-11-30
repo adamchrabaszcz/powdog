@@ -1,20 +1,28 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CFG, KID, testTeam } from './access-fixture.ts';
-import { KEY_REFETCH_MS, accessEmail, accessKeys } from './access.ts';
+import { KEY_REFETCH_MS, accessIdentity, accessKeys } from './access.ts';
 
-// Only a token Access signed for this application, still valid, gives a user (#64).
+// Only a token Access signed for this application, still valid, gives a user (#64), or a service
+// token's Client ID (#25).
 
 const NOW = Date.parse('2026-11-29T12:00:00Z');
 let team: Awaited<ReturnType<typeof testTeam>>;
 beforeAll(async () => {
   team = await testTeam();
 });
-const email = (token: string | null) => accessEmail(token, CFG, team.keyFor, NOW);
+const email = (token: string | null) => accessIdentity(token, CFG, team.keyFor, NOW);
 
-describe('accessEmail', () => {
+describe('accessIdentity', () => {
   it('gives the email from a valid token, lower-cased', async () => {
-    expect(await email(await team.token(NOW, { email: 'Rider@Example.com' }))).toBe('rider@example.com');
-    expect(await email(await team.token(NOW, { aud: CFG.aud }))).toBe('rider@example.com'); // aud as a string
+    expect(await email(await team.token(NOW, { email: 'Rider@Example.com' }))).toEqual({ email: 'rider@example.com' });
+    expect(await email(await team.token(NOW, { aud: CFG.aud }))).toEqual({ email: 'rider@example.com' }); // aud as a string
+  });
+
+  it('gives a service token’s Client ID when there is no email', async () => {
+    expect(await email(await team.token(NOW, { email: undefined, common_name: 'abc123.access' }))).toEqual({ serviceToken: 'abc123.access' });
+    // A service token's identity still needs everything else checked.
+    expect(await email(await team.token(NOW, { email: undefined, common_name: 'abc123.access', aud: ['other-app'] }))).toBeNull();
+    expect(await email(await team.token(NOW, { email: undefined, common_name: '' }))).toBeNull();
   });
 
   it('refuses no token and anything that is not a token', async () => {

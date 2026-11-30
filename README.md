@@ -23,6 +23,32 @@ Fetches the latest forecasts for every spot in `config/spots.json` from Open-Met
 
 Dog days are short trips: to leave out spots more than about 2.5 hours' drive away, copy `config/home.example.json` to `config/home.local.json` and put your home's `lat` and `lon` in it. That file is git-ignored and never leaves your machine. Drive times are estimates from the straight-line distance, not routes. The file is a stopgap for this local command: once the Worker runs (#24), your home base is a personal setting kept per user in D1 (ADR 0009).
 
+### The menu bar (macOS)
+
+The best pick in the menu bar, the top 3 per mode for three days in its menu, refreshed every 30 minutes by [SwiftBar](https://swiftbar.app). Until a service token is set up it shows a **local preview**, computed on your Mac without a home base, and says so.
+
+```sh
+brew install --cask swiftbar
+mkdir -p ~/Library/Application\ Support/SwiftBar/Plugins
+ln -sf "$PWD/menubar/powdog.30m.ts" ~/Library/Application\ Support/SwiftBar/Plugins/
+defaults write com.ameba.SwiftBar PluginDirectory ~/Library/Application\ Support/SwiftBar/Plugins
+open -a SwiftBar
+```
+
+**Your live picks**, through an Access service token that may only read:
+
+1. Zero Trust → **Access controls → Service credentials → Service tokens → Create**: name `powdog menu bar`, duration a year (the menu bar says when it has expired). Copy the Client ID and the Client Secret; the secret is shown once.
+2. Put both in the Keychain, never in a file; each command asks for the value:
+   ```sh
+   security add-generic-password -s powdog-menubar -a client-id -w
+   security add-generic-password -s powdog-menubar -a client-secret -w
+   ```
+3. The Worker's Access application → **Policies → Add**: action **Service Auth**, include **Service Token** → `powdog menu bar`.
+4. Link the token to your user once (the Client ID isn't a secret; you must have signed in in the browser once):
+   ```sh
+   npx wrangler d1 execute powdog --remote --command "INSERT INTO service_tokens (client_id, user_id, label, created_at) SELECT '<client id>', id, 'menu bar', strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM users WHERE email = '<your email>'"
+   ```
+
 ### The collector
 
 ```sh

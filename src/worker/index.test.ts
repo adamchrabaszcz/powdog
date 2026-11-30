@@ -28,7 +28,13 @@ const setup = (now = NOW) => {
   };
   const users = () => sqlite.prepare('SELECT email, home_lat, home_lon FROM users').all();
   const store = (runAt = RUN_AT) => cloudflareStore(d1, env.POWDOG, () => now).store(run(runAt));
-  return { call, users, store };
+  /** Links a service token to the user with this email, as the owner does once (README). */
+  const link = (clientId: string, email = 'rider@example.com') =>
+    sqlite
+      .prepare("INSERT INTO service_tokens (client_id, user_id, label, created_at) SELECT ?, id, 'menu bar', '2026-11-30T00:00:00Z' FROM users WHERE email = ?")
+      .run(clientId, email);
+  const serviceToken = (clientId: string) => team.token(now, { email: undefined, common_name: clientId });
+  return { call, users, store, link, serviceToken };
 };
 
 describe('worker', () => {
@@ -79,5 +85,30 @@ describe('worker', () => {
     const { call } = setup();
     expect((await call('GET', '/', { token: null })).status).toBe(404);
     expect((await call('POST', '/api/latest.json', { token: null })).status).toBe(405);
+  });
+
+  it('serves a linked service token (the menu bar) its user’s picks, home base included', async () => {
+    const { call, store, link, serviceToken } = setup();
+    await store();
+    await call('PUT', '/api/me/home', { body: { lat: 50, lon: 15 } }); // the owner, in the browser
+    link('menubar.access');
+    const res = await call('GET', '/api/latest.json', { token: await serviceToken('menubar.access') });
+    expect(res).toMatchObject({ status: 200, json: { homeBase: true } });
+  });
+
+  it('refuses a service token linked to nobody, creating no user', async () => {
+    const { call, store, users, serviceToken } = setup();
+    await store();
+    expect((await call('GET', '/api/latest.json', { token: await serviceToken('unknown.access') })).status).toBe(403);
+    expect(users()).toEqual([]);
+  });
+
+  it('lets a service token only read: it can’t change the home base', async () => {
+    const { call, link, serviceToken, users } = setup();
+    await call('GET', '/api/latest.json'); // creates the owner
+    link('menubar.access');
+    const res = await call('PUT', '/api/me/home', { token: await serviceToken('menubar.access'), body: { lat: 51, lon: 17 } });
+    expect(res).toMatchObject({ status: 403, json: { error: 'a service token can only read' } });
+    expect(users()).toEqual([{ email: 'rider@example.com', home_lat: null, home_lon: null }]);
   });
 });
