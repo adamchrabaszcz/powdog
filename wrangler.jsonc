@@ -9,6 +9,8 @@
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-29",
   "workers_dev": true,
+  // Version preview addresses sit outside the Access app; not used
+  "preview_urls": false,
   "kv_namespaces": [
     // The latest shared run (#62)
     { "binding": "POWDOG", "id": "c656287709c24b37a599819c2ee90138" }
@@ -18,9 +20,10 @@
     { "binding": "DB", "database_name": "powdog", "database_id": "8af729ac-ef28-4e90-8968-d213d58909be", "migrations_dir": "migrations" }
   ],
   "vars": {
-    // From the Access application (Zero Trust → Access → Applications)
-    "ACCESS_TEAM_DOMAIN": "REPLACE_WITH_TEAM.cloudflareaccess.com",
-    "ACCESS_AUD": "REPLACE_WITH_APPLICATION_AUDIENCE_TAG"
+    // From the Access application (Zero Trust → Access → Applications); public: the login page's address
+    // and the audience every token carries
+    "ACCESS_TEAM_DOMAIN": "autumn-pond-b5c1.cloudflareaccess.com",
+    "ACCESS_AUD": "f44274095eb59be68343a03e469973f7d7f718fbbeec63ebba6d3ca75e6be841"
   },
   "observability": { "enabled": true }
 }
