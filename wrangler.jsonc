@@ -2,7 +2,8 @@
 // with its own (README).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "powdog",
+  // The backend and, later, the dashboard (#8): app.<account subdomain>.workers.dev
+  "name": "app",
   // powdog's own Cloudflare account: deploys and migrations can't land anywhere else
   "account_id": "b6f442b7e2c422ed23945e1a382487cf",
   "main": "src/worker/index.ts",
