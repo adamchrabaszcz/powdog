@@ -4,8 +4,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import init from '../../migrations/0001_init.sql?raw';
 import serviceTokens from '../../migrations/0002_service_tokens.sql?raw';
+import ntfyTopic from '../../migrations/0003_user_ntfy_topic.sql?raw';
 
-const MIGRATIONS = [init, serviceTokens];
+const MIGRATIONS = [init, serviceTokens, ntfyTopic];
 
 /** D1 accepts `?1` used twice; Node's SQLite doesn't, so each `?N` becomes `?` with its value repeated. */
 function statement(db: DatabaseSync, sql: string) {

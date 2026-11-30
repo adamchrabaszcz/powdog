@@ -1,21 +1,17 @@
 // The menu bar (#25): one user's picks as SwiftBar text: a title line, then the menu. Plain TypeScript,
 // no I/O; the script in menubar/ fetches and prints.
 
-import { MODES, type Mode, type Score } from '../core/scoring/index.ts';
+import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, localDate, timeLabel } from '../core/labels.ts';
+import { DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
 
-const ICON: Record<Mode, string> = { lift: '🚡', splitboard: '🏂', dog: '🐕' };
-const TITLE: Record<Mode, string> = { lift: 'Lift powder', splitboard: 'Splitboard', dog: 'Splitboard with the dog' };
-const ZONE = 'Europe/Warsaw';
-const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-const WHEN = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: ZONE });
+const ZONE = DEFAULT_SCORING.daytime.timeZone;
+const WHEN = { format: (d: Date) => timeLabel(d.getTime(), ZONE) };
 
 /** SwiftBar reads `|` as the start of a line's options. */
 const clean = (s: string) => s.replace(/\|/g, '/');
-const dayLabel = (date: string) => DAY.format(new Date(`${date}T12:00:00Z`));
 
-/** Today's date in Warsaw, YYYY-MM-DD: a run's first day is yesterday after midnight until the next run. */
-const today = (now: number) => new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(new Date(now));
+const today = (now: number) => localDate(now, ZONE);
 
 /** The best pick of today or tomorrow across the modes, or null when there's none worth going for. */
 function bestPick(days: Record<Mode, DayPicks[]>): { mode: Mode; score: Score } | null {

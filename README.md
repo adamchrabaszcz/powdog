@@ -75,6 +75,11 @@ The Worker serves each signed-in user their picks from the latest run (`GET /api
    ```
    Run the same line again to rotate it, at the first suspicion of a leak: a leaked key could push fake picks
 7. The missed-run alert (#77): install the ntfy app, pick a long random topic name (it works like a password: anyone who knows it can read and send to it), subscribe to it in the app, then `npx wrangler secret put NTFY_TOPIC` and type it in. Without it the Worker only logs a missed run
+   - **Pick alerts** (#83) go to each user's own topic, kept on their user in D1 (the same topic is fine for you). Set yours once, typing it in yourself; you must have signed in in the browser once:
+     ```sh
+     npx wrangler d1 execute powdog --remote --command "UPDATE users SET ntfy_topic = '<your topic>' WHERE email = '<your email>'"
+     ```
+     After each new run you get one message per really good pick coming up (score 70+, medium or high confidence, today and the next two days; `alerts` in `config/scoring.json`), once per mode, day and spot
 8. Deploy with `npx wrangler deploy`, or connect Workers Builds to the repository with builds for forks' pull requests switched off
 
 The Worker checks Access's signed token on every request itself, so a request that gets past Access some other way still gets nothing. `/api/ingest` takes only a run signed with the key less than 10 minutes ago, whole, and newer than the latest stored one.

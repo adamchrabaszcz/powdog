@@ -1,0 +1,18 @@
+// How modes and days are named wherever a person reads them: the menu bar (#25) and notifications (#83).
+// Plain TypeScript, no I/O.
+
+import type { Mode } from './scoring/index.ts';
+
+export const MODE_ICON: Record<Mode, string> = { lift: '🚡', splitboard: '🏂', dog: '🐕' };
+export const MODE_TITLE: Record<Mode, string> = { lift: 'Lift powder', splitboard: 'Splitboard', dog: 'Splitboard with the dog' };
+
+const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+/** "Sat 5 Dec" for a local date (YYYY-MM-DD). */
+export const dayLabel = (date: string) => DAY.format(new Date(`${date}T12:00:00Z`));
+
+/** Today's date (YYYY-MM-DD) in a time zone: a run's first day is yesterday after midnight until the next run. */
+export const localDate = (now: number, timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(now));
+
+/** "Mon 11:17" in a time zone. */
+export const timeLabel = (at: number, timeZone: string) =>
+  new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(at));

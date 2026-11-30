@@ -1,0 +1,50 @@
+// Pick alerts after a stored run (#83, ADR 0012): for each user with a topic, their view of the run, the
+// new alerts (rule in core), sent through ntfy, and what was sent remembered in KV per user.
+
+import catalogue from '../../config/spots.json' with { type: 'json' };
+import { pickAlerts } from '../core/alerts.ts';
+import { localDate } from '../core/labels.ts';
+import { DEFAULT_SCORING } from '../core/scoring/index.ts';
+import { TOP_PICKS, latestView } from '../core/serve.ts';
+import type { Catalogue } from '../core/spots.ts';
+import type { LatestRun } from '../core/store.ts';
+import { notify } from './notify.ts';
+import { usersWithTopic } from './users.ts';
+
+const { spots } = catalogue as Catalogue;
+
+/** KV key with the alerts already sent to a user: `{ "mode:date:spot": "date" }`. */
+export const sentKey = (userId: string) => `pick-alerts:${userId}`;
+
+/**
+ * Sends each user their new pick alerts from this run. One user's failure (ntfy down, a bad topic) is
+ * logged and doesn't stop the others; what wasn't sent isn't remembered, so the next run tries again.
+ */
+export async function sendPickAlerts(db: D1Database, kv: KVNamespace, run: LatestRun, now: number, fetchFn: typeof fetch = fetch): Promise<number> {
+  let sent = 0;
+  for (const user of await usersWithTopic(db)) {
+    try {
+      const before = (await kv.get<Record<string, string>>(sentKey(user.id), 'json')) ?? {};
+      const view = latestView(run, { now, home: user.home, spots, top: TOP_PICKS });
+      const alerts = pickAlerts(view, new Set(Object.keys(before)), now);
+      if (alerts.length === 0) continue;
+      // Days that have passed are forgotten, so the record stays small.
+      const today = localDate(now, DEFAULT_SCORING.daytime.timeZone);
+      const after = Object.fromEntries(Object.entries(before).filter(([, date]) => date >= today));
+      try {
+        for (const a of alerts) {
+          await notify(fetchFn, user.topic, { title: a.title, message: a.message, priority: DEFAULT_SCORING.alerts.priority });
+          after[a.key] = a.date;
+          sent++;
+        }
+      } finally {
+        // What did go out is remembered even when a later message fails: never the same alert twice.
+        await kv.put(sentKey(user.id), JSON.stringify(after));
+      }
+    } catch (e) {
+      // Never the topic or the email: both are personal.
+      console.warn(`pick alerts for user ${user.id} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return sent;
+}

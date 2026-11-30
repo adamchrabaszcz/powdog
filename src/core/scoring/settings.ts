@@ -83,6 +83,12 @@ export interface ScoringSettings {
   depth: { liftFrom: Partial<Record<Model, boolean>> };
   /** The drive-time estimate until real routing (#43): straight-line km × `roadFactor` ÷ `averageKmh`. */
   drive: { roadFactor: number; averageKmh: number };
+  /**
+   * Pick alerts (#83): a user's best pick per mode for the first `days` days, at `minScore` or more, and
+   * not low confidence unless `allowLowConfidence`; at most `maxPerRun` messages from one run, at ntfy
+   * `priority` (1–5).
+   */
+  alerts: { minScore: number; days: number; allowLowConfidence: boolean; maxPerRun: number; priority: number };
 }
 
 export const DEFAULT_SCORING: ScoringSettings = scoringJson;

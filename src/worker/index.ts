@@ -3,7 +3,7 @@
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { parseHomeBase } from '../core/drive.ts';
-import { latestView } from '../core/serve.ts';
+import { TOP_PICKS, latestView } from '../core/serve.ts';
 import type { Catalogue } from '../core/spots.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
 import { type IdentityEnv, identity } from './identity.ts';
@@ -11,6 +11,7 @@ import { ingest } from './ingest.ts';
 import { cloudflareStore } from './store.ts';
 import { setHome } from './users.ts';
 import { watchRuns } from './watch.ts';
+import { sendPickAlerts } from './alerts.ts';
 
 export interface Env extends IdentityEnv {
   POWDOG: KVNamespace;
@@ -22,9 +23,6 @@ export interface Env extends IdentityEnv {
 
 const ROUTES = ['GET /api/latest.json', 'PUT /api/me/home', 'POST /api/ingest'];
 
-/** Top spots per mode and day, as in the local command. */
-const TOP = 3;
-
 const { spots } = catalogue as Catalogue;
 
 const reply = (status: number, body: unknown) =>
@@ -34,13 +32,14 @@ const reply = (status: number, body: unknown) =>
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store' },
   });
 
-/** The Worker, with its clock and Access keys passed in so tests can fake them. */
-export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup } = {}) {
+/** The Worker, with its clock, Access keys and outgoing fetch (ntfy) passed in so tests can fake them. */
+export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch } = {}) {
   const now = deps.now ?? (() => Date.now());
+  const fetchFn = deps.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
   const getUser = identity(deps.keys ? { now, keys: deps.keys } : { now });
 
   return {
-    async fetch(request: Request, env: Env): Promise<Response> {
+    async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
       const { pathname } = new URL(request.url);
       const route = `${request.method} ${pathname}`;
       if (!ROUTES.some((r) => r.endsWith(` ${pathname}`))) return reply(404, { error: 'not found' });
@@ -48,7 +47,19 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
 
       // Outside Access (ADR 0012): the signature is the gate, checked in ingest().
       if (route === 'POST /api/ingest') {
-        const { status, body } = await ingest(request, env.INGEST_KEY, cloudflareStore(env.DB, env.POWDOG, now), now());
+        const store = cloudflareStore(env.DB, env.POWDOG, now);
+        const { status, body } = await ingest(request, env.INGEST_KEY, store, now());
+        // A new run: each user's pick alerts (#83). A replay or an older run sends nothing. The reply
+        // depends only on the store: alerts go out after it where the runtime allows (waitUntil), and a
+        // failure there is logged, never turned into a failed collector run.
+        if ('result' in body && body.result === 'stored') {
+          const alerts = store
+            .latest()
+            .then((run) => (run ? sendPickAlerts(env.DB, env.POWDOG, run, now(), fetchFn) : 0))
+            .catch((e: unknown) => console.warn(`pick alerts failed: ${e instanceof Error ? e.message : String(e)}`));
+          if (ctx) ctx.waitUntil(alerts);
+          else await alerts;
+        }
         return reply(status, body);
       }
 
@@ -67,12 +78,12 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
 
       const run = await cloudflareStore(env.DB, env.POWDOG).latest();
       if (!run) return reply(503, { error: 'no run stored yet' });
-      return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP }));
+      return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }));
     },
 
     /** The hourly cron (wrangler.jsonc): the missed-run watch (#77). */
     async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-      await watchRuns(env.POWDOG, env.NTFY_TOPIC, now());
+      await watchRuns(env.POWDOG, env.NTFY_TOPIC, now(), fetchFn);
     },
   };
 }
