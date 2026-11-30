@@ -11,6 +11,9 @@ import type { LatestRun } from './store.ts';
 /** A run older than this is out of date (ADR 0012): shown with its age, and no pick is the best. */
 export const OUT_OF_DATE_HOURS = 8;
 
+/** Top spots per mode and day, wherever picks are shown or alerted: as the local command. */
+export const TOP_PICKS = 3;
+
 /** One mode on one day: the top spots, then the closest that dropped out to fill a short list (#54). */
 export interface DayPicks {
   date: string;

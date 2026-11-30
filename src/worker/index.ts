@@ -3,7 +3,7 @@
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { parseHomeBase } from '../core/drive.ts';
-import { latestView } from '../core/serve.ts';
+import { TOP_PICKS, latestView } from '../core/serve.ts';
 import type { Catalogue } from '../core/spots.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
 import { type IdentityEnv, identity } from './identity.ts';
@@ -23,9 +23,6 @@ export interface Env extends IdentityEnv {
 
 const ROUTES = ['GET /api/latest.json', 'PUT /api/me/home', 'POST /api/ingest'];
 
-/** Top spots per mode and day, as in the local command. */
-const TOP = 3;
-
 const { spots } = catalogue as Catalogue;
 
 const reply = (status: number, body: unknown) =>
@@ -42,7 +39,7 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
   const getUser = identity(deps.keys ? { now, keys: deps.keys } : { now });
 
   return {
-    async fetch(request: Request, env: Env): Promise<Response> {
+    async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
       const { pathname } = new URL(request.url);
       const route = `${request.method} ${pathname}`;
       if (!ROUTES.some((r) => r.endsWith(` ${pathname}`))) return reply(404, { error: 'not found' });
@@ -52,10 +49,16 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       if (route === 'POST /api/ingest') {
         const store = cloudflareStore(env.DB, env.POWDOG, now);
         const { status, body } = await ingest(request, env.INGEST_KEY, store, now());
-        // A new run: each user's pick alerts (#83). A replay or an older run sends nothing.
+        // A new run: each user's pick alerts (#83). A replay or an older run sends nothing. The reply
+        // depends only on the store: alerts go out after it where the runtime allows (waitUntil), and a
+        // failure there is logged, never turned into a failed collector run.
         if ('result' in body && body.result === 'stored') {
-          const run = await store.latest();
-          if (run) await sendPickAlerts(env.DB, env.POWDOG, run, now(), fetchFn);
+          const alerts = store
+            .latest()
+            .then((run) => (run ? sendPickAlerts(env.DB, env.POWDOG, run, now(), fetchFn) : 0))
+            .catch((e: unknown) => console.warn(`pick alerts failed: ${e instanceof Error ? e.message : String(e)}`));
+          if (ctx) ctx.waitUntil(alerts);
+          else await alerts;
         }
         return reply(status, body);
       }
@@ -75,7 +78,7 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
 
       const run = await cloudflareStore(env.DB, env.POWDOG).latest();
       if (!run) return reply(503, { error: 'no run stored yet' });
-      return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP }));
+      return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }));
     },
 
     /** The hourly cron (wrangler.jsonc): the missed-run watch (#77). */

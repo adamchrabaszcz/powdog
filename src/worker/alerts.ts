@@ -5,7 +5,7 @@ import catalogue from '../../config/spots.json' with { type: 'json' };
 import { pickAlerts } from '../core/alerts.ts';
 import { localDate } from '../core/labels.ts';
 import { DEFAULT_SCORING } from '../core/scoring/index.ts';
-import { latestView } from '../core/serve.ts';
+import { TOP_PICKS, latestView } from '../core/serve.ts';
 import type { Catalogue } from '../core/spots.ts';
 import type { LatestRun } from '../core/store.ts';
 import { notify } from './notify.ts';
@@ -25,7 +25,7 @@ export async function sendPickAlerts(db: D1Database, kv: KVNamespace, run: Lates
   for (const user of await usersWithTopic(db)) {
     try {
       const before = (await kv.get<Record<string, string>>(sentKey(user.id), 'json')) ?? {};
-      const view = latestView(run, { now, home: user.home, spots, top: 3 });
+      const view = latestView(run, { now, home: user.home, spots, top: TOP_PICKS });
       const alerts = pickAlerts(view, new Set(Object.keys(before)), now);
       if (alerts.length === 0) continue;
       // Days that have passed are forgotten, so the record stays small.
@@ -33,7 +33,7 @@ export async function sendPickAlerts(db: D1Database, kv: KVNamespace, run: Lates
       const after = Object.fromEntries(Object.entries(before).filter(([, date]) => date >= today));
       try {
         for (const a of alerts) {
-          await notify(fetchFn, user.topic, { title: a.title, message: a.message, priority: 4 });
+          await notify(fetchFn, user.topic, { title: a.title, message: a.message, priority: DEFAULT_SCORING.alerts.priority });
           after[a.key] = a.date;
           sent++;
         }

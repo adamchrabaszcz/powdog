@@ -17,11 +17,11 @@ const gzip = async (value: unknown) => {
   const stream = new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'));
   return btoa(String.fromCharCode(...new Uint8Array(await new Response(stream).arrayBuffer())));
 };
-const score = (spotId: string, mode: Mode): Score => ({
+const score = (spotId: string, mode: Mode, value = 60): Score => ({
   spotId,
   date: '2026-11-30',
   mode,
-  score: 60,
+  score: value,
   excluded: false,
   scoreIfAllowed: null,
   failedRules: 0,
@@ -32,9 +32,9 @@ const score = (spotId: string, mode: Mode): Score => ({
   avalancheLevel: 'unknown',
   reasons: ['avalanche level not available: check the bulletin before going'],
 });
-const sharedRun = async (runAt = RUN_AT): Promise<SharedRun> => ({
+const sharedRun = async (runAt = RUN_AT, value = 60): Promise<SharedRun> => ({
   runAt,
-  ranking: Object.fromEntries((['lift', 'splitboard', 'dog'] as Mode[]).map((m) => [m, { '2026-11-30': [score('praded', m)] }])) as unknown as Ranking,
+  ranking: Object.fromEntries((['lift', 'splitboard', 'dog'] as Mode[]).map((m) => [m, { '2026-11-30': [score('praded', m, value)] }])) as unknown as Ranking,
   spotNames: { praded: 'Praděd' },
   problems: [],
   history: [{ spotId: 'praded', gz: await gzip({ snowfall: [0, 1, 2] }) }],
@@ -45,7 +45,15 @@ const setup = (opts: { key?: string | undefined } = { key: KEY }) => {
   const kv = fakeKV();
   const env: Env = { POWDOG: kv, DB: d1, ACCESS_TEAM_DOMAIN: 'test.cloudflareaccess.com', ACCESS_AUD: 'test-aud' };
   if (opts.key !== undefined) env.INGEST_KEY = opts.key;
-  const w = worker({ now: () => NOW, keys: () => async () => null });
+  // ntfy, as the Worker's outgoing fetch: records each alert's topic and title.
+  const alerts: { topic: string; title: string }[] = [];
+  const ntfy = (async (_url: string, init: RequestInit) => {
+    alerts.push(JSON.parse(init.body as string) as { topic: string; title: string });
+    return new Response('{}');
+  }) as unknown as typeof fetch;
+  const w = worker({ now: () => NOW, keys: () => async () => null, fetch: ntfy });
+  const addUser = (topic: string) =>
+    sqlite.prepare("INSERT INTO users (id, email, ntfy_topic, created_at) VALUES ('u1', 'rider@example.com', ?, '2026-11-30T00:00:00Z')").run(topic);
   const count = (table: string) => (sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
   /** Posts a body signed with `key` at `at` (unix ms); `headers` override the signed ones. */
   const post = async (body: string, o: { key?: string; at?: number; headers?: Record<string, string> } = {}) => {
@@ -61,7 +69,7 @@ const setup = (opts: { key?: string | undefined } = { key: KEY }) => {
     const res = await w.fetch(new Request('https://powdog.example/api/ingest', { method: 'POST', headers, body }), env);
     return { status: res.status, json: (await res.json()) as Record<string, unknown> };
   };
-  return { post, count, kv };
+  return { post, count, kv, alerts, addUser, sqlite };
 };
 
 describe('POST /api/ingest', () => {
@@ -133,5 +141,27 @@ describe('POST /api/ingest', () => {
     expect((await post(JSON.stringify(await sharedRun()))).status).toBe(503);
     const res = await worker().fetch(new Request('https://powdog.example/api/ingest'), {} as Env);
     expect(res.status).toBe(405);
+  });
+
+  it('sends pick alerts for a stored run, none for a replay', async () => {
+    const { post, alerts, addUser } = setup();
+    addUser('topic-one');
+    const body = JSON.stringify(await sharedRun(RUN_AT, 80));
+    expect(await post(body)).toEqual({ status: 200, json: { result: 'stored' } });
+    expect(alerts.map((a) => [a.topic, a.title])).toEqual([
+      ['topic-one', '🚡 Mon 30 Nov: Praděd 80'],
+      ['topic-one', '🏂 Mon 30 Nov: Praděd 80'],
+      ['topic-one', '🐕 Mon 30 Nov: Praděd 80'],
+    ]);
+    expect((await post(body)).json).toEqual({ result: 'not-newer' });
+    expect(alerts).toHaveLength(3);
+  });
+
+  it('still answers "stored" when the alert step fails: the run is in, the collector’s run doesn’t fail', async () => {
+    const { post, count, alerts, sqlite } = setup();
+    sqlite.exec('ALTER TABLE users RENAME TO users_gone'); // e.g. a migration not applied yet
+    expect(await post(JSON.stringify(await sharedRun(RUN_AT, 80)))).toEqual({ status: 200, json: { result: 'stored' } });
+    expect(count('runs')).toBe(1);
+    expect(alerts).toEqual([]);
   });
 });
