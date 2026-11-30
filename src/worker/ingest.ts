@@ -26,7 +26,10 @@ const looksGzipped = (gz: string) => gz.startsWith('H4sI');
 
 export async function ingest(request: Request, key: string | undefined, store: Store, now: number): Promise<IngestReply> {
   if (!key) return fail(503, 'ingest is not set up: no key');
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return fail(413, 'run too large');
+  // Without a stated length the body would be read whole before the cap; the collector always sends one.
+  const length = request.headers.get('content-length');
+  if (length === null) return fail(411, 'Content-Length required');
+  if (Number(length) > MAX_BODY_BYTES) return fail(413, 'run too large');
   const bytes = await request.arrayBuffer();
   if (bytes.byteLength > MAX_BODY_BYTES) return fail(413, 'run too large');
 

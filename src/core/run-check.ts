@@ -1,15 +1,22 @@
 // Is a posted run whole? (#75, ADR 0012) The ingest endpoint stores only a complete shared run: a partial
-// one would replace good picks with fewer. Plain TypeScript, no I/O; whether each history row really
-// decompresses is checked by the Worker, which has the APIs for it.
+// one would replace good picks with fewer. Plain TypeScript, no I/O; whether each history row looks like
+// gzip is checked by the Worker.
 
 import { MODES } from './scoring/index.ts';
 import type { SharedRun } from './store.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+// Whole groups of 4 only: anything else `atob` refuses when the row is stored.
+const isBase64 = (s: string) => s.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(s);
+const CONFIDENCES = ['high', 'medium', 'low'];
+/** 1–5, null (no bulletin for the spot) or 'unknown' (a bulletin exists, its level isn't available). */
+const isAvalancheLevel = (v: unknown) => v === null || v === 'unknown' || (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5);
 
-/** Enough of a score to show it: the rest is the core's own output, built by the same code. */
+/**
+ * Enough of a score to show it honestly: never without its avalanche level or how sure it is (AGENTS.md).
+ * The collector and the Worker deploy separately, so a renamed field is caught here, not served.
+ */
 function isScore(v: unknown, mode: string, date: string): boolean {
   return (
     isObject(v) &&
@@ -18,7 +25,10 @@ function isScore(v: unknown, mode: string, date: string): boolean {
     v.date === date &&
     typeof v.score === 'number' &&
     typeof v.excluded === 'boolean' &&
-    isStrings(v.reasons)
+    isStrings(v.reasons) &&
+    'avalancheLevel' in v &&
+    isAvalancheLevel(v.avalancheLevel) &&
+    CONFIDENCES.includes(v.confidence as string)
   );
 }
 
@@ -44,7 +54,7 @@ export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (!Array.isArray(v.history)) return { problem: 'no history' };
   const rows = new Set<string>();
   for (const row of v.history as unknown[]) {
-    if (!isObject(row) || typeof row.spotId !== 'string' || typeof row.gz !== 'string' || !BASE64.test(row.gz)) return { problem: 'a broken history row' };
+    if (!isObject(row) || typeof row.spotId !== 'string' || typeof row.gz !== 'string' || !isBase64(row.gz)) return { problem: 'a broken history row' };
     if (rows.has(row.spotId)) return { problem: `two history rows for ${row.spotId}` };
     rows.add(row.spotId);
   }

@@ -50,7 +50,14 @@ const setup = (opts: { key?: string | undefined } = { key: KEY }) => {
   /** Posts a body signed with `key` at `at` (unix ms); `headers` override the signed ones. */
   const post = async (body: string, o: { key?: string; at?: number; headers?: Record<string, string> } = {}) => {
     const timestamp = String(Math.floor((o.at ?? NOW) / 1000));
-    const headers = { [TIMESTAMP_HEADER]: timestamp, [SIGNATURE_HEADER]: await signature(o.key ?? KEY, timestamp, body), ...o.headers };
+    const headers: Record<string, string> = {
+      // A Request built in a test has no Content-Length; the collector's fetch always sends one.
+      'Content-Length': String(new TextEncoder().encode(body).byteLength),
+      [TIMESTAMP_HEADER]: timestamp,
+      [SIGNATURE_HEADER]: await signature(o.key ?? KEY, timestamp, body),
+      ...o.headers,
+    };
+    for (const [k, v] of Object.entries(headers)) if (v === 'omit') delete headers[k];
     const res = await w.fetch(new Request('https://powdog.example/api/ingest', { method: 'POST', headers, body }), env);
     return { status: res.status, json: (await res.json()) as Record<string, unknown> };
   };
@@ -93,6 +100,13 @@ describe('POST /api/ingest', () => {
   it('refuses a body over the size cap before checking its signature', async () => {
     const { post } = setup();
     expect(await post('x'.repeat(MAX_BODY_BYTES + 1))).toEqual({ status: 413, json: { error: 'run too large' } });
+    // A small stated length doesn't let a bigger body through.
+    expect((await post('x'.repeat(MAX_BODY_BYTES + 1), { headers: { 'Content-Length': '10' } })).status).toBe(413);
+  });
+
+  it('refuses a body without a stated length, so it is never read whole first', async () => {
+    const { post } = setup();
+    expect(await post(JSON.stringify(await sharedRun()), { headers: { 'Content-Length': 'omit' } })).toEqual({ status: 411, json: { error: 'Content-Length required' } });
   });
 
   it('refuses a partial run, signed or not, and stores nothing', async () => {

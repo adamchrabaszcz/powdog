@@ -57,10 +57,21 @@ describe('checkRun', () => {
     expect(problem((r) => delete r.ranking.dog['2026-11-30'][1].reasons)).toBe('a broken score for dog on 2026-11-30');
   });
 
+  it('refuses a score without its avalanche level or how sure it is, never serving it without them', async () => {
+    expect(problem((r) => delete r.ranking.dog['2026-11-30'][0].avalancheLevel)).toBe('a broken score for dog on 2026-11-30');
+    for (const level of [0, 6, 2.5, '2', undefined])
+      expect(problem((r) => (r.ranking.lift['2026-11-30'][0].avalancheLevel = level))).toBe('a broken score for lift on 2026-11-30');
+    expect(problem((r) => delete r.ranking.splitboard['2026-11-30'][0].confidence)).toBe('a broken score for splitboard on 2026-11-30');
+    expect(problem((r) => (r.ranking.splitboard['2026-11-30'][0].confidence = 'sure'))).toBe('a broken score for splitboard on 2026-11-30');
+    // Every real value passes: a level, no bulletin, a bulletin not loaded.
+    for (const level of [1, 5, null, 'unknown']) expect(problem((r) => (r.ranking.lift['2026-11-30'][0].avalancheLevel = level))).toBeNull();
+  });
+
   it('refuses a run whose history misses a ranked spot, repeats one, or is not base64', () => {
     expect(problem((r) => r.history.pop())).toBe('no history row for b');
     expect(problem((r) => (r.history[1].spotId = 'a'))).toBe('two history rows for a');
     expect(problem((r) => (r.history[0].gz = 'not base64!'))).toBe('a broken history row');
+    expect(problem((r) => (r.history[0].gz = 'H4sIA'))).toBe('a broken history row'); // atob would refuse it
     expect(problem((r) => delete r.history)).toBe('no history');
   });
 });
