@@ -1,0 +1,22 @@
+// Notifications through ntfy (ADR 0007): plain-text title and message to a private, random topic. All
+// sending goes through here, so moving to web push or a self-hosted ntfy changes this file only.
+
+export const NTFY_SERVER = 'https://ntfy.sh';
+
+export interface Message {
+  title: string;
+  message: string;
+  /** ntfy priority 1–5; 4 = high. */
+  priority?: number;
+}
+
+/** Sends one message to a topic. Throws when ntfy refuses it, so the caller doesn't count it as sent. */
+export async function notify(fetchFn: typeof fetch, topic: string, m: Message): Promise<void> {
+  const res = await fetchFn(`${NTFY_SERVER}/${encodeURIComponent(topic)}`, {
+    method: 'POST',
+    headers: { Title: m.title, Priority: String(m.priority ?? 3) },
+    body: m.message,
+  });
+  // The topic is the secret: never in an error message or a log.
+  if (!res.ok) throw new Error(`ntfy: HTTP ${res.status}`);
+}

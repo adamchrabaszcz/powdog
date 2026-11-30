@@ -1,5 +1,5 @@
 // The Worker (#64, ADR 0002, 0012): serves each signed-in user their picks from the latest shared run,
-// lets them set their home base, and takes the collector's signed runs (#75).
+// lets them set their home base, takes the collector's signed runs (#75) and watches for missed ones (#77).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { parseHomeBase } from '../core/drive.ts';
@@ -10,11 +10,14 @@ import { type IdentityEnv, identity } from './identity.ts';
 import { ingest } from './ingest.ts';
 import { cloudflareStore } from './store.ts';
 import { setHome } from './users.ts';
+import { watchRuns } from './watch.ts';
 
 export interface Env extends IdentityEnv {
   POWDOG: KVNamespace;
   /** The collector's signing key, a Worker secret (#75); unset until the owner adds it. */
   INGEST_KEY?: string;
+  /** The owner's private ntfy topic for the missed-run alert, a Worker secret (#77). */
+  NTFY_TOPIC?: string;
 }
 
 const ROUTES = ['GET /api/latest.json', 'PUT /api/me/home', 'POST /api/ingest'];
@@ -61,6 +64,11 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       const run = await cloudflareStore(env.DB, env.POWDOG).latest();
       if (!run) return reply(503, { error: 'no run stored yet' });
       return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP }));
+    },
+
+    /** The hourly cron (wrangler.jsonc): the missed-run watch (#77). */
+    async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+      await watchRuns(env.POWDOG, env.NTFY_TOPIC, now());
     },
   };
 }

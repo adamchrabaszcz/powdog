@@ -25,5 +25,7 @@
     "ACCESS_TEAM_DOMAIN": "autumn-pond-b5c1.cloudflareaccess.com",
     "ACCESS_AUD": "f44274095eb59be68343a03e469973f7d7f718fbbeec63ebba6d3ca75e6be841"
   },
+  // Hourly, at 7 past: the missed-run watch (#77, ADR 0012); one of the free plan's five cron triggers
+  "triggers": { "crons": ["7 * * * *"] },
   "observability": { "enabled": true }
 }
