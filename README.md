@@ -23,6 +23,17 @@ Fetches the latest forecasts for every spot in `config/spots.json` from Open-Met
 
 Dog days are short trips: to leave out spots more than about 2.5 hours' drive away, copy `config/home.example.json` to `config/home.local.json` and put your home's `lat` and `lon` in it. That file is git-ignored and never leaves your machine. Drive times are estimates from the straight-line distance, not routes. The file is a stopgap for this local command: once the Worker runs (#24), your home base is a personal setting kept per user in D1 (ADR 0009).
 
+### The collector
+
+```sh
+npm run collect
+```
+
+One collector run: the same forecasts and scoring as `npm run picks`, for every spot, mode and day, without anyone's home base, plus a small compressed forecast row per spot for later checks. It's a dry run: it says what it would send. With `-- --post` it signs the run and sends it to `INGEST_URL` with `INGEST_KEY`; that's what the `collect` workflow does at 04:17, 10:17, 16:17 and 22:17 UTC.
+
+- **GitHub pauses scheduled workflows** after 60 days without activity in the repository, and emails the owner first. Re-enable it in the **Actions** tab: `collect` → **Enable workflow**. The Worker alerts you when runs stop arriving (#77).
+- **Run it now:** Actions tab → `collect` → **Run workflow**.
+
 ### The Worker, on your Cloudflare account
 
 The Worker serves each signed-in user their picks from the latest run (`GET /api/latest.json`), keeps their home base (`PUT /api/me/home`, `{"lat": …, "lon": …}`, rounded to about 1 km) and takes the collector's signed runs (`POST /api/ingest`). Everything stays on the free plans. Until the first run arrives, `/api/latest.json` answers 503. Once:

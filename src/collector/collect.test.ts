@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import catalogueJson from '../../config/spots.json' with { type: 'json' };
+import fixture from '../core/fixtures/open-meteo-forecast-past.json' with { type: 'json' };
+import { checkRun } from '../core/run-check.ts';
+import type { Catalogue } from '../core/spots.ts';
+import { fakeD1, fakeKV } from '../worker/fake-cloudflare.ts';
+import { type Env, worker } from '../worker/index.ts';
+import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
+import { verifySignature } from '../worker/sign.ts';
+import { collect, send } from './collect.ts';
+
+// The collector (#76) on a real response recorded on 2026-11-28 (Praděd and Kasprowy Wierch), with a fake
+// fetch: no network. The last test sends the run to the real Worker code.
+
+const { spots } = catalogueJson as Catalogue;
+const two = spots.filter((s) => s.id === 'praded' || s.id === 'kasprowy-wierch');
+const NOW = new Date('2026-11-28T11:00:00Z');
+const KEY = 'test-ingest-key';
+
+const answering = (status: number, body: unknown) =>
+  (async () => new Response(JSON.stringify(body), { status, statusText: status === 200 ? 'OK' : 'Bad Gateway' })) as unknown as typeof fetch;
+
+const unpack = async (gz: string) => {
+  const stream = new Blob([Uint8Array.from(atob(gz), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return JSON.parse(await new Response(stream).text());
+};
+
+describe('collect', () => {
+  it('builds a whole shared run: every mode and day, a gzip history row per spot, no personal data', async () => {
+    const run = await collect(answering(200, fixture), NOW, two);
+    expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
+    expect(run.runAt).toBe('2026-11-28T11:00:00.000Z');
+    expect(Object.keys(run.ranking)).toEqual(['lift', 'splitboard', 'dog']);
+    expect(run.history.map((r) => r.spotId).sort()).toEqual(['kasprowy-wierch', 'praded']);
+    const row = await unpack(run.history[0]!.gz);
+    expect(row).toMatchObject({ v: 1, from: '2026-11-28T00:00Z', hours: 72 });
+    expect(Object.keys(row.values)).toEqual(['ecmwf_ifs025', 'gfs_seamless', 'icon_d2']);
+    // Shared: nobody's drive limit is in it.
+    expect(JSON.stringify(run.ranking)).not.toMatch(/drive/);
+  });
+
+  it('throws, sending nothing, when the forecast can’t be fetched or no spot has data', async () => {
+    await expect(collect(answering(502, {}), NOW, two)).rejects.toThrow('Open-Meteo: HTTP 502 Bad Gateway');
+    await expect(collect(answering(200, { error: true, reason: 'quota' }), NOW, two)).rejects.toThrow('no spot has data');
+  });
+});
+
+describe('send', () => {
+  it('signs the exact body it sends, at the time it sends it', async () => {
+    const run = await collect(answering(200, fixture), NOW, two);
+    let sent: Request | undefined;
+    const fetchFn = (async (url: string, init: RequestInit) => {
+      sent = new Request(url, init);
+      return new Response('{"result":"stored"}');
+    }) as unknown as typeof fetch;
+    expect(await send(fetchFn, 'https://powdog.example/api/ingest', KEY, run, NOW)).toEqual({ ok: true, status: 200, text: '{"result":"stored"}' });
+    const ts = sent!.headers.get(TIMESTAMP_HEADER)!;
+    expect(ts).toBe(String(NOW.getTime() / 1000));
+    expect(await verifySignature(KEY, ts, await sent!.text(), sent!.headers.get(SIGNATURE_HEADER)!)).toBe(true);
+  });
+
+  it('is stored by the Worker, end to end, and a second send changes nothing', async () => {
+    const run = await collect(answering(200, fixture), NOW, two);
+    const { d1, sqlite } = fakeD1();
+    const env: Env = { POWDOG: fakeKV(), DB: d1, ACCESS_TEAM_DOMAIN: 'test.cloudflareaccess.com', ACCESS_AUD: 'test-aud', INGEST_KEY: KEY };
+    const w = worker({ now: () => NOW.getTime() + 60_000, keys: () => async () => null });
+    // The Worker gets what fetch would send, with its Content-Length.
+    const toWorker = (async (url: string, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      headers.set('content-length', String(new TextEncoder().encode(init.body as string).byteLength));
+      return w.fetch(new Request(url, { ...init, headers }), env);
+    }) as unknown as typeof fetch;
+    expect(await send(toWorker, 'https://powdog.example/api/ingest', KEY, run, NOW)).toMatchObject({ ok: true, text: '{"result":"stored"}' });
+    expect(await send(toWorker, 'https://powdog.example/api/ingest', KEY, run, NOW)).toMatchObject({ ok: true, text: '{"result":"not-newer"}' });
+    expect((sqlite.prepare('SELECT COUNT(*) AS n FROM forecast_history').get() as { n: number }).n).toBe(2);
+    // A wrong key fails the send, which fails the workflow run.
+    expect(await send(toWorker, 'https://powdog.example/api/ingest', 'wrong', run, NOW)).toMatchObject({ ok: false, status: 401 });
+  });
+});

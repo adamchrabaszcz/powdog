@@ -1,9 +1,10 @@
 {
   // The Worker (ADR 0002, 0012): Cloudflare's runtime types (D1, KV, fetch). The core keeps the plain
-  // ES library (tsconfig.json); the Worker imports it, so it's checked here too.
+  // ES library (tsconfig.json); the Worker imports it, so it's checked here too. The collector's tests
+  // send runs to the Worker's code, so they're checked here as well.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["@cloudflare/workers-types"]
   },
-  "include": ["src/worker"]
+  "include": ["src/worker", "src/collector/**/*.test.ts"]
 }

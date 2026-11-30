@@ -8,7 +8,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.cli.json && tsc --noEmit -p tsconfig.worker.json",
     "test": "npm run typecheck && vitest run",
-    "picks": "node --disable-warning=ExperimentalWarning src/cli/picks.ts"
+    "picks": "node --disable-warning=ExperimentalWarning src/cli/picks.ts",
+    "collect": "node --disable-warning=ExperimentalWarning src/cli/collect.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261127.1",
