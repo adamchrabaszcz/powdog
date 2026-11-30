@@ -41,10 +41,16 @@ export function accessKeys(teamDomain: string, fetchFn: typeof fetch = fetch, no
 }
 
 /**
- * The signed-in user's email from a verified Access token; null for anything else: no token, a broken
- * one, another signing method, a bad signature, another application or issuer, or an expired token.
+ * Who a verified Access token is for: a person signed in through the browser (their email), or a
+ * service token such as the menu bar's (#25), which carries no email, only its Client ID.
  */
-export async function accessEmail(token: string | null, cfg: AccessConfig, keyFor: KeyLookup, now: number): Promise<string | null> {
+export type AccessIdentity = { email: string } | { serviceToken: string };
+
+/**
+ * The identity in a verified Access token; null for anything else: no token, a broken one, another
+ * signing method, a bad signature, another application or issuer, or an expired token.
+ */
+export async function accessIdentity(token: string | null, cfg: AccessConfig, keyFor: KeyLookup, now: number): Promise<AccessIdentity | null> {
   const parts = token?.split('.');
   if (!parts || parts.length !== 3) return null;
   const [head, body, sig] = parts as [string, string, string];
@@ -55,13 +61,15 @@ export async function accessEmail(token: string | null, cfg: AccessConfig, keyFo
     if (!key) return null;
     const signed = new TextEncoder().encode(`${head}.${body}`);
     if (!(await crypto.subtle.verify(RS256, key, fromBase64url(sig), signed))) return null;
-    const claims = json(body) as { aud?: unknown; iss?: unknown; exp?: unknown; nbf?: unknown; email?: unknown };
+    const claims = json(body) as { aud?: unknown; iss?: unknown; exp?: unknown; nbf?: unknown; email?: unknown; common_name?: unknown };
     const auds = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
     const seconds = now / 1000;
     if (!auds.includes(cfg.aud) || claims.iss !== `https://${cfg.teamDomain}`) return null;
     if (typeof claims.exp !== 'number' || claims.exp <= seconds) return null;
     if (typeof claims.nbf === 'number' && claims.nbf > seconds) return null;
-    return typeof claims.email === 'string' && claims.email.includes('@') ? claims.email.toLowerCase() : null;
+    if (typeof claims.email === 'string' && claims.email.includes('@')) return { email: claims.email.toLowerCase() };
+    if (typeof claims.common_name === 'string' && claims.common_name !== '') return { serviceToken: claims.common_name };
+    return null;
   } catch {
     return null; // not base64 or not JSON: not a token Access made
   }

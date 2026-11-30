@@ -34,6 +34,15 @@ export async function userFor(db: D1Database, email: string, now: number): Promi
   return toUser((await db.prepare(FIND).bind(email).first<UserRow>())!);
 }
 
+const FOR_TOKEN =
+  'SELECT users.id, users.email, users.home_lat, users.home_lon FROM service_tokens JOIN users ON users.id = service_tokens.user_id WHERE service_tokens.client_id = ?1';
+
+/** The user a service token acts for; null when it isn't linked to anyone: never a default user. */
+export async function userForServiceToken(db: D1Database, clientId: string): Promise<User | null> {
+  const row = await db.prepare(FOR_TOKEN).bind(clientId).first<UserRow>();
+  return row ? toUser(row) : null;
+}
+
 /** Rounded to 2 decimals, about 1 km: close enough for a drive estimate, no closer (ADR 0009). */
 export const roundHome = ({ lat, lon }: HomeBase): HomeBase => ({ lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 });
 
