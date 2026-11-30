@@ -15,7 +15,9 @@ const setup = (opts: { ntfyStatus?: number } = {}) => {
   const kv = fakeKV();
   const sent: { url: string; title: string | null; body: string }[] = [];
   const fetchFn = (async (url: string, init: RequestInit) => {
-    sent.push({ url, title: new Headers(init.headers).get('Title'), body: init.body as string });
+    // ntfy's JSON publishing: the topic, title and message are in the body.
+    const { topic, title, message } = JSON.parse(init.body as string) as { topic: string; title: string; message: string };
+    sent.push({ url: `${url}/${topic}`, title, body: message });
     return new Response('{}', { status: opts.ntfyStatus ?? 200 });
   }) as unknown as typeof fetch;
   const storeRun = (runAt: string) => kv.put(LATEST_KEY, JSON.stringify(withoutHistory(run(runAt))));

@@ -11,6 +11,7 @@ import { ingest } from './ingest.ts';
 import { cloudflareStore } from './store.ts';
 import { setHome } from './users.ts';
 import { watchRuns } from './watch.ts';
+import { sendPickAlerts } from './alerts.ts';
 
 export interface Env extends IdentityEnv {
   POWDOG: KVNamespace;
@@ -34,9 +35,10 @@ const reply = (status: number, body: unknown) =>
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store' },
   });
 
-/** The Worker, with its clock and Access keys passed in so tests can fake them. */
-export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup } = {}) {
+/** The Worker, with its clock, Access keys and outgoing fetch (ntfy) passed in so tests can fake them. */
+export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch } = {}) {
   const now = deps.now ?? (() => Date.now());
+  const fetchFn = deps.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
   const getUser = identity(deps.keys ? { now, keys: deps.keys } : { now });
 
   return {
@@ -48,7 +50,13 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
 
       // Outside Access (ADR 0012): the signature is the gate, checked in ingest().
       if (route === 'POST /api/ingest') {
-        const { status, body } = await ingest(request, env.INGEST_KEY, cloudflareStore(env.DB, env.POWDOG, now), now());
+        const store = cloudflareStore(env.DB, env.POWDOG, now);
+        const { status, body } = await ingest(request, env.INGEST_KEY, store, now());
+        // A new run: each user's pick alerts (#83). A replay or an older run sends nothing.
+        if ('result' in body && body.result === 'stored') {
+          const run = await store.latest();
+          if (run) await sendPickAlerts(env.DB, env.POWDOG, run, now(), fetchFn);
+        }
         return reply(status, body);
       }
 
@@ -72,7 +80,7 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
 
     /** The hourly cron (wrangler.jsonc): the missed-run watch (#77). */
     async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-      await watchRuns(env.POWDOG, env.NTFY_TOPIC, now());
+      await watchRuns(env.POWDOG, env.NTFY_TOPIC, now(), fetchFn);
     },
   };
 }

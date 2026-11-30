@@ -10,12 +10,16 @@ export interface Message {
   priority?: number;
 }
 
-/** Sends one message to a topic. Throws when ntfy refuses it, so the caller doesn't count it as sent. */
+/**
+ * Sends one message to a topic, as JSON to the server's root: HTTP headers can't carry an emoji or "ó"
+ * ("🐕 Sat 5 Dec: Czarna Góra 74"), JSON can. Throws when ntfy refuses it, so the caller doesn't count
+ * it as sent.
+ */
 export async function notify(fetchFn: typeof fetch, topic: string, m: Message): Promise<void> {
-  const res = await fetchFn(`${NTFY_SERVER}/${encodeURIComponent(topic)}`, {
+  const res = await fetchFn(NTFY_SERVER, {
     method: 'POST',
-    headers: { Title: m.title, Priority: String(m.priority ?? 3) },
-    body: m.message,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ topic, title: m.title, message: m.message, priority: m.priority ?? 3 }),
   });
   // The topic is the secret: never in an error message or a log.
   if (!res.ok) throw new Error(`ntfy: HTTP ${res.status}`);

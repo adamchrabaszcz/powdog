@@ -43,6 +43,14 @@ export async function userForServiceToken(db: D1Database, clientId: string): Pro
   return row ? toUser(row) : null;
 }
 
+const WITH_TOPIC = 'SELECT id, email, home_lat, home_lon, ntfy_topic FROM users WHERE ntfy_topic IS NOT NULL';
+
+/** Users who get alerts, each with their own private ntfy topic (#83, ADR 0007). */
+export async function usersWithTopic(db: D1Database): Promise<(User & { topic: string })[]> {
+  const { results } = await db.prepare(WITH_TOPIC).all<UserRow & { ntfy_topic: string }>();
+  return results.map((r) => ({ ...toUser(r), topic: r.ntfy_topic }));
+}
+
 /** Rounded to 2 decimals, about 1 km: close enough for a drive estimate, no closer (ADR 0009). */
 export const roundHome = ({ lat, lon }: HomeBase): HomeBase => ({ lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 });
 
