@@ -28,7 +28,7 @@ export function missedRun(latestRunAt: string | null, alertedFor: string | null,
     title: `powdog: no new run for ${hours} h`,
     message:
       `The last run was ${when} (${place} time); picks are now shown as out of date. ` +
-      'Check the collect workflow in GitHub Actions: paused after 60 quiet days, failing, or the key changed. ' +
+      'Check the collect workflow in GitHub Actions: not started (the Worker’s GitHub token expired), failing, or the key changed. ' +
       'This is the only alert for this outage.',
   };
 }

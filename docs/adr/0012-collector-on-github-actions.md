@@ -1,6 +1,6 @@
 # 0012. The collector runs on GitHub Actions; the Worker stores and serves
 
-- Status: Accepted
+- Status: Accepted; its schedule is superseded by [0013](0013-worker-starts-the-collector.md)
 - Date: 2026-11-29
 
 ## Context

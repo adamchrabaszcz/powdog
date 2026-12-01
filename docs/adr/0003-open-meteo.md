@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-27
 - Changed: 2026-11-29, the runs start at minute 17 and come from GitHub Actions (ADR 0012); the throttling fallback is a different runner or self-hosting
+- Changed: 2026-12-01, the Worker's cron starts the runs at minute 7 of the same hours (ADR 0013)
 
 ## Context
 Scoring needs snowfall, snow depth, temperature, freezing level, wind, cloud and sun at summit height, several models to show disagreement, past weather for the snowpack, ensembles for planning ahead and pressure-level data for fronts. Paid APIs are out (ADR 0008).
@@ -12,7 +13,7 @@ Use Open-Meteo for all weather data: the forecast API with the `elevation` param
 
 Forecasts are fetched **4 times a day**, shortly after new model runs are published (ECMWF and GFS run every 6 hours): at about 05:00, 11:00, 17:00 and 23:00 Polish time. The 05:00 run feeds the "go today?" notification.
 
-Scheduled runs use UTC, and times are stored in UTC (`AGENTS.md`), so the runs are in the hours 04, 10, 16 and 22 UTC: `17 4,10,16,22 * * *`, at minute 17 to stay off GitHub Actions' busy top of the hour (ADR 0012). That's 05:00 local in winter (CET) and 06:00 in summer (CEST); the shift doesn't matter for a winter app. Open-Meteo publishes ECMWF runs a few hours later than GFS, so the 04:00 UTC run may still carry the previous evening's ECMWF run rather than the overnight one; the "go today?" text says which model run it uses, and step 1 measures the real publishing times. Pressure levels come with these runs; past weather and the ensemble are fetched once a day.
+Scheduled runs use UTC, and times are stored in UTC (`AGENTS.md`), so the runs are in the hours 04, 10, 16 and 22 UTC, started at minute 7 by the Worker's hourly cron (ADR 0013). That's 05:00 local in winter (CET) and 06:00 in summer (CEST); the shift doesn't matter for a winter app. Open-Meteo publishes ECMWF runs a few hours later than GFS, so the 04:00 UTC run may still carry the previous evening's ECMWF run rather than the overnight one; the "go today?" text says which model run it uses, and step 1 measures the real publishing times. Pressure levels come with these runs; past weather and the ensemble are fetched once a day.
 
 ## Consequences
 - Free for non-commercial use, about 10,000 calls a day. Batching saves round trips, not quota: each location counts as a call, and a request with more than 10 variables or more than two weeks of data counts as several. A rough budget for ~20 spots:

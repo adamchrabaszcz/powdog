@@ -55,9 +55,9 @@ open -a SwiftBar
 npm run collect
 ```
 
-One collector run: the same forecasts and scoring as `npm run picks`, for every spot, mode and day, without anyone's home base, plus a small compressed forecast row per spot for later checks. It's a dry run: it says what it would send. With `-- --post` it signs the run and sends it to `INGEST_URL` with `INGEST_KEY`; that's what the `collect` workflow does at 04:17, 10:17, 16:17 and 22:17 UTC.
+One collector run: the same forecasts and scoring as `npm run picks`, for every spot, mode and day, without anyone's home base, plus a small compressed forecast row per spot for later checks. It's a dry run: it says what it would send. With `-- --post` it signs the run and sends it to `INGEST_URL` with `INGEST_KEY`; that's what the `collect` workflow does when the Worker starts it, at 04:07, 10:07, 16:07 and 22:07 UTC (ADR 0013; GitHub's own schedule never fired here).
 
-- **GitHub pauses scheduled workflows** after 60 days without activity in the repository, and emails the owner first. Re-enable it in the **Actions** tab: `collect` → **Enable workflow**. The Worker checks every hour and sends you one ntfy message when the latest run is over 8 hours old, once per outage.
+- **When runs stop** (the Worker's GitHub token expired, the workflow turned off or failing): the Worker checks every hour and sends you one ntfy message when the latest run is over 8 hours old, once per outage. A start GitHub refused is in the Worker's logs ("collector not started").
 - **Run it now:** Actions tab → `collect` → **Run workflow**.
 
 ### The Worker, on your Cloudflare account
@@ -80,7 +80,8 @@ The Worker serves each signed-in user their picks from the latest run (`GET /api
      npx wrangler d1 execute powdog --remote --command "UPDATE users SET ntfy_topic = '<your topic>' WHERE email = '<your email>'"
      ```
      After each new run you get one message per really good pick coming up (score 70+, medium or high confidence, today and the next two days; `alerts` in `config/scoring.json`), once per mode, day and spot. And a **snowfall heads-up** (#84) when a range gets 15 cm or more in 48 h in the next days (`snowAlerts`): how much (the models' range), when, and the best pick per day after it; once per snowfall (a long storm stays one), plus one update if the forecast grows by half; at most three ranges per run, the snowiest first
-8. Deploy with `npx wrangler deploy`, or connect Workers Builds to the repository with builds for forks' pull requests switched off
+8. The collector's start (#87, ADR 0013): put your repository in `COLLECT_REPO` in `wrangler.jsonc`. On GitHub, **Settings → Developer settings → Fine-grained tokens → Generate new token**: only your powdog repository, permission **Actions: read and write** and nothing else, an expiry date you put in your calendar. Then `npx wrangler secret put GITHUB_DISPATCH_TOKEN` and paste it in; it isn't saved anywhere else. Renew it the same way before it expires. Without it the Worker only logs that it couldn't start a run
+9. Deploy with `npx wrangler deploy`, or connect Workers Builds to the repository with builds for forks' pull requests switched off
 
 The Worker checks Access's signed token on every request itself, so a request that gets past Access some other way still gets nothing. `/api/ingest` takes only a run signed with the key less than 10 minutes ago, whole, and newer than the latest stored one.
 
