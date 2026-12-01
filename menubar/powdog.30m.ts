@@ -1,8 +1,16 @@
 #!/usr/bin/env -S PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin node --disable-warning=ExperimentalWarning
-// <swiftbar.title>powdog</swiftbar.title>
-// <swiftbar.desc>Best powder, splitboard and dog-tour picks from powdog.</swiftbar.desc>
+// <xbar.title>powdog</xbar.title>
+// <xbar.desc>Where and when the best snow is: powder, splitboard and dog-tour picks from free forecasts, with how sure each one is.</xbar.desc>
+// <xbar.author>Adam Chrabaszcz</xbar.author>
+// <xbar.author.github>adamchrabaszcz</xbar.author.github>
+// <xbar.image>https://raw.githubusercontent.com/adamchrabaszcz/powdog/main/docs/brand/logo-colour.png</xbar.image>
+// <xbar.dependencies>node (24),powdog Worker,Cloudflare Access service token in the Keychain</xbar.dependencies>
+// <xbar.abouturl>https://github.com/adamchrabaszcz/powdog#the-menu-bar-macos</xbar.abouturl>
 // <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
 // <swiftbar.hideDisappear>true</swiftbar.hideDisappear>
+//
+// The xbar lines fill SwiftBar's About window (#96); the logo is linked from main, as it isn't under the
+// code's licence. No version: a comment can't follow the releases, and a written one would drift.
 //
 // The SwiftBar plugin (#25): every 30 minutes, the signed-in owner's picks from the Worker, with the Access
 // service token read from the macOS Keychain (never a file). Only reads and shows: no logic runs on the
