@@ -446,4 +446,9 @@ describe('summaries', () => {
       'dogs are not allowed here (1 spot)',
     ]);
   });
+
+  it('drops the measurement when the reason has times in it, never one spot’s numbers for all (#90)', () => {
+    const why = whyNothing(['35% cloud even at its best, 12:00–16:00: not sunny enough', '71% cloud even at its best, 08:00–12:00: not sunny enough']);
+    expect(why).toEqual(['not sunny enough (2 spots)']);
+  });
 });

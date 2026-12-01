@@ -39,10 +39,13 @@ export function whyNothing(excludedReasons: string[], top = 2): string[] {
 }
 
 /**
- * Drops a leading measurement ("82% cloud: ", "5.3 cm of snow: ") so look-alike reasons read as one,
- * but never the avalanche danger: that prefix is the reason itself and is never hidden (AGENTS.md).
+ * Drops a leading measurement ("82% cloud: ", "5.3 cm of snow: ", "35% cloud even at its best,
+ * 12:00–16:00: ") so look-alike reasons read as one: everything up to the last ": " when it holds a
+ * number, so a time's colons don't stop it (#90). Never the avalanche danger: that prefix is the
+ * reason itself and is never hidden (AGENTS.md).
  */
 function withoutMeasurement(reason: string): string {
   if (/avalanche/i.test(reason)) return reason;
-  return reason.replace(/^[^:]*\d[^:]*: /, '');
+  const at = reason.lastIndexOf(': ');
+  return at >= 0 && /\d/.test(reason.slice(0, at)) ? reason.slice(at + 2) : reason;
 }
