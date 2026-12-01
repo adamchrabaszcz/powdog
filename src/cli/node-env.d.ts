@@ -11,3 +11,8 @@ declare const process: {
 declare module 'node:child_process' {
   export function execFileSync(file: string, args: string[], options: { encoding: 'utf8'; stdio: ('ignore' | 'pipe')[] }): string;
 }
+
+// The menu bar reads its icon from docs/brand (#94).
+declare module 'node:fs' {
+  export function readFileSync(path: URL): { toString(encoding: 'base64'): string };
+}

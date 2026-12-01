@@ -9,11 +9,29 @@
 // Mac (ADR 0002).
 
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import type { LatestView } from '../src/core/serve.ts';
-import { renderMenu, renderProblem } from '../src/menubar/render.ts';
+import { renderMenu as menu, renderProblem as problem } from '../src/menubar/render.ts';
 
 const URL_BASE = process.env.POWDOG_URL ?? 'https://app.powdog.workers.dev';
 const KEYCHAIN_SERVICE = 'powdog-menubar';
+
+/**
+ * The icon for the menu bar's look (#94): colour on a light menu bar, white with blue goggles on a dark
+ * one. SwiftBar says which in OS_APPEARANCE. Read from docs/brand at run time (the logo isn't under the
+ * code's licence); missing, the title is text only.
+ */
+function icon(): string | null {
+  const look = process.env.OS_APPEARANCE === 'Dark' ? 'dark' : 'light';
+  try {
+    return readFileSync(new URL(`../docs/brand/menubar-${look}.png`, import.meta.url)).toString('base64');
+  } catch {
+    return null;
+  }
+}
+const ICON = icon();
+const renderMenu = (v: LatestView, source: string, now: number) => menu(v, source, now, ICON);
+const renderProblem = (reason: string, hint: string) => problem(reason, hint, ICON);
 
 /** A Keychain item's password, or null when there's none. */
 function keychain(account: string): string | null {
@@ -42,7 +60,7 @@ async function fromWorker(id: string, secret: string): Promise<string> {
       ? renderProblem('The token isn’t linked to a user', 'Link it once (README, menu bar).')
       : renderProblem('Access refused the token', 'Check the Service Auth policy on the Access app (README, menu bar).');
   }
-  if (res.status === 503) return renderProblem('No run stored yet', 'The collector runs at 17 past 4, 10, 16 and 22 UTC.');
+  if (res.status === 503) return renderProblem('No run stored yet', 'The collector runs at 7 past 4, 10, 16 and 22 UTC.');
   if (!res.ok) return renderProblem(`powdog answered HTTP ${res.status}`, 'It tries again in 30 minutes.');
   return renderMenu((await res.json()) as LatestView, 'live', Date.now());
 }
