@@ -1,5 +1,6 @@
 // The local picks pipeline (#36): data in, ranked picks out. The command in src/cli/ does the fetch.
 
+import type { Coverage } from '../coverage.ts';
 import { type HomeBase, driveTable } from '../drive.ts';
 import { personalise } from '../personal.ts';
 import type { SpotSeries } from '../open-meteo.ts';
@@ -33,7 +34,7 @@ export type { PicksReport } from './report.ts';
 export function picks(
   spots: Spot[],
   series: SpotSeries[],
-  opts: { now: string; days: number; top: number; problems: string[]; home?: HomeBase | null },
+  opts: { now: string; days: number; top: number; problems: string[]; coverage?: Coverage[]; home?: HomeBase | null },
   s: ScoringSettings = DEFAULT_SCORING,
 ): PicksReport {
   const byId = new Map(series.map((x) => [x.id, x]));
@@ -55,6 +56,7 @@ export function picks(
     spotNames: Object.fromEntries(spots.map((spot) => [spot.id, spot.name])),
     ranked,
     problems: [...opts.problems, ...derived, ...missing],
+    coverage: opts.coverage ?? [],
     top: opts.top,
     homeBase: home !== null,
   };

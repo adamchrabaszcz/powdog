@@ -95,10 +95,54 @@ describe('parseForecast', () => {
     expect(r.series[0]!.values.gfs_seamless?.snowfall).toEqual([1.5, 0]);
   });
 
-  it('reports partial gaps with a count', () => {
-    const gappy = { hourly: { time: ['2026-11-27T00:00', '2026-11-27T01:00'], snowfall: [1, null] } };
+  it('reports a gap in the middle with a count', () => {
+    const gappy = { hourly: { time: ['2026-11-27T00:00', '2026-11-27T01:00', '2026-11-27T02:00'], snowfall: [1, null, 2] } };
     const r = parseForecast(gappy, { locations: [locations[0]!], variables: ['snowfall'], models: ['gfs_seamless'], forecastDays: 1 });
-    expect(r.problems).toEqual(['praded: snowfall from gfs_seamless has 1 of 2 hours missing']);
+    expect(r.problems).toEqual(['praded: snowfall from gfs_seamless has 1 of 3 hours missing']);
+    expect(r.coverage).toEqual([]);
+  });
+
+  describe('model coverage (#98)', () => {
+    const times = ['2026-11-27T00:00', '2026-11-27T01:00', '2026-11-27T02:00', '2026-11-27T03:00'];
+    const two = (a: (number | null)[] | undefined, b: (number | null)[] | undefined) => ({
+      hourly: { time: times, ...(a ? { snowfall_icon_d2: a, rain_icon_d2: a } : {}), ...(b ? { snowfall_gfs_seamless: b, rain_gfs_seamless: b } : {}) },
+    });
+    const q = { locations: [locations[0]!], variables: ['snowfall', 'rain'] as const, models: ['icon_d2', 'gfs_seamless'] as const, forecastDays: 1 };
+    const parse = (raw: unknown) => parseForecast(raw, { ...q, variables: [...q.variables], models: [...q.models] });
+
+    it('records a model with no data at a spot as outside its area, not as a problem per variable', () => {
+      const r = parse(two(undefined, [1, 1, 1, 1]));
+      expect(r.problems).toEqual([]);
+      expect(r.coverage).toEqual([{ spotId: 'praded', model: 'icon_d2', kind: 'area' }]);
+    });
+
+    it('records gaps only before and after a model’s data as its range', () => {
+      const r = parse(two([null, 1, 1, null], [1, 1, 1, 1]));
+      expect(r.problems).toEqual([]);
+      expect(r.coverage).toEqual([{ spotId: 'praded', model: 'icon_d2', kind: 'range', from: '2026-11-27T01:00Z', to: '2026-11-27T02:00Z' }]);
+    });
+
+    it('keeps a gap in the middle as a problem for each variable', () => {
+      const r = parse(two([1, null, 1, 1], [1, 1, 1, 1]));
+      expect(r.coverage).toEqual([]);
+      expect(r.problems).toEqual(['praded: snowfall from icon_d2 has 1 of 4 hours missing', 'praded: rain from icon_d2 has 1 of 4 hours missing']);
+    });
+
+    it('keeps it as a problem when only some variables are missing, or their ranges differ', () => {
+      const someMissing = { hourly: { time: times, snowfall_icon_d2: [1, 1, 1, 1], snowfall_gfs_seamless: [1, 1, 1, 1], rain_gfs_seamless: [1, 1, 1, 1] } };
+      expect(parse(someMissing).problems).toEqual(['praded: rain from icon_d2 is missing']);
+      const differ = { hourly: { time: times, snowfall_icon_d2: [1, 1, 1, null], rain_icon_d2: [1, 1, null, null], snowfall_gfs_seamless: [1, 1, 1, 1], rain_gfs_seamless: [1, 1, 1, 1] } };
+      expect(parse(differ).coverage).toEqual([]);
+      expect(parse(differ).problems).toHaveLength(2);
+    });
+
+    it('never treats a series of the wrong length as coverage', () => {
+      const short = { hourly: { time: times, snowfall_icon_d2: [1, 1], rain_icon_d2: [1, 1], snowfall_gfs_seamless: [1, 1, 1, 1], rain_gfs_seamless: [1, 1, 1, 1] } };
+      const r = parse(short);
+      expect(r.coverage).toEqual([]);
+      expect(r.problems).toContain('praded: snowfall from icon_d2 has 2 values for 4 hours');
+      expect(r.problems).toContain('praded: snowfall from icon_d2 has 2 of 4 hours missing');
+    });
   });
 
   it.each([

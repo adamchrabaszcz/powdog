@@ -39,6 +39,14 @@ const view = (dog: Score[], over: Partial<Parameters<typeof latestView>[1]> = {}
   latestView(run(dog), { now: hoursAfter(1), home: null, spots, top: 3, ...over });
 
 describe('latestView', () => {
+  it('passes the model coverage on, apart from the problems, and an empty list for runs before it (#98)', () => {
+    expect(view([score('near', 60)]).coverage).toEqual([]);
+    const coverage = [{ spotId: 'far', model: 'icon_d2' as const, kind: 'area' as const }];
+    const v = latestView({ ...run([score('near', 60)]), coverage }, { now: hoursAfter(1), home: null, spots, top: 3 });
+    expect(v.coverage).toEqual(coverage);
+    expect(v.problems).toEqual([]);
+  });
+
   it('serves a fresh run: the top spots, the best one named, and how old the run is', () => {
     const v = view([score('far', 80), score('near', 60), banned]);
     expect(v).toMatchObject({ runAt: RUN_AT, ageHours: 1, outOfDate: false, homeBase: false });

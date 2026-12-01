@@ -2,7 +2,10 @@
 // Plain TypeScript with no fetch and no Cloudflare APIs (ADR 0010): the caller does the HTTP.
 //
 // Gaps are reported, never filled: a missing or empty variable stays null and is listed in
-// `problems`, so scoring can say "no data" instead of reading it as zero.
+// `problems`, so scoring can say "no data" instead of reading it as zero. A model's known gaps
+// (outside its area, before and after its range) are listed once in `coverage` instead (#98).
+
+import { type Coverage, modelCoverage } from './coverage.ts';
 
 export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 export const ENSEMBLE_URL = 'https://ensemble-api.open-meteo.com/v1/ensemble';
@@ -69,6 +72,8 @@ export interface Parsed<T> {
   series: T[];
   /** Human-readable gaps and mismatches, e.g. "praded: freezing_level_height from ecmwf_ifs025 is empty". */
   problems: string[];
+  /** Known gaps, not faults: a model outside its area or past its range (#98). */
+  coverage: Coverage[];
 }
 
 function locationParams(locations: Location[]): Record<string, string> {
@@ -145,32 +150,48 @@ function checkElevation(raw: RawLocation, loc: Location, problems: string[]): vo
   }
 }
 
-/**
- * Reads one series as exactly `hours` values; reports a missing key, a length that doesn't match
- * the times (padded with null or trimmed, so indexing by hour is always safe), an empty series
- * and partial gaps.
- */
-function column(raw: RawLocation, key: string, hours: number, label: string, problems: string[]): Values {
+interface Column {
+  /** Exactly `hours` values: padded with null or trimmed, so indexing by hour is always safe. */
+  values: Values;
+  /** The key wasn't in the response at all. */
+  absent: boolean;
+  /** A length that doesn't match the times: always a problem. */
+  mismatch: string | null;
+  /** The gaps in words (missing, empty, N of M hours missing): a problem unless they're coverage (#98). */
+  gaps: string | null;
+}
+
+/** Reads one series as exactly `hours` values, and says what's wrong with it, if anything. */
+function column(raw: RawLocation, key: string, hours: number, label: string): Column {
   const col = raw.hourly?.[key];
-  if (!Array.isArray(col)) {
-    problems.push(`${label} is missing`);
-    return Array<number | null>(hours).fill(null);
-  }
-  if (col.length !== hours) problems.push(`${label} has ${col.length} values for ${hours} hours`);
+  if (!Array.isArray(col)) return { values: Array<number | null>(hours).fill(null), absent: true, mismatch: null, gaps: `${label} is missing` };
+  const mismatch = col.length !== hours ? `${label} has ${col.length} values for ${hours} hours` : null;
   const values = Array.from({ length: hours }, (_, i) => {
     const v: unknown = col[i];
     return typeof v === 'number' ? v : null;
   });
-  const gaps = values.filter((v) => v === null).length;
-  if (gaps === values.length) problems.push(`${label} is empty`);
-  else if (gaps > 0) problems.push(`${label} has ${gaps} of ${values.length} hours missing`);
-  return values;
+  const missing = values.filter((v) => v === null).length;
+  const gaps = missing === values.length ? `${label} is empty` : missing > 0 ? `${label} has ${missing} of ${values.length} hours missing` : null;
+  return { values, absent: false, mismatch, gaps };
 }
 
+/** Reads a column and reports everything wrong with it: for series without a coverage check (ensembles). */
+function reportedColumn(raw: RawLocation, key: string, hours: number, label: string, problems: string[]): Values {
+  const c = column(raw, key, hours, label);
+  for (const p of [c.mismatch, c.gaps]) if (p) problems.push(p);
+  return c.values;
+}
+
+/**
+ * Every spot's series per model. A model's gaps at a spot that are only coverage (outside its area, or
+ * before and after its range: `modelCoverage`) are recorded in `coverage`, once; any other gap stays a
+ * problem, one per variable as before.
+ */
 export function parseForecast(json: unknown, q: ForecastQuery): Parsed<SpotSeries> {
   const problems: string[] = [];
+  const coverage: Coverage[] = [];
   const raws = rawLocations(json, q.locations.length, problems);
-  if (!raws) return { series: [], problems };
+  if (!raws) return { series: [], problems, coverage };
   const series: SpotSeries[] = [];
   q.locations.forEach((loc, i) => {
     const raw = raws[i]!;
@@ -179,23 +200,30 @@ export function parseForecast(json: unknown, q: ForecastQuery): Parsed<SpotSerie
     checkElevation(raw, loc, problems);
     const values: SpotSeries['values'] = {};
     for (const model of q.models) {
-      const byVar: Partial<Record<Variable, Values>> = {};
-      for (const variable of q.variables) {
+      const columns = q.variables.map((variable) => {
         // With one model Open-Meteo drops the model suffix from the key.
         const key = q.models.length === 1 ? variable : `${variable}_${model}`;
-        byVar[variable] = column(raw, key, times.length, `${loc.id}: ${variable} from ${model}`, problems);
+        return [variable, column(raw, key, times.length, `${loc.id}: ${variable} from ${model}`)] as const;
+      });
+      // A series of the wrong length is a broken response, never coverage: all its gaps stay problems.
+      const broken = columns.some(([, c]) => c.mismatch);
+      const known = broken ? null : modelCoverage(loc.id, model, Object.fromEntries(columns.map(([v, c]) => [v, c.absent ? null : c.values])), times);
+      if (known) coverage.push(known);
+      for (const [, c] of columns) {
+        if (c.mismatch) problems.push(c.mismatch);
+        if (c.gaps && !known) problems.push(c.gaps);
       }
-      values[model] = byVar;
+      values[model] = Object.fromEntries(columns.map(([v, c]) => [v, c.values]));
     }
     series.push({ id: loc.id, times, values });
   });
-  return { series, problems };
+  return { series, problems, coverage };
 }
 
 export function parseEnsemble(json: unknown, q: EnsembleQuery): Parsed<EnsembleSeries> {
   const problems: string[] = [];
   const raws = rawLocations(json, q.locations.length, problems);
-  if (!raws) return { series: [], problems };
+  if (!raws) return { series: [], problems, coverage: [] };
   const series: EnsembleSeries[] = [];
   q.locations.forEach((loc, i) => {
     const raw = raws[i]!;
@@ -209,12 +237,13 @@ export function parseEnsemble(json: unknown, q: EnsembleQuery): Parsed<EnsembleS
         .sort();
       const label = `${loc.id}: ${variable} ensemble`;
       members[variable] = [
-        column(raw, variable, times.length, `${label} control`, problems),
-        ...keys.map((k) => column(raw, k, times.length, `${label} ${k.slice(variable.length + 1)}`, problems)),
+        reportedColumn(raw, variable, times.length, `${label} control`, problems),
+        ...keys.map((k) => reportedColumn(raw, k, times.length, `${label} ${k.slice(variable.length + 1)}`, problems)),
       ];
       if (keys.length === 0) problems.push(`${label} has no members`);
     }
     series.push({ id: loc.id, times, members });
   });
-  return { series, problems };
+  // Ensembles get no coverage check yet (#102): every gap is a problem.
+  return { series, problems, coverage: [] };
 }

@@ -4,6 +4,8 @@
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { collect, send } from '../collector/collect.ts';
+import { coverageLines } from '../core/coverage.ts';
+import { DEFAULT_SCORING } from '../core/scoring/index.ts';
 import type { Catalogue } from '../core/spots.ts';
 
 const { spots } = catalogue as Catalogue;
@@ -14,6 +16,7 @@ const run = await collect(fetch, new Date(), spots);
 const scores = Object.values(run.ranking).reduce((n, byDate) => n + Object.values(byDate).flat().length, 0);
 const size = new TextEncoder().encode(JSON.stringify(run)).byteLength;
 console.log(`run ${run.runAt}: ${run.history.length} of ${spots.length} spots, ${scores} scores, ${(size / 1024).toFixed(0)} kB`);
+for (const c of coverageLines(run.coverage ?? [], run.spotNames, DEFAULT_SCORING.daytime.timeZone)) console.log(`  coverage: ${c}`);
 for (const p of run.problems.slice(0, 20)) console.log(`  problem: ${p}`);
 if (run.problems.length > 20) console.log(`  … and ${run.problems.length - 20} more problems`);
 

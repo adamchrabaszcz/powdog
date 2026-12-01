@@ -1,6 +1,7 @@
 // Storage (#62, ADR 0010, 0012): one interface for writing and reading the shared runs, so the ingest
 // endpoint and any future cron share one write path. Plain TypeScript, no I/O; adapters live outside core.
 
+import type { Coverage } from './coverage.ts';
 import type { Ranking } from './scoring/index.ts';
 import type { SnowSummary } from './snowfall.ts';
 
@@ -20,6 +21,8 @@ export interface SharedRun {
   history: HistoryRow[];
   /** New snow per spot and day (#84), for the snowfall heads-up. Optional: runs from before it have none. */
   snow?: SnowSummary;
+  /** Known model gaps, apart from `problems` (#98). Optional: runs from before it have none. */
+  coverage?: Coverage[];
 }
 
 /** What the Worker serves: the latest run without its history rows, which only go to D1. */

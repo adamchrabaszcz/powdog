@@ -1,6 +1,7 @@
 // What the Worker serves (#64): the latest shared run made personal for one user, as ready-made picks,
 // so the menu bar and the dashboard only show them. Plain TypeScript, no I/O.
 
+import type { Coverage } from './coverage.ts';
 import { type HomeBase, driveTable } from './drive.ts';
 import { personalise } from './personal.ts';
 import { nearMisses } from './picks/report.ts';
@@ -31,6 +32,8 @@ export interface LatestView {
   outOfDate: boolean;
   spotNames: Record<string, string>;
   problems: string[];
+  /** Known model gaps, apart from `problems` (#98). Absent from a Worker deployed before it. */
+  coverage?: Coverage[];
   /** Whether the user has a home base, so the dog's drive limit applies (#43). */
   homeBase: boolean;
   modes: Record<Mode, DayPicks[]>;
@@ -55,5 +58,14 @@ export function latestView(
       }),
     ]),
   ) as Record<Mode, DayPicks[]>;
-  return { runAt: run.runAt, ageHours, outOfDate, spotNames: run.spotNames, problems: run.problems, homeBase: opts.home !== null, modes };
+  return {
+    runAt: run.runAt,
+    ageHours,
+    outOfDate,
+    spotNames: run.spotNames,
+    problems: run.problems,
+    coverage: run.coverage ?? [],
+    homeBase: opts.home !== null,
+    modes,
+  };
 }

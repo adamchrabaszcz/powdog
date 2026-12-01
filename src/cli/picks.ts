@@ -41,9 +41,9 @@ async function readHomeBase(): Promise<{ home: HomeBase | null; problem: string 
 
 const { spots } = catalogue as Catalogue;
 const query = picksQuery(spots, DAYS);
-const [{ series, problems }, { home, problem }] = await Promise.all([
+const [{ series, problems, coverage }, { home, problem }] = await Promise.all([
   fetchJson(forecastUrl(query)).then((json) => parseForecast(json, query)),
   readHomeBase(),
 ]);
 const allProblems = problem ? [...problems, problem] : problems;
-console.log(formatPicks(picks(spots, series, { now: new Date().toISOString(), days: DAYS, top: TOP, problems: allProblems, home })));
+console.log(formatPicks(picks(spots, series, { now: new Date().toISOString(), days: DAYS, top: TOP, problems: allProblems, coverage, home })));
