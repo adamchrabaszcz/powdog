@@ -42,3 +42,4 @@ What becomes easier, what becomes harder, what we now have to keep doing.
 - [0010. Portability and growth](0010-portability-and-growth.md)
 - [0011. Modular code that follows SOLID](0011-modular-solid-code.md)
 - [0012. The collector runs on GitHub Actions; the Worker stores and serves](0012-collector-on-github-actions.md)
+- [0013. The Worker's cron starts the collector](0013-worker-starts-the-collector.md)

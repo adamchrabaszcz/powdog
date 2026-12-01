@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { run } from '../core/store.fixture.ts';
 import type { LatestView } from '../core/serve.ts';
 import { CFG, testTeam } from './access-fixture.ts';
@@ -110,5 +110,44 @@ describe('worker', () => {
     const res = await call('PUT', '/api/me/home', { token: await serviceToken('menubar.access'), body: { lat: 51, lon: 17 } });
     expect(res).toMatchObject({ status: 403, json: { error: 'a service token can only read' } });
     expect(users()).toEqual([{ email: 'rider@example.com', home_lat: null, home_lon: null }]);
+  });
+});
+
+describe('worker scheduled', () => {
+  // The hourly cron (#77, #87): at a collect hour it starts the collector, then always runs the watch.
+  const cron = async (iso: string, githubStatus: number) => {
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      return new Response(null, { status: url.startsWith('https://api.github.com') ? githubStatus : 200 });
+    }) as unknown as typeof fetch;
+    const { d1 } = fakeD1();
+    const env: Env = {
+      POWDOG: fakeKV(),
+      DB: d1,
+      ACCESS_TEAM_DOMAIN: CFG.teamDomain,
+      ACCESS_AUD: CFG.aud,
+      NTFY_TOPIC: 'test-topic-x7k2',
+      COLLECT_REPO: 'example-owner/powdog',
+      GITHUB_DISPATCH_TOKEN: 'test-token-not-real',
+    };
+    // The latest run is 12 h old, so the watch has something to say.
+    await cloudflareStore(d1, env.POWDOG, () => Date.parse(iso)).store(run(new Date(Date.parse(iso) - 12 * 3_600_000).toISOString()));
+    await worker({ now: () => Date.parse(iso), fetch: fetchFn }).scheduled({} as ScheduledController, env);
+    return urls.map((u) => new URL(u).host);
+  };
+
+  it('starts the collector at a collect hour, and the watch still alerts', async () => {
+    expect(await cron('2026-12-01T10:07:00Z', 204)).toEqual(['api.github.com', 'ntfy.sh']);
+  });
+
+  it('starts nothing outside the collect hours', async () => {
+    expect(await cron('2026-12-01T11:07:00Z', 204)).toEqual(['ntfy.sh']);
+  });
+
+  it('when GitHub refuses the start, the watch still runs', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await cron('2026-12-01T10:07:00Z', 401)).toEqual(['api.github.com', 'ntfy.sh']);
+    warn.mockRestore();
   });
 });

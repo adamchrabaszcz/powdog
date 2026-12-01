@@ -1,12 +1,10 @@
 name: collect
 
-# The collector (ADR 0012, #76): 4 times a day it fetches the forecasts, scores every spot with the core
-# and sends the shared run, signed, to the Worker. No Cloudflare token and no personal data here: the
-# only secret is the signing key. Never runs for pull requests. If GitHub pauses the schedule after 60
-# days without activity, re-enable it in the Actions tab (README).
+# The collector (ADR 0012, #76): it fetches the forecasts, scores every spot with the core and sends the
+# shared run, signed, to the Worker. No Cloudflare token and no personal data here: the only secret is
+# the signing key. Never runs for pull requests. Started only by dispatch: the Worker's hourly cron
+# starts it at 04, 10, 16 and 22 UTC (ADR 0013), since GitHub never fired a schedule here; or by hand.
 on:
-  schedule:
-    - cron: '17 4,10,16,22 * * *'
   workflow_dispatch:
 
 permissions:

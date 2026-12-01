@@ -1,5 +1,6 @@
 // The Worker (#64, ADR 0002, 0012): serves each signed-in user their picks from the latest shared run,
-// lets them set their home base, takes the collector's signed runs (#75) and watches for missed ones (#77).
+// lets them set their home base, takes the collector's signed runs (#75), starts the collector (#87) and
+// watches for missed runs (#77).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { parseHomeBase } from '../core/drive.ts';
@@ -9,6 +10,7 @@ import type { AccessConfig, KeyLookup } from './access.ts';
 import { type IdentityEnv, identity } from './identity.ts';
 import { ingest } from './ingest.ts';
 import { cloudflareStore } from './store.ts';
+import { startCollector } from './start-collector.ts';
 import { setHome } from './users.ts';
 import { watchRuns } from './watch.ts';
 import { sendPickAlerts, sendSnowAlerts } from './alerts.ts';
@@ -19,6 +21,10 @@ export interface Env extends IdentityEnv {
   INGEST_KEY?: string;
   /** The owner's private ntfy topic for the missed-run alert, a Worker secret (#77). */
   NTFY_TOPIC?: string;
+  /** The repository whose collect workflow the cron starts, `owner/name` (#87); a var in wrangler.jsonc. */
+  COLLECT_REPO?: string;
+  /** A fine-grained GitHub token, that repository only, Actions read and write; a Worker secret (#87). */
+  GITHUB_DISPATCH_TOKEN?: string;
 }
 
 const ROUTES = ['GET /api/latest.json', 'PUT /api/me/home', 'POST /api/ingest'];
@@ -86,8 +92,12 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }));
     },
 
-    /** The hourly cron (wrangler.jsonc): the missed-run watch (#77). */
+    /**
+     * The hourly cron (wrangler.jsonc): at the collect hours it starts the collector (#87, ADR 0013), then
+     * the missed-run watch (#77). A failed start is only logged, so the watch always runs.
+     */
     async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+      await startCollector(fetchFn, env.COLLECT_REPO, env.GITHUB_DISPATCH_TOKEN, now());
       await watchRuns(env.POWDOG, env.NTFY_TOPIC, now(), fetchFn);
     },
   };

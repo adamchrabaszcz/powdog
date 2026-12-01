@@ -19,6 +19,9 @@ describe('missedRun', () => {
     // Stored UTC, shown in Warsaw time: 04:17 UTC is 05:17 in winter.
     expect(alert.message).toMatch(/30 Nov, 05:17 \(Warsaw time\)/);
     expect(alert.message).toMatch(/GitHub Actions/);
+    // The Worker starts the collector (#87): the likely cause is its token, not GitHub's 60-day pause.
+    expect(alert.message).toMatch(/GitHub token expired/);
+    expect(alert.message).not.toMatch(/60 quiet days/);
   });
 
   it('shows the time in the zone it is given, summer time included', () => {
