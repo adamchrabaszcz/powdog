@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Mode, Score } from '../core/scoring/index.ts';
 import type { LatestView } from '../core/serve.ts';
-import { confidenceCircle, renderMenu, renderProblem } from './render.ts';
+import { DEFAULT_SCORING } from '../core/scoring/index.ts';
+import { WORTH_GOING_FROM, confidenceCircle, renderMenu, renderProblem } from './render.ts';
 
 // The menu bar's text (#25, #94): the best pick and its day in the title, one line per mode and day,
 // never shown as current when out of date.
@@ -34,7 +35,7 @@ const view = (over: Partial<LatestView> = {}): LatestView => ({
     lift: [{ date: '2026-11-30', picks: [score('praded', 55, 'lift')], nearMisses: [], best: 'praded' }],
     splitboard: [{ date: '2026-11-30', picks: [], nearMisses: [], best: null }],
     dog: [
-      { date: '2026-11-30', picks: [score('czarna', 71, 'dog'), score('praded', 64, 'dog', { confidence: 'medium' })], nearMisses: [], best: 'czarna' },
+      { date: '2026-11-30', picks: [score('czarna', 68, 'dog'), score('praded', 64, 'dog', { confidence: 'medium' })], nearMisses: [], best: 'czarna' },
       { date: '2026-12-01', picks: [score('snieznik', 66, 'dog', { date: '2026-12-01', confidence: 'low' })], nearMisses: [], best: 'snieznik' },
     ],
   },
@@ -43,8 +44,8 @@ const view = (over: Partial<LatestView> = {}): LatestView => ({
 const lines = (menu: string) => menu.split('\n');
 /** The lines shown without opening a submenu: no "--" prefix, except the "---" separator itself. */
 const topLevel = (menu: string) => lines(menu).filter((l) => l === '---' || !l.startsWith('--'));
-// The confidence circle: ANSI green, yellow, red; outline, or filled above 75; then back to the
-// default text colour only (39), so a highlighted line's colour carries on after it.
+// The confidence circle: ANSI green, yellow, red; outline, or filled from the alert bar (70); then back
+// to the default text colour only (39), so a highlighted line's colour carries on after it.
 const GREEN = '\x1b[32m○\x1b[39m';
 const YELLOW = '\x1b[33m○\x1b[39m';
 const RED = '\x1b[31m○\x1b[39m';
@@ -55,15 +56,19 @@ const PICK = 'font=Menlo size=13 ansi=true refresh=true';
 const depth = (l: string) => (/^(--)*---$/.test(l) ? -1 : (l.match(/^(?:--)*/)![0].length / 2));
 
 describe('confidenceCircle', () => {
-  it('is green, yellow or red by confidence: an outline, filled only above 75', () => {
-    expect(confidenceCircle({ confidence: 'high', score: 75 })).toBe(GREEN);
-    expect(confidenceCircle({ confidence: 'high', score: 76 })).toBe('\x1b[32m●\x1b[39m');
+  it('is green, yellow or red by confidence: an outline, filled from the score a pick alert needs', () => {
+    expect(confidenceCircle({ confidence: 'high', score: 69 })).toBe(GREEN);
+    expect(confidenceCircle({ confidence: 'high', score: 70 })).toBe('\x1b[32m●\x1b[39m');
     expect(confidenceCircle({ confidence: 'medium', score: 90 })).toBe('\x1b[33m●\x1b[39m');
-    expect(confidenceCircle({ confidence: 'low', score: 40 })).toBe('\x1b[31m○\x1b[39m');
+    expect(confidenceCircle({ confidence: 'low', score: 40 })).toBe(RED);
   });
 
-  it('takes another threshold when given one', () => {
-    expect(confidenceCircle({ confidence: 'high', score: 71 }, 70)).toBe('\x1b[32m●\x1b[39m');
+  it('uses the alert bar from the scoring config, one number for both (#94 review)', () => {
+    expect(WORTH_GOING_FROM).toBe(DEFAULT_SCORING.alerts.minScore);
+  });
+
+  it('takes another bar when given one', () => {
+    expect(confidenceCircle({ confidence: 'high', score: 76 }, 80)).toBe('\x1b[32m○\x1b[39m');
   });
 });
 
@@ -81,19 +86,20 @@ describe('lines that open a submenu', () => {
 describe('renderMenu', () => {
   it('puts the best pick’s day, score and confidence circle in the title, no mode emoji next to the icon', () => {
     const [title, , runLine] = lines(renderMenu(view(), 'live', NOW));
-    expect(title).toBe(`Mon · 71 ${GREEN} | ansi=true`); // 71: not worth naming the spot
+    expect(title).toBe(`Mon · 68 ${GREEN} | ansi=true`); // 68: below the alert bar, not named
     expect(runLine).toMatch(/^Run Mon 11:17 \(Warsaw time\), 1.7 h ago · live/);
   });
 
-  it('names the spot in the title only when it’s worth going: above 75, with the filled circle', () => {
-    const great = view({ modes: { ...view().modes, dog: [{ date: '2026-11-30', picks: [score('czarna', 84, 'dog')], nearMisses: [], best: 'czarna' }] } });
-    expect(lines(renderMenu(great, 'live', NOW))[0]).toBe('Mon · Czarna Góra 84 \x1b[32m●\x1b[39m | ansi=true');
-    const justBelow = view({ modes: { ...view().modes, dog: [{ date: '2026-11-30', picks: [score('czarna', 75, 'dog')], nearMisses: [], best: 'czarna' }] } });
-    expect(lines(renderMenu(justBelow, 'live', NOW))[0]).toBe(`Mon · 75 ${GREEN} | ansi=true`);
+  it('names the spot in the title only when it’s worth going: at the alert bar or more, with the filled circle', () => {
+    const at = (value: number) => view({ modes: { ...view().modes, dog: [{ date: '2026-11-30', picks: [score('czarna', value, 'dog')], nearMisses: [], best: 'czarna' }] } });
+    expect(lines(renderMenu(at(70), 'live', NOW))[0]).toBe('Mon · Czarna Góra 70 \x1b[32m●\x1b[39m | ansi=true');
+    expect(lines(renderMenu(at(69), 'live', NOW))[0]).toBe(`Mon · 69 ${GREEN} | ansi=true`);
+    // Passed in: another bar changes both the name and the circle.
+    expect(lines(renderMenu(at(70), 'live', NOW, null, 75))[0]).toBe(`Mon · 70 ${GREEN} | ansi=true`);
   });
 
   it('adds the icon to the title only when there is one', () => {
-    expect(lines(renderMenu(view(), 'live', NOW, 'aWNvbg=='))[0]).toBe(`Mon · 71 ${GREEN} | image=aWNvbg== ansi=true`);
+    expect(lines(renderMenu(view(), 'live', NOW, 'aWNvbg=='))[0]).toBe(`Mon · 68 ${GREEN} | image=aWNvbg== ansi=true`);
     expect(lines(renderProblem('Offline', 'Later', 'aWNvbg=='))[0]).toBe('powdog ⚠ | image=aWNvbg==');
   });
 
@@ -103,7 +109,7 @@ describe('renderMenu', () => {
     // Flush left, days and names lined up; the best bold and bright green (92), the circle keeping its
     // own colour, an arrow at the end.
     const G = '\x1b[92m';
-    expect(dog[at + 1]).toBe(`${G}Mon 30 Nov  Czarna Góra   71 \x1b[32m○${G} ◀\x1b[0m | font=Menlo-Bold size=13 ansi=true refresh=true`);
+    expect(dog[at + 1]).toBe(`${G}Mon 30 Nov  Czarna Góra   68 \x1b[32m○${G} ◀\x1b[0m | font=Menlo-Bold size=13 ansi=true refresh=true`);
     expect(dog[at + 2]).toBe(`Tue 1 Dec   Śnieżnik      66 ${RED} | ${PICK}`);
     expect(dog[at + 3]).toBe('---'); // the next mode: Praděd's 64 is in the submenu, not stacked here
   });
@@ -159,7 +165,7 @@ describe('renderMenu', () => {
     const yesterday = { date: '2026-11-29', picks: [score('praded', 90, 'lift')], nearMisses: [], best: 'praded' };
     const v = view({ modes: { ...view().modes, lift: [yesterday, ...view().modes.lift] } });
     const menu = renderMenu(v, 'live', NOW);
-    expect(lines(menu)[0]).toBe(`Mon · 71 ${GREEN} | ansi=true`); // today’s 71, not yesterday’s 90
+    expect(lines(menu)[0]).toBe(`Mon · 68 ${GREEN} | ansi=true`); // today’s 68, not yesterday’s 90
     expect(menu).not.toContain('Sun 29 Nov');
   });
 

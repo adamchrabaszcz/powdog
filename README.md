@@ -25,7 +25,7 @@ Dog days are short trips: to leave out spots more than about 2.5 hours' drive aw
 
 ### The menu bar (macOS)
 
-The best pick in the menu bar, with its day and a confidence circle (green high, yellow medium, red low; filled when the score is above 75), next to the powdog icon (in colour on a light menu bar, white on a dark one). The spot is named only when it's worth going, above 75: `Sat · Czarna Góra 84 ●`; otherwise `Sat · 62 ○`. The menu has one line per mode and day with that day's best pick, the best of all in bold green with ◀ (which also shows its mode); each line opens the reasons (the avalanche line first), the confidence in words, and the day's other picks and near misses. Refreshed every 30 minutes by [SwiftBar](https://swiftbar.app). It only reads your picks from the Worker, through a read-only Access service token; until that's set up it says so.
+The best pick in the menu bar, with its day and a confidence circle (green high, yellow medium, red low; filled when the pick is worth going for), next to the powdog icon (in colour on a light menu bar, white on a dark one). The spot is named only when it's worth going for, at the same score a pick alert needs (`alerts.minScore` in `config/scoring.json`, 70): `Sat · Czarna Góra 84 ●`; otherwise `Sat · 62 ○`. The menu has one line per mode and day with that day's best pick, the best of all in bold green with ◀ (which also shows its mode); each line opens the reasons (the avalanche line first), the confidence in words, and the day's other picks and near misses. Refreshed every 30 minutes by [SwiftBar](https://swiftbar.app). It only reads your picks from the Worker, through a read-only Access service token; until that's set up it says so.
 
 ```sh
 brew install --cask swiftbar

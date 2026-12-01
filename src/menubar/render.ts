@@ -11,19 +11,22 @@ import type { DayPicks, LatestView } from '../core/serve.ts';
 const ZONE = DEFAULT_SCORING.daytime.timeZone;
 const WHEN = { format: (d: Date) => timeLabel(d.getTime(), ZONE) };
 
-/** A score above this fills the circle: a really good day, not just a good one. */
-export const FILLED_ABOVE = 75;
-const filled = (s: Pick<Score, 'score'>, filledAbove: number) => s.score > filledAbove;
+/**
+ * A score worth going for: the same bar as a pick alert (`alerts.minScore` in config/scoring.json), so
+ * the menu bar names a spot exactly when the phone would tell you about it. Passed in where it's used.
+ */
+export const WORTH_GOING_FROM = DEFAULT_SCORING.alerts.minScore;
+const worthGoing = (s: Pick<Score, 'score'>, from: number) => s.score >= from;
 
 /**
  * Confidence at a glance: a circle in green, yellow or red (ANSI, the only way SwiftBar colours part
- * of a line), filled when the score is above `filledAbove`. The word and why are in the pick's submenu
+ * of a line), filled when the score is worth going for. The word and why are in the pick's submenu
  * (every number says how sure it is).
  */
 const ANSI: Record<Confidence, string> = { high: '\x1b[32m', medium: '\x1b[33m', low: '\x1b[31m' };
-export function confidenceCircle(s: Pick<Score, 'confidence' | 'score'>, filledAbove = FILLED_ABOVE): string {
-  // Back to the default text colour only (39), so a highlight's background (#94) carries on after it.
-  return `${ANSI[s.confidence]}${filled(s, filledAbove) ? '●' : '○'}\x1b[39m`;
+export function confidenceCircle(s: Pick<Score, 'confidence' | 'score'>, worthGoingFrom = WORTH_GOING_FROM): string {
+  // Back to the default text colour only (39), so the best line's green carries on after the circle.
+  return `${ANSI[s.confidence]}${worthGoing(s, worthGoingFrom) ? '●' : '○'}\x1b[39m`;
 }
 
 /**
@@ -83,18 +86,27 @@ function reasonLines(s: Score, stale: string | null, depth: number): string[] {
 }
 
 /** One pick as a line: name padded so the scores line up (Menlo), the score and its circle. */
-const pickText = (name: string, width: number, s: Score) => `${name.padEnd(width)}  ${String(s.score).padStart(3)} ${confidenceCircle(s)}`;
+const pickText = (name: string, width: number, s: Score, worthGoingFrom: number) =>
+  `${name.padEnd(width)}  ${String(s.score).padStart(3)} ${confidenceCircle(s, worthGoingFrom)}`;
 /** A pick line's options: Menlo so the columns line up, ANSI for the circle; it opens the reasons. */
 const pickOptions = (font = 'Menlo') => `font=${font} size=13 ansi=true ${OPENS_SUBMENU}`;
 
 /** A mode's day: one line with its best pick (or "nothing"), the rest in its submenu. */
-function dayLines(day: DayPicks, mode: Mode, best: Best | null, names: (id: string) => string, width: number, stale: string | null): string[] {
+function dayLines(
+  day: DayPicks,
+  mode: Mode,
+  best: Best | null,
+  names: (id: string) => string,
+  width: number,
+  stale: string | null,
+  worthGoingFrom: number,
+): string[] {
   const label = `${dayLabel(day.date).padEnd(10)}  `;
   const lead = day.picks.find((s) => s.spotId === day.best) ?? day.picks[0];
   const out: string[] = [];
   if (lead) {
     const isBest = best !== null && best.mode === mode && best.date === day.date && best.score.spotId === lead.spotId;
-    const text = `${label}${pickText(names(lead.spotId), width, lead)}`;
+    const text = `${label}${pickText(names(lead.spotId), width, lead, worthGoingFrom)}`;
     out.push(isBest ? `${highlight(`${text}${BEST.mark}`)} | ${pickOptions(BEST.font)}` : `${text} | ${pickOptions()}`);
     out.push(...reasonLines(lead, stale, 1));
   } else {
@@ -104,7 +116,7 @@ function dayLines(day: DayPicks, mode: Mode, best: Best | null, names: (id: stri
   const others = day.picks.filter((s) => s !== lead);
   if (lead && (others.length || day.nearMisses.length)) out.push('-----');
   for (const s of others) {
-    out.push(`--${pickText(names(s.spotId), width, s)} | ${pickOptions()}`);
+    out.push(`--${pickText(names(s.spotId), width, s, worthGoingFrom)} | ${pickOptions()}`);
     out.push(...reasonLines(s, stale, 2));
   }
   for (const s of day.nearMisses) {
@@ -122,9 +134,10 @@ const titleOptions = (icon: string | null, ansi = false) => {
 
 /**
  * The whole plugin output. `source` says where the picks come from, shown in the menu; `icon` is the
- * menu bar icon as base64 PNG, or null to show text only.
+ * menu bar icon as base64 PNG, or null to show text only; from `worthGoingFrom` a pick is worth going
+ * for (named in the title, filled circle).
  */
-export function renderMenu(v: LatestView, source: string, now: number, icon: string | null = null): string {
+export function renderMenu(v: LatestView, source: string, now: number, icon: string | null = null, worthGoingFrom = WORTH_GOING_FROM): string {
   // Days before today (Warsaw) are gone: never a pick for yesterday.
   const from = today(now);
   const days = Object.fromEntries(MODES.map((m) => [m, v.modes[m].filter((d) => d.date >= from)])) as Record<Mode, DayPicks[]>;
@@ -137,8 +150,8 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
     ? `powdog ⚠ ${Math.floor(v.ageHours)} h`
     : best
       ? // No mode emoji next to the icon; the ◀ in the menu shows the mode. The spot is named only when
-        // it's worth going (above FILLED_ABOVE, like the filled circle); otherwise day, score, circle.
-        `${weekday(best.date)} · ${filled(best.score, FILLED_ABOVE) ? `${names(best.score.spotId)} ` : ''}${best.score.score} ${confidenceCircle(best.score)}`
+        // it's worth going (like the filled circle and a pick alert); otherwise day, score, circle.
+        `${weekday(best.date)} · ${worthGoing(best.score, worthGoingFrom) ? `${names(best.score.spotId)} ` : ''}${best.score.score} ${confidenceCircle(best.score, worthGoingFrom)}`
       : 'powdog –';
   const lines = [`${title}${titleOptions(icon, !v.outOfDate && best !== null)}`, '---'];
   lines.push(`Run ${WHEN.format(new Date(v.runAt))} (Warsaw time), ${v.ageHours} h ago · ${source} | color=gray`);
@@ -147,7 +160,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   for (const mode of MODES) {
     lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);
     if (!days[mode].length) lines.push('nothing worth going for | color=gray');
-    for (const day of days[mode]) lines.push(...dayLines(day, mode, best, names, width, stale));
+    for (const day of days[mode]) lines.push(...dayLines(day, mode, best, names, width, stale, worthGoingFrom));
   }
   lines.push('---');
   if (v.problems.length) {
