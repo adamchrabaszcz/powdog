@@ -18,7 +18,7 @@
     "spot": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "country", "range", "lat", "lon", "topElevationM", "baseElevationM", "lifts", "avalanche", "dogs", "ground", "webcams"],
+      "required": ["id", "name", "country", "range", "lat", "lon", "topElevationM", "baseElevationM", "lifts", "avalanche", "dogs", "ground", "exposure", "webcams"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "Stable key, lowercase with hyphens; never reused." },
         "name": { "type": "string", "minLength": 1 },
@@ -48,6 +48,13 @@
         "ground": {
           "enum": ["grassy", "mixed", "rocky", "glacier"],
           "description": "What's under the snow where you'd tour and ride: grassy runs or meadows, mixed (some stones, dwarf pine), rocky (boulders, scree, karst), glacier. Each has its own minimum depth (config/scoring.json)."
+        },
+        "exposure": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["N", "NE", "E", "SE", "S", "SW", "W", "NW", "flat"] },
+          "description": "The sides you ride there, by which way the slopes face (#68), from the ski runs or the touring terrain. Each side gets its own snowpack, sun included; a day is scored on its best side. flat is open, gentle terrain and stands alone."
         },
         "webcams": { "type": "array", "items": { "type": "string", "pattern": "^https://[^\\s]+$" } },
         "verify": {

@@ -14,8 +14,9 @@
       "avalanche": null,
       "dogs": "leash",
       "ground": "grassy",
+      "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "exposure"]
     },
     {
       "id": "sniezka-lomniczka",
@@ -30,8 +31,9 @@
       "avalanche": null,
       "dogs": "leash",
       "ground": "rocky",
+      "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "exposure"]
     },
     {
       "id": "spindleruv-mlyn",
@@ -46,8 +48,9 @@
       "avalanche": { "feed": "CZ", "region": "CZ-04" },
       "dogs": "leash",
       "ground": "grassy",
+      "exposure": ["N", "SE"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "exposure"]
     },
     {
       "id": "pec-pod-snezkou",
@@ -62,8 +65,9 @@
       "avalanche": { "feed": "CZ", "region": "CZ-04" },
       "dogs": "leash",
       "ground": "grassy",
+      "exposure": ["N"],
       "webcams": [],
-      "verify": ["topElevationM", "dogs", "webcams"]
+      "verify": ["topElevationM", "dogs", "webcams", "exposure"]
     },
     {
       "id": "praded",
@@ -78,8 +82,9 @@
       "avalanche": { "feed": "CZ", "region": "CZ-06" },
       "dogs": "leash",
       "ground": "grassy",
+      "exposure": ["NE", "S"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "exposure"]
     },
     {
       "id": "cervenohorske-sedlo",
@@ -94,8 +99,9 @@
       "avalanche": { "feed": "CZ", "region": "CZ-06" },
       "dogs": "leash",
       "ground": "grassy",
+      "exposure": ["N"],
       "webcams": [],
-      "verify": ["topElevationM", "dogs", "webcams"]
+      "verify": ["topElevationM", "dogs", "webcams", "exposure"]
     },
     {
       "id": "ramzova",
@@ -110,8 +116,9 @@
       "avalanche": { "feed": "CZ", "region": "CZ-06" },
       "dogs": "leash",
       "ground": "grassy",
+      "exposure": ["N"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "exposure"]
     },
     {
       "id": "czarna-gora",
@@ -126,8 +133,9 @@
       "avalanche": null,
       "dogs": "unknown",
       "ground": "grassy",
+      "exposure": ["NE"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "exposure"]
     },
     {
       "id": "snieznik",
@@ -142,8 +150,9 @@
       "avalanche": null,
       "dogs": "leash",
       "ground": "grassy",
+      "exposure": ["N"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "exposure"]
     },
     {
       "id": "pilsko",
@@ -158,8 +167,9 @@
       "avalanche": null,
       "dogs": "allowed",
       "ground": "grassy",
+      "exposure": ["NE"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "exposure"]
     },
     {
       "id": "skrzyczne",
@@ -174,8 +184,9 @@
       "avalanche": null,
       "dogs": "allowed",
       "ground": "grassy",
+      "exposure": ["N", "W"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "exposure"]
     },
     {
       "id": "kasprowy-wierch",
@@ -190,8 +201,9 @@
       "avalanche": { "feed": "PL-12", "region": "PL-12" },
       "dogs": "banned",
       "ground": "rocky",
+      "exposure": ["N"],
       "webcams": [],
-      "verify": ["webcams"]
+      "verify": ["webcams", "exposure"]
     },
     {
       "id": "hala-gasienicowa",
@@ -206,8 +218,9 @@
       "avalanche": { "feed": "PL-12", "region": "PL-12" },
       "dogs": "banned",
       "ground": "rocky",
+      "exposure": ["N"],
       "webcams": [],
-      "verify": ["topElevationM", "webcams"]
+      "verify": ["topElevationM", "webcams", "exposure"]
     },
     {
       "id": "jasna-chopok",
@@ -222,8 +235,9 @@
       "avalanche": { "feed": "SK", "region": "SK-05" },
       "dogs": "leash",
       "ground": "mixed",
+      "exposure": ["N", "S"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "exposure"]
     },
     {
       "id": "krippenstein",
@@ -238,8 +252,9 @@
       "avalanche": { "feed": "AT-04", "region": "AT-04-01" },
       "dogs": "allowed",
       "ground": "rocky",
+      "exposure": ["NE", "S"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "exposure"]
     },
     {
       "id": "kitzsteinhorn",
@@ -254,8 +269,9 @@
       "avalanche": { "feed": "AT-05", "region": "AT-05" },
       "dogs": "unknown",
       "ground": "glacier",
+      "exposure": ["E"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "exposure"]
     },
     {
       "id": "stubai-glacier",
@@ -270,8 +286,9 @@
       "avalanche": { "feed": "AT-07", "region": "AT-07" },
       "dogs": "unknown",
       "ground": "glacier",
+      "exposure": ["NE"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "exposure"]
     },
     {
       "id": "hintertux",
@@ -286,8 +303,9 @@
       "avalanche": { "feed": "AT-07", "region": "AT-07" },
       "dogs": "unknown",
       "ground": "glacier",
+      "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "exposure"]
     }
   ]
 }

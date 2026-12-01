@@ -3,6 +3,7 @@
 import type { Model } from '../open-meteo.ts';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { DogRule, Ground } from '../spots.ts';
+import type { Side } from './side.ts';
 
 export type Mode = 'lift' | 'splitboard' | 'dog';
 export const MODES: readonly Mode[] = ['lift', 'splitboard', 'dog'];
@@ -61,6 +62,8 @@ export interface SpotDay {
   depth: { cm: number; source: Model | null };
   /** Level 1–5, null (no bulletin for this spot) or 'unknown' (a bulletin exists, its level isn't available). */
   avalancheLevel: AvalancheLevel;
+  /** The side this day is scored on (#68); the snowpack is that side's. Absent: one side, nothing to say. */
+  side?: Side;
 }
 
 export interface Score {

@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-27
 - Changed: 2026-11-30, for now past weather comes in the same request as the forecast on every run (once a day is #74, needed before the catalogue grows); the lean row keeps each model's snow depth instead of freezing level, which ECMWF doesn't have (#76)
+- Changed: 2026-12-01, the snowpack is rebuilt once per side a spot is ridden on (`exposure` in the catalogue), with the sun on that side warming the surface, from the sun's position and the cloud cover already fetched; no new data (#68)
 
 ## Context
 Whether new snow is good depends on the base under it: cold or melted, crusted, wind-packed. Keeping a running snowpack state between runs would make every run depend on the last. Learning from forecasts later needs the forecasts as they were at the time.

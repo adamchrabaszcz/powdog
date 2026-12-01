@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type WeatherHour, buildSnowpack, freshDensity } from './index.ts';
+import { type Slope, type WeatherHour, buildSnowpack, freshDensity } from './index.ts';
 
 /** Fixed-weather builder: `n` hours of the same weather. */
 function hours(n: number, w: Partial<Omit<WeatherHour, 'time'>>): WeatherHour[] {
@@ -124,13 +124,13 @@ describe('buildSnowpack', () => {
 
   it('counts hours without a snowfall value, so a gap is not read as a dry spell', () => {
     const p = buildSnowpack(timed([...base(), ...hours(6, { temperatureC: -5, snowWaterMm: null })]));
-    expect(p.gaps).toEqual({ temperature: 0, snowfall: 6, rain: 0, wind: 0 });
+    expect(p.gaps).toEqual({ temperature: 0, snowfall: 6, rain: 0, wind: 0, cloud: 0 });
   });
 
   it('counts an all-null hour (an outage) once, under temperature', () => {
     const outage = { temperatureC: null, snowWaterMm: null, rainMm: null, windKmh: null };
     const p = buildSnowpack(timed([...base(), ...hours(4, outage)]));
-    expect(p.gaps).toEqual({ temperature: 4, snowfall: 0, rain: 0, wind: 0 });
+    expect(p.gaps).toEqual({ temperature: 4, snowfall: 0, rain: 0, wind: 0, cloud: 0 });
   });
 
   it('counts rain and wind gaps too, so a missing value is not read as dry or calm', () => {
@@ -151,5 +151,40 @@ describe('buildSnowpack', () => {
     expect(p.depthCm).toBeGreaterThan(0);
     expect(p.depthCm).toBeLessThan(20); // 20 cm of light snow settles to well under 20 cm
     expect(p.surface).toBe('old');
+  });
+});
+
+describe('buildSnowpack on a slope (#68)', () => {
+  // Same weather everywhere: a cold dump, then a clear, frosty day. Only the slope differs.
+  const at = (exposure: Slope['exposure']): Slope => ({ lat: 50.25, lon: 16.8, exposure });
+  const week = (cloudPct: number) =>
+    timed([
+      ...base(),
+      ...hours(12, { temperatureC: -8, snowWaterMm: 1, cloudPct: 100 }),
+      ...hours(36, { temperatureC: -2, cloudPct }),
+    ]).map((h) => ({ cloudPct: 100, ...h }));
+
+  it('facing north the powder keeps; facing south the sun turns it to a crust', () => {
+    const north = buildSnowpack(week(0), {}, at('N'));
+    const south = buildSnowpack(week(0), {}, at('S'));
+    expect(north.surface).toBe('powder');
+    expect(north.flags.crust).toBe(false);
+    expect(south.surface).not.toBe('powder');
+    expect(south.flags.crust).toBe(true);
+    // The sun also settles it: less depth facing south.
+    expect(south.depthCm).toBeLessThan(north.depthCm);
+  });
+
+  it('under cloud the side makes no difference, and matches the snowpack without a slope', () => {
+    const plain = buildSnowpack(week(100));
+    for (const side of ['N', 'S', 'flat'] as const) expect(buildSnowpack(week(100), {}, at(side))).toEqual(plain);
+  });
+
+  it('never guesses sun: daylight hours without cloud cover add none and are counted', () => {
+    const noCloud = week(0).map((h) => ({ ...h, cloudPct: null }));
+    const south = buildSnowpack(noCloud, {}, at('S'));
+    expect(south.surface).toBe('powder');
+    expect(south.gaps.cloud).toBeGreaterThan(0);
+    expect(buildSnowpack(noCloud).gaps.cloud).toBe(0); // no slope, no sun to miss
   });
 });

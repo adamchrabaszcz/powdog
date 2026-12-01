@@ -2,7 +2,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../config/spots.json' with { type: 'json' };
 import schema from '../../config/spots.schema.json' with { type: 'json' };
-import { COUNTRIES, DOG_RULES, GROUNDS, SPOT_FIELDS, type Catalogue, type Spot, catalogueProblems } from './spots.ts';
+import { COUNTRIES, DOG_RULES, EXPOSURES, GROUNDS, SPOT_FIELDS, type Catalogue, type Spot, catalogueProblems } from './spots.ts';
 
 const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
 const catalogue = catalogueJson as Catalogue;
@@ -43,6 +43,9 @@ describe('one source of truth: the TypeScript lists match the schema', () => {
   it('has the same kinds of ground (#41)', () => {
     expect([...GROUNDS]).toEqual(spotSchema.properties.ground.enum);
   });
+  it('has the same exposures (#68)', () => {
+    expect([...EXPOSURES]).toEqual(spotSchema.properties.exposure.items.enum);
+  });
 });
 
 describe('the schema', () => {
@@ -53,6 +56,15 @@ describe('the schema', () => {
 
   it('rejects an out-of-range elevation', () => {
     expect(validate({ spots: [spot({ topElevationM: 9000 })] })).toBe(false);
+  });
+
+  it('rejects an exposure that is empty, repeated or not a direction (#68)', () => {
+    for (const exposure of [[], ['N', 'N'], ['north']]) expect(validate({ spots: [{ ...spot(), exposure }] })).toBe(false);
+    expect(validate({ spots: [spot({ exposure: ['NE', 'S'] })] })).toBe(true);
+  });
+
+  it('flags flat combined with sides', () => {
+    expect(catalogueProblems({ spots: [spot({ exposure: ['flat', 'S'] })] })).toEqual([`${spot().id}: exposure "flat" can't be combined with sides`]);
   });
 
   it('rejects an unknown dog rule', () => {

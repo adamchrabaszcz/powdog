@@ -2,7 +2,8 @@
 // (when a crust formed, when it last rained on snow, when it last thawed, which values were missing).
 
 import { type SnowpackSettings, freshDensity } from './settings.ts';
-import type { Gaps, Layer, WeatherHour } from './types.ts';
+import { sunOnSlope, sunPosition, sunWarmingC } from './sun.ts';
+import type { Gaps, Layer, Slope, WeatherHour } from './types.ts';
 
 export interface Walk {
   /** Layers still on the ground, oldest first. */
@@ -21,29 +22,48 @@ interface State extends Walk {
 
 const totalSwe = (layers: Layer[]) => layers.reduce((sum, l) => sum + l.swe, 0);
 
-export function walk(hours: WeatherHour[], s: SnowpackSettings): Walk {
+/** Without a slope, no sun is added: the model as it was before #68. */
+export function walk(hours: WeatherHour[], s: SnowpackSettings, slope?: Slope): Walk {
   const state: State = {
     layers: [],
     crustHour: null,
     lastRainOnSnowHour: null,
     lastThawHour: null,
-    gaps: { temperature: 0, snowfall: 0, rain: 0, wind: 0 },
+    gaps: { temperature: 0, snowfall: 0, rain: 0, wind: 0, cloud: 0 },
     thawRun: 0,
     thawedSinceFreeze: false,
   };
-  hours.forEach((h, i) => step(state, h, i, s));
+  hours.forEach((h, i) => step(state, h, i, s, slope));
   const { thawRun: _r, thawedSinceFreeze: _t, ...result } = state;
   return result;
 }
 
-function step(state: State, h: WeatherHour, i: number, s: SnowpackSettings): void {
+function step(state: State, h: WeatherHour, i: number, s: SnowpackSettings, slope: Slope | undefined): void {
   countGaps(state.gaps, h);
   const t = h.temperatureC;
   if (t === null) return; // skipped, never guessed
   addSnow(state, h.snowWaterMm ?? 0, t, i, s);
   if ((h.rainMm ?? 0) > 0 && totalSwe(state.layers) > 0) state.lastRainOnSnowHour = i;
-  if (t > 0) thaw(state, t, i, s);
-  else freeze(state, t, i, s);
+  // The snow surface: the air plus what the sun adds on this slope. New snow's density stays the air's.
+  const sun = slope ? sunOn(state.gaps, h, slope, s) : 0;
+  for (const l of state.layers) l.sunAgeHours += sun * s.sunSettlingHoursPerC;
+  const surface = t + sun;
+  if (surface > 0) thaw(state, surface, i, s);
+  else freeze(state, surface, i, s);
+}
+
+/**
+ * The sun's warming on the slope this hour, °C, at the middle of the hour. A daylight hour without cloud
+ * cover adds none and is counted in `gaps.cloud`: never guessed sunny.
+ */
+export function sunOn(gaps: Gaps, h: WeatherHour, slope: Slope, s: SnowpackSettings): number {
+  const sun = sunPosition(Date.parse(h.time) + 1_800_000, slope.lat, slope.lon);
+  if (sun.elevationDeg <= 0) return 0;
+  if (h.cloudPct === null || h.cloudPct === undefined) {
+    gaps.cloud++;
+    return 0;
+  }
+  return sunWarmingC(sunOnSlope(sun, slope.exposure, s.slopeDeg), h.cloudPct, s.sunWarmingMaxC);
 }
 
 /** Counts each missing hour once: an hour without a temperature is skipped and counted only there. */
@@ -63,7 +83,7 @@ export function countGaps(gaps: Gaps, h: WeatherHour): void {
  */
 export function addSnow(state: Pick<Walk, 'layers'>, waterMm: number, t: number, i: number, s: SnowpackSettings): void {
   if (waterMm <= 0) return;
-  state.layers.push({ swe: waterMm, density: freshDensity(t, s), hour: i });
+  state.layers.push({ swe: waterMm, density: freshDensity(t, s), hour: i, sunAgeHours: 0 });
 }
 
 /** Melts from the top down. */

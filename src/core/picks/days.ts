@@ -16,7 +16,8 @@ import {
   snowSpreadMm,
 } from '../scoring/index.ts';
 import { buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/index.ts';
-import type { Spot } from '../spots.ts';
+import { sideNote } from '../scoring/side.ts';
+import type { Exposure, Spot } from '../spots.ts';
 import { OPEN_METEO_SNOW_CM_PER_MM, metresToCm, snowfallCmToWaterMm } from '../units.ts';
 
 export const PICKS_VARIABLES: Variable[] = [
@@ -86,15 +87,16 @@ export function snowWaterFallbacks(series: SpotSeries): string[] {
 
 /** The models blended (weighted, #39) into the hourly input the snowpack takes. */
 export function weatherHours(series: SpotSeries, s: ScoringSettings = DEFAULT_SCORING): WeatherHour[] {
-  const vars = ['temperature_2m', 'snowfall_water_equivalent', 'rain', 'wind_speed_10m'] as const;
+  const vars = ['temperature_2m', 'snowfall_water_equivalent', 'rain', 'wind_speed_10m', 'cloud_cover'] as const;
   const withWater = withSnowWater(series);
-  const [temp, snow, rain, wind] = vars.map((v) => blend(withWater, v, s));
+  const [temp, snow, rain, wind, cloud] = vars.map((v) => blend(withWater, v, s));
   return series.times.map((time, i) => ({
     time,
     temperatureC: temp![i] ?? null,
     snowWaterMm: snow![i] ?? null,
     rainMm: rain![i] ?? null,
     windKmh: wind![i] ?? null,
+    cloudPct: cloud![i] ?? null,
   }));
 }
 
@@ -145,34 +147,44 @@ export function forecastDates(local: LocalHour[], nowIso: string, count: number,
 }
 
 /**
- * One SpotDay per date: snowpack and snowfall up to 08:00, daytime weather, the models' spread. Shared
- * for everyone: nothing personal goes in (personal.ts, #61).
+ * One SpotDay per date and side the spot is ridden on (#68): snowpack (with the sun on that side) and
+ * snowfall up to 08:00, daytime weather, the models' spread. Ranking keeps each spot's best side.
+ * Shared for everyone: nothing personal goes in (personal.ts, #61).
  */
 export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
   const local = localise(series.times, s);
   const water = withSnowWater(series);
   const hours = weatherHours(water, s);
   const snow = hours.map((h) => h.snowWaterMm);
-  const snowpackAt = new Map<number, Snowpack>();
-  const packAt = (i: number) => {
-    if (!snowpackAt.has(i)) snowpackAt.set(i, buildSnowpack(hours.slice(0, i)));
-    return snowpackAt.get(i)!;
+  const cache = new Map<string, Snowpack>();
+  const packAt = (exposure: Exposure, i: number) => {
+    const key = `${exposure}:${i}`;
+    if (!cache.has(key)) cache.set(key, buildSnowpack(hours.slice(0, i), {}, { lat: spot.lat, lon: spot.lon, exposure }));
+    return cache.get(key)!;
   };
   return dates.flatMap((date) => {
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);
     if (morning < 0) return [];
-    return [{
+    const shared = {
       spot: { id: spot.id, name: spot.name, lifts: spot.lifts, dogs: spot.dogs, ground: spot.ground },
       date,
       weekday: local[morning]!.weekday,
-      snowpack: packAt(morning),
-      depth: liftedDepth(series, morning, (i) => packAt(i).depthCm, s),
       hoursSinceSnowfall: hoursSinceSnowfall(snow, morning),
       daytime: daytimeWeather(series, local, date, s),
       dogWindow: bestWindow(series, local, date, s.dog.windowHours, s),
       snowSpreadMm: snowSpreadMm(water, local, date, s),
       modelDepthsCm: modelDepthsCm(series, morning),
       avalancheLevel: avalancheFor(spot),
-    }];
+    };
+    return spot.exposure.map((side) => {
+      const snowpack = packAt(side, morning);
+      const flat = side === 'flat' ? snowpack : packAt('flat', morning);
+      return {
+        ...shared,
+        snowpack,
+        depth: liftedDepth(series, morning, (i) => packAt(side, i).depthCm, s),
+        side: sideNote(side, snowpack, flat, spot.exposure.length),
+      };
+    });
   });
 }

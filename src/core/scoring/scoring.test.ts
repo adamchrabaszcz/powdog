@@ -13,7 +13,7 @@ const snowpack = (over: Partial<Snowpack> = {}): Snowpack => ({
   newSnowQuality: null,
   surface: 'old',
   flags: { crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false },
-  gaps: { temperature: 0, snowfall: 0, rain: 0, wind: 0 },
+  gaps: { temperature: 0, snowfall: 0, rain: 0, wind: 0, cloud: 0 },
   ...over,
 });
 

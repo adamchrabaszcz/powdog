@@ -30,37 +30,39 @@ describe('walk steps', () => {
   it('adds the snow water as it is, with its fresh density (#46)', () => {
     const state = { layers: [] as Layer[] };
     addSnow(state, 10, -12, 3, s);
-    expect(state.layers).toEqual([{ swe: 10, density: 60, hour: 3 }]);
+    expect(state.layers).toEqual([{ swe: 10, density: 60, hour: 3, sunAgeHours: 0 }]);
   });
 
   it('melts from the top layer down and removes empty layers', () => {
     const layers: Layer[] = [
-      { swe: 5, density: 80, hour: 0 },
-      { swe: 1, density: 60, hour: 1 },
+      { swe: 5, density: 80, hour: 0, sunAgeHours: 0 },
+      { swe: 1, density: 60, hour: 1, sunAgeHours: 0 },
     ];
     melt(layers, 12, s); // 12 °C × 1/6 mm = 2 mm
-    expect(layers).toEqual([{ swe: 4, density: 80, hour: 0 }]);
+    expect(layers).toEqual([{ swe: 4, density: 80, hour: 0, sunAgeHours: 0 }]);
   });
 });
 
 describe('summary steps', () => {
   it('sums settled depth', () => {
-    expect(settledDepthCm([{ swe: 6, density: 60, hour: 0 }], 0, s)).toBe(10);
+    expect(settledDepthCm([{ swe: 6, density: 60, hour: 0, sunAgeHours: 0 }], 0, s)).toBe(10);
   });
 
   it('flags a crust and new snow on it from the layers above it', () => {
     const layers: Layer[] = [
-      { swe: 20, density: 300, hour: 0 },
-      { swe: 6, density: 60, hour: 10 },
+      { swe: 20, density: 300, hour: 0, sunAgeHours: 0 },
+      { swe: 6, density: 60, hour: 10, sunAgeHours: 0 },
     ];
     expect(crustFlags({ crustHour: 5, layers }, s)).toEqual({ crust: true, newSnowOnCrust: true });
     expect(crustFlags({ crustHour: null, layers }, s)).toEqual({ crust: false, newSnowOnCrust: false });
   });
 
   it('picks the surface by the first matching rule', () => {
-    const base: SurfaceInput = { depthCm: 50, newSnow72hCm: 0, recentThaw: false, windPacked: false, rainOnSnow: false, crust: false };
+    const base: SurfaceInput = { depthCm: 50, newSnow72hCm: 0, recentThaw: false, windPacked: false, rainOnSnow: false, crust: false, crustOnTop: false };
     expect(surfaceOf({ ...base, depthCm: 2 }, s)).toBe('none');
     expect(surfaceOf({ ...base, recentThaw: true, newSnow72hCm: 20 }, s)).toBe('wet');
+    // A crust that formed on the new snow: the new snow is under it (#68).
+    expect(surfaceOf({ ...base, newSnow72hCm: 20, crust: true, crustOnTop: true }, s)).toBe('crust');
     expect(surfaceOf({ ...base, newSnow72hCm: 20, windPacked: true }, s)).toBe('wind-packed');
     expect(surfaceOf({ ...base, newSnow72hCm: 20 }, s)).toBe('powder');
     expect(surfaceOf({ ...base, crust: true }, s)).toBe('crust');

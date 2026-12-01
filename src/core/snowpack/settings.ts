@@ -34,6 +34,12 @@ export interface SnowpackSettings {
   wetSnowDensity: number;
   /** Quality of new snow by its density: at or below `light` is light, at or below `medium` is medium, else heavy. */
   quality: { readonly light: number; readonly medium: number };
+  /** What full sun straight onto the slope adds to the snow surface's temperature, °C (#68). */
+  sunWarmingMaxC: number;
+  /** The steepness the sun is worked out for: a typical riding slope, degrees. */
+  slopeDeg: number;
+  /** Sun settles snow faster: each hour ages a layer by an extra this many hours per °C of sun warming. */
+  sunSettlingHoursPerC: number;
 }
 
 export const DEFAULT_SNOWPACK: SnowpackSettings = {
@@ -57,6 +63,10 @@ export const DEFAULT_SNOWPACK: SnowpackSettings = {
   ],
   wetSnowDensity: 250,
   quality: { light: 80, medium: 120 },
+  // In clear midwinter noon sun at 50°N: about +3.6 °C facing south, +1.4 flat, 0 facing north.
+  sunWarmingMaxC: 5,
+  slopeDeg: 30,
+  sunSettlingHoursPerC: 0.5,
 };
 
 /** Density of new snow by air temperature, kg/m³: colder is lighter. */

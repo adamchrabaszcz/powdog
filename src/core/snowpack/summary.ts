@@ -29,21 +29,33 @@ export function summarise(w: Walk, hours: WeatherHour[], s: SnowpackSettings): S
     newSnow24hCm,
     newSnow72hCm,
     newSnowQuality: newSnowQuality(fresh, s),
-    surface: surfaceOf({ depthCm, newSnow72hCm, recentThaw, ...flags }, s),
+    surface: surfaceOf({ depthCm, newSnow72hCm, recentThaw, crustOnTop: crustOnTop(w, s), ...flags }, s),
     flags,
     gaps: w.gaps,
   };
 }
 
-/** Depth now, with every layer at its settled density for its age, cm. */
+/** Depth now, with every layer at its settled density for its age, sun included (#68), cm. */
 export function settledDepthCm(layers: Layer[], end: number, s: SnowpackSettings): number {
-  return round(layers.reduce((sum, l) => sum + (l.swe * 100) / settledDensity(l.density, end - l.hour, s), 0));
+  return round(layers.reduce((sum, l) => sum + (l.swe * 100) / settledDensity(l.density, end - l.hour + l.sunAgeHours, s), 0));
 }
 
+/** Snow fallen since the crust formed, cm; null without a crust. */
+const snowOnCrustCm = (w: Pick<Walk, 'crustHour' | 'layers'>) => (w.crustHour === null ? null : sumFallen(w.layers.filter((l) => l.hour > w.crustHour!)));
+
 export function crustFlags(w: Pick<Walk, 'crustHour' | 'layers'>, s: SnowpackSettings): { crust: boolean; newSnowOnCrust: boolean } {
-  if (w.crustHour === null) return { crust: false, newSnowOnCrust: false };
-  const onCrust = sumFallen(w.layers.filter((l) => l.hour > w.crustHour!));
+  const onCrust = snowOnCrustCm(w);
+  if (onCrust === null) return { crust: false, newSnowOnCrust: false };
   return { crust: onCrust < s.crustBuriedCm, newSnowOnCrust: onCrust >= s.newSnowOnCrustCm };
+}
+
+/**
+ * The crust is the surface (#68): it formed after the new snow, with less than powder's worth fallen
+ * on it since, so the new snow is under it, not on top (a sunny thaw, then a frosty night).
+ */
+export function crustOnTop(w: Pick<Walk, 'crustHour' | 'layers'>, s: SnowpackSettings): boolean {
+  const onCrust = snowOnCrustCm(w);
+  return onCrust !== null && onCrust < s.powderMinCm;
 }
 
 /** Wind strong enough to pack snow during or after the fresh snowfall. A missing wind value can't set the flag; it's counted in `gaps.wind`. */
@@ -64,12 +76,15 @@ export interface SurfaceInput {
   windPacked: boolean;
   rainOnSnow: boolean;
   crust: boolean;
+  /** The crust formed after the new snow and little has fallen since: new snow under it doesn't count. */
+  crustOnTop: boolean;
 }
 
 /** The surface, first matching rule wins. */
 export function surfaceOf(x: SurfaceInput, s: SnowpackSettings): Surface {
   if (x.depthCm < s.bareBelowCm) return 'none';
   if (x.recentThaw) return 'wet';
+  if (x.crustOnTop) return 'crust';
   const enoughNew = x.newSnow72hCm >= s.powderMinCm;
   if (enoughNew && x.windPacked) return 'wind-packed';
   if (enoughNew && !x.rainOnSnow) return 'powder';
