@@ -30,7 +30,7 @@ const two = spots.filter((s) => s.id === 'praded' || s.id === 'kasprowy-wierch')
 // Two grassy spots for the made-up weather below, so what's under the snow (#41) doesn't decide the ranking.
 const grassyPair = spots.filter((s) => s.id === 'praded' || s.id === 'szrenica');
 const query: ForecastQuery = { ...picksQuery(two), pastDays: 5 };
-const { series, problems } = parseForecast(fixture, query);
+const { series, problems, coverage } = parseForecast(fixture, query);
 const NOW = '2026-11-28T11:00:00Z';
 
 describe('picksQuery', () => {
@@ -258,8 +258,18 @@ describe('picks with slope exposure on made-up weather (#68)', () => {
 });
 
 describe('picks and the report', () => {
-  const report = picks(two, series, { now: NOW, days: 3, top: 3, problems });
+  const report = picks(two, series, { now: NOW, days: 3, top: 3, problems, coverage });
   const text = formatPicks(report);
+
+  it('on the recorded response, tells ICON-D2’s known gaps once under MODEL COVERAGE, not as problems (#98)', () => {
+    // Kasprowy Wierch is outside ICON-D2's area: once, as coverage, none of its 8 "missing" lines.
+    expect(coverage).toContainEqual({ spotId: 'kasprowy-wierch', model: 'icon_d2', kind: 'area' });
+    expect(problems.filter((p) => p.startsWith('kasprowy-wierch: ') && p.includes('icon_d2'))).toEqual([]);
+    expect(text).toMatch(/MODEL COVERAGE\n {2}ICON-D2 doesn't cover Kasprowy Wierch \(outside its area\)/);
+    // Recorded on 2026-11-28, before snow water and snow depth were asked for: at Praděd ICON-D2 has
+    // some variables and not others, which stays a real problem.
+    expect(problems).toContain('praded: snow_depth from icon_d2 is missing');
+  });
 
   it('ranks every mode for every date', () => {
     expect(Object.keys(report.ranked.lift)).toEqual(['2026-11-28', '2026-11-29', '2026-11-30']);
@@ -294,7 +304,7 @@ describe('picks and the report', () => {
       avalancheLevel: 'unknown',
       reasons: ['avalanche level not available: check the bulletin before going', 'a', 'b', 'c', 'd', 'e'],
     };
-    const out = formatPicks({ generatedAt: NOW, spotNames: { praded: 'Praděd' }, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': [score] } }, problems: [], top: 3, homeBase: false });
+    const out = formatPicks({ generatedAt: NOW, spotNames: { praded: 'Praděd' }, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': [score] } }, problems: [], coverage: [], top: 3, homeBase: false });
     const line = out.split('\n').find((l) => l.includes('Praděd'))!;
     expect(line).toMatch(/· c · snow on the ground uncertain: models say 4–26 cm, ours 9\.5 cm$/);
     expect(line).not.toContain(' d ');
@@ -333,7 +343,7 @@ describe('picks and the report', () => {
       }),
     ];
     const names = { ramzova: 'Ramzová', 'czarna-gora': 'Czarna Góra', praded: 'Praděd', snieznik: 'Śnieżnik', 'kasprowy-wierch': 'Kasprowy', 'jasna-chopok': 'Jasná' };
-    const text = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': scores } }, problems: [], top: 3, homeBase: false });
+    const text = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': scores } }, problems: [], coverage: [], top: 3, homeBase: false });
     const lines = text.split('\n').filter((l) => /^\s+(\d\.|–) /.test(l));
 
     it('puts the real pick first, then the closest misses by their score without the rule', () => {
@@ -352,7 +362,7 @@ describe('picks and the report', () => {
 
     it('ranks misses on fewer rules first, and names every rule a miss failed (#56 review)', () => {
       expect(nearMisses(scores, 5).map((s) => s.spotId)).toEqual(['praded', 'czarna-gora', 'snieznik', 'jasna-chopok']);
-      const all = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': [scores[5]!] } }, problems: [], top: 1, homeBase: false });
+      const all = formatPicks({ generatedAt: NOW, spotNames: names, ranked: { lift: {}, splitboard: {}, dog: { '2026-11-29': [scores[5]!] } }, problems: [], coverage: [], top: 1, homeBase: false });
       expect(all).toMatch(/\(76\).*out: -16 °C: too cold for the dog; wind 45 km\/h: too windy for the dog; 80% cloud: not sunny enough · avalanche/);
     });
 

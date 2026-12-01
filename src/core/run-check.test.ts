@@ -81,4 +81,13 @@ describe('checkRun', () => {
     expect(problem((r) => (r.snow = { a: { '2026-11-30': { cm: 1, byModel: { gfs_seamless: null } } } }))).toBe('a broken snowfall summary');
     expect(problem((r) => (r.snow = []))).toBe('a broken snowfall summary');
   });
+
+  it('takes a run with or without model coverage (#98), but not a broken one', () => {
+    const area = { spotId: 'a', model: 'icon_d2', kind: 'area' };
+    const range = { spotId: 'a', model: 'icon_d2', kind: 'range', from: '2026-10-05T07:00Z', to: '2026-12-03T19:00Z' };
+    expect(problem((r) => (r.coverage = [area, range]))).toBeNull();
+    expect(problem((r) => (r.coverage = [{ ...range, to: undefined }]))).toBe('a broken model coverage list');
+    expect(problem((r) => (r.coverage = [{ spotId: 'a', model: 'icon_d2', kind: 'somewhere' }]))).toBe('a broken model coverage list');
+    expect(problem((r) => (r.coverage = {}))).toBe('a broken model coverage list');
+  });
 });

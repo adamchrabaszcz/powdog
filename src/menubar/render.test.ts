@@ -177,6 +177,28 @@ describe('renderMenu', () => {
   });
 });
 
+describe('model coverage in the menu (#98)', () => {
+  const coverage = [
+    { spotId: 'praded', model: 'icon_d2' as const, kind: 'area' as const },
+    { spotId: 'czarna', model: 'icon_d2' as const, kind: 'area' as const },
+  ];
+
+  it('shows known gaps once under "Model coverage", not counted as data problems', () => {
+    const all = lines(renderMenu(view({ coverage, problems: ['snieznik: rain from gfs_seamless has 3 of 48 hours missing'] }), 'live', NOW));
+    expect(all).toContain('Data problems (1) | color=gray refresh=true');
+    const at = all.indexOf('Model coverage | color=gray refresh=true');
+    expect(all[at + 1]).toBe("--ICON-D2 doesn't cover Praděd, Czarna Góra (outside its area); the other models are used there | color=gray");
+  });
+
+  it('shows no data problems item when the only gaps are known, and works with a Worker from before it', () => {
+    const menu = renderMenu(view({ coverage }), 'live', NOW);
+    expect(menu).not.toContain('Data problems');
+    expect(menu).toContain('Model coverage');
+    const { coverage: _none, ...old } = view();
+    expect(renderMenu(old, 'live', NOW)).not.toContain('Model coverage');
+  });
+});
+
 describe('renderProblem', () => {
   it('shows a short title and the reason in the menu', () => {
     expect(lines(renderProblem('Access refused the token', 'Create a new one')).slice(0, 3)).toEqual(['powdog ⚠', '---', 'Access refused the token']);

@@ -1,7 +1,8 @@
 // The picks as text for a terminal: per mode, per day, the top spots with their reasons.
 // Every number says where it comes from (AGENTS.md): the header names the source and what's missing.
 
-import type { Mode, Ranking, Score } from '../scoring/index.ts';
+import { type Coverage, coverageLines } from '../coverage.ts';
+import { DEFAULT_SCORING, type Mode, type Ranking, type Score } from '../scoring/index.ts';
 import { summariseProblems, whyNothing } from './summary.ts';
 
 export interface PicksReport {
@@ -11,6 +12,8 @@ export interface PicksReport {
   /** mode → date → ranked scores. */
   ranked: Ranking;
   problems: string[];
+  /** Known model gaps, apart from the problems (#98). */
+  coverage: Coverage[];
   top: number;
   /** Whether a home base was given, so dog mode could limit the drive (#43). */
   homeBase: boolean;
@@ -44,6 +47,8 @@ export function formatPicks(r: PicksReport): string {
       nearMisses(scores, r.top - best.length).forEach((s) => out.push(missLine(s, r.spotNames)));
     }
   }
+  const coverage = coverageLines(r.coverage, r.spotNames, DEFAULT_SCORING.daytime.timeZone);
+  if (coverage.length) out.push('', 'MODEL COVERAGE', ...coverage.map((c) => `  ${c}`));
   if (r.problems.length) {
     out.push('', `DATA PROBLEMS (${r.problems.length})`, ...summariseProblems(r.problems).map((p) => `  ${p}`));
   }

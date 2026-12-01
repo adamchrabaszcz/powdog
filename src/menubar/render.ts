@@ -4,6 +4,7 @@
 // The menu is short on purpose: per mode one line per day with that day's best pick; everything else
 // (reasons, the other picks, near misses) sits in that line's submenu. SwiftBar nests with "--" per level.
 
+import { coverageLines } from '../core/coverage.ts';
 import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, localDate, timeLabel } from '../core/labels.ts';
 import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
@@ -166,6 +167,12 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   if (v.problems.length) {
     lines.push(`Data problems (${v.problems.length}) | color=gray ${OPENS_SUBMENU}`);
     for (const p of v.problems.slice(0, 40)) lines.push(`--${clean(p)}`);
+  }
+  // Known model gaps, apart: they're expected, not faults, so they don't count as problems (#98).
+  const coverage = coverageLines(v.coverage ?? [], v.spotNames, ZONE);
+  if (coverage.length) {
+    lines.push(`Model coverage | color=gray ${OPENS_SUBMENU}`);
+    for (const c of coverage) lines.push(`--${clean(c)} | color=gray`);
   }
   lines.push(`Refreshed ${WHEN.format(new Date(now))} | color=gray size=11`, 'Refresh | refresh=true');
   return lines.join('\n');

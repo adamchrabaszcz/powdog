@@ -34,11 +34,11 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[]): 
   const query = picksQuery(spots, COLLECT_DAYS + 1);
   const res = await fetchFn(forecastUrl(query));
   if (!res.ok) throw new Error(`Open-Meteo: HTTP ${res.status} ${res.statusText}`);
-  const { series, problems } = parseForecast(await res.json(), query);
+  const runAt = now.toISOString();
+  const { series, problems, coverage } = parseForecast(await res.json(), query, { now: runAt });
   if (series.length === 0) throw new Error(`Open-Meteo: no spot has data${problems.length ? ` (${problems[0]})` : ''}`);
 
-  const runAt = now.toISOString();
-  const report = picks(spots, series, { now: runAt, days: COLLECT_DAYS, top: 3, problems });
+  const report = picks(spots, series, { now: runAt, days: COLLECT_DAYS, top: 3, problems, coverage });
   // The forecast part only: from the start of today, UTC.
   const from = `${runAt.slice(0, 10)}T00:00:00Z`;
   const known = new Set(spots.map((s) => s.id));
@@ -51,7 +51,7 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[]): 
     const local = localise(s.times, DEFAULT_SCORING);
     snow[s.id] = daySnow(s, forecastDates(local, runAt, COLLECT_DAYS), DEFAULT_SCORING, local);
   }
-  return { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, history, snow };
+  return { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, coverage: report.coverage, history, snow };
 }
 
 /** Sends a run, signed with the shared key, to the Worker's `/api/ingest`. */
