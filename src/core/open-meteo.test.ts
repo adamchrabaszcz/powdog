@@ -109,7 +109,7 @@ describe('parseForecast', () => {
     });
     const q = { locations: [locations[0]!], variables: ['snowfall', 'rain'] as const, models: ['icon_d2', 'gfs_seamless'] as const, forecastDays: 1 };
     // A made-up table: here ICON-D2 doesn't reach Praděd, may start late, and its forecast ends 1–2 h after the run.
-    const expected = { icon_d2: { notAt: ['praded'], shorterPast: true, forecastEndsHours: { min: 1, max: 2 } } };
+    const expected = { icon_d2: { notAt: ['praded'], pastStartsWithinDays: 1, forecastEndsHours: { min: 1, max: 2 } } };
     const now = '2026-11-27T00:30Z';
     const parse = (raw: unknown, opts: Parameters<typeof parseForecast>[2] = { now, expected }) =>
       parseForecast(raw, { ...q, variables: [...q.variables], models: [...q.models] }, opts);
@@ -127,7 +127,7 @@ describe('parseForecast', () => {
     });
 
     it('keeps a model missing at a spot it covers as a problem (#103 review)', () => {
-      const r = parse(two(undefined, [1, 1, 1, 1]), { now, expected: { icon_d2: { notAt: [], shorterPast: true } } });
+      const r = parse(two(undefined, [1, 1, 1, 1]), { now, expected: { icon_d2: { notAt: [], pastStartsWithinDays: 1 } } });
       expect(r.coverage).toEqual([]);
       expect(r.problems).toEqual(['praded: snowfall from icon_d2 is missing', 'praded: rain from icon_d2 is missing']);
     });

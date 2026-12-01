@@ -7,8 +7,8 @@ import { MODEL_LABELS } from './open-meteo.ts';
 
 const times = ['2026-12-01T00:00Z', '2026-12-01T01:00Z', '2026-12-01T02:00Z'];
 const names = { pilsko: 'Pilsko', skrzyczne: 'Skrzyczne', praded: 'Praděd', szrenica: 'Szrenica' };
-// Made up: ICON-D2 doesn't reach Pilsko, may start late, and its forecast ends 1–2 h after the run.
-const expected: ExpectedGaps = { icon_d2: { notAt: ['pilsko'], shorterPast: true, forecastEndsHours: { min: 1, max: 2 } } };
+// Made up: ICON-D2 doesn't reach Pilsko, may start up to a day late, and its forecast ends 1–2 h after the run.
+const expected: ExpectedGaps = { icon_d2: { notAt: ['pilsko'], pastStartsWithinDays: 1, forecastEndsHours: { min: 1, max: 2 } } };
 const opts = { now: '2026-11-30T23:30Z', expected };
 
 describe('modelCoverage', () => {
@@ -25,11 +25,19 @@ describe('modelCoverage', () => {
     expect(modelCoverage('pilsko', 'gfs_seamless', { snowfall: null }, times, opts)).toBeNull();
   });
 
-  it('is the range for a late start, when the model may start late', () => {
+  it('is the range for a late start, when the model may start that late', () => {
     expect(modelCoverage('praded', 'icon_d2', { snowfall: [null, 1, 2], rain: [null, 0, 0] }, times, opts)).toEqual({
       spotId: 'praded', model: 'icon_d2', kind: 'range', from: times[1], to: times[2],
     });
-    expect(modelCoverage('praded', 'icon_d2', { snowfall: [null, 1, 2] }, times, { ...opts, expected: { icon_d2: { notAt: [], shorterPast: false } } })).toBeNull();
+    // Not listed as starting late at all: a problem.
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [null, 1, 2] }, times, { ...opts, expected: { icon_d2: { notAt: [] } } })).toBeNull();
+  });
+
+  it('is a problem when the past shrinks beyond what the model is known for (#103 review)', () => {
+    const days = ['2026-11-28T00:00Z', '2026-11-29T00:00Z', '2026-11-30T00:00Z', '2026-12-01T00:00Z'];
+    const within = { ...opts, expected: { icon_d2: { notAt: [], pastStartsWithinDays: 2 } } };
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [null, null, 1, 2] }, days, within)).toMatchObject({ kind: 'range' }); // 2 days late
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [null, null, null, 2] }, days, within)).toBeNull(); // 3 days late
   });
 
   it('is the range for an early end only where the model’s forecast normally ends, after the run', () => {

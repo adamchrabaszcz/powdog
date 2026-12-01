@@ -2,7 +2,7 @@
   "expectedGaps": {
     "icon_d2": {
       "notAt": ["pilsko", "skrzyczne", "kasprowy-wierch", "hala-gasienicowa", "jasna-chopok"],
-      "shorterPast": true,
+      "pastStartsWithinDays": 7,
       "forecastEndsHours": { "min": 30, "max": 60 }
     }
   }

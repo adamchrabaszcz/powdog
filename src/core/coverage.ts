@@ -13,8 +13,11 @@ type Values = (number | null)[];
 export interface ExpectedGap {
   /** Spot ids outside the model's area: no data there is coverage. */
   notAt: string[];
-  /** Its data may start later than the past days asked for. */
-  shorterPast: boolean;
+  /**
+   * Its data may start later than the past days asked for, by at most this many days (#103 review: a
+   * past that shrinks further is a problem, not coverage). Absent: it must start on time.
+   */
+  pastStartsWithinDays?: number;
   /** Its forecast may end early: the last hour with data is this many hours after the run. */
   forecastEndsHours?: { min: number; max: number };
 }
@@ -32,7 +35,7 @@ export type Coverage =
  * Whether one model's gaps at one spot are known coverage; null when they're a real problem (or there
  * are none). Only what `expected` lists for the model counts:
  * - `area`: every variable is absent or empty, at a spot listed in `notAt`;
- * - `range`: every variable has the same unbroken stretch, starting late only if `shorterPast`, and
+ * - `range`: every variable has the same unbroken stretch, starting late only by `pastStartsWithinDays`, and
  *   ending early only at `forecastEndsHours` after `now` (the run time; without it, an early end is a
  *   problem).
  * A gap in the middle, some variables missing, stretches that differ, or a model the list doesn't name
@@ -65,9 +68,15 @@ export function modelCoverage(
   const lateStart = first > 0;
   const earlyEnd = last < times.length - 1;
   if (!lateStart && !earlyEnd) return null; // no gap: nothing to say
-  if (lateStart && !expected.shorterPast) return null;
+  if (lateStart && !startsAsExpected(times[0]!, times[first]!, expected.pastStartsWithinDays)) return null;
   if (earlyEnd && !endsAsExpected(times[last]!, opts.now, expected.forecastEndsHours)) return null;
   return { spotId, model, kind: 'range', from: times[first]!, to: times[last]! };
+}
+
+/** Whether a model's data starts no more than `withinDays` after the first hour asked for. */
+function startsAsExpected(asked: string, firstHour: string, withinDays: number | undefined): boolean {
+  if (withinDays === undefined) return false;
+  return Date.parse(firstHour) - Date.parse(asked) <= withinDays * 86_400_000;
 }
 
 /** Whether a forecast's last hour is where the model's forecast normally ends, counted from the run. */
