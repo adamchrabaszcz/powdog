@@ -11,10 +11,37 @@ import type { DayPicks, LatestView } from '../core/serve.ts';
 const ZONE = DEFAULT_SCORING.daytime.timeZone;
 const WHEN = { format: (d: Date) => timeLabel(d.getTime(), ZONE) };
 
-/** Confidence at a glance; the word and why are in the pick's submenu (every number says how sure it is). */
-export const CONFIDENCE_DOT: Record<Confidence, string> = { high: '🟢', medium: '🟡', low: '🔴' };
-/** The best pick's line: a star and a colour that reads on a light and a dark menu (SwiftBar "light,dark"). */
-const BEST = { mark: '★', color: '#1f7a3a,#5fd37f' };
+/** A score above this fills the circle: a really good day, not just a good one. */
+export const FILLED_ABOVE = 75;
+const filled = (s: Pick<Score, 'score'>, filledAbove: number) => s.score > filledAbove;
+
+/**
+ * Confidence at a glance: a circle in green, yellow or red (ANSI, the only way SwiftBar colours part
+ * of a line), filled when the score is above `filledAbove`. The word and why are in the pick's submenu
+ * (every number says how sure it is).
+ */
+const ANSI: Record<Confidence, string> = { high: '\x1b[32m', medium: '\x1b[33m', low: '\x1b[31m' };
+export function confidenceCircle(s: Pick<Score, 'confidence' | 'score'>, filledAbove = FILLED_ABOVE): string {
+  // Back to the default text colour only (39), so a highlight's background (#94) carries on after it.
+  return `${ANSI[s.confidence]}${filled(s, filledAbove) ? '●' : '○'}\x1b[39m`;
+}
+
+/**
+ * Every line that opens a submenu gets an action of its own. SwiftBar 2.1.0–2.1.1 clears the action of
+ * an actionless submenu parent when a refresh updates it, and the line stays disabled until SwiftBar
+ * restarts (swiftbar/SwiftBar#512, #515; fixed in 2.1.2). Refreshing on click is harmless.
+ */
+export const OPENS_SUBMENU = 'refresh=true';
+
+/** The best pick's line: bold, with an arrow at the end, so the days stay aligned on the left. */
+const BEST = { mark: ' ◀', font: 'Menlo-Bold' };
+/**
+ * The best line's text colour: bright green (ANSI 92), lighter than a high-confidence circle (32).
+ * Basic ANSI codes only: SwiftBar's parser doesn't know full colour (48;2;r;g;b read as red text), and
+ * a background band didn't look good. The circle sets its own colour, so the green comes back after it.
+ */
+const BEST_COLOUR = '\x1b[92m';
+const highlight = (text: string) => `${BEST_COLOUR}${text.replace(/\x1b\[39m/g, BEST_COLOUR)}\x1b[0m`;
 
 /** SwiftBar reads `|` as the start of a line's options. */
 const clean = (s: string) => s.replace(/\|/g, '/');
@@ -55,8 +82,10 @@ function reasonLines(s: Score, stale: string | null, depth: number): string[] {
   return [...reasons, `${sub(depth)}confidence ${s.confidence}${why} | color=gray`];
 }
 
-/** One pick as a line: name padded so the scores line up (Menlo), score and dot. */
-const pickText = (name: string, width: number, s: Score) => `${name.padEnd(width)}  ${String(s.score).padStart(3)} ${CONFIDENCE_DOT[s.confidence]}`;
+/** One pick as a line: name padded so the scores line up (Menlo), the score and its circle. */
+const pickText = (name: string, width: number, s: Score) => `${name.padEnd(width)}  ${String(s.score).padStart(3)} ${confidenceCircle(s)}`;
+/** A pick line's options: Menlo so the columns line up, ANSI for the circle; it opens the reasons. */
+const pickOptions = (font = 'Menlo') => `font=${font} size=13 ansi=true ${OPENS_SUBMENU}`;
 
 /** A mode's day: one line with its best pick (or "nothing"), the rest in its submenu. */
 function dayLines(day: DayPicks, mode: Mode, best: Best | null, names: (id: string) => string, width: number, stale: string | null): string[] {
@@ -65,28 +94,31 @@ function dayLines(day: DayPicks, mode: Mode, best: Best | null, names: (id: stri
   const out: string[] = [];
   if (lead) {
     const isBest = best !== null && best.mode === mode && best.date === day.date && best.score.spotId === lead.spotId;
-    const mark = isBest ? `${BEST.mark} ` : '  ';
-    const options = isBest ? `font=Menlo size=13 color=${BEST.color}` : 'font=Menlo size=13';
-    out.push(`${mark}${label}${pickText(names(lead.spotId), width, lead)} | ${options}`);
+    const text = `${label}${pickText(names(lead.spotId), width, lead)}`;
+    out.push(isBest ? `${highlight(`${text}${BEST.mark}`)} | ${pickOptions(BEST.font)}` : `${text} | ${pickOptions()}`);
     out.push(...reasonLines(lead, stale, 1));
   } else {
-    out.push(`  ${label}nothing worth going for | font=Menlo size=13 color=gray`);
+    // Opens the near misses, when there are any.
+    out.push(`${label}nothing worth going for | font=Menlo size=13 color=gray ${OPENS_SUBMENU}`);
   }
   const others = day.picks.filter((s) => s !== lead);
   if (lead && (others.length || day.nearMisses.length)) out.push('-----');
   for (const s of others) {
-    out.push(`--${pickText(names(s.spotId), width, s)} | font=Menlo size=13`);
+    out.push(`--${pickText(names(s.spotId), width, s)} | ${pickOptions()}`);
     out.push(...reasonLines(s, stale, 2));
   }
   for (const s of day.nearMisses) {
-    out.push(`--– ${names(s.spotId)} (${s.scoreIfAllowed}) out | color=gray font=Menlo size=13`);
+    out.push(`--– ${names(s.spotId)} (${s.scoreIfAllowed}) out | color=gray font=Menlo size=13 ${OPENS_SUBMENU}`);
     out.push(...reasonLines(s, stale, 2));
   }
   return out;
 }
 
 /** What goes after the title's `|`: the icon, when the plugin has one. */
-const titleOptions = (icon: string | null) => (icon ? ` | image=${icon}` : '');
+const titleOptions = (icon: string | null, ansi = false) => {
+  const options = [icon ? `image=${icon}` : '', ansi ? 'ansi=true' : ''].filter(Boolean).join(' ');
+  return options ? ` | ${options}` : '';
+};
 
 /**
  * The whole plugin output. `source` says where the picks come from, shown in the menu; `icon` is the
@@ -104,20 +136,22 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   const title = v.outOfDate
     ? `powdog ⚠ ${Math.floor(v.ageHours)} h`
     : best
-      ? `${ICON[best.mode]} ${weekday(best.date)} · ${names(best.score.spotId)} ${best.score.score} ${CONFIDENCE_DOT[best.score.confidence]}`
+      ? // No mode emoji next to the icon; the ◀ in the menu shows the mode. The spot is named only when
+        // it's worth going (above FILLED_ABOVE, like the filled circle); otherwise day, score, circle.
+        `${weekday(best.date)} · ${filled(best.score, FILLED_ABOVE) ? `${names(best.score.spotId)} ` : ''}${best.score.score} ${confidenceCircle(best.score)}`
       : 'powdog –';
-  const lines = [`${title}${titleOptions(icon)}`, '---'];
+  const lines = [`${title}${titleOptions(icon, !v.outOfDate && best !== null)}`, '---'];
   lines.push(`Run ${WHEN.format(new Date(v.runAt))} (Warsaw time), ${v.ageHours} h ago · ${source} | color=gray`);
   if (v.outOfDate) lines.push('Out of date: the last run is over 8 h old. No pick is the best. | color=red');
   if (!v.homeBase) lines.push('No home base: the dog’s drive limit is off | color=gray');
   for (const mode of MODES) {
     lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);
-    if (!days[mode].length) lines.push('  nothing worth going for | color=gray');
+    if (!days[mode].length) lines.push('nothing worth going for | color=gray');
     for (const day of days[mode]) lines.push(...dayLines(day, mode, best, names, width, stale));
   }
   lines.push('---');
   if (v.problems.length) {
-    lines.push(`Data problems (${v.problems.length}) | color=gray`);
+    lines.push(`Data problems (${v.problems.length}) | color=gray ${OPENS_SUBMENU}`);
     for (const p of v.problems.slice(0, 40)) lines.push(`--${clean(p)}`);
   }
   lines.push(`Refreshed ${WHEN.format(new Date(now))} | color=gray size=11`, 'Refresh | refresh=true');
