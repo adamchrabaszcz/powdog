@@ -1,0 +1,9 @@
+{
+  "expectedGaps": {
+    "icon_d2": {
+      "notAt": ["pilsko", "skrzyczne", "kasprowy-wierch", "hala-gasienicowa", "jasna-chopok"],
+      "shorterPast": true,
+      "forecastEndsHours": { "min": 30, "max": 60 }
+    }
+  }
+}

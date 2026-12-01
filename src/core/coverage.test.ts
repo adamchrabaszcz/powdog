@@ -1,30 +1,63 @@
 import { describe, expect, it } from 'vitest';
-import { type Coverage, coverageLines, modelCoverage } from './coverage.ts';
+import catalogue from '../../config/spots.json' with { type: 'json' };
+import { type Coverage, EXPECTED_GAPS, type ExpectedGaps, coverageLines, modelCoverage } from './coverage.ts';
+import { MODEL_LABELS } from './open-meteo.ts';
 
-// Known model gaps, once and explained (#98).
+// Known model gaps, once and explained (#98); only what config/models.json lists (#103 review).
 
 const times = ['2026-12-01T00:00Z', '2026-12-01T01:00Z', '2026-12-01T02:00Z'];
 const names = { pilsko: 'Pilsko', skrzyczne: 'Skrzyczne', praded: 'Praděd', szrenica: 'Szrenica' };
+// Made up: ICON-D2 doesn't reach Pilsko, may start late, and its forecast ends 1–2 h after the run.
+const expected: ExpectedGaps = { icon_d2: { notAt: ['pilsko'], shorterPast: true, forecastEndsHours: { min: 1, max: 2 } } };
+const opts = { now: '2026-11-30T23:30Z', expected };
 
 describe('modelCoverage', () => {
   it('is nothing to say when the model has every hour', () => {
-    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, 2, 3] }, times)).toBeNull();
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, 2, 3] }, times, opts)).toBeNull();
   });
 
-  it('is the area when every variable is absent or empty', () => {
-    expect(modelCoverage('pilsko', 'icon_d2', { snowfall: null, rain: [null, null, null] }, times)).toEqual({ spotId: 'pilsko', model: 'icon_d2', kind: 'area' });
+  it('is the area when every variable is absent or empty at a spot the model is listed as not covering', () => {
+    expect(modelCoverage('pilsko', 'icon_d2', { snowfall: null, rain: [null, null, null] }, times, opts)).toEqual({ spotId: 'pilsko', model: 'icon_d2', kind: 'area' });
   });
 
-  it('is the range when every variable has the same unbroken stretch', () => {
-    expect(modelCoverage('praded', 'icon_d2', { snowfall: [null, 1, 2], rain: [null, 0, 0] }, times)).toEqual({
+  it('is a problem when the model is missing at a spot it covers, or isn’t listed at all', () => {
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: null }, times, opts)).toBeNull();
+    expect(modelCoverage('pilsko', 'gfs_seamless', { snowfall: null }, times, opts)).toBeNull();
+  });
+
+  it('is the range for a late start, when the model may start late', () => {
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [null, 1, 2], rain: [null, 0, 0] }, times, opts)).toEqual({
       spotId: 'praded', model: 'icon_d2', kind: 'range', from: times[1], to: times[2],
     });
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [null, 1, 2] }, times, { ...opts, expected: { icon_d2: { notAt: [], shorterPast: false } } })).toBeNull();
+  });
+
+  it('is the range for an early end only where the model’s forecast normally ends, after the run', () => {
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, 2, null] }, times, opts)).toMatchObject({ kind: 'range', to: times[1] }); // 1.5 h
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, null, null] }, times, opts)).toBeNull(); // 0.5 h: cut short
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, 2, null] }, times, { expected })).toBeNull(); // no run time
   });
 
   it('is a problem, not coverage, for a gap in the middle, a missing variable or different stretches', () => {
-    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, null, 2] }, times)).toBeNull();
-    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, 2, 3], rain: null }, times)).toBeNull();
-    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, 2, null], rain: [1, null, null] }, times)).toBeNull();
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, null, 2] }, times, opts)).toBeNull();
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, 2, 3], rain: null }, times, opts)).toBeNull();
+    expect(modelCoverage('praded', 'icon_d2', { snowfall: [1, 2, null], rain: [1, null, null] }, times, opts)).toBeNull();
+  });
+});
+
+describe('config/models.json', () => {
+  const ids = new Set((catalogue as { spots: { id: string }[] }).spots.map((s) => s.id));
+
+  it('lists only known models and spots, and a sensible forecast end', () => {
+    for (const [model, gap] of Object.entries(EXPECTED_GAPS)) {
+      expect(Object.keys(MODEL_LABELS)).toContain(model);
+      expect(gap!.notAt.filter((id) => !ids.has(id))).toEqual([]);
+      if (gap!.forecastEndsHours) expect(gap!.forecastEndsHours.min).toBeLessThan(gap!.forecastEndsHours.max);
+    }
+  });
+
+  it('expects gaps only from ICON-D2, the regional short-range model; the global ones must have every hour', () => {
+    expect(Object.keys(EXPECTED_GAPS)).toEqual(['icon_d2']);
   });
 });
 

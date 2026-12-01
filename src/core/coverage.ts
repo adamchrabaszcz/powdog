@@ -1,11 +1,27 @@
 // Model coverage (#98): what a model doesn't cover is known, not a fault. A regional model has no data
-// outside its area, and every model only reaches so far back and ahead. Those gaps are recorded once as
-// coverage, grouped and explained, so the data problems list keeps only what's really wrong.
-// Plain TypeScript, no I/O.
+// outside its area, and a short-range one has less past and less forecast. Those gaps are listed per
+// model in config/models.json, and only a gap that matches that list is recorded as coverage, once,
+// grouped and explained. Anything else (a global model gone, a model missing where it should be, a run
+// cut short) stays a data problem. Plain TypeScript, no I/O.
 
+import modelsJson from '../../config/models.json' with { type: 'json' };
 import { MODEL_LABELS, type Model, type Variable } from './open-meteo.ts';
 
 type Values = (number | null)[];
+
+/** What a model is expected to miss: spots outside its area, less past than asked for, a shorter forecast. */
+export interface ExpectedGap {
+  /** Spot ids outside the model's area: no data there is coverage. */
+  notAt: string[];
+  /** Its data may start later than the past days asked for. */
+  shorterPast: boolean;
+  /** Its forecast may end early: the last hour with data is this many hours after the run. */
+  forecastEndsHours?: { min: number; max: number };
+}
+export type ExpectedGaps = Partial<Record<Model, ExpectedGap>>;
+
+/** The known gaps per model (config/models.json); a model not listed is expected to have every hour everywhere. */
+export const EXPECTED_GAPS = (modelsJson as { expectedGaps: ExpectedGaps }).expectedGaps;
 
 /** One spot's coverage by one model: none at all (outside its area), or data only between two hours. */
 export type Coverage =
@@ -13,15 +29,28 @@ export type Coverage =
   | { spotId: string; model: Model; kind: 'range'; from: string; to: string };
 
 /**
- * Whether one model's gaps at one spot are coverage. `area`: every variable is absent or empty. `range`:
- * every variable has data in one unbroken stretch, the same for all, with gaps only before and after it.
- * Anything else (a gap in the middle, some variables missing, stretches that differ) is a real problem:
- * null. `values` has null for an absent variable.
+ * Whether one model's gaps at one spot are known coverage; null when they're a real problem (or there
+ * are none). Only what `expected` lists for the model counts:
+ * - `area`: every variable is absent or empty, at a spot listed in `notAt`;
+ * - `range`: every variable has the same unbroken stretch, starting late only if `shorterPast`, and
+ *   ending early only at `forecastEndsHours` after `now` (the run time; without it, an early end is a
+ *   problem).
+ * A gap in the middle, some variables missing, stretches that differ, or a model the list doesn't name
+ * is a problem. `byVar` has null for an absent variable.
  */
-export function modelCoverage(spotId: string, model: Model, byVar: Partial<Record<Variable, Values | null>>, times: string[]): Coverage | null {
+export function modelCoverage(
+  spotId: string,
+  model: Model,
+  byVar: Partial<Record<Variable, Values | null>>,
+  times: string[],
+  opts: { now?: string; expected?: ExpectedGaps } = {},
+): Coverage | null {
+  const expected = (opts.expected ?? EXPECTED_GAPS)[model];
   const columns = Object.values(byVar);
-  if (columns.length === 0) return null;
-  if (columns.every((v) => v === null || v.every((x) => x === null))) return { spotId, model, kind: 'area' };
+  if (!expected || columns.length === 0) return null;
+  if (columns.every((v) => v === null || v.every((x) => x === null))) {
+    return expected.notAt.includes(spotId) ? { spotId, model, kind: 'area' } : null;
+  }
   let span: [number, number] | null = null;
   for (const v of columns) {
     if (v === null) return null;
@@ -31,8 +60,21 @@ export function modelCoverage(spotId: string, model: Model, byVar: Partial<Recor
     if (span && (span[0] !== first || span[1] !== last)) return null;
     span = [first, last];
   }
-  if (!span || (span[0] === 0 && span[1] === times.length - 1)) return null; // no gap: nothing to say
-  return { spotId, model, kind: 'range', from: times[span[0]]!, to: times[span[1]]! };
+  if (!span) return null;
+  const [first, last] = span;
+  const lateStart = first > 0;
+  const earlyEnd = last < times.length - 1;
+  if (!lateStart && !earlyEnd) return null; // no gap: nothing to say
+  if (lateStart && !expected.shorterPast) return null;
+  if (earlyEnd && !endsAsExpected(times[last]!, opts.now, expected.forecastEndsHours)) return null;
+  return { spotId, model, kind: 'range', from: times[first]!, to: times[last]! };
+}
+
+/** Whether a forecast's last hour is where the model's forecast normally ends, counted from the run. */
+function endsAsExpected(lastHour: string, now: string | undefined, window: ExpectedGap['forecastEndsHours']): boolean {
+  if (!window || now === undefined) return false;
+  const hours = (Date.parse(lastHour) - Date.parse(now)) / 3_600_000;
+  return hours >= window.min && hours <= window.max;
 }
 
 /** "Sun 5 Oct 09:00" in a time zone. */

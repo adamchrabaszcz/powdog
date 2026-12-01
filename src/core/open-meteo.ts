@@ -5,7 +5,7 @@
 // `problems`, so scoring can say "no data" instead of reading it as zero. A model's known gaps
 // (outside its area, before and after its range) are listed once in `coverage` instead (#98).
 
-import { type Coverage, modelCoverage } from './coverage.ts';
+import { type Coverage, type ExpectedGaps, modelCoverage } from './coverage.ts';
 
 export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 export const ENSEMBLE_URL = 'https://ensemble-api.open-meteo.com/v1/ensemble';
@@ -183,11 +183,11 @@ function reportedColumn(raw: RawLocation, key: string, hours: number, label: str
 }
 
 /**
- * Every spot's series per model. A model's gaps at a spot that are only coverage (outside its area, or
- * before and after its range: `modelCoverage`) are recorded in `coverage`, once; any other gap stays a
- * problem, one per variable as before.
+ * Every spot's series per model. A model's gaps at a spot that its known gaps list (config/models.json,
+ * `modelCoverage`) explains are recorded in `coverage`, once; any other gap stays a problem, one per
+ * variable as before. `now` is the run time, which an early-ending forecast is measured from.
  */
-export function parseForecast(json: unknown, q: ForecastQuery): Parsed<SpotSeries> {
+export function parseForecast(json: unknown, q: ForecastQuery, opts: { now?: string; expected?: ExpectedGaps } = {}): Parsed<SpotSeries> {
   const problems: string[] = [];
   const coverage: Coverage[] = [];
   const raws = rawLocations(json, q.locations.length, problems);
@@ -207,7 +207,8 @@ export function parseForecast(json: unknown, q: ForecastQuery): Parsed<SpotSerie
       });
       // A series of the wrong length is a broken response, never coverage: all its gaps stay problems.
       const broken = columns.some(([, c]) => c.mismatch);
-      const known = broken ? null : modelCoverage(loc.id, model, Object.fromEntries(columns.map(([v, c]) => [v, c.absent ? null : c.values])), times);
+      const byVar = Object.fromEntries(columns.map(([v, c]) => [v, c.absent ? null : c.values]));
+      const known = broken ? null : modelCoverage(loc.id, model, byVar, times, opts);
       if (known) coverage.push(known);
       for (const [, c] of columns) {
         if (c.mismatch) problems.push(c.mismatch);
