@@ -100,6 +100,16 @@ describe('sendSnowAlerts', () => {
     expect(await sendSnowAlerts(d1, kv, snowy(11), NOW, fetchFn)).toBe(0);
   });
 
+  it('remembers a storm going on past the end told, with nothing to send', async () => {
+    const { d1, kv, addUser, sent, fetchFn } = setup();
+    addUser('u1', 'topic-one');
+    await kv.put(snowSentKey('u1'), JSON.stringify({ 'Masyw Śnieżnika': { cm: 20, until: '2026-12-03', updated: false } }));
+    const going: LatestRun = { ...run(), snow: { 'czarna-gora': { '2026-12-04': { cm: 10, byModel: {} }, '2026-12-05': { cm: 10, byModel: {} } } } };
+    expect(await sendSnowAlerts(d1, kv, going, NOW, fetchFn)).toBe(0);
+    expect(sent).toEqual([]);
+    expect(JSON.parse(kv.data.get(snowSentKey('u1'))!)).toEqual({ 'Masyw Śnieżnika': { cm: 20, until: '2026-12-05', updated: false } });
+  });
+
   it('sends nothing for a small snowfall or a run without a snowfall summary', async () => {
     const { d1, kv, addUser, sent, fetchFn } = setup();
     addUser('u1', 'topic-one');

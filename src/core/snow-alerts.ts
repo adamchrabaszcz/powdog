@@ -2,7 +2,7 @@
 // how much, how sure, and where to go after it. Plain TypeScript, no I/O: the Worker remembers what was
 // sent and sends the messages.
 
-import { MODE_ICON, dayLabel, localDate } from './labels.ts';
+import { MODE_ICON, dayLabel, fitTitle, localDate } from './labels.ts';
 import { DEFAULT_SCORING, MODES, type ScoringSettings } from './scoring/index.ts';
 import type { LatestView } from './serve.ts';
 import type { SnowSummary } from './snowfall.ts';
@@ -22,7 +22,6 @@ export interface SnowAlert {
   message: string;
 }
 
-const TITLE_MAX = 40;
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
 const weekday = (date: string) => WEEKDAY.format(new Date(`${date}T12:00:00Z`));
 const round = (cm: number) => Math.round(cm);
@@ -65,12 +64,9 @@ const when = (f: Snowfall) => (f.from === f.until ? weekday(f.from) : `${weekday
 /** "20–30 cm" from the models, or "about 24 cm" when fewer than two models cover it. */
 const amount = (f: Snowfall) => (f.lo !== null && f.hi !== null && round(f.lo) !== round(f.hi) ? `${round(f.lo)}–${round(f.hi)} cm` : `about ${round(f.cm)} cm`);
 
-function title(prefix: string, range: string, f: Snowfall): string {
-  const tail = `: ${amount(f)} ${when(f)}`;
-  const room = TITLE_MAX - [...`${prefix} ${tail}`].length;
-  const name = [...range].length > room ? `${[...range].slice(0, room - 1).join('')}…` : range;
-  return `${prefix} ${name}${tail}`;
-}
+const title = (prefix: string, range: string, f: Snowfall) => fitTitle(`${prefix} `, range, `: ${amount(f)} ${when(f)}`);
+/** The local date after `date` (YYYY-MM-DD). */
+const dayAfter = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /** The best pick per day from the snowfall's last day on, across the modes, avalanche note first. */
 function after(view: LatestView, f: Snowfall): string[] {
@@ -90,10 +86,18 @@ function after(view: LatestView, f: Snowfall): string[] {
   return lines.length ? ['After it:', ...lines] : ['Too early to name spots after it: powdog alerts when a top pick appears.'];
 }
 
+export interface SnowNews {
+  /** To send, the snowiest first, at most `snowAlerts.maxPerRun`. */
+  alerts: SnowAlert[];
+  /** What to remember before any of `alerts` goes out: snowfalls not over yet, their end moved on while it keeps snowing. */
+  remember: Record<string, SentSnow>;
+}
+
 /**
  * New heads-ups from one run, per range: its snowiest spot's snowiest two days at the bar. Once per
- * snowfall: a range already told about a snowfall that isn't over gets one update when the forecast
- * grows to `updateFactor` times the amount told, then nothing more. Nothing from an out-of-date run.
+ * snowfall: one that starts by the day after the end already told is the same snowfall, and that end
+ * moves on with it, so a long storm stays one heads-up. It gets one update when the forecast grows to
+ * `updateFactor` times the amount told, then nothing more. Nothing from an out-of-date run.
  */
 export function snowAlerts(
   snow: SnowSummary,
@@ -102,9 +106,11 @@ export function snowAlerts(
   sent: Readonly<Record<string, SentSnow>>,
   now: number,
   s: ScoringSettings = DEFAULT_SCORING,
-): SnowAlert[] {
-  if (view.outOfDate) return [];
+): SnowNews {
   const from = localDate(now, s.daytime.timeZone);
+  // Snowfalls that are over are forgotten.
+  const remember = Object.fromEntries(Object.entries(sent).filter(([, t]) => t.until >= from));
+  if (view.outOfDate) return { alerts: [], remember };
   const byRange = new Map<string, Snowfall>();
   for (const [spotId, byDate] of Object.entries(snow)) {
     const range = rangeOf[spotId];
@@ -115,10 +121,14 @@ export function snowAlerts(
   const out: SnowAlert[] = [];
   for (const [range, f] of byRange) {
     if (f.cm < s.snowAlerts.minCm48h) continue;
-    const before = sent[range];
-    // The same snowfall as one already told about: it isn't over by the time this one starts.
-    const same = before && before.until >= f.from;
-    if (same && (before.updated || f.cm < before.cm * s.snowAlerts.updateFactor)) continue;
+    const before = remember[range];
+    // The same snowfall as one already told about: it starts by the day after the end told.
+    const same = before && f.from <= dayAfter(before.until);
+    const until = same && before.until > f.until ? before.until : f.until;
+    if (same && (before.updated || f.cm < before.cm * s.snowAlerts.updateFactor)) {
+      remember[range] = { ...before, until };
+      continue;
+    }
     const spot = view.spotNames[f.spotId] ?? f.spotId;
     const message = [
       `${same ? 'More snow than first forecast. ' : ''}Heaviest at ${spot}: about ${round(f.cm)} cm in ${f.from === f.until ? 'a day' : '48 h'}` +
@@ -127,10 +137,12 @@ export function snowAlerts(
     ].join('\n');
     out.push({
       range,
-      sent: { cm: f.cm, until: f.until, updated: !!same },
+      sent: { cm: f.cm, until, updated: !!same },
       title: title(same ? '❄️ More:' : '❄️', range, f),
       message,
     });
   }
-  return out;
+  // One storm can cover many ranges: the snowiest few, so the phone doesn't buzz a dozen times.
+  out.sort((a, b) => b.sent.cm - a.sent.cm);
+  return { alerts: out.slice(0, s.snowAlerts.maxPerRun), remember };
 }

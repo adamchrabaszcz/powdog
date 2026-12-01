@@ -49,7 +49,7 @@ const snow = (thu: number, fri: number, spread = 5): SnowSummary => ({
 
 describe('snowAlerts', () => {
   it('tells a range about a big snowfall: how much, the models’ range, when, then the best pick after it', () => {
-    const [a, ...rest] = snowAlerts(snow(11, 13), rangeOf, view(), {}, NOW);
+    const [a, ...rest] = snowAlerts(snow(11, 13), rangeOf, view(), {}, NOW).alerts;
     expect(rest).toEqual([]); // Jeseníky's 5 cm is below the bar
     expect(a).toMatchObject({ range: 'Masyw Śnieżnika', title: '❄️ Masyw Śnieżnika: 14–34 cm Thu–Fri', sent: { cm: 24, until: '2026-12-04', updated: false } });
     expect(a!.message.split('\n')).toEqual([
@@ -60,35 +60,61 @@ describe('snowAlerts', () => {
   });
 
   it('stays quiet below 15 cm in 48 h and for an out-of-date run', () => {
-    expect(snowAlerts(snow(7, 7), rangeOf, view(), {}, NOW)).toEqual([]);
-    expect(snowAlerts(snow(11, 13), rangeOf, view({ outOfDate: true }), {}, NOW)).toEqual([]);
+    expect(snowAlerts(snow(7, 7), rangeOf, view(), {}, NOW).alerts).toEqual([]);
+    expect(snowAlerts(snow(11, 13), rangeOf, view({ outOfDate: true }), {}, NOW).alerts).toEqual([]);
   });
 
   it('tells a snowfall once; one update when the forecast grows half again, then nothing more', () => {
     const told = { 'Masyw Śnieżnika': { cm: 24, until: '2026-12-04', updated: false } };
-    expect(snowAlerts(snow(12, 14), rangeOf, view(), told, NOW)).toEqual([]); // 26 cm: same snowfall
-    const [update] = snowAlerts(snow(18, 20), rangeOf, view(), told, NOW); // 38 cm ≥ 24 × 1.5
+    expect(snowAlerts(snow(12, 14), rangeOf, view(), told, NOW)).toEqual({ alerts: [], remember: told }); // 26 cm: same snowfall
+    const [update] = snowAlerts(snow(18, 20), rangeOf, view(), told, NOW).alerts; // 38 cm ≥ 24 × 1.5
     // The models' 48 h: 13 + 15 and 23 + 25; the range name is cut to keep the title within 40 characters.
     expect(update).toMatchObject({ title: '❄️ More: Masyw Śnieżn…: 28–48 cm Thu–Fri', sent: { cm: 38, updated: true } });
     expect([...update!.title].length).toBeLessThanOrEqual(40);
     expect(update!.message).toMatch(/^More snow than first forecast\./);
-    expect(snowAlerts(snow(30, 30), rangeOf, view(), { 'Masyw Śnieżnika': update!.sent }, NOW)).toEqual([]);
+    expect(snowAlerts(snow(30, 30), rangeOf, view(), { 'Masyw Śnieżnika': update!.sent }, NOW).alerts).toEqual([]);
   });
 
   it('tells a new snowfall after the last one is over', () => {
     const over = { 'Masyw Śnieżnika': { cm: 30, until: '2026-12-02', updated: true } };
-    expect(snowAlerts(snow(11, 13), rangeOf, view(), over, NOW).map((a) => a.sent.updated)).toEqual([false]);
+    const news = snowAlerts(snow(11, 13), rangeOf, view(), over, NOW);
+    expect(news.alerts.map((a) => a.sent.updated)).toEqual([false]);
+    expect(news.remember).toEqual({}); // the one that's over is forgotten
   });
 
   it('says “about” when fewer than two models cover it, and that it’s too early for picks when none are after it', () => {
     const one: SnowSummary = { czarna: { '2026-12-03': { cm: 9, byModel: { gfs_seamless: 9 } }, '2026-12-04': { cm: 9, byModel: {} } } };
-    const [a] = snowAlerts(one, rangeOf, view({ modes: { lift: [], splitboard: [], dog: [] } }), {}, NOW);
+    const [a] = snowAlerts(one, rangeOf, view({ modes: { lift: [], splitboard: [], dog: [] } }), {}, NOW).alerts;
     expect(a!.title).toBe('❄️ Masyw Śnieżnika: about 18 cm Thu–Fri');
     expect(a!.message).toMatch(/Too early to name spots after it/);
   });
 
   it('never looks at a day that has passed', () => {
     const past: SnowSummary = { czarna: { '2026-12-01': { cm: 40, byModel: {} }, '2026-12-02': { cm: 40, byModel: {} } } };
-    expect(snowAlerts(past, rangeOf, view(), {}, NOW)).toEqual([]);
+    expect(snowAlerts(past, rangeOf, view(), {}, NOW).alerts).toEqual([]);
+  });
+
+  it('keeps one long storm to one heads-up: the heaviest days moving past the end told is the same snowfall', () => {
+    // Told on Wed about Wed–Thu; on Thu the heaviest 48 h are Fri–Sat (starting the day after the end told).
+    const told = { 'Masyw Śnieżnika': { cm: 20, until: '2026-12-03', updated: false } };
+    const storm: SnowSummary = {
+      czarna: { '2026-12-03': { cm: 2, byModel: {} }, '2026-12-04': { cm: 9, byModel: {} }, '2026-12-05': { cm: 10, byModel: {} } },
+    };
+    const news = snowAlerts(storm, rangeOf, view(), told, NOW);
+    expect(news.alerts).toEqual([]);
+    // Its end moves on with it, so the next day's run still sees the same snowfall.
+    expect(news.remember).toEqual({ 'Masyw Śnieżnika': { cm: 20, until: '2026-12-05', updated: false } });
+    // A snowfall starting two days after the end told, a dry day between, is a new one.
+    const later: SnowSummary = { czarna: { '2026-12-05': { cm: 10, byModel: {} }, '2026-12-06': { cm: 10, byModel: {} } } };
+    expect(snowAlerts(later, rangeOf, view(), told, NOW).alerts.map((a) => a.sent.updated)).toEqual([false]);
+  });
+
+  it('sends at most three ranges from one run, the snowiest first', () => {
+    const ranges = ['A', 'B', 'C', 'D', 'E'];
+    const many: SnowSummary = Object.fromEntries(
+      ranges.map((r, i) => [r, { '2026-12-03': { cm: 10 + i, byModel: {} }, '2026-12-04': { cm: 10, byModel: {} } }]),
+    );
+    const { alerts } = snowAlerts(many, Object.fromEntries(ranges.map((r) => [r, r])), view(), {}, NOW);
+    expect(alerts.map((a) => a.range)).toEqual(['E', 'D', 'C']);
   });
 });

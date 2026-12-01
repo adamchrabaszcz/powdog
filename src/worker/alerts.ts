@@ -65,11 +65,9 @@ export async function sendSnowAlerts(db: D1Database, kv: KVNamespace, run: Lates
     try {
       const before = (await kv.get<Record<string, SentSnow>>(snowSentKey(user.id), 'json')) ?? {};
       const view = latestView(run, { now, home: user.home, spots, top: TOP_PICKS });
-      const alerts = snowAlerts(run.snow, rangeOf, view, before, now);
-      if (alerts.length === 0) continue;
-      // Snowfalls that are over are forgotten.
-      const today = localDate(now, DEFAULT_SCORING.daytime.timeZone);
-      const after = Object.fromEntries(Object.entries(before).filter(([, s]) => s.until >= today));
+      const { alerts, remember: after } = snowAlerts(run.snow, rangeOf, view, before, now);
+      // A storm going on moves the end remembered, so it's saved even with nothing to send.
+      if (alerts.length === 0 && JSON.stringify(after) === JSON.stringify(before)) continue;
       try {
         for (const a of alerts) {
           await notify(fetchFn, user.topic, { title: a.title, message: a.message, priority: DEFAULT_SCORING.alerts.priority });

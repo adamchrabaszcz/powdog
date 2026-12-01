@@ -42,6 +42,16 @@ describe('collect', () => {
     expect(JSON.stringify(run.ranking)).not.toMatch(/drive/);
   });
 
+  it('asks for one forecast day more than it scores: Open-Meteo’s days are UTC, the evening run needs the third local day', async () => {
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify(fixture));
+    }) as unknown as typeof fetch;
+    await collect(fetchFn, new Date('2026-11-28T22:17:00Z'), two);
+    expect(new URL(urls[0]!).searchParams.get('forecast_days')).toBe('4');
+  });
+
   it('throws, sending nothing, when the forecast can’t be fetched or no spot has data', async () => {
     await expect(collect(answering(502, {}), NOW, two)).rejects.toThrow('Open-Meteo: HTTP 502 Bad Gateway');
     await expect(collect(answering(200, { error: true, reason: 'quota' }), NOW, two)).rejects.toThrow('no spot has data');
