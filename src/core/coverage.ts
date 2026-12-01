@@ -125,21 +125,32 @@ const place = (timeZone: string) => timeZone.split('/').pop()!.replace(/_/g, ' '
 /** "snow depth" from `snow_depth`, "wind speed" from `wind_speed_10m`. */
 const words = (v: Variable) => v.replace(/_\d+m$/, '').replace(/_/g, ' ');
 
+/** The group a coverage entry is worded with; null for a kind this code doesn't know. */
+function groupKey(c: Coverage): string | null {
+  if (c.kind === 'area') return `${c.model}|area`;
+  if (c.kind === 'range') return `${c.model}|range|${c.from}|${c.to}`;
+  if (c.kind === 'variables') return `${c.model}|variables|${c.variables.join(',')}`;
+  return null;
+}
+
 /**
- * One line per known gap: a model that doesn't cover some spots (named), or a model's range shared by
- * several spots (counted). Each says what's used instead. Times in `timeZone` (shown Europe/Warsaw).
+ * One line per known gap: a model that doesn't cover some spots (named), a model's range or its
+ * never-had variables shared by several spots (counted). Each says what's used instead. Times in
+ * `timeZone` (shown Europe/Warsaw). A kind this code doesn't know is left out, never guessed: the menu
+ * bar renders a newer Worker's view with its own, possibly older, copy of this (#108 review).
  */
 export function coverageLines(coverage: Coverage[], names: Record<string, string>, timeZone: string): string[] {
   const groups = new Map<string, { first: Coverage; spots: string[] }>();
   for (const c of coverage) {
-    const key =
-      c.kind === 'area' ? `${c.model}|area` : c.kind === 'range' ? `${c.model}|range|${c.from}|${c.to}` : `${c.model}|variables|${c.variables.join(',')}`;
+    const key = groupKey(c);
+    if (key === null) continue;
     const group = groups.get(key) ?? { first: c, spots: [] };
     group.spots.push(names[c.spotId] ?? c.spotId);
     groups.set(key, group);
   }
   return [...groups.values()].map(({ first: c, spots }) => {
-    const model = MODEL_LABELS[c.model];
+    // A model added after this copy was written still gets a name.
+    const model = MODEL_LABELS[c.model] ?? c.model;
     const count = spots.length === 1 ? spots[0] : `${spots.length} spots`;
     if (c.kind === 'area') return `${model} doesn't cover ${spots.join(', ')} (outside its area); the other models are used there`;
     if (c.kind === 'variables') return `${model} has no ${c.variables.map(words).join(', ')} (${count}); the other models' are used`;
