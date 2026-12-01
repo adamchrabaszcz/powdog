@@ -1,5 +1,7 @@
 // Shapes shared by the snowpack steps. Units: cm, °C, mm, km/h.
 
+import type { Exposure } from '../spots.ts';
+
 export interface WeatherHour {
   /** Hour start, ISO 8601 UTC. */
   time: string;
@@ -9,6 +11,15 @@ export interface WeatherHour {
   /** Liquid rain in this hour, mm. */
   rainMm: number | null;
   windKmh: number | null;
+  /** Cloud cover, %; only read when the snowpack is built for a slope, for the sun on it (#68). */
+  cloudPct?: number | null;
+}
+
+/** The slope a snowpack is built for (#68): where it is, for the sun's position, and which way it faces. */
+export interface Slope {
+  lat: number;
+  lon: number;
+  exposure: Exposure;
 }
 
 export const SURFACES = ['none', 'powder', 'wind-packed', 'crust', 'wet', 'old'] as const;
@@ -26,6 +37,8 @@ export interface Gaps {
   snowfall: number;
   rain: number;
   wind: number;
+  /** Daylight hours without cloud cover when built for a slope: no sun is added for them. */
+  cloud: number;
 }
 
 export interface Snowpack {
@@ -62,4 +75,6 @@ export interface Layer {
   density: number;
   /** Index of the hour it fell. */
   hour: number;
+  /** Extra hours of settling from sun on it (#68), on top of its age. */
+  sunAgeHours: number;
 }

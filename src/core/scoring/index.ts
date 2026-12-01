@@ -21,9 +21,15 @@ const byMode: Record<Mode, (d: SpotDay, s: ScoringSettings) => Tally> = {
   dog: scoreDog,
 };
 
-/** Confidence is the worse of the snowfall spread and the depth check (#40), which also says why. */
+/**
+ * Confidence is the worse of the snowfall spread and the depth check (#40), which also says why. The
+ * side's reason (#68) comes right after the failed rules and safety notes.
+ */
 export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SCORING): Score {
   const depth = depthConfidence(d.snowpack.depthCm, d.modelDepthsCm, s);
+  const scored = result(byMode[mode](d, s));
+  const sideNote = d.side?.note;
+  if (sideNote) scored.reasons.splice(scored.failedRules + scored.notes, 0, sideNote);
   return {
     spotId: d.spot.id,
     date: d.date,
@@ -31,14 +37,22 @@ export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SC
     confidence: worse(confidenceOf(d.snowSpreadMm, s), depth.confidence),
     confidenceWhy: depth.reason,
     avalancheLevel: d.avalancheLevel,
-    ...result(byMode[mode](d, s)),
+    ...scored,
   };
 }
 
 /** The ranking order: excluded spots last, then highest score first. The personal step re-ranks with it too. */
 export const byRank = (a: Score, b: Score) => Number(a.excluded) - Number(b.excluded) || b.score - a.score;
 
-/** The best spots for a mode, highest score first; excluded spots last, with their reasons. */
+/** Between two sides of one spot: the ranking order, then, both excluded, the closer miss. */
+const betterSide = (a: Score, b: Score) => byRank(a, b) || (b.scoreIfAllowed ?? -1) - (a.scoreIfAllowed ?? -1);
+
+/** The best spots for a mode, highest score first; excluded spots last, with their reasons. Each spot once, on its best side (#68). */
 export function rank(days: SpotDay[], mode: Mode, s: ScoringSettings = DEFAULT_SCORING): Score[] {
-  return days.map((d) => scoreDay(d, mode, s)).sort(byRank);
+  const best = new Map<string, Score>();
+  for (const score of days.map((d) => scoreDay(d, mode, s))) {
+    const held = best.get(score.spotId);
+    if (!held || betterSide(score, held) < 0) best.set(score.spotId, score);
+  }
+  return [...best.values()].sort(byRank);
 }

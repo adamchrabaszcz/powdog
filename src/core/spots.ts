@@ -8,7 +8,10 @@ export const COUNTRIES = ['PL', 'CZ', 'SK', 'AT', 'CH', 'IT', 'FR', 'DE'] as con
 export const DOG_RULES = ['allowed', 'leash', 'banned', 'unknown'] as const;
 /** What's under the snow on the terrain the owner tours there (#41); each kind has its own minimum depth. */
 export const GROUNDS = ['grassy', 'mixed', 'rocky', 'glacier'] as const;
+/** Which way the slopes you ride face (#68); flat is open, gentle terrain. */
+export const EXPOSURES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'flat'] as const;
 export type Country = (typeof COUNTRIES)[number];
+export type Exposure = (typeof EXPOSURES)[number];
 export type DogRule = (typeof DOG_RULES)[number];
 export type Ground = (typeof GROUNDS)[number];
 
@@ -34,6 +37,8 @@ export interface Spot {
   dogs: DogRule;
   /** What's under the snow where you'd tour and ride: grassy runs or meadows, mixed, rocky, glacier. */
   ground: Ground;
+  /** The sides you ride there, by which way they face: each gets its own snowpack, and a day is scored on its best side. */
+  exposure: Exposure[];
   webcams: string[];
   /** Fields still to be checked against a primary source. */
   verify?: string[];
@@ -46,7 +51,7 @@ export interface Catalogue {
 /** Every field of a spot, checked against the schema's properties in the tests. */
 export const SPOT_FIELDS = [
   'id', 'name', 'country', 'range', 'lat', 'lon', 'topElevationM', 'baseElevationM',
-  'lifts', 'avalanche', 'dogs', 'ground', 'webcams', 'verify',
+  'lifts', 'avalanche', 'dogs', 'ground', 'exposure', 'webcams', 'verify',
 ] as const satisfies readonly (keyof Spot)[];
 
 // Compile-time check the other way round: a field added to `Spot` but not to the list fails here.
@@ -66,6 +71,9 @@ export function catalogueProblems(catalogue: Catalogue): string[] {
     }
     if (spot.avalanche && !spot.avalanche.region.startsWith(spot.avalanche.feed)) {
       problems.push(`${spot.id}: avalanche region ${spot.avalanche.region} is not in feed ${spot.avalanche.feed}`);
+    }
+    if (spot.exposure.includes('flat') && spot.exposure.length > 1) {
+      problems.push(`${spot.id}: exposure "flat" can't be combined with sides`);
     }
     for (const field of spot.verify ?? []) {
       // Own fields only: `in` would also accept inherited names like "toString".

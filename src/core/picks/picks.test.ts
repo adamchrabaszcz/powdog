@@ -3,7 +3,7 @@ import catalogueJson from '../../../config/spots.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
 import { type Score, type ScoringSettings, localise, DEFAULT_SCORING, snowSpreadMm } from '../scoring/index.ts';
-import type { Catalogue } from '../spots.ts';
+import type { Catalogue, Spot } from '../spots.ts';
 import {
   PICKS_MODELS,
   PICKS_PAST_DAYS,
@@ -50,9 +50,9 @@ describe('spotDays on real data', () => {
   const dates = forecastDates(localise(praded.times, DEFAULT_SCORING), NOW, 3);
   const days = spotDays(two.find((s) => s.id === 'praded')!, praded, dates);
 
-  it('covers today and the next two days', () => {
+  it('covers today and the next two days, once per side Praděd is ridden on (#68)', () => {
     expect(dates).toEqual(['2026-11-28', '2026-11-29', '2026-11-30']);
-    expect(days.map((d) => d.date)).toEqual(dates);
+    expect(days.map((d) => `${d.date} ${d.side?.exposure}`)).toEqual(dates.flatMap((date) => [`${date} NE`, `${date} S`]));
   });
 
   it('gives day 1 a real confidence spread, thanks to the past days (#37 review)', () => {
@@ -203,6 +203,57 @@ describe('snow water (#46)', () => {
     const ranked = picks(grassyPair, synthetic, { now: NOW, days: 2, top: 3, problems: [] }).ranked.splitboard['2026-11-29']!;
     expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'szrenica']);
     expect(ranked.some((x) => x.excluded)).toBe(false);
+  });
+});
+
+describe('picks with slope exposure on made-up weather (#68)', () => {
+  // The same weather at both spots: a cold night of snow into Sunday, then a clear Sunday at −2 °C.
+  // Facing south, Sunday's sun crusts the new snow; facing north it stays powder for Monday.
+  const hrs = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
+  const storm = (h: number) => h >= 3 * 24 + 18 && h < 4 * 24 + 6; // 28 Nov 18:00Z – 29 Nov 06:00Z
+  const w = {
+    snowfall: hrs.map((_, h) => (storm(h) ? 1 : 0)),
+    snowfall_water_equivalent: hrs.map((_, h) => (storm(h) ? 1.2 : 0)),
+    rain: hrs.map(() => 0),
+    temperature_2m: hrs.map((_, h) => (storm(h) ? -8 : -2)),
+    wind_speed_10m: hrs.map(() => 5),
+    wind_gusts_10m: hrs.map(() => 10),
+    cloud_cover: hrs.map((_, h) => (storm(h) ? 100 : 0)),
+  };
+  const values = { ecmwf_ifs025: w, gfs_seamless: w, icon_d2: w };
+  const synthetic: SpotSeries[] = [
+    { id: 'praded', times: hrs, values },
+    { id: 'szrenica', times: hrs, values },
+  ];
+  const facing = (praded: Spot['exposure'], szrenica: Spot['exposure']) =>
+    grassyPair.map((s) => ({ ...s, exposure: s.id === 'praded' ? praded : szrenica }));
+  const monday = (sp: Spot[]) => picks(sp, synthetic, { now: NOW, days: 3, top: 3, problems: [] }).ranked.splitboard['2026-11-30']!;
+
+  it('on flat slopes the two score the same', () => {
+    const [a, b] = monday(facing(['flat'], ['flat']));
+    expect(a!.score).toBe(b!.score);
+  });
+
+  it('north-facing Szrenica moves above south-facing Praděd, and the reasons say why', () => {
+    const ranked = monday(facing(['S'], ['N']));
+    expect(ranked.map((x) => x.spotId)).toEqual(['szrenica', 'praded']);
+    expect(ranked[0]!.score).toBeGreaterThan(ranked[1]!.score);
+    // Flat slopes keep their powder at −2 °C too, so the north side has nothing different to say.
+    expect(ranked[0]!.reasons.some((r) => r.includes(' side'))).toBe(false);
+    // Right after the safety notes, before the snow numbers.
+    expect(ranked[1]!.reasons[ranked[1]!.notes]).toBe('south side: sun crust (flat slopes: powder)');
+    expect(ranked[1]!.reasons).toContain('surface: crust');
+  });
+
+  it('a spot with both sides is scored once, on its better side, and says which', () => {
+    const ranked = monday(facing(['S', 'N'], ['flat']));
+    expect(ranked.filter((x) => x.spotId === 'praded')).toHaveLength(1);
+    const praded = ranked.find((x) => x.spotId === 'praded')!;
+    expect(praded.reasons[praded.notes]).toBe('north side');
+    // The south side's crust doesn't pull it down: the score is the north side's alone.
+    const northOnly = monday(facing(['N'], ['flat'])).find((x) => x.spotId === 'praded')!;
+    expect(praded.score).toBe(northOnly.score);
+    expect(praded.reasons).not.toContain('surface: crust');
   });
 });
 
