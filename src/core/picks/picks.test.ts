@@ -29,7 +29,8 @@ const { spots } = catalogueJson as Catalogue;
 const two = spots.filter((s) => s.id === 'praded' || s.id === 'kasprowy-wierch');
 // Two grassy spots for the made-up weather below, so what's under the snow (#41) doesn't decide the ranking.
 const grassyPair = spots.filter((s) => s.id === 'praded' || s.id === 'szrenica');
-const query: ForecastQuery = { ...picksQuery(two), pastDays: 5 };
+// Recorded with the models of the time (before #104: ECMWF at 0.25°, no DMI), so it's read with those.
+const query: ForecastQuery = { ...picksQuery(two), pastDays: 5, models: ['ecmwf_ifs025', 'gfs_seamless', 'icon_d2'] };
 const { series, problems, coverage } = parseForecast(fixture, query);
 const NOW = '2026-11-28T11:00:00Z';
 
@@ -90,6 +91,19 @@ describe('modelDepthsCm (#40)', () => {
 
   it('asks for snow depth in the one picks request', () => {
     expect(PICKS_VARIABLES).toContain('snow_depth');
+  });
+
+  it('leaves DMI out of the depth check: it has no snow depth (#104)', () => {
+    const s: SpotSeries = {
+      id: 'x',
+      times: ['2026-12-05T06:00Z'],
+      values: { ecmwf_ifs: { snow_depth: [0.2] }, gfs_seamless: { snow_depth: [0.05] }, dmi_harmonie_arome_europe: { snow_depth: [null] } },
+    };
+    expect(modelDepthsCm(s, 0)).toEqual([20, 5]);
+  });
+
+  it('asks for ECMWF at 9 km and DMI, not ECMWF at 0.25° (#104)', () => {
+    expect(PICKS_MODELS).toEqual(['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'dmi_harmonie_arome_europe']);
   });
 });
 

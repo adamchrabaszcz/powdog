@@ -4,6 +4,7 @@
 - Date: 2026-11-27
 - Changed: 2026-11-30, for now past weather comes in the same request as the forecast on every run (once a day is #74, needed before the catalogue grows); the lean row keeps each model's snow depth instead of freezing level, which ECMWF doesn't have (#76)
 - Changed: 2026-12-01, the snowpack is rebuilt once per side a spot is ridden on (`exposure` in the catalogue), with the sun on that side warming the surface, from the sun's position and the cloud cover already fetched; no new data (#68)
+- Changed: 2026-12-01, history rows are keyed by model name, so rows from before #104 say `ecmwf_ifs025` (ECMWF at 0.25°) and later ones `ecmwf_ifs` (9 km) and `dmi_harmonie_arome_europe`. Old rows are never relabelled: they record what the 25 km run forecast; checks treat the two ECMWF runs as different models (#101, #105)
 
 ## Context
 Whether new snow is good depends on the base under it: cold or melted, crusted, wind-packed. Keeping a running snowpack state between runs would make every run depend on the last. Learning from forecasts later needs the forecasts as they were at the time.

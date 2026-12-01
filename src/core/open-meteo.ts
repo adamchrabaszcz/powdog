@@ -5,14 +5,25 @@
 // `problems`, so scoring can say "no data" instead of reading it as zero. A model's known gaps
 // (outside its area, before and after its range) are listed once in `coverage` instead (#98).
 
-import { type Coverage, type ExpectedGaps, modelCoverage } from './coverage.ts';
+import { type Coverage, type ExpectedGaps, modelGaps } from './coverage.ts';
 
 export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 export const ENSEMBLE_URL = 'https://ensemble-api.open-meteo.com/v1/ensemble';
 
-export type Model = 'ecmwf_ifs025' | 'gfs_seamless' | 'icon_d2';
+/**
+ * The models powdog has asked Open-Meteo for. `ecmwf_ifs025` (ECMWF at 0.25°, ~25 km) was replaced by
+ * `ecmwf_ifs` (~9 km) in #104; it stays here so history rows and recorded responses from before still
+ * read, and is never relabelled as the 9 km run.
+ */
+export type Model = 'ecmwf_ifs' | 'ecmwf_ifs025' | 'gfs_seamless' | 'icon_d2' | 'dmi_harmonie_arome_europe';
 /** How a model is named in what riders read. */
-export const MODEL_LABELS: Record<Model, string> = { ecmwf_ifs025: 'ECMWF', gfs_seamless: 'GFS', icon_d2: 'ICON-D2' };
+export const MODEL_LABELS: Record<Model, string> = {
+  ecmwf_ifs: 'ECMWF',
+  ecmwf_ifs025: 'ECMWF 0.25°',
+  gfs_seamless: 'GFS',
+  icon_d2: 'ICON-D2',
+  dmi_harmonie_arome_europe: 'DMI HARMONIE',
+};
 
 /** Hourly variables powdog uses, in the units Open-Meteo returns. The parser passes values through unchanged. */
 export type Variable =
@@ -208,11 +219,11 @@ export function parseForecast(json: unknown, q: ForecastQuery, opts: { now?: str
       // A series of the wrong length is a broken response, never coverage: all its gaps stay problems.
       const broken = columns.some(([, c]) => c.mismatch);
       const byVar = Object.fromEntries(columns.map(([v, c]) => [v, c.absent ? null : c.values]));
-      const known = broken ? null : modelCoverage(loc.id, model, byVar, times, opts);
-      if (known) coverage.push(known);
-      for (const [, c] of columns) {
+      const known = broken ? { coverage: [], explained: [] } : modelGaps(loc.id, model, byVar, times, opts);
+      coverage.push(...known.coverage);
+      for (const [variable, c] of columns) {
         if (c.mismatch) problems.push(c.mismatch);
-        if (c.gaps && !known) problems.push(c.gaps);
+        if (c.gaps && !known.explained.includes(variable)) problems.push(c.gaps);
       }
       values[model] = Object.fromEntries(columns.map(([v, c]) => [v, c.values]));
     }

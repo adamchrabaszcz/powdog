@@ -20,16 +20,22 @@ export interface ExpectedGap {
   pastStartsWithinDays?: number;
   /** Its forecast may end early: the last hour with data is this many hours after the run. */
   forecastEndsHours?: { min: number; max: number };
+  /** Variables the model never has, anywhere: their absence is coverage, not a problem. */
+  neverHas?: Variable[];
 }
 export type ExpectedGaps = Partial<Record<Model, ExpectedGap>>;
 
 /** The known gaps per model (config/models.json); a model not listed is expected to have every hour everywhere. */
 export const EXPECTED_GAPS = (modelsJson as { expectedGaps: ExpectedGaps }).expectedGaps;
 
-/** One spot's coverage by one model: none at all (outside its area), or data only between two hours. */
+/**
+ * One spot's coverage by one model: none at all (outside its area), data only between two hours, or
+ * variables the model never has (DMI HARMONIE has no snow depth, #104).
+ */
 export type Coverage =
   | { spotId: string; model: Model; kind: 'area' }
-  | { spotId: string; model: Model; kind: 'range'; from: string; to: string };
+  | { spotId: string; model: Model; kind: 'range'; from: string; to: string }
+  | { spotId: string; model: Model; kind: 'variables'; variables: Variable[] };
 
 /**
  * Whether one model's gaps at one spot are known coverage; null when they're a real problem (or there
@@ -73,6 +79,28 @@ export function modelCoverage(
   return { spotId, model, kind: 'range', from: times[first]!, to: times[last]! };
 }
 
+/**
+ * All of one model's known gaps at one spot, and which variables they explain (no problem is reported
+ * for those): the variables it never has, when they're absent; then `modelCoverage` for the rest.
+ */
+export function modelGaps(
+  spotId: string,
+  model: Model,
+  byVar: Partial<Record<Variable, Values | null>>,
+  times: string[],
+  opts: { now?: string; expected?: ExpectedGaps } = {},
+): { coverage: Coverage[]; explained: Variable[] } {
+  const never = ((opts.expected ?? EXPECTED_GAPS)[model]?.neverHas ?? []).filter((v) => {
+    const values = byVar[v];
+    return values !== undefined && (values === null || values.every((x) => x === null));
+  });
+  const rest = Object.fromEntries(Object.entries(byVar).filter(([v]) => !never.includes(v as Variable))) as typeof byVar;
+  const main = modelCoverage(spotId, model, rest, times, opts);
+  const coverage: Coverage[] = never.length ? [{ spotId, model, kind: 'variables', variables: never }] : [];
+  if (main) coverage.push(main);
+  return { coverage, explained: [...never, ...(main ? (Object.keys(rest) as Variable[]) : [])] };
+}
+
 /** Whether a model's data starts no more than `withinDays` after the first hour asked for. */
 function startsAsExpected(asked: string, firstHour: string, withinDays: number | undefined): boolean {
   if (withinDays === undefined) return false;
@@ -94,6 +122,9 @@ const when = (iso: string, timeZone: string) =>
 
 const place = (timeZone: string) => timeZone.split('/').pop()!.replace(/_/g, ' ');
 
+/** "snow depth" from `snow_depth`, "wind speed" from `wind_speed_10m`. */
+const words = (v: Variable) => v.replace(/_\d+m$/, '').replace(/_/g, ' ');
+
 /**
  * One line per known gap: a model that doesn't cover some spots (named), or a model's range shared by
  * several spots (counted). Each says what's used instead. Times in `timeZone` (shown Europe/Warsaw).
@@ -101,15 +132,17 @@ const place = (timeZone: string) => timeZone.split('/').pop()!.replace(/_/g, ' '
 export function coverageLines(coverage: Coverage[], names: Record<string, string>, timeZone: string): string[] {
   const groups = new Map<string, { first: Coverage; spots: string[] }>();
   for (const c of coverage) {
-    const key = c.kind === 'area' ? `${c.model}|area` : `${c.model}|range|${c.from}|${c.to}`;
+    const key =
+      c.kind === 'area' ? `${c.model}|area` : c.kind === 'range' ? `${c.model}|range|${c.from}|${c.to}` : `${c.model}|variables|${c.variables.join(',')}`;
     const group = groups.get(key) ?? { first: c, spots: [] };
     group.spots.push(names[c.spotId] ?? c.spotId);
     groups.set(key, group);
   }
   return [...groups.values()].map(({ first: c, spots }) => {
     const model = MODEL_LABELS[c.model];
-    if (c.kind === 'area') return `${model} doesn't cover ${spots.join(', ')} (outside its area); the other models are used there`;
     const count = spots.length === 1 ? spots[0] : `${spots.length} spots`;
+    if (c.kind === 'area') return `${model} doesn't cover ${spots.join(', ')} (outside its area); the other models are used there`;
+    if (c.kind === 'variables') return `${model} has no ${c.variables.map(words).join(', ')} (${count}); the other models' are used`;
     return `${model} has data from ${when(c.from, timeZone)} to ${when(c.to, timeZone)} (${place(timeZone)} time) for ${count}; outside that the other models are used`;
   });
 }

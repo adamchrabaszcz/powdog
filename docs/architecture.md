@@ -10,7 +10,7 @@ Keep this to what a newcomer needs before changing something: the parts, where e
 Worker cron, 4× a day ─► starts the collect workflow on GitHub Actions (ADR 0013)
 GitHub Actions ─► collect()   (+ once a day: past weather and ensemble)
                              │  the same core as `npm run picks`; no personal data, no Cloudflare token (ADR 0012)
-                             ├─ Open-Meteo: forecast, ensemble, past weather, pressure levels (batched, summit elevation)
+                             ├─ Open-Meteo: forecast from ECMWF (9 km), GFS, ICON-D2 and DMI HARMONIE (~2 km), ensemble, past weather, pressure levels (batched, summit elevation)
                              ├─ EAWS feed: avalanche danger per region, with each bulletin's validity
                              ├─ core: snowpack model, front detection, shared scoring per riding mode
                              └─ one signed POST ─► Worker /api/ingest (outside Access)

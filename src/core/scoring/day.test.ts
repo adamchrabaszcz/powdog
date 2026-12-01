@@ -53,11 +53,29 @@ describe('blend', () => {
     expect(blend(praded, 'snowfall', ICON_2X)[0]).toBeCloseTo((0.49 + 0.42 + 2 * 0.28) / 4, 5);
   });
 
-  it('weighs ICON-D2 twice for snow water and rain by default, everything else equally (#39)', () => {
-    expect(modelWeight('icon_d2', 'snowfall_water_equivalent', DEFAULT_SCORING)).toBe(2);
-    expect(modelWeight('icon_d2', 'rain', DEFAULT_SCORING)).toBe(2);
-    expect(modelWeight('ecmwf_ifs025', 'snowfall_water_equivalent', DEFAULT_SCORING)).toBe(1);
-    expect(modelWeight('icon_d2', 'temperature_2m', DEFAULT_SCORING)).toBe(1);
+  it('weighs the high-resolution models (ICON-D2, DMI) twice for snow water and rain by default, everything else equally (#39, #104)', () => {
+    for (const m of ['icon_d2', 'dmi_harmonie_arome_europe'] as const) {
+      expect(modelWeight(m, 'snowfall_water_equivalent', DEFAULT_SCORING)).toBe(2);
+      expect(modelWeight(m, 'rain', DEFAULT_SCORING)).toBe(2);
+      expect(modelWeight(m, 'temperature_2m', DEFAULT_SCORING)).toBe(1);
+    }
+    expect(modelWeight('ecmwf_ifs', 'snowfall_water_equivalent', DEFAULT_SCORING)).toBe(1);
+    expect(modelWeight('gfs_seamless', 'snowfall_water_equivalent', DEFAULT_SCORING)).toBe(1);
+  });
+
+  it('blends four models, and lets DMI carry the high-resolution weight alone where ICON-D2 is missing (#104)', () => {
+    const swe = (icon: number | null): SpotSeries => ({
+      id: 'kasprowy-wierch',
+      times: ['2026-12-05T06:00Z'],
+      values: {
+        ecmwf_ifs: { snowfall_water_equivalent: [1] },
+        gfs_seamless: { snowfall_water_equivalent: [1] },
+        icon_d2: { snowfall_water_equivalent: [icon] },
+        dmi_harmonie_arome_europe: { snowfall_water_equivalent: [4] },
+      },
+    });
+    expect(blend(swe(4), 'snowfall_water_equivalent', DEFAULT_SCORING)[0]).toBeCloseTo((1 + 1 + 2 * 4 + 2 * 4) / 6, 5); // 3 mm
+    expect(blend(swe(null), 'snowfall_water_equivalent', DEFAULT_SCORING)[0]).toBeCloseTo((1 + 1 + 2 * 4) / 4, 5); // 2.5 mm, not 2
   });
 
   it('keeps equal weights for a variable the settings leave out', () => {

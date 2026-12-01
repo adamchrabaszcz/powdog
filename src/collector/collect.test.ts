@@ -34,7 +34,8 @@ describe('collect', () => {
     expect(run.history.map((r) => r.spotId).sort()).toEqual(['kasprowy-wierch', 'praded']);
     const row = await unpack(run.history[0]!.gz);
     expect(row).toMatchObject({ v: 1, from: '2026-11-28T00:00Z', hours: 72 });
-    expect(Object.keys(row.values)).toEqual(['ecmwf_ifs025', 'gfs_seamless', 'icon_d2']);
+    // Every model asked for (#104), whatever the recorded response has.
+    expect(Object.keys(row.values)).toEqual(['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'dmi_harmonie_arome_europe']);
     // New snow per spot and forecast day, for the snowfall heads-up (#84).
     expect(Object.keys(run.snow!).sort()).toEqual(['kasprowy-wierch', 'praded']);
     expect(Object.keys(run.snow!.praded!)).toEqual(['2026-11-28', '2026-11-29', '2026-11-30']);
