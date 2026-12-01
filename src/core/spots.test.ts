@@ -29,6 +29,24 @@ describe('config/spots.json', () => {
   });
 });
 
+describe('exposures the owner confirmed (#92)', () => {
+  // Checked on 1 Dec 2026 against the ski runs and the owner's own tours; a new spot starts in verify again.
+  const confirmed: Record<string, string[]> = {
+    szrenica: ['N'], 'sniezka-lomniczka': ['N'], 'spindleruv-mlyn': ['N', 'SE'], 'pec-pod-snezkou': ['N'], praded: ['NE', 'S'],
+    'cervenohorske-sedlo': ['N'], ramzova: ['N'], 'czarna-gora': ['NE'], snieznik: ['N'], pilsko: ['NE'], skrzyczne: ['N', 'W'],
+    'kasprowy-wierch': ['N'], 'hala-gasienicowa': ['N'], 'jasna-chopok': ['N', 'S'], krippenstein: ['NE', 'S'], kitzsteinhorn: ['E'],
+    'stubai-glacier': ['NE'], hintertux: ['N'],
+  };
+
+  it('keeps the confirmed sides, no longer marked to verify', () => {
+    for (const [id, exposure] of Object.entries(confirmed)) {
+      const s = catalogue.spots.find((x) => x.id === id)!;
+      expect(s.exposure, id).toEqual(exposure);
+      expect(s.verify ?? [], id).not.toContain('exposure');
+    }
+  });
+});
+
 describe('one source of truth: the TypeScript lists match the schema', () => {
   const spotSchema = schema.$defs.spot;
   it('has the same fields', () => {

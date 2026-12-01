@@ -16,7 +16,7 @@
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams", "exposure"]
+      "verify": ["avalanche", "dogs", "webcams"]
     },
     {
       "id": "sniezka-lomniczka",
@@ -33,7 +33,7 @@
       "ground": "rocky",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams", "exposure"]
+      "verify": ["avalanche", "dogs", "webcams"]
     },
     {
       "id": "spindleruv-mlyn",
@@ -50,7 +50,7 @@
       "ground": "grassy",
       "exposure": ["N", "SE"],
       "webcams": [],
-      "verify": ["dogs", "webcams", "exposure"]
+      "verify": ["dogs", "webcams"]
     },
     {
       "id": "pec-pod-snezkou",
@@ -67,7 +67,7 @@
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["topElevationM", "dogs", "webcams", "exposure"]
+      "verify": ["topElevationM", "dogs", "webcams"]
     },
     {
       "id": "praded",
@@ -84,7 +84,7 @@
       "ground": "grassy",
       "exposure": ["NE", "S"],
       "webcams": [],
-      "verify": ["dogs", "webcams", "exposure"]
+      "verify": ["dogs", "webcams"]
     },
     {
       "id": "cervenohorske-sedlo",
@@ -101,7 +101,7 @@
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["topElevationM", "dogs", "webcams", "exposure"]
+      "verify": ["topElevationM", "dogs", "webcams"]
     },
     {
       "id": "ramzova",
@@ -118,7 +118,7 @@
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["dogs", "webcams", "exposure"]
+      "verify": ["dogs", "webcams"]
     },
     {
       "id": "czarna-gora",
@@ -135,7 +135,7 @@
       "ground": "grassy",
       "exposure": ["NE"],
       "webcams": [],
-      "verify": ["dogs", "webcams", "exposure"]
+      "verify": ["dogs", "webcams"]
     },
     {
       "id": "snieznik",
@@ -152,7 +152,7 @@
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["dogs", "webcams", "exposure"]
+      "verify": ["dogs", "webcams"]
     },
     {
       "id": "pilsko",
@@ -169,7 +169,7 @@
       "ground": "grassy",
       "exposure": ["NE"],
       "webcams": [],
-      "verify": ["dogs", "webcams", "exposure"]
+      "verify": ["dogs", "webcams"]
     },
     {
       "id": "skrzyczne",
@@ -186,7 +186,7 @@
       "ground": "grassy",
       "exposure": ["N", "W"],
       "webcams": [],
-      "verify": ["dogs", "webcams", "exposure"]
+      "verify": ["dogs", "webcams"]
     },
     {
       "id": "kasprowy-wierch",
@@ -203,7 +203,7 @@
       "ground": "rocky",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["webcams", "exposure"]
+      "verify": ["webcams"]
     },
     {
       "id": "hala-gasienicowa",
@@ -220,7 +220,7 @@
       "ground": "rocky",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["topElevationM", "webcams", "exposure"]
+      "verify": ["topElevationM", "webcams"]
     },
     {
       "id": "jasna-chopok",
@@ -237,7 +237,7 @@
       "ground": "mixed",
       "exposure": ["N", "S"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams", "exposure"]
+      "verify": ["avalanche", "dogs", "webcams"]
     },
     {
       "id": "krippenstein",
@@ -254,7 +254,7 @@
       "ground": "rocky",
       "exposure": ["NE", "S"],
       "webcams": [],
-      "verify": ["dogs", "webcams", "exposure"]
+      "verify": ["dogs", "webcams"]
     },
     {
       "id": "kitzsteinhorn",
@@ -271,7 +271,7 @@
       "ground": "glacier",
       "exposure": ["E"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams", "exposure"]
+      "verify": ["avalanche", "dogs", "webcams"]
     },
     {
       "id": "stubai-glacier",
@@ -288,7 +288,7 @@
       "ground": "glacier",
       "exposure": ["NE"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams", "exposure"]
+      "verify": ["avalanche", "dogs", "webcams"]
     },
     {
       "id": "hintertux",
@@ -305,7 +305,7 @@
       "ground": "glacier",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams", "exposure"]
+      "verify": ["avalanche", "dogs", "webcams"]
     }
   ]
 }
