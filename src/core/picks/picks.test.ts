@@ -29,7 +29,8 @@ const { spots } = catalogueJson as Catalogue;
 const two = spots.filter((s) => s.id === 'praded' || s.id === 'kasprowy-wierch');
 // Two grassy spots for the made-up weather below, so what's under the snow (#41) doesn't decide the ranking.
 const grassyPair = spots.filter((s) => s.id === 'praded' || s.id === 'szrenica');
-const query: ForecastQuery = { ...picksQuery(two), pastDays: 5 };
+// Recorded with the models of the time (before #104: ECMWF at 0.25°, no DMI), so it's read with those.
+const query: ForecastQuery = { ...picksQuery(two), pastDays: 5, models: ['ecmwf_ifs025', 'gfs_seamless', 'icon_d2'] };
 const { series, problems, coverage } = parseForecast(fixture, query);
 const NOW = '2026-11-28T11:00:00Z';
 
@@ -90,6 +91,19 @@ describe('modelDepthsCm (#40)', () => {
 
   it('asks for snow depth in the one picks request', () => {
     expect(PICKS_VARIABLES).toContain('snow_depth');
+  });
+
+  it('leaves DMI out of the depth check: it has no snow depth (#104)', () => {
+    const s: SpotSeries = {
+      id: 'x',
+      times: ['2026-12-05T06:00Z'],
+      values: { ecmwf_ifs: { snow_depth: [0.2] }, gfs_seamless: { snow_depth: [0.05] }, dmi_harmonie_arome_europe: { snow_depth: [null] } },
+    };
+    expect(modelDepthsCm(s, 0)).toEqual([20, 5]);
+  });
+
+  it('asks for ECMWF at 9 km and DMI, not ECMWF at 0.25° (#104)', () => {
+    expect(PICKS_MODELS).toEqual(['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'dmi_harmonie_arome_europe']);
   });
 });
 
@@ -203,6 +217,46 @@ describe('snow water (#46)', () => {
     const ranked = picks(grassyPair, synthetic, { now: NOW, days: 2, top: 3, problems: [] }).ranked.splitboard['2026-11-29']!;
     expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'szrenica']);
     expect(ranked.some((x) => x.excluded)).toBe(false);
+  });
+});
+
+describe('picks with DMI where ICON-D2 is missing, on made-up weather (#104)', () => {
+  // The same overnight storm into Sunday at both spots, under full cloud; only the snow water differs.
+  // ICON-D2 has nothing (as in the Beskids and Tatras), so DMI is the only high-resolution model.
+  // 12 hours of snow water, below where more new snow stops adding score. Praděd: the global models
+  // 0.4 mm/h, DMI 2.0. Szrenica: the global models 1.4, DMI 0.6. Equal weights: Praděd 11.2 mm,
+  // Szrenica 13.6. DMI at 2×: Praděd 14.4 mm, Szrenica 12.0.
+  const hrs = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
+  const storm = (h: number) => h >= 3 * 24 + 18 && h < 4 * 24 + 6; // 28 Nov 18:00Z – 29 Nov 06:00Z
+  const flat = (x: number | null) => hrs.map(() => x);
+  const model = (mmPerHour: number) => ({
+    snowfall_water_equivalent: hrs.map((_, h) => (storm(h) ? mmPerHour : 0)),
+    rain: flat(0),
+    temperature_2m: flat(-8),
+    wind_speed_10m: flat(5),
+    wind_gusts_10m: flat(10),
+    cloud_cover: flat(100),
+  });
+  const values = (global: number, dmi: number) => ({
+    ecmwf_ifs: model(global),
+    gfs_seamless: model(global),
+    icon_d2: { snowfall_water_equivalent: flat(null), rain: flat(null) },
+    dmi_harmonie_arome_europe: model(dmi),
+  });
+  const synthetic: SpotSeries[] = [
+    { id: 'praded', times: hrs, values: values(0.4, 2.0) },
+    { id: 'szrenica', times: hrs, values: values(1.4, 0.6) },
+  ];
+  const sunday = (s: typeof DEFAULT_SCORING) => picks(grassyPair, synthetic, { now: NOW, days: 2, top: 3, problems: [] }, s).ranked.splitboard['2026-11-29']!;
+
+  it('with every model equal, Szrenica leads: more snow from the global models', () => {
+    expect(sunday({ ...DEFAULT_SCORING, modelWeights: {} }).map((x) => x.spotId)).toEqual(['szrenica', 'praded']);
+  });
+
+  it('with DMI at 2×, as by default, Praděd leads: the high-resolution model sees more snow there', () => {
+    const ranked = sunday(DEFAULT_SCORING);
+    expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'szrenica']);
+    expect(ranked[0]!.score).toBeGreaterThan(ranked[1]!.score);
   });
 });
 

@@ -46,7 +46,9 @@ const isCoverage = (v: unknown) =>
       isObject(c) &&
       typeof c.spotId === 'string' &&
       typeof c.model === 'string' &&
-      (c.kind === 'area' || (c.kind === 'range' && typeof c.from === 'string' && typeof c.to === 'string')),
+      (c.kind === 'area' ||
+        (c.kind === 'range' && typeof c.from === 'string' && typeof c.to === 'string') ||
+        (c.kind === 'variables' && isStrings(c.variables))),
   );
 
 /** The run, or what's wrong with it: the first problem found, worded for the collector's log. */

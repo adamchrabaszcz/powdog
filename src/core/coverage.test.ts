@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import catalogue from '../../config/spots.json' with { type: 'json' };
-import { type Coverage, EXPECTED_GAPS, type ExpectedGaps, coverageLines, modelCoverage } from './coverage.ts';
+import { type Coverage, EXPECTED_GAPS, type ExpectedGaps, coverageLines, modelCoverage, modelGaps } from './coverage.ts';
 import { MODEL_LABELS } from './open-meteo.ts';
 
 // Known model gaps, once and explained (#98); only what config/models.json lists (#103 review).
@@ -53,6 +53,30 @@ describe('modelCoverage', () => {
   });
 });
 
+describe('modelGaps: variables a model never has (#104)', () => {
+  const dmi: ExpectedGaps = { dmi_harmonie_arome_europe: { notAt: [], neverHas: ['snow_depth'] } };
+
+  it('records the missing variable once as coverage, and no problem for it', () => {
+    const r = modelGaps('praded', 'dmi_harmonie_arome_europe', { snowfall: [1, 2, 3], snow_depth: null }, times, { ...opts, expected: dmi });
+    expect(r.coverage).toEqual([{ spotId: 'praded', model: 'dmi_harmonie_arome_europe', kind: 'variables', variables: ['snow_depth'] }]);
+    expect(r.explained).toEqual(['snow_depth']);
+  });
+
+  it('still judges the other variables: a gap in them stays a problem', () => {
+    const r = modelGaps('praded', 'dmi_harmonie_arome_europe', { snowfall: [1, null, 3], snow_depth: null }, times, { ...opts, expected: dmi });
+    expect(r.explained).toEqual(['snow_depth']);
+  });
+
+  it('says nothing when the variable is there after all', () => {
+    expect(modelGaps('praded', 'dmi_harmonie_arome_europe', { snowfall: [1, 2, 3], snow_depth: [0.1, 0.1, 0.1] }, times, { ...opts, expected: dmi }).coverage).toEqual([]);
+  });
+
+  it('words it once for every spot', () => {
+    const c = (spotId: string): Coverage => ({ spotId, model: 'dmi_harmonie_arome_europe', kind: 'variables', variables: ['snow_depth'] });
+    expect(coverageLines([c('praded'), c('szrenica')], names, 'Europe/Warsaw')).toEqual(["DMI HARMONIE has no snow depth (2 spots); the other models' are used"]);
+  });
+});
+
 describe('config/models.json', () => {
   const ids = new Set((catalogue as { spots: { id: string }[] }).spots.map((s) => s.id));
 
@@ -64,8 +88,10 @@ describe('config/models.json', () => {
     }
   });
 
-  it('expects gaps only from ICON-D2, the regional short-range model; the global ones must have every hour', () => {
-    expect(Object.keys(EXPECTED_GAPS)).toEqual(['icon_d2']);
+  it('expects gaps only from the high-resolution short-range models; the global ones must have every hour', () => {
+    expect(Object.keys(EXPECTED_GAPS)).toEqual(['icon_d2', 'dmi_harmonie_arome_europe']);
+    expect(EXPECTED_GAPS.ecmwf_ifs).toBeUndefined();
+    expect(EXPECTED_GAPS.gfs_seamless).toBeUndefined();
   });
 });
 
@@ -94,5 +120,13 @@ describe('coverageLines', () => {
 
   it('is empty when there is nothing to say', () => {
     expect(coverageLines([], names, 'Europe/Warsaw')).toEqual([]);
+  });
+
+  it('leaves out a kind or model it doesn’t know, never guessing a range: a newer Worker, an older menu bar (#108 review)', () => {
+    const future = [{ spotId: 'praded', model: 'icon_d2', kind: 'someday', what: 'new' }, area('pilsko')] as unknown as Coverage[];
+    expect(() => coverageLines(future, names, 'Europe/Warsaw')).not.toThrow();
+    expect(coverageLines(future, names, 'Europe/Warsaw')).toEqual([expect.stringMatching(/^ICON-D2 doesn't cover Pilsko/)]);
+    const newModel = [{ spotId: 'pilsko', model: 'next_model', kind: 'area' }] as unknown as Coverage[];
+    expect(coverageLines(newModel, names, 'Europe/Warsaw')).toEqual(["next_model doesn't cover Pilsko (outside its area); the other models are used there"]);
   });
 });

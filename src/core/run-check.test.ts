@@ -86,6 +86,8 @@ describe('checkRun', () => {
     const area = { spotId: 'a', model: 'icon_d2', kind: 'area' };
     const range = { spotId: 'a', model: 'icon_d2', kind: 'range', from: '2026-10-05T07:00Z', to: '2026-12-03T19:00Z' };
     expect(problem((r) => (r.coverage = [area, range]))).toBeNull();
+    expect(problem((r) => (r.coverage = [{ spotId: 'a', model: 'dmi_harmonie_arome_europe', kind: 'variables', variables: ['snow_depth'] }]))).toBeNull();
+    expect(problem((r) => (r.coverage = [{ spotId: 'a', model: 'dmi_harmonie_arome_europe', kind: 'variables', variables: 'snow_depth' }]))).toBe('a broken model coverage list');
     expect(problem((r) => (r.coverage = [{ ...range, to: undefined }]))).toBe('a broken model coverage list');
     expect(problem((r) => (r.coverage = [{ spotId: 'a', model: 'icon_d2', kind: 'somewhere' }]))).toBe('a broken model coverage list');
     expect(problem((r) => (r.coverage = {}))).toBe('a broken model coverage list');

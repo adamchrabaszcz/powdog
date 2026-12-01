@@ -30,7 +30,12 @@ export const PICKS_VARIABLES: Variable[] = [
   'cloud_cover',
   'snow_depth',
 ];
-export const PICKS_MODELS: Model[] = ['ecmwf_ifs025', 'gfs_seamless', 'icon_d2'];
+/**
+ * Two global models and two high-resolution ones (#104): ECMWF at 9 km and GFS everywhere; ICON-D2 (~2 km)
+ * where it reaches, and DMI's HARMONIE-AROME (~2 km) at every spot, the only high-resolution model in
+ * the Beskids and Tatras. Their known gaps are in config/models.json.
+ */
+export const PICKS_MODELS: Model[] = ['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'dmi_harmonie_arome_europe'];
 /**
  * Past days of weather in the request. Confidence needs at least 3 (the 72 h before 08:00 of day 1,
  * #37 review); the snowpack needs as many as there are for a real base. Open-Meteo's forecast API

@@ -1,6 +1,9 @@
 {
   "daytime": { "fromHour": 8, "toHour": 16, "timeZone": "Europe/Warsaw" },
-  "modelWeights": { "snowfall_water_equivalent": { "icon_d2": 2 }, "rain": { "icon_d2": 2 } },
+  "modelWeights": {
+    "snowfall_water_equivalent": { "icon_d2": 2, "dmi_harmonie_arome_europe": 2 },
+    "rain": { "icon_d2": 2, "dmi_harmonie_arome_europe": 2 }
+  },
   "quality": { "light": 1, "medium": 0.7, "heavy": 0.4 },
   "confidence": {
     "highBelowSpreadMm": 7,
