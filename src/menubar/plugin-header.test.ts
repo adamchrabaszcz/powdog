@@ -15,10 +15,11 @@ describe('the plugin header', () => {
     expect(tag('xbar.author.github')).toBe('adamchrabaszcz');
   });
 
-  it('shows the colour logo from main, which is in the repository', () => {
-    const image = tag('xbar.image')!;
-    expect(image).toBe('https://raw.githubusercontent.com/adamchrabaszcz/powdog/main/docs/brand/logo-colour.png');
-    expect(() => readFileSync(new URL('../../docs/brand/logo-colour.png', import.meta.url))).not.toThrow();
+  it('shows the colour logo from main, at an address that changes with the picture (#110)', async () => {
+    // SwiftBar reuses a cached image without checking it again, so the address carries the file's hash.
+    const png = Uint8Array.from(atob(readFileSync(new URL('../../docs/brand/logo-colour.png', import.meta.url)).toString('base64')), (c) => c.charCodeAt(0));
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', png))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    expect(tag('xbar.image')).toBe(`https://raw.githubusercontent.com/adamchrabaszcz/powdog/main/docs/brand/logo-colour.png?v=${hash.slice(0, 8)}`);
   });
 
   it('lists what it needs and links to the README’s menu bar section', () => {

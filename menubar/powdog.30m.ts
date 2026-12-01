@@ -3,7 +3,7 @@
 // <xbar.desc>Where and when the best snow is: powder, splitboard and dog-tour picks from free forecasts, with how sure each one is.</xbar.desc>
 // <xbar.author>Adam Chrabaszcz</xbar.author>
 // <xbar.author.github>adamchrabaszcz</xbar.author.github>
-// <xbar.image>https://raw.githubusercontent.com/adamchrabaszcz/powdog/main/docs/brand/logo-colour.png</xbar.image>
+// <xbar.image>https://raw.githubusercontent.com/adamchrabaszcz/powdog/main/docs/brand/logo-colour.png?v=acdabb60</xbar.image>
 // <xbar.dependencies>node (24),powdog Worker,Cloudflare Access service token in the Keychain</xbar.dependencies>
 // <xbar.abouturl>https://github.com/adamchrabaszcz/powdog#the-menu-bar-macos</xbar.abouturl>
 // <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
@@ -11,6 +11,8 @@
 //
 // The xbar lines fill SwiftBar's About window (#96); the logo is linked from main, as it isn't under the
 // code's licence. No version: a comment can't follow the releases, and a written one would drift.
+// The logo's address ends in the first 8 characters of the PNG's SHA-256 (#110): SwiftBar never
+// revalidates a cached image, so a new picture needs a new address. A test checks it matches the file.
 //
 // The SwiftBar plugin (#25): every 30 minutes, the signed-in owner's picks from the Worker, with the Access
 // service token read from the macOS Keychain (never a file). Only reads and shows: no logic runs on the
