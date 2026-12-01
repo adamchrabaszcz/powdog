@@ -11,7 +11,7 @@ import { ingest } from './ingest.ts';
 import { cloudflareStore } from './store.ts';
 import { setHome } from './users.ts';
 import { watchRuns } from './watch.ts';
-import { sendPickAlerts } from './alerts.ts';
+import { sendPickAlerts, sendSnowAlerts } from './alerts.ts';
 
 export interface Env extends IdentityEnv {
   POWDOG: KVNamespace;
@@ -49,14 +49,19 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       if (route === 'POST /api/ingest') {
         const store = cloudflareStore(env.DB, env.POWDOG, now);
         const { status, body } = await ingest(request, env.INGEST_KEY, store, now());
-        // A new run: each user's pick alerts (#83). A replay or an older run sends nothing. The reply
+        // A new run: each user's snowfall heads-ups (#84), then pick alerts (#83). A replay or an older run
+        // sends nothing. The reply
         // depends only on the store: alerts go out after it where the runtime allows (waitUntil), and a
         // failure there is logged, never turned into a failed collector run.
         if ('result' in body && body.result === 'stored') {
           const alerts = store
             .latest()
-            .then((run) => (run ? sendPickAlerts(env.DB, env.POWDOG, run, now(), fetchFn) : 0))
-            .catch((e: unknown) => console.warn(`pick alerts failed: ${e instanceof Error ? e.message : String(e)}`));
+            .then(async (run) => {
+              if (!run) return;
+              await sendSnowAlerts(env.DB, env.POWDOG, run, now(), fetchFn);
+              await sendPickAlerts(env.DB, env.POWDOG, run, now(), fetchFn);
+            })
+            .catch((e: unknown) => console.warn(`alerts failed: ${e instanceof Error ? e.message : String(e)}`));
           if (ctx) ctx.waitUntil(alerts);
           else await alerts;
         }

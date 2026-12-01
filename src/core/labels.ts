@@ -13,6 +13,16 @@ export const dayLabel = (date: string) => DAY.format(new Date(`${date}T12:00:00Z
 /** Today's date (YYYY-MM-DD) in a time zone: a run's first day is yesterday after midnight until the next run. */
 export const localDate = (now: number, timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(now));
 
+/** A notification title's limit, so it reads on a watch (ADR 0007). */
+export const TITLE_MAX = 40;
+
+/** `before + name + after` within `TITLE_MAX` characters: only the name is cut, with "…". */
+export function fitTitle(before: string, name: string, after: string): string {
+  const room = TITLE_MAX - [...`${before}${after}`].length;
+  const short = [...name].length > room ? `${[...name].slice(0, Math.max(room - 1, 0)).join('')}…` : name;
+  return `${before}${short}${after}`;
+}
+
 /** "Mon 11:17" in a time zone. */
 export const timeLabel = (at: number, timeZone: string) =>
   new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(at));

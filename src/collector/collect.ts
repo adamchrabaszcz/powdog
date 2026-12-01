@@ -4,7 +4,9 @@
 
 import { historyRow } from '../core/history.ts';
 import { forecastUrl, parseForecast } from '../core/open-meteo.ts';
-import { picks, picksQuery } from '../core/picks/index.ts';
+import { forecastDates, picks, picksQuery } from '../core/picks/index.ts';
+import { DEFAULT_SCORING, localise } from '../core/scoring/index.ts';
+import { type SnowSummary, daySnow } from '../core/snowfall.ts';
 import type { Spot } from '../core/spots.ts';
 import type { SharedRun } from '../core/store.ts';
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
@@ -27,7 +29,9 @@ async function gzipBase64(value: unknown): Promise<string> {
  * is sent and the latest good run stays.
  */
 export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[]): Promise<SharedRun> {
-  const query = picksQuery(spots, COLLECT_DAYS);
+  // One day more than scored: Open-Meteo counts its days in UTC, so the evening run (22:17 UTC) would
+  // otherwise miss the last local day, and the snowfall heads-up (#84) needs the lead time.
+  const query = picksQuery(spots, COLLECT_DAYS + 1);
   const res = await fetchFn(forecastUrl(query));
   if (!res.ok) throw new Error(`Open-Meteo: HTTP ${res.status} ${res.statusText}`);
   const { series, problems } = parseForecast(await res.json(), query);
@@ -41,7 +45,13 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[]): 
   const history = await Promise.all(
     series.filter((s) => known.has(s.id)).map(async (s) => ({ spotId: s.id, gz: await gzipBase64(historyRow(s, from)) })),
   );
-  return { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, history };
+  // New snow per spot and forecast day, for the snowfall heads-up (#84).
+  const snow: SnowSummary = {};
+  for (const s of series.filter((x) => known.has(x.id))) {
+    const local = localise(s.times, DEFAULT_SCORING);
+    snow[s.id] = daySnow(s, forecastDates(local, runAt, COLLECT_DAYS), DEFAULT_SCORING, local);
+  }
+  return { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, history, snow };
 }
 
 /** Sends a run, signed with the shared key, to the Worker's `/api/ingest`. */

@@ -1,7 +1,7 @@
 // Pick alerts (#83): after a run, tell a user about a really good pick coming up, once per mode, day and
 // spot. Plain TypeScript, no I/O: the Worker remembers what was sent and sends the messages.
 
-import { MODE_ICON, MODE_TITLE, dayLabel, localDate, timeLabel } from './labels.ts';
+import { MODE_ICON, MODE_TITLE, dayLabel, fitTitle, localDate, timeLabel } from './labels.ts';
 import { DEFAULT_SCORING, MODES, type Score, type ScoringSettings } from './scoring/index.ts';
 import type { LatestView } from './serve.ts';
 
@@ -15,16 +15,10 @@ export interface PickAlert {
   message: string;
 }
 
-const TITLE_MAX = 40;
 /** The first reasons in the message: the avalanche note always first, as everywhere. */
 const REASONS = 3;
 
-function title(icon: string, date: string, name: string, score: number): string {
-  const fixed = `${icon} ${dayLabel(date)}:  ${score}`;
-  const room = TITLE_MAX - [...fixed].length;
-  const short = [...name].length > room ? `${[...name].slice(0, room - 1).join('')}…` : name;
-  return `${icon} ${dayLabel(date)}: ${short} ${score}`;
-}
+const title = (icon: string, date: string, name: string, score: number) => fitTitle(`${icon} ${dayLabel(date)}: `, name, ` ${score}`);
 
 /**
  * New alerts from one user's view of a run: per mode, the best pick of each of the first days at the bar,

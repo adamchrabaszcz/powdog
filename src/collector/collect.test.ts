@@ -35,8 +35,21 @@ describe('collect', () => {
     const row = await unpack(run.history[0]!.gz);
     expect(row).toMatchObject({ v: 1, from: '2026-11-28T00:00Z', hours: 72 });
     expect(Object.keys(row.values)).toEqual(['ecmwf_ifs025', 'gfs_seamless', 'icon_d2']);
+    // New snow per spot and forecast day, for the snowfall heads-up (#84).
+    expect(Object.keys(run.snow!).sort()).toEqual(['kasprowy-wierch', 'praded']);
+    expect(Object.keys(run.snow!.praded!)).toEqual(['2026-11-28', '2026-11-29', '2026-11-30']);
     // Shared: nobody's drive limit is in it.
     expect(JSON.stringify(run.ranking)).not.toMatch(/drive/);
+  });
+
+  it('asks for one forecast day more than it scores: Open-Meteo’s days are UTC, the evening run needs the third local day', async () => {
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify(fixture));
+    }) as unknown as typeof fetch;
+    await collect(fetchFn, new Date('2026-11-28T22:17:00Z'), two);
+    expect(new URL(urls[0]!).searchParams.get('forecast_days')).toBe('4');
   });
 
   it('throws, sending nothing, when the forecast can’t be fetched or no spot has data', async () => {

@@ -2,6 +2,7 @@
 // endpoint and any future cron share one write path. Plain TypeScript, no I/O; adapters live outside core.
 
 import type { Ranking } from './scoring/index.ts';
+import type { SnowSummary } from './snowfall.ts';
 
 /** One lean forecast row for a spot (ADR 0005), gzip-compressed JSON in base64, built by the collector. */
 export interface HistoryRow {
@@ -17,6 +18,8 @@ export interface SharedRun {
   spotNames: Record<string, string>;
   problems: string[];
   history: HistoryRow[];
+  /** New snow per spot and day (#84), for the snowfall heads-up. Optional: runs from before it have none. */
+  snow?: SnowSummary;
 }
 
 /** What the Worker serves: the latest run without its history rows, which only go to D1. */

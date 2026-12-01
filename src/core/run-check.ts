@@ -32,6 +32,12 @@ function isScore(v: unknown, mode: string, date: string): boolean {
   );
 }
 
+const isNumbers = (v: unknown) => isObject(v) && Object.values(v).every((x) => typeof x === 'number');
+/** spot → date → { cm, byModel }: optional, as runs from before #84 have none. */
+const isSnow = (v: unknown) =>
+  isObject(v) &&
+  Object.values(v).every((byDate) => isObject(byDate) && Object.values(byDate).every((d) => isObject(d) && typeof d.cm === 'number' && isNumbers(d.byModel)));
+
 /** The run, or what's wrong with it: the first problem found, worded for the collector's log. */
 export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (!isObject(v)) return { problem: 'not a run' };
@@ -60,5 +66,6 @@ export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   }
   const missing = [...ranked].filter((id) => !rows.has(id));
   if (missing.length) return { problem: `no history row for ${missing.join(', ')}` };
+  if (v.snow !== undefined && !isSnow(v.snow)) return { problem: 'a broken snowfall summary' };
   return { run: v as unknown as SharedRun };
 }
