@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 100 100" role="img" aria-label="powdog">
+  <!-- The menu bar icon for a light menu bar (#94): the head in colour, floppy ears, blue mirror goggles with two glints. -->
+  <defs><clipPath id="lens"><path d="M19 37 L50 32 L81 37 L82 50 L70 58 L66 58 Q50 46 34 58 L30 58 L18 50 Z"/></clipPath></defs>
+  <path d="M24 28 L4 33 L7 68 L19 57 Z M76 28 L96 33 L93 68 L81 57 Z" fill="#a9875b" stroke="#1f2329" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M22 30 L50 21 L78 30 L83 52 L66 74 L50 85 L34 74 L17 52 Z" fill="#dcc08f" stroke="#1f2329" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M19 37 L50 32 L81 37 L82 50 L70 58 L66 58 Q50 46 34 58 L30 58 L18 50 Z" fill="#5b9fd6"/>
+  <g clip-path="url(#lens)"><path d="M22 62 L42 28 M32 62 L52 28" stroke="#e6f3ff" stroke-width="4"/></g>
+  <path d="M19 37 L50 32 L81 37 L82 50 L70 58 L66 58 Q50 46 34 58 L30 58 L18 50 Z" fill="none" stroke="#1f2329" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M40 61 Q50 54 60 61 Q60 69 50 75 Q40 69 40 61 Z" fill="#1f2329"/>
+</svg>

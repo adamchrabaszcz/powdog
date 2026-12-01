@@ -25,7 +25,7 @@ Dog days are short trips: to leave out spots more than about 2.5 hours' drive aw
 
 ### The menu bar (macOS)
 
-The best pick in the menu bar, the top 3 per mode for three days in its menu, refreshed every 30 minutes by [SwiftBar](https://swiftbar.app). It only reads your picks from the Worker, through a read-only Access service token; until that's set up it says so.
+The best pick in the menu bar, with its day and a confidence dot (🟢 high, 🟡 medium, 🔴 low): `🐕 Sat · Czarna Góra 74 🟢`, next to the powdog icon (in colour on a light menu bar, white on a dark one). The menu has one line per mode and day with that day's best pick, the best of all marked ★; each line opens the reasons (the avalanche line first), the confidence in words, and the day's other picks and near misses. Refreshed every 30 minutes by [SwiftBar](https://swiftbar.app). It only reads your picks from the Worker, through a read-only Access service token; until that's set up it says so.
 
 ```sh
 brew install --cask swiftbar
