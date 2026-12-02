@@ -86,13 +86,11 @@ export function upcomingSnowfalls(snow: SnowSummary, rangeOf: Record<string, str
 
 /** "Thu–Fri", or "Thu" for one day. */
 export const snowfallDays = (f: Pick<Snowfall, 'from' | 'until'>) => (f.from === f.until ? weekday(f.from) : `${weekday(f.from)}–${weekday(f.until)}`);
-const when = snowfallDays;
 /** "20–30 cm" from the models, or "about 24 cm" when fewer than two models cover it. */
 export const snowfallAmount = (f: Pick<Snowfall, 'lo' | 'hi' | 'cm'>) =>
   f.lo !== null && f.hi !== null && round(f.lo) !== round(f.hi) ? `${round(f.lo)}–${round(f.hi)} cm` : `about ${round(f.cm)} cm`;
-const amount = snowfallAmount;
 
-const title = (prefix: string, range: string, f: Snowfall) => fitTitle(`${prefix} `, range, `: ${amount(f)} ${when(f)}`);
+const title = (prefix: string, range: string, f: Snowfall) => fitTitle(`${prefix} `, range, `: ${snowfallAmount(f)} ${snowfallDays(f)}`);
 /** The local date after `date` (YYYY-MM-DD). */
 const dayAfter = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
@@ -101,10 +99,6 @@ const dayAfter = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86
  * by the heads-up and the menu bar's snowfall line (#97), so both say the same.
  */
 export function snowfallAfter(view: LatestView, f: Pick<Snowfall, 'until'>): string[] {
-  return after(view, f);
-}
-
-function after(view: LatestView, f: Pick<Snowfall, 'until'>): string[] {
   const lines: string[] = [];
   const dates = [...new Set(MODES.flatMap((m) => view.modes[m].map((d) => d.date)))].filter((d) => d >= f.until).sort();
   for (const date of dates) {
@@ -162,7 +156,7 @@ export function snowAlerts(
     const message = [
       `${same ? 'More snow than first forecast. ' : ''}Heaviest at ${spot}: about ${round(f.cm)} cm in ${f.from === f.until ? 'a day' : '48 h'}` +
         `${f.lo !== null && f.hi !== null ? ` (models ${round(f.lo)}–${round(f.hi)} cm)` : ''}, ${dayLabel(f.from)}${f.from === f.until ? '' : `–${dayLabel(f.until)}`}.`,
-      ...after(view, f),
+      ...snowfallAfter(view, f),
     ].join('\n');
     out.push({
       range,
