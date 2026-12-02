@@ -6,6 +6,7 @@ import { type HomeBase, driveTable } from './drive.ts';
 import { personalise } from './personal.ts';
 import { nearMisses } from './picks/report.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings } from './scoring/index.ts';
+import { type Snowfall, upcomingSnowfalls } from './snow-alerts.ts';
 import type { Spot } from './spots.ts';
 import type { LatestRun } from './store.ts';
 
@@ -34,6 +35,11 @@ export interface LatestView {
   problems: string[];
   /** Known model gaps, apart from `problems` (#98). Absent from a Worker deployed before it. */
   coverage?: Coverage[];
+  /**
+   * The big snowfalls coming, one per range, the snowiest first (#97): the same ones the heads-up tells
+   * about. None from an out-of-date run. Absent from a Worker deployed before it.
+   */
+  snow?: Snowfall[];
   /** Whether the user has a home base, so the dog's drive limit applies (#43). */
   homeBase: boolean;
   modes: Record<Mode, DayPicks[]>;
@@ -65,6 +71,7 @@ export function latestView(
     spotNames: run.spotNames,
     problems: run.problems,
     coverage: run.coverage ?? [],
+    snow: outOfDate ? [] : upcomingSnowfalls(run.snow ?? {}, Object.fromEntries(opts.spots.map((x) => [x.id, x.range])), opts.now, s),
     homeBase: opts.home !== null,
     modes,
   };

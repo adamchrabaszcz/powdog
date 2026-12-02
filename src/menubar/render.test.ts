@@ -75,10 +75,12 @@ describe('confidenceCircle', () => {
 describe('lines that open a submenu', () => {
   it('each have an action of their own, so SwiftBar 2.1.1 never disables them after a refresh (#512)', () => {
     const miss: Score = { ...score('snieznik', 0, 'dog'), excluded: true, scoreIfAllowed: 60, failedRules: 1, reasons: ['too far'] };
-    const v = view({ problems: ['praded: something missing'], modes: { ...view().modes, splitboard: [{ date: '2026-11-30', picks: [], nearMisses: [miss], best: null }] } });
+    const snow = [{ range: 'Jeseníky', spotId: 'praded', from: '2026-12-01', until: '2026-12-02', cm: 20, lo: null, hi: null, byModel: {} }];
+    const v = view({ snow, problems: ['praded: something missing'], modes: { ...view().modes, splitboard: [{ date: '2026-11-30', picks: [], nearMisses: [miss], best: null }] } });
     const all = lines(renderMenu(v, 'live', NOW));
     const parents = all.filter((l, i) => depth(l) >= 0 && i + 1 < all.length && depth(all[i + 1]!) > depth(l));
-    expect(parents.length).toBeGreaterThan(5); // day lines, other picks, near misses, data problems
+    expect(parents.length).toBeGreaterThan(6); // day lines, other picks, near misses, data problems, the snowfall
+    expect(parents.some((l) => l.startsWith('❄'))).toBe(true);
     expect(parents.filter((l) => !l.includes('refresh=true'))).toEqual([]);
   });
 });
@@ -174,6 +176,48 @@ describe('renderMenu', () => {
     const menu = renderMenu(none, 'live', NOW);
     expect(lines(menu)[0]).toBe('powdog –');
     expect(menu).toMatch(/nothing worth going for/);
+  });
+});
+
+describe('the big snowfalls coming, in the menu (#97)', () => {
+  const snow = [
+    {
+      range: 'Masyw Śnieżnika',
+      spotId: 'czarna',
+      from: '2026-12-03',
+      until: '2026-12-04',
+      cm: 24,
+      lo: 19,
+      hi: 31,
+      byModel: { ecmwf_ifs: 19, icon_d2: 31 },
+    },
+  ];
+
+  it('puts a line per range between the run and the first mode: where, how much, when', () => {
+    const all = lines(renderMenu(view({ snow }), 'live', NOW));
+    const at = all.findIndex((l) => l.startsWith('❄'));
+    expect(all[at - 1]).toBe('---');
+    expect(all[at]).toBe('❄ Masyw Śnieżnika   19–31 cm   Thu–Fri | color=#2f6fb0,#7fb8e8 refresh=true');
+    expect(all.findIndex((l) => l.startsWith('🚡'))).toBeGreaterThan(at);
+  });
+
+  it('opens on the snowiest spot, each model’s figure, then the best pick per day after it', () => {
+    const all = lines(renderMenu(view({ snow }), 'live', NOW));
+    const at = all.findIndex((l) => l.startsWith('❄'));
+    expect(all.slice(at + 1, at + 5)).toEqual([
+      '--Heaviest at Czarna Góra: about 24 cm, Thu 3 Dec – Fri 4 Dec',
+      '--ECMWF: 19 cm | color=gray font=Menlo size=12',
+      '--ICON-D2: 31 cm | color=gray font=Menlo size=12',
+      '-----',
+    ]);
+    // Nothing in the fixture after Fri: the heads-up's own words for that.
+    expect(all[at + 5]).toMatch(/^--Too early to name spots after it/);
+  });
+
+  it('shows nothing when no big snowfall is coming, or the Worker is from before #97', () => {
+    expect(renderMenu(view({ snow: [] }), 'live', NOW)).not.toContain('❄');
+    const { snow: _none, ...old } = view();
+    expect(renderMenu(old, 'live', NOW)).not.toContain('❄');
   });
 });
 

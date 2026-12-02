@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Mode, Score } from './scoring/index.ts';
 import type { DayPicks, LatestView } from './serve.ts';
-import { snowAlerts } from './snow-alerts.ts';
+import { snowAlerts, upcomingSnowfalls } from './snow-alerts.ts';
 import type { SnowSummary } from './snowfall.ts';
 
 // The snowfall heads-up (#84): a big snowfall for a range, told once (plus one update), with the picks after it.
@@ -116,5 +116,26 @@ describe('snowAlerts', () => {
     );
     const { alerts } = snowAlerts(many, Object.fromEntries(ranges.map((r) => [r, r])), view(), {}, NOW);
     expect(alerts.map((a) => a.range)).toEqual(['E', 'D', 'C']);
+  });
+});
+
+describe('upcomingSnowfalls (#97)', () => {
+  it('lists every range at the bar, one snowfall each, with each model’s total, the snowiest first', () => {
+    const both = { ...snow(11, 13), praded: { '2026-12-03': { cm: 10, byModel: { gfs_seamless: 9 } }, '2026-12-04': { cm: 30, byModel: { gfs_seamless: 28 } } } };
+    const list = upcomingSnowfalls(both, rangeOf, NOW);
+    expect(list.map((f) => [f.range, f.spotId, f.cm])).toEqual([['Jeseníky', 'praded', 40], ['Masyw Śnieżnika', 'czarna', 24]]);
+    expect(list[1]).toMatchObject({ from: '2026-12-03', until: '2026-12-04', lo: 14, hi: 34, byModel: { ecmwf_ifs025: 14, icon_d2: 34 } });
+  });
+
+  it('leaves out ranges below the bar and days before today', () => {
+    expect(upcomingSnowfalls(snow(4, 5), rangeOf, NOW)).toEqual([]);
+    expect(upcomingSnowfalls(snow(11, 13), rangeOf, Date.parse('2026-12-05T09:00:00Z'))).toEqual([]);
+  });
+
+  it('is what the heads-up tells: the same range and amount', () => {
+    const [f] = upcomingSnowfalls(snow(11, 13), rangeOf, NOW);
+    const [a] = snowAlerts(snow(11, 13), rangeOf, view(), {}, NOW).alerts;
+    expect(a!.range).toBe(f!.range);
+    expect(a!.sent.cm).toBe(f!.cm);
   });
 });

@@ -5,6 +5,8 @@
 // (reasons, the other picks, near misses) sits in that line's submenu. SwiftBar nests with "--" per level.
 
 import { coverageLines } from '../core/coverage.ts';
+import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
+import { snowfallAfter, snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
 import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, localDate, timeLabel } from '../core/labels.ts';
 import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
@@ -127,6 +129,30 @@ function dayLines(
   return out;
 }
 
+/** The snowfall line's colour, light and dark menus: the goggles' blue. */
+const SNOW_COLOUR = '#2f6fb0,#7fb8e8';
+
+/**
+ * The big snowfalls coming (#97), one line per range above the modes: where, how much (the models'
+ * range), when. Its submenu: the snowiest spot, each model's figure, and the best pick per day after
+ * it, worded as the heads-up words them. Nothing when none is coming, or from a Worker before #97.
+ */
+function snowfallLines(v: LatestView): string[] {
+  const snow = v.snow ?? [];
+  if (!snow.length) return [];
+  const out = ['---'];
+  for (const f of snow) {
+    out.push(`❄ ${clean(f.range)}   ${snowfallAmount(f)}   ${snowfallDays(f)} | color=${SNOW_COLOUR} ${OPENS_SUBMENU}`);
+    const days = f.from === f.until ? dayLabel(f.from) : `${dayLabel(f.from)} – ${dayLabel(f.until)}`;
+    out.push(`--Heaviest at ${clean(v.spotNames[f.spotId] ?? f.spotId)}: about ${Math.round(f.cm)} cm, ${days}`);
+    for (const [model, cm] of Object.entries(f.byModel)) {
+      out.push(`--${MODEL_LABELS[model as Model] ?? model}: ${Math.round(cm!)} cm | color=gray font=Menlo size=12`);
+    }
+    out.push('-----', ...snowfallAfter(v, f).map((l) => `--${clean(l)}`));
+  }
+  return out;
+}
+
 /** What goes after the title's `|`: the icon, when the plugin has one. */
 const titleOptions = (icon: string | null, ansi = false) => {
   const options = [icon ? `image=${icon}` : '', ansi ? 'ansi=true' : ''].filter(Boolean).join(' ');
@@ -158,6 +184,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   lines.push(`Run ${WHEN.format(new Date(v.runAt))} (Warsaw time), ${v.ageHours} h ago · ${source} | color=gray`);
   if (v.outOfDate) lines.push('Out of date: the last run is over 8 h old. No pick is the best. | color=red');
   if (!v.homeBase) lines.push('No home base: the dog’s drive limit is off | color=gray');
+  lines.push(...snowfallLines(v));
   for (const mode of MODES) {
     lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);
     if (!days[mode].length) lines.push('nothing worth going for | color=gray');

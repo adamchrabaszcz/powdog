@@ -3,6 +3,7 @@
 // sent and sends the messages.
 
 import { MODE_ICON, dayLabel, fitTitle, localDate } from './labels.ts';
+import type { Model } from './open-meteo.ts';
 import { DEFAULT_SCORING, MODES, type ScoringSettings } from './scoring/index.ts';
 import type { LatestView } from './serve.ts';
 import type { SnowSummary } from './snowfall.ts';
@@ -26,17 +27,22 @@ const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: '
 const weekday = (date: string) => WEEKDAY.format(new Date(`${date}T12:00:00Z`));
 const round = (cm: number) => Math.round(cm);
 
-/** The snowiest two days in a row (or the last day alone) at one spot: blended cm and the models' range. */
-interface Snowfall {
+/**
+ * A range's coming snowfall: its snowiest spot's snowiest two days in a row (or the last day alone), the
+ * models blended, their range, and each model's own total (a model counts when it covers every day).
+ */
+export interface Snowfall {
+  range: string;
   spotId: string;
   from: string;
   until: string;
   cm: number;
   lo: number | null;
   hi: number | null;
+  byModel: Partial<Record<Model, number>>;
 }
 
-function snowiest(spotId: string, byDate: SnowSummary[string], from: string): Snowfall | null {
+function snowiest(range: string, spotId: string, byDate: SnowSummary[string], from: string): Snowfall | null {
   const dates = Object.keys(byDate).filter((d) => d >= from).sort();
   let best: Snowfall | null = null;
   for (let i = 0; i < dates.length; i++) {
@@ -44,32 +50,61 @@ function snowiest(spotId: string, byDate: SnowSummary[string], from: string): Sn
     const days = window.map((d) => byDate[d]!);
     const cm = days.reduce((n, d) => n + d.cm, 0);
     // A model counts when it covers every day of the window.
-    const models = Object.keys(days[0]!.byModel).filter((m) => days.every((d) => typeof d.byModel[m as keyof typeof d.byModel] === 'number'));
-    const totals = models.map((m) => days.reduce((n, d) => n + (d.byModel[m as keyof typeof d.byModel] as number), 0));
+    const models = (Object.keys(days[0]!.byModel) as Model[]).filter((m) => days.every((d) => typeof d.byModel[m] === 'number'));
+    const byModel = Object.fromEntries(models.map((m) => [m, days.reduce((n, d) => n + d.byModel[m]!, 0)])) as Partial<Record<Model, number>>;
+    const totals = Object.values(byModel);
     const candidate: Snowfall = {
+      range,
       spotId,
       from: window[0]!,
       until: window[window.length - 1]!,
       cm,
       lo: totals.length > 1 ? Math.min(...totals) : null,
       hi: totals.length > 1 ? Math.max(...totals) : null,
+      byModel,
     };
     if (!best || cm > best.cm) best = candidate;
   }
   return best;
 }
 
+/**
+ * The big snowfalls coming, one per range at most, the snowiest first (#97): per range its snowiest
+ * spot's snowiest two days from today on, at `snowAlerts.minCm48h` or more. The heads-up (#84) and the
+ * menu bar both use this, so they always agree on what's coming.
+ */
+export function upcomingSnowfalls(snow: SnowSummary, rangeOf: Record<string, string>, now: number, s: ScoringSettings = DEFAULT_SCORING): Snowfall[] {
+  const from = localDate(now, s.daytime.timeZone);
+  const byRange = new Map<string, Snowfall>();
+  for (const [spotId, byDate] of Object.entries(snow)) {
+    const range = rangeOf[spotId];
+    const f = range ? snowiest(range, spotId, byDate, from) : null;
+    if (range && f && (!byRange.has(range) || f.cm > byRange.get(range)!.cm)) byRange.set(range, f);
+  }
+  return [...byRange.values()].filter((f) => f.cm >= s.snowAlerts.minCm48h).sort((a, b) => b.cm - a.cm);
+}
+
 /** "Thu–Fri", or "Thu" for one day. */
-const when = (f: Snowfall) => (f.from === f.until ? weekday(f.from) : `${weekday(f.from)}–${weekday(f.until)}`);
+export const snowfallDays = (f: Pick<Snowfall, 'from' | 'until'>) => (f.from === f.until ? weekday(f.from) : `${weekday(f.from)}–${weekday(f.until)}`);
+const when = snowfallDays;
 /** "20–30 cm" from the models, or "about 24 cm" when fewer than two models cover it. */
-const amount = (f: Snowfall) => (f.lo !== null && f.hi !== null && round(f.lo) !== round(f.hi) ? `${round(f.lo)}–${round(f.hi)} cm` : `about ${round(f.cm)} cm`);
+export const snowfallAmount = (f: Pick<Snowfall, 'lo' | 'hi' | 'cm'>) =>
+  f.lo !== null && f.hi !== null && round(f.lo) !== round(f.hi) ? `${round(f.lo)}–${round(f.hi)} cm` : `about ${round(f.cm)} cm`;
+const amount = snowfallAmount;
 
 const title = (prefix: string, range: string, f: Snowfall) => fitTitle(`${prefix} `, range, `: ${amount(f)} ${when(f)}`);
 /** The local date after `date` (YYYY-MM-DD). */
 const dayAfter = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
-/** The best pick per day from the snowfall's last day on, across the modes, avalanche note first. */
-function after(view: LatestView, f: Snowfall): string[] {
+/**
+ * The best pick per day from the snowfall's last day on, across the modes, avalanche note first. Shared
+ * by the heads-up and the menu bar's snowfall line (#97), so both say the same.
+ */
+export function snowfallAfter(view: LatestView, f: Pick<Snowfall, 'until'>): string[] {
+  return after(view, f);
+}
+
+function after(view: LatestView, f: Pick<Snowfall, 'until'>): string[] {
   const lines: string[] = [];
   const dates = [...new Set(MODES.flatMap((m) => view.modes[m].map((d) => d.date)))].filter((d) => d >= f.until).sort();
   for (const date of dates) {
@@ -111,16 +146,10 @@ export function snowAlerts(
   // Snowfalls that are over are forgotten.
   const remember = Object.fromEntries(Object.entries(sent).filter(([, t]) => t.until >= from));
   if (view.outOfDate) return { alerts: [], remember };
-  const byRange = new Map<string, Snowfall>();
-  for (const [spotId, byDate] of Object.entries(snow)) {
-    const range = rangeOf[spotId];
-    const f = range ? snowiest(spotId, byDate, from) : null;
-    if (range && f && (!byRange.has(range) || f.cm > byRange.get(range)!.cm)) byRange.set(range, f);
-  }
 
   const out: SnowAlert[] = [];
-  for (const [range, f] of byRange) {
-    if (f.cm < s.snowAlerts.minCm48h) continue;
+  for (const f of upcomingSnowfalls(snow, rangeOf, now, s)) {
+    const range = f.range;
     const before = remember[range];
     // The same snowfall as one already told about: it starts by the day after the end told.
     const same = before && f.from <= dayAfter(before.until);
