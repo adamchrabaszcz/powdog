@@ -124,18 +124,35 @@ export function liftedDepth(
   oursAt: (i: number) => number,
   s: ScoringSettings = DEFAULT_SCORING,
 ): SpotDay['depth'] {
-  const ours = oursAt(morning);
-  let best: SpotDay['depth'] = { cm: ours, source: null };
+  let best: SpotDay['depth'] = { cm: oursAt(morning), source: null };
   for (const m of (Object.keys(s.depth.liftFrom) as Model[]).filter((k) => s.depth.liftFrom[k])) {
-    const v = series.values[m]?.snow_depth;
-    let j = Math.min(morning, (v?.length ?? 0) - 1);
-    while (j >= 0 && typeof v?.[j] !== 'number') j--;
-    if (j < 0) continue;
-    const carried = metresToCm(v![j] as number) + (j < morning ? ours - oursAt(j) : 0);
-    const cm = Math.max(0, Math.round(carried * 10) / 10);
-    if (cm > best.cm) best = { cm, source: m };
+    const cm = carriedModelDepth(series, m, morning, oursAt);
+    if (cm !== null && cm > best.cm) best = { cm, source: m };
   }
   return best;
+}
+
+/**
+ * One model's snow on the ground at hour `morning`, cm: its own value, or past its horizon its last
+ * value carried forward with our snowpack's change since that hour. null when it never had one.
+ */
+export function carriedModelDepth(series: SpotSeries, model: Model, morning: number, oursAt: (i: number) => number): number | null {
+  const v = series.values[model]?.snow_depth;
+  let j = Math.min(morning, (v?.length ?? 0) - 1);
+  while (j >= 0 && typeof v?.[j] !== 'number') j--;
+  if (j < 0) return null;
+  const carried = metresToCm(v![j] as number) + (j < morning ? oursAt(morning) - oursAt(j) : 0);
+  return Math.max(0, Math.round(carried * 10) / 10);
+}
+
+/**
+ * The snow on the ground of the models trusted for depth (#99, `confidence.depthTrusted`) at hour
+ * `morning`, cm: their mean, carried past their horizon like the depth itself. null where none has one
+ * (outside ICON-D2's area), so the depth check falls back to counting every model equally.
+ */
+export function trustedDepthCm(series: SpotSeries, morning: number, oursAt: (i: number) => number, s: ScoringSettings = DEFAULT_SCORING): number | null {
+  const depths = s.confidence.depthTrusted.map((m) => carriedModelDepth(series, m, morning, oursAt)).filter((x): x is number => x !== null);
+  return depths.length ? Math.round((depths.reduce((a, b) => a + b, 0) / depths.length) * 10) / 10 : null;
 }
 
 /** Hours from the last snowing hour before `morning` to `morning`; null if it didn't snow in the series. */
@@ -184,10 +201,12 @@ export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: Sco
     return spot.exposure.map((side) => {
       const snowpack = packAt(side, morning);
       const flat = side === 'flat' ? snowpack : packAt('flat', morning);
+      const oursAt = (i: number) => packAt(side, i).depthCm;
       return {
         ...shared,
         snowpack,
-        depth: liftedDepth(series, morning, (i) => packAt(side, i).depthCm, s),
+        depth: liftedDepth(series, morning, oursAt, s),
+        trustedDepthCm: trustedDepthCm(series, morning, oursAt, s),
         side: sideNote(side, snowpack, flat, spot.exposure.length),
       };
     });

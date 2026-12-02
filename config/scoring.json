@@ -10,7 +10,9 @@
     "lowFromSpreadMm": 29,
     "depthMediumFromSpreadCm": 10,
     "depthLowFromSpreadCm": 25,
-    "depthOffMedianCm": 15
+    "depthOffMedianCm": 15,
+    "depthTrusted": ["icon_d2"],
+    "depthOthersCapFromCm": 25
   },
   "lift": {
     "weights": { "newSnow": 50, "quality": 15, "base": 20, "visibility": 10, "weekday": 5 },

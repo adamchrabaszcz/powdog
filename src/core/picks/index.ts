@@ -18,6 +18,7 @@ export {
   hoursSinceSnowfall,
   liftedDepth,
   modelDepthsCm,
+  trustedDepthCm,
   picksQuery,
   snowWaterFallbacks,
   spotDays,
