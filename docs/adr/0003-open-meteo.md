@@ -5,6 +5,7 @@
 - Changed: 2026-11-29, the runs start at minute 17 and come from GitHub Actions (ADR 0012); the throttling fallback is a different runner or self-hosting
 - Changed: 2026-12-01, the Worker's cron starts the runs at minute 7 of the same hours (ADR 0013)
 - Changed: 2026-12-01, four models per request (#104): ECMWF at 9 km (`ecmwf_ifs`, replacing 0.25°), GFS, ICON-D2 (~2 km, central Europe) and DMI HARMONIE-AROME (~2 km, every spot, no snow depth); the two high-resolution ones weigh 2× for snow water and rain. Each model's known gaps are in `config/models.json` (#98). The request is about a third bigger, well inside the free limits
+- Changed: 2026-12-02, ICON-EU (~7 km, `icon_eu`) joins the request as ICON-D2's stand-in (#114): per spot and hour it counts only where ICON-D2 has no value, in the same role (2× for snow water and rain, its depth can lift ours, trusted for the depth check); for snow depth only at the 5 spots outside ICON-D2's area. Asked for as its own model, not `icon_seamless`, so each hour says which model gave it, and history keeps both. The response is about a quarter bigger (4.3 → 5.3 MB), inside the free limits
 
 ## Context
 Scoring needs snowfall, snow depth, temperature, freezing level, wind, cloud and sun at summit height, several models to show disagreement, past weather for the snowpack, ensembles for planning ahead and pressure-level data for fronts. Paid APIs are out (ADR 0008).

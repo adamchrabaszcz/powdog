@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../../config/spots.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
-import { type Score, type ScoringSettings, localise, DEFAULT_SCORING, snowSpreadMm } from '../scoring/index.ts';
+import { type Score, type ScoringSettings, localise, DEFAULT_SCORING, snowSpreadMm, withStandIns } from '../scoring/index.ts';
 import type { Catalogue, Spot } from '../spots.ts';
 import {
   PICKS_MODELS,
@@ -106,6 +106,20 @@ describe('modelDepthsCm (#40)', () => {
     expect(trustedDepthCm({ ...s, values: { gfs_seamless: s.values.gfs_seamless! } }, 0, (i) => ours[i]!)).toBeNull();
   });
 
+  it('trusts and lifts from ICON-EU’s depth, named as ICON-EU, only where ICON-D2 has none (#114)', () => {
+    const times = ['2026-12-05T06:00Z', '2026-12-05T07:00Z', '2026-12-05T08:00Z'];
+    const ours = [10, 12, 13];
+    const eu = { snow_depth: [0.12, 0.12, 0.12] };
+    const outside = withStandIns({ id: 'jasna-chopok', times, values: { gfs_seamless: { snow_depth: [0.05, 0.05, 0.05] }, icon_eu: eu } }, DEFAULT_SCORING);
+    expect(trustedDepthCm(outside, 2, (i) => ours[i]!)).toBe(12);
+    expect(liftedDepth(outside, 2, (i) => ours[i]!)).toEqual({ cm: 13, source: null }); // ours is deeper
+    expect(liftedDepth(outside, 0, (i) => ours[i]!)).toEqual({ cm: 12, source: 'icon_eu' });
+    // Inside ICON-D2's area its depth is carried past its horizon, never swapped for ICON-EU's 12 cm.
+    const inside = withStandIns({ id: 'szrenica', times, values: { icon_d2: { snow_depth: [0.3, null, null] }, icon_eu: eu } }, DEFAULT_SCORING);
+    expect(trustedDepthCm(inside, 2, (i) => ours[i]!)).toBe(33);
+    expect(liftedDepth(inside, 2, (i) => ours[i]!)).toEqual({ cm: 33, source: 'icon_d2' });
+  });
+
   it('leaves DMI out of the depth check: it has no snow depth (#104)', () => {
     const s: SpotSeries = {
       id: 'x',
@@ -115,8 +129,8 @@ describe('modelDepthsCm (#40)', () => {
     expect(modelDepthsCm(s, 0)).toEqual([20, 5]);
   });
 
-  it('asks for ECMWF at 9 km and DMI, not ECMWF at 0.25° (#104)', () => {
-    expect(PICKS_MODELS).toEqual(['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'dmi_harmonie_arome_europe']);
+  it('asks for ECMWF at 9 km, DMI (#104) and ICON-EU (#114), not ECMWF at 0.25°', () => {
+    expect(PICKS_MODELS).toEqual(['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'icon_eu', 'dmi_harmonie_arome_europe']);
   });
 });
 

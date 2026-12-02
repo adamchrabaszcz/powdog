@@ -55,7 +55,7 @@ export interface SpotDay {
   /** Each model's own snow on the ground at 08:00 that morning, cm (#40); models without a value left out. A 0 counts. */
   modelDepthsCm: number[];
   /**
-   * The snow on the ground of the models trusted for depth (#99, `confidence.depthTrusted`, ICON-D2) at
+   * The snow on the ground of the models trusted for depth (#99, `confidence.depthTrusted`, ICON-D2 or its stand-in ICON-EU) at
    * 08:00, cm, carried past their horizon; null where none has one. Optional: absent means none.
    */
   trustedDepthCm?: number | null;

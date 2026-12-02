@@ -13,6 +13,12 @@ export interface ScoringSettings {
    * with the others at 1 is 3 of 5 shares. A model or variable not listed counts 1.
    */
   modelWeights: Partial<Record<Variable, Partial<Record<Model, number>>>>;
+  /**
+   * Stand-in → the model it stands in for (#114): ICON-EU fills ICON-D2's empty hours, in the same role
+   * (its own weights, depth lift and trusted depth, set alike), and never counts in an hour ICON-D2 has.
+   * Snow depth stands in by spot only: inside ICON-D2's area its last depth is carried, never swapped.
+   */
+  standIns: Partial<Record<Model, Model>>;
   /** How good each new-snow quality is, 0–1. */
   quality: Record<Quality, number>;
   /**
@@ -85,7 +91,8 @@ export interface ScoringSettings {
   ground: { minDepthCm: Record<Ground, number> };
   /**
    * Which models' own snow depth may lift ours when it's deeper (#55). ICON-D2's starts from DWD's snow
-   * analysis (station reports, satellite); past its horizon its last value is carried forward with our change.
+   * analysis (station reports, satellite), as does ICON-EU's, its stand-in outside its area (#114); past its
+   * horizon its last value is carried forward with our change.
    */
   depth: { liftFrom: Partial<Record<Model, boolean>> };
   /** The drive-time estimate until real routing (#43): straight-line km × `roadFactor` ÷ `averageKmh`. */
@@ -104,10 +111,11 @@ export interface ScoringSettings {
   snowAlerts: { minCm48h: number; updateFactor: number; maxPerRun: number };
 }
 
-// A JSON list reads as plain strings: only `depthTrusted` is narrowed to model names, the rest of the
-// file stays checked by its shape. settings.test.ts checks every name in it is a known model.
+// JSON reads as plain strings: only `depthTrusted` and the stand-in targets are narrowed to model names,
+// the rest of the file stays checked by its shape. settings.test.ts checks every name in it is a known model.
 export const DEFAULT_SCORING: ScoringSettings = {
   ...scoringJson,
+  standIns: scoringJson.standIns as ScoringSettings['standIns'],
   confidence: { ...scoringJson.confidence, depthTrusted: scoringJson.confidence.depthTrusted as Model[] },
 };
 

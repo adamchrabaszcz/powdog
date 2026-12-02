@@ -14,6 +14,7 @@ import {
   localise,
   localTime,
   snowSpreadMm,
+  withStandIns,
 } from '../scoring/index.ts';
 import { buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/index.ts';
 import { sideNote } from '../scoring/side.ts';
@@ -33,9 +34,10 @@ export const PICKS_VARIABLES: Variable[] = [
 /**
  * Two global models and two high-resolution ones (#104): ECMWF at 9 km and GFS everywhere; ICON-D2 (~2 km)
  * where it reaches, and DMI's HARMONIE-AROME (~2 km) at every spot, the only high-resolution model in
- * the Beskids and Tatras. Their known gaps are in config/models.json.
+ * the Beskids and Tatras. ICON-EU (~7 km) stands in for ICON-D2 where and when it has no value (#114,
+ * `standIns`). Their known gaps are in config/models.json.
  */
-export const PICKS_MODELS: Model[] = ['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'dmi_harmonie_arome_europe'];
+export const PICKS_MODELS: Model[] = ['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'icon_eu', 'dmi_harmonie_arome_europe'];
 /**
  * Past days of weather in the request. Confidence needs at least 3 (the 72 h before 08:00 of day 1,
  * #37 review); the snowpack needs as many as there are for a real base. Open-Meteo's forecast API
@@ -147,8 +149,9 @@ export function carriedModelDepth(series: SpotSeries, model: Model, morning: num
 
 /**
  * The snow on the ground of the models trusted for depth (#99, `confidence.depthTrusted`) at hour
- * `morning`, cm: their mean, carried past their horizon like the depth itself. null where none has one
- * (outside ICON-D2's area), so the depth check falls back to counting every model equally.
+ * `morning`, cm: their mean, carried past their horizon like the depth itself. ICON-D2, or ICON-EU outside
+ * its area (#114, never both after `withStandIns`). null where none has one, so the depth check falls
+ * back to counting every model equally.
  */
 export function trustedDepthCm(series: SpotSeries, morning: number, oursAt: (i: number) => number, s: ScoringSettings = DEFAULT_SCORING): number | null {
   const depths = s.confidence.depthTrusted.map((m) => carriedModelDepth(series, m, morning, oursAt)).filter((x): x is number => x !== null);
@@ -171,12 +174,14 @@ export function forecastDates(local: LocalHour[], nowIso: string, count: number,
 /**
  * One SpotDay per date and side the spot is ridden on (#68): snowpack (with the sun on that side) and
  * snowfall up to 08:00, daytime weather, the models' spread. Ranking keeps each spot's best side.
- * Shared for everyone: nothing personal goes in (personal.ts, #61).
+ * Shared for everyone: nothing personal goes in (personal.ts, #61). Stand-ins (ICON-EU for ICON-D2,
+ * #114) are applied first, so every part below counts one of the two per hour.
  */
-export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
+export function spotDays(spot: Spot, raw: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
+  // Snow water first (#46), so the stand-in decides per hour on the water each model really has.
+  const series = withStandIns(withSnowWater(raw), s);
   const local = localise(series.times, s);
-  const water = withSnowWater(series);
-  const hours = weatherHours(water, s);
+  const hours = weatherHours(series, s);
   const snow = hours.map((h) => h.snowWaterMm);
   const cache = new Map<string, Snowpack>();
   const packAt = (exposure: Exposure, i: number) => {
@@ -194,7 +199,7 @@ export function spotDays(spot: Spot, series: SpotSeries, dates: string[], s: Sco
       hoursSinceSnowfall: hoursSinceSnowfall(snow, morning),
       daytime: daytimeWeather(series, local, date, s),
       dogWindow: bestWindow(series, local, date, s.dog.windowHours, s),
-      snowSpreadMm: snowSpreadMm(water, local, date, s),
+      snowSpreadMm: snowSpreadMm(series, local, date, s),
       modelDepthsCm: modelDepthsCm(series, morning),
       avalancheLevel: avalancheFor(spot),
     };

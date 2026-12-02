@@ -15,13 +15,14 @@ export const ENSEMBLE_URL = 'https://ensemble-api.open-meteo.com/v1/ensemble';
  * `ecmwf_ifs` (~9 km) in #104; it stays here so history rows and recorded responses from before still
  * read, and is never relabelled as the 9 km run.
  */
-export type Model = 'ecmwf_ifs' | 'ecmwf_ifs025' | 'gfs_seamless' | 'icon_d2' | 'dmi_harmonie_arome_europe';
+export type Model = 'ecmwf_ifs' | 'ecmwf_ifs025' | 'gfs_seamless' | 'icon_d2' | 'icon_eu' | 'dmi_harmonie_arome_europe';
 /** How a model is named in what riders read. */
 export const MODEL_LABELS: Record<Model, string> = {
   ecmwf_ifs: 'ECMWF',
   ecmwf_ifs025: 'ECMWF 0.25°',
   gfs_seamless: 'GFS',
   icon_d2: 'ICON-D2',
+  icon_eu: 'ICON-EU',
   dmi_harmonie_arome_europe: 'DMI HARMONIE',
 };
 
