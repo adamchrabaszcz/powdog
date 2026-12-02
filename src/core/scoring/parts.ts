@@ -76,17 +76,18 @@ const median = (xs: number[]) => {
 };
 
 /**
- * The depth check (#40). With a trusted model's depth (#99, `trustedCm`, ICON-D2): how far the depth
- * scoring uses (`usedCm`) is from it, the same 10 / 25 cm steps, and the other models only cap it at
- * medium when they're `depthOthersCapFromCm` or more from it. Without one (outside ICON-D2's area): how
- * far apart all the models are, and how far our snowpack (`oursCm`) is from their median. No models, no
- * check. The reason always names every model's range and ours, so a disagreement is never hidden.
+ * The depth check (#40). With a trusted model's depth (#99, `trustedCm`, ICON-D2): how far our snowpack
+ * (`oursCm`) is from it, the same 10 / 25 cm steps, and the other models only cap it at medium when
+ * they're `depthOthersCapFromCm` or more from it. Not the depth scoring uses: that is often the trusted
+ * depth itself (#55), and would only agree with itself (#113 review). Without a trusted depth (outside
+ * ICON-D2's area): how far apart all the models are, and how far ours is from their median. No models,
+ * no check. The reason always names every model's range and ours, so a disagreement is never hidden.
  */
 export function depthConfidence(
   oursCm: number,
   modelsCm: number[],
   s: ScoringSettings,
-  trusted: { usedCm: number; trustedCm: number | null } = { usedCm: oursCm, trustedCm: null },
+  trustedCm: number | null = null,
 ): { confidence: Confidence; reason: string | null } {
   if (modelsCm.length === 0) return { confidence: 'high', reason: null };
   const c = s.confidence;
@@ -94,10 +95,9 @@ export function depthConfidence(
   const hi = Math.max(...modelsCm);
   const step = (gap: number): Confidence => (gap >= c.depthLowFromSpreadCm ? 'low' : gap >= c.depthMediumFromSpreadCm ? 'medium' : 'high');
   let confidence: Confidence;
-  if (trusted.trustedCm !== null) {
-    const t = trusted.trustedCm;
-    confidence = step(Math.abs(trusted.usedCm - t));
-    if (modelsCm.some((m) => Math.abs(m - t) >= c.depthOthersCapFromCm)) confidence = worse(confidence, 'medium');
+  if (trustedCm !== null) {
+    confidence = step(Math.abs(oursCm - trustedCm));
+    if (modelsCm.some((m) => Math.abs(m - trustedCm) >= c.depthOthersCapFromCm)) confidence = worse(confidence, 'medium');
   } else {
     confidence = step(hi - lo);
     if (Math.abs(oursCm - median(modelsCm)) >= c.depthOffMedianCm) confidence = worse(confidence, 'medium');

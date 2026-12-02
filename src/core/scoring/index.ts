@@ -26,7 +26,7 @@ const byMode: Record<Mode, (d: SpotDay, s: ScoringSettings) => Tally> = {
  * side's reason (#68) comes right after the failed rules and safety notes.
  */
 export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SCORING): Score {
-  const depth = depthConfidence(d.snowpack.depthCm, d.modelDepthsCm, s, { usedCm: d.depth.cm, trustedCm: d.trustedDepthCm ?? null });
+  const depth = depthConfidence(d.snowpack.depthCm, d.modelDepthsCm, s, d.trustedDepthCm ?? null);
   const scored = result(byMode[mode](d, s));
   const sideNote = d.side?.note;
   if (sideNote) scored.reasons.splice(scored.failedRules + scored.notes, 0, sideNote);
