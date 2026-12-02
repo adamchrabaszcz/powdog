@@ -17,10 +17,12 @@ import {
   modelDepthsCm,
   trustedDepthCm,
   picks,
+  picksDepthQuery,
   picksQuery,
   snowWaterFallbacks,
   spotDays,
   withSnowWater,
+  withoutIgnoredDepths,
 } from './index.ts';
 import { summariseProblems, whyNothing } from './summary.ts';
 
@@ -150,6 +152,52 @@ describe('modelDepthsCm (#40)', () => {
     expect(scoreDay(before, 'lift').confidence).toBe('high'); // the models agree, ours near their 10 cm
   });
 
+  describe('KNMI as a second trusted depth (#119)', () => {
+    const times = Array.from({ length: 96 }, (_, i) => new Date(Date.UTC(2026, 11, 1, i)).toISOString().replace(':00.000Z', 'Z'));
+    const model = (depthM: number) => ({
+      temperature_2m: times.map(() => -5),
+      snowfall_water_equivalent: times.map(() => 0),
+      rain: times.map(() => 0),
+      wind_speed_10m: times.map(() => 10),
+      wind_gusts_10m: times.map(() => 20),
+      cloud_cover: times.map(() => 20),
+      snow_depth: times.map(() => depthM),
+    });
+    // 2 Dec at Kitzsteinhorn: ICON-D2 39 cm, KNMI 137 cm (its glacier cells keep snow through the summer).
+    const values = {
+      ecmwf_ifs: model(0.43),
+      gfs_seamless: model(0.24),
+      icon_d2: model(0.39),
+      knmi_harmonie_arome_europe: { snow_depth: times.map(() => 1.37) },
+    };
+    const on = (id: string) => spotDays(spots.find((s) => s.id === id)!, { id, times, values }, ['2026-12-04'])[0]!;
+
+    it('trusts ICON-D2 and KNMI together: their mean, and how far apart they are', () => {
+      const day = on('szrenica'); // grassy
+      expect(day.trustedDepthCm).toBe(88);
+      expect(day.trustedSpreadCm).toBe(98);
+      expect(day.modelDepthsCm).toContain(137);
+      expect(scoreDay(day, 'lift').confidence).toBe('low');
+    });
+
+    it('leaves KNMI’s depth out on glacier ground, in scoring only', () => {
+      const day = on('kitzsteinhorn');
+      expect(day.trustedDepthCm).toBe(39);
+      expect(day.trustedSpreadCm).toBe(0);
+      expect(day.modelDepthsCm).not.toContain(137);
+      expect(day.depth).toEqual({ cm: 39, source: 'icon_d2' }); // KNMI never lifts, anywhere
+      const series = { id: 'kitzsteinhorn', times, values };
+      expect(withoutIgnoredDepths(series, 'grassy')).toBe(series);
+      expect(withoutIgnoredDepths(series, 'glacier').values.knmi_harmonie_arome_europe!.snow_depth!.every((x) => x === null)).toBe(true);
+      expect(values.knmi_harmonie_arome_europe.snow_depth[0]).toBe(1.37); // the raw series (history) keeps it
+    });
+
+    it('asks for KNMI’s snow depth on its own, with the same spots and hours as the main request', () => {
+      const main = picksQuery(two, 4);
+      expect(picksDepthQuery(two, 4)).toEqual({ ...main, variables: ['snow_depth'], models: ['knmi_harmonie_arome_europe'] });
+    });
+  });
+
   it('leaves DMI out of the depth check: it has no snow depth (#104)', () => {
     const s: SpotSeries = {
       id: 'x',
@@ -191,7 +239,7 @@ describe('liftedDepth (#55)', () => {
 
   it('only lifts with the models the settings name', () => {
     expect(liftedDepth(at([null, null, null, null], [0.4, 0.4, 0.4, 0.4]), 3, oursAt)).toEqual({ cm: 9.5, source: null });
-    const none = { ...DEFAULT_SCORING, depth: { liftFrom: {} } };
+    const none = { ...DEFAULT_SCORING, depth: { ...DEFAULT_SCORING.depth, liftFrom: {} } };
     expect(liftedDepth(at([0.26, 0.26, 0.26, 0.26]), 3, oursAt, none)).toEqual({ cm: 9.5, source: null });
   });
 });

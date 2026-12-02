@@ -89,7 +89,7 @@ describe('config/models.json', () => {
   });
 
   it('expects gaps only from the regional models; the global ones must have every hour', () => {
-    expect(Object.keys(EXPECTED_GAPS)).toEqual(['icon_d2', 'icon_eu', 'dmi_harmonie_arome_europe']);
+    expect(Object.keys(EXPECTED_GAPS)).toEqual(['icon_d2', 'icon_eu', 'dmi_harmonie_arome_europe', 'knmi_harmonie_arome_europe']);
     // ICON-EU covers every spot and the whole forecast asked for; only its past starts later (#114).
     expect(EXPECTED_GAPS.icon_eu).toEqual({ notAt: [], pastStartsWithinDays: 7 });
     expect(EXPECTED_GAPS.ecmwf_ifs).toBeUndefined();

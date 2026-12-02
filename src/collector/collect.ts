@@ -3,14 +3,17 @@
 // Crypto), no Node: on Workers Paid the Worker's scheduled() could call these as they are.
 
 import { historyRow } from '../core/history.ts';
-import { forecastUrl, parseForecast } from '../core/open-meteo.ts';
-import { forecastDates, picks, picksQuery } from '../core/picks/index.ts';
+import { type Parsed, type SpotSeries, forecastUrl, mergeSeries, parseForecast } from '../core/open-meteo.ts';
+import { forecastDates, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
 import { DEFAULT_SCORING, localise } from '../core/scoring/index.ts';
 import { type SnowSummary, daySnow } from '../core/snowfall.ts';
 import type { Spot } from '../core/spots.ts';
 import type { SharedRun } from '../core/store.ts';
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
 import { signature } from '../worker/sign.ts';
+
+/** A request that brought nothing: one problem line, so the run says what it went without. */
+const failed = (why: string): Parsed<SpotSeries> => ({ series: [], problems: [`Open-Meteo snow depth request (KNMI) failed: ${why}`], coverage: [] });
 
 /** Today and the next two days, as `npm run picks`. */
 export const COLLECT_DAYS = 3;
@@ -35,7 +38,14 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[]): 
   const res = await fetchFn(forecastUrl(query));
   if (!res.ok) throw new Error(`Open-Meteo: HTTP ${res.status} ${res.statusText}`);
   const runAt = now.toISOString();
-  const { series, problems, coverage } = parseForecast(await res.json(), query, { now: runAt });
+  const main = parseForecast(await res.json(), query, { now: runAt });
+  // KNMI's snow depth comes on its own (#119). It only adds to the depth check: if it fails, the run
+  // goes on without it and says so.
+  const depthQuery = picksDepthQuery(spots, COLLECT_DAYS + 1);
+  const depth = await fetchFn(forecastUrl(depthQuery))
+    .then(async (r) => (r.ok ? parseForecast(await r.json(), depthQuery, { now: runAt }) : failed(`HTTP ${r.status} ${r.statusText}`)))
+    .catch((e: unknown) => failed(e instanceof Error ? e.message : String(e)));
+  const { series, problems, coverage } = mergeSeries(main, depth);
   if (series.length === 0) throw new Error(`Open-Meteo: no spot has data${problems.length ? ` (${problems[0]})` : ''}`);
 
   const report = picks(spots, series, { now: runAt, days: COLLECT_DAYS, top: 3, problems, coverage });

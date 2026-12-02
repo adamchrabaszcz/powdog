@@ -18,7 +18,7 @@ import {
 } from '../scoring/index.ts';
 import { buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/index.ts';
 import { sideNote } from '../scoring/side.ts';
-import type { Exposure, Spot } from '../spots.ts';
+import type { Exposure, Ground, Spot } from '../spots.ts';
 import { OPEN_METEO_SNOW_CM_PER_MM, metresToCm, snowfallCmToWaterMm } from '../units.ts';
 
 export const PICKS_VARIABLES: Variable[] = [
@@ -47,6 +47,17 @@ export const PICKS_MODELS: Model[] = ['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'i
 export const PICKS_PAST_DAYS = 60;
 /** An hour with at least this much snow water counts as snowing, for "hours since the snowfall", mm (about 0.2 cm in Open-Meteo's terms). */
 export const SNOWING_MM_PER_HOUR = 0.3;
+
+/**
+ * Models asked for snow depth only, in their own request (#119): KNMI's HARMONIE-AROME (~5.5 km), an
+ * independent high-resolution depth for the depth check. Its other variables aren't needed.
+ */
+export const PICKS_DEPTH_MODELS: Model[] = ['knmi_harmonie_arome_europe'];
+
+/** The snow-depth request: the same spots, heights and hours as `picksQuery`, so the two merge per spot. */
+export function picksDepthQuery(spots: Spot[], forecastDays = 3): ForecastQuery {
+  return { ...picksQuery(spots, forecastDays), variables: ['snow_depth'], models: PICKS_DEPTH_MODELS };
+}
 
 /** One request for every spot, at its summit, with the past days the snowpack and confidence need. */
 export function picksQuery(spots: Spot[], forecastDays = 3): ForecastQuery {
@@ -148,13 +159,17 @@ export function carriedModelDepth(series: SpotSeries, model: Model, morning: num
 }
 
 /**
- * The snow on the ground of the models trusted for depth (#99, `confidence.depthTrusted`) at hour
- * `morning`, cm: their mean, carried past their horizon like the depth itself. ICON-D2, or ICON-EU outside
- * its area (#114, never both after `withStandIns`). null where none has one, so the depth check falls
- * back to counting every model equally.
+ * Each trusted model's snow on the ground (#99, `confidence.depthTrusted`) at hour `morning`, cm, carried
+ * past its horizon like the depth itself: ICON-D2 or ICON-EU outside its area (#114, never both after
+ * `withStandIns`), and KNMI (#119). A model without a depth is left out.
  */
+export function trustedDepthsCm(series: SpotSeries, morning: number, oursAt: (i: number) => number, s: ScoringSettings = DEFAULT_SCORING): number[] {
+  return s.confidence.depthTrusted.map((m) => carriedModelDepth(series, m, morning, oursAt)).filter((x): x is number => x !== null);
+}
+
+/** The trusted depths' mean, cm; null where none has one, so the depth check falls back to counting every model equally. */
 export function trustedDepthCm(series: SpotSeries, morning: number, oursAt: (i: number) => number, s: ScoringSettings = DEFAULT_SCORING): number | null {
-  const depths = s.confidence.depthTrusted.map((m) => carriedModelDepth(series, m, morning, oursAt)).filter((x): x is number => x !== null);
+  const depths = trustedDepthsCm(series, morning, oursAt, s);
   return depths.length ? Math.round((depths.reduce((a, b) => a + b, 0) / depths.length) * 10) / 10 : null;
 }
 
@@ -172,14 +187,28 @@ export function forecastDates(local: LocalHour[], nowIso: string, count: number,
 }
 
 /**
+ * The series without the snow depths `s.depth.ignoreOn` names for this ground (#119): KNMI's glacier
+ * cells keep ~50 cm through the summer, so on a glacier its depth says little about this season's snow.
+ * Scoring only; history keeps them.
+ */
+export function withoutIgnoredDepths(series: SpotSeries, ground: Ground, s: ScoringSettings = DEFAULT_SCORING): SpotSeries {
+  const ignored = (Object.keys(s.depth.ignoreOn) as Model[]).filter((m) => s.depth.ignoreOn[m]?.includes(ground) && series.values[m]);
+  if (ignored.length === 0) return series;
+  const values = { ...series.values };
+  for (const m of ignored) values[m] = { ...values[m], snow_depth: series.times.map(() => null) };
+  return { ...series, values };
+}
+
+/**
  * One SpotDay per date and side the spot is ridden on (#68): snowpack (with the sun on that side) and
  * snowfall up to 08:00, daytime weather, the models' spread. Ranking keeps each spot's best side.
  * Shared for everyone: nothing personal goes in (personal.ts, #61). Stand-ins (ICON-EU for ICON-D2,
- * #114) are applied first, so every part below counts one of the two per hour.
+ * #114) are applied first, so every part below counts one of the two per hour, and depths a model
+ * can't be read for on this ground are left out (#119).
  */
 export function spotDays(spot: Spot, raw: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
   // Snow water first (#46), so the stand-in decides per hour on the water each model really has.
-  const series = withStandIns(withSnowWater(raw), s);
+  const series = withoutIgnoredDepths(withStandIns(withSnowWater(raw), s), spot.ground, s);
   const local = localise(series.times, s);
   const hours = weatherHours(series, s);
   const snow = hours.map((h) => h.snowWaterMm);
@@ -207,11 +236,13 @@ export function spotDays(spot: Spot, raw: SpotSeries, dates: string[], s: Scorin
       const snowpack = packAt(side, morning);
       const flat = side === 'flat' ? snowpack : packAt('flat', morning);
       const oursAt = (i: number) => packAt(side, i).depthCm;
+      const trusted = trustedDepthsCm(series, morning, oursAt, s);
       return {
         ...shared,
         snowpack,
         depth: liftedDepth(series, morning, oursAt, s),
         trustedDepthCm: trustedDepthCm(series, morning, oursAt, s),
+        trustedSpreadCm: trusted.length ? Math.round((Math.max(...trusted) - Math.min(...trusted)) * 10) / 10 : null,
         side: sideNote(side, snowpack, flat, spot.exposure.length),
       };
     });

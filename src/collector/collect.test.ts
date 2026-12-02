@@ -35,7 +35,7 @@ describe('collect', () => {
     const row = await unpack(run.history[0]!.gz);
     expect(row).toMatchObject({ v: 1, from: '2026-11-28T00:00Z', hours: 72 });
     // Every model asked for (#104), whatever the recorded response has.
-    expect(Object.keys(row.values)).toEqual(['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'icon_eu', 'dmi_harmonie_arome_europe']);
+    expect(Object.keys(row.values)).toEqual(['ecmwf_ifs', 'gfs_seamless', 'icon_d2', 'icon_eu', 'dmi_harmonie_arome_europe', 'knmi_harmonie_arome_europe']);
     // New snow per spot and forecast day, for the snowfall heads-up (#84).
     expect(Object.keys(run.snow!).sort()).toEqual(['kasprowy-wierch', 'praded']);
     expect(Object.keys(run.snow!.praded!)).toEqual(['2026-11-28', '2026-11-29', '2026-11-30']);
@@ -51,6 +51,24 @@ describe('collect', () => {
     }) as unknown as typeof fetch;
     await collect(fetchFn, new Date('2026-11-28T22:17:00Z'), two);
     expect(new URL(urls[0]!).searchParams.get('forecast_days')).toBe('4');
+  });
+
+  it('adds KNMI’s snow depth from its own request, and goes on without it when that fails (#119)', async () => {
+    // KNMI's answer: the fixture's hours, 30 cm throughout; one model, so its key has no suffix.
+    const knmi = fixture.map(({ hourly, hourly_units: _units, ...loc }) => ({ ...loc, hourly: { time: hourly.time, snow_depth: hourly.time.map(() => 0.3) } }));
+    const routed = (depthStatus: number) =>
+      (async (url: string) =>
+        url.includes('knmi_harmonie_arome_europe')
+          ? new Response(JSON.stringify(depthStatus === 200 ? knmi : {}), { status: depthStatus, statusText: depthStatus === 200 ? 'OK' : 'Bad Gateway' })
+          : new Response(JSON.stringify(fixture))) as unknown as typeof fetch;
+
+    const run = await collect(routed(200), NOW, two);
+    const row = await unpack(run.history[0]!.gz);
+    expect(row.values.knmi_harmonie_arome_europe.snow_depth.every((x: number) => x === 0.3)).toBe(true);
+
+    const without = await collect(routed(502), NOW, two);
+    expect(without.ranking.lift).toBeDefined();
+    expect(JSON.stringify(without.problems)).toContain('Open-Meteo snow depth request (KNMI) failed: HTTP 502 Bad Gateway');
   });
 
   it('throws, sending nothing, when the forecast can’t be fetched or no spot has data', async () => {

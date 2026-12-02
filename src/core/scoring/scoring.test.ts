@@ -331,6 +331,36 @@ describe('ranking and settings', () => {
       });
     });
 
+    describe('with two trusted depths (#119: ICON-D2 and KNMI)', () => {
+      // trustedDepthCm is their mean, trustedSpreadCm how far apart they are, as spotDays builds them.
+      const two = (ours: number, d2: number, knmi: number, others: number[]) =>
+        day('a', {
+          snowpack: snowpack({ depthCm: ours }),
+          trustedDepthCm: (d2 + knmi) / 2,
+          trustedSpreadCm: Math.abs(d2 - knmi),
+          modelDepthsCm: [...others, d2, knmi],
+        });
+
+      it.each([
+        ['both agree with each other and with ours (Szrenica, 2 Dec: 33 / 28)', 31, 33, 28, [25, 20], 'high'],
+        ['they agree, ours 10–25 cm off their mean', 18, 33, 28, [25, 20], 'medium'],
+        ['ours on their mean, but they are 10–25 cm apart', 40, 32, 47, [30, 25], 'medium'],
+        ['ours on their mean, but they are 25 cm or more apart (Pec, 2 Dec: 34 / 8)', 21, 34, 8, [14, 5], 'low'],
+        ['the others 25 cm or more from their mean still cap it at medium', 31, 33, 28, [5, 6], 'medium'],
+      ] as const)('%s', (_label, ours, d2, knmi, others, expected) => {
+        expect(scoreDay(two(ours, d2, knmi, [...others]), 'lift').confidence).toBe(expected);
+      });
+
+      it('still names every model’s range and ours', () => {
+        expect(scoreDay(two(21, 34, 8, [14, 5]), 'lift').confidenceWhy).toBe('snow on the ground uncertain: models say 5–34 cm, ours 21 cm');
+      });
+
+      it('treats a day built without the spread (one trusted depth) as before', () => {
+        const one = day('a', { snowpack: snowpack({ depthCm: 33 }), trustedDepthCm: 34, modelDepthsCm: [33, 34] });
+        expect(scoreDay(one, 'lift').confidence).toBe('high');
+      });
+    });
+
     it('never changes the score or the ranking', () => {
       const days = [day('deep', { modelDepthsCm: [0, 60] }), day('thin', { snowpack: snowpack({ depthCm: 20 }) })];
       const withCheck = rank(days, 'lift');
