@@ -1,9 +1,10 @@
 {
   "daytime": { "fromHour": 8, "toHour": 16, "timeZone": "Europe/Warsaw" },
   "modelWeights": {
-    "snowfall_water_equivalent": { "icon_d2": 2, "dmi_harmonie_arome_europe": 2 },
-    "rain": { "icon_d2": 2, "dmi_harmonie_arome_europe": 2 }
+    "snowfall_water_equivalent": { "icon_d2": 2, "icon_eu": 2, "dmi_harmonie_arome_europe": 2 },
+    "rain": { "icon_d2": 2, "icon_eu": 2, "dmi_harmonie_arome_europe": 2 }
   },
+  "standIns": { "icon_eu": "icon_d2" },
   "quality": { "light": 1, "medium": 0.7, "heavy": 0.4 },
   "confidence": {
     "highBelowSpreadMm": 7,
@@ -11,7 +12,7 @@
     "depthMediumFromSpreadCm": 10,
     "depthLowFromSpreadCm": 25,
     "depthOffMedianCm": 15,
-    "depthTrusted": ["icon_d2"],
+    "depthTrusted": ["icon_d2", "icon_eu"],
     "depthOthersCapFromCm": 25
   },
   "lift": {
@@ -56,7 +57,7 @@
   "ground": {
     "minDepthCm": { "grassy": 10, "mixed": 25, "rocky": 50, "glacier": 15 }
   },
-  "depth": { "liftFrom": { "icon_d2": true } },
+  "depth": { "liftFrom": { "icon_d2": true, "icon_eu": true } },
   "drive": { "roadFactor": 1.3, "averageKmh": 65 },
   "alerts": { "minScore": 70, "days": 3, "allowLowConfidence": false, "maxPerRun": 3, "priority": 4 },
   "snowAlerts": { "minCm48h": 15, "updateFactor": 1.5, "maxPerRun": 3 }

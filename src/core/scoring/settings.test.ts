@@ -16,6 +16,18 @@ describe('config/scoring.json', () => {
     expect(scoringJson.confidence.depthOthersCapFromCm).toBeGreaterThan(0);
   });
 
+  it('gives each stand-in the role of the model it stands in for, both fetched (#114)', () => {
+    const weights: Record<string, Record<string, number>> = scoringJson.modelWeights;
+    const lift: Record<string, boolean> = scoringJson.depth.liftFrom;
+    for (const [standIn, main] of Object.entries(scoringJson.standIns)) {
+      expect(PICKS_MODELS).toContain(standIn);
+      expect(PICKS_MODELS).toContain(main);
+      for (const models of Object.values(weights)) expect(models[standIn]).toBe(models[main]);
+      expect(lift[standIn]).toBe(lift[main]);
+      expect(scoringJson.confidence.depthTrusted.includes(standIn)).toBe(scoringJson.confidence.depthTrusted.includes(main));
+    }
+  });
+
   it('names only real surfaces in the surface penalties', () => {
     for (const key of Object.keys(scoringJson.splitboard.surfacePenalty)) {
       expect(SURFACES).toContain(key);

@@ -44,6 +44,32 @@ function modelSeries(series: SpotSeries, variable: Variable): Values[] {
   return (Object.keys(series.values) as Model[]).map((m) => series.values[m]?.[variable]).filter((v): v is Values => !!v);
 }
 
+/**
+ * The series scoring reads, with each stand-in (#114, `s.standIns`) kept only where the model it
+ * stands in for has nothing: per hour for the weather, and for snow depth only at a spot where that
+ * model has no depth at all (inside ICON-D2's area its last depth is carried, so a far-apart stand-in
+ * depth never takes over mid-forecast). Both start from the same analysis: never counted together. Both
+ * keep their own names, so a depth or reason says which model gave it. History keeps the raw series.
+ */
+export function withStandIns(series: SpotSeries, s: ScoringSettings): SpotSeries {
+  const values = { ...series.values };
+  for (const [standIn, main] of Object.entries(s.standIns) as [Model, Model][]) {
+    const sub = values[standIn];
+    if (!sub) continue;
+    const own = values[main] ?? {};
+    const kept = Object.fromEntries(
+      (Object.entries(sub) as [Variable, Values][]).map(([variable, v]) => {
+        const mine = own[variable];
+        const has = mine?.some((x) => typeof x === 'number');
+        if (variable === 'snow_depth') return [variable, has ? v.map(() => null) : v];
+        return [variable, v.map((x, i) => (typeof mine?.[i] === 'number' ? null : x))];
+      }),
+    );
+    values[standIn] = kept;
+  }
+  return { ...series, values };
+}
+
 /** How much a model counts for a variable in the blend (#39); 1 where the settings don't say. */
 export const modelWeight = (model: Model, variable: Variable, s: ScoringSettings): number => s.modelWeights[variable]?.[model] ?? 1;
 

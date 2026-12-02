@@ -5,6 +5,10 @@
       "pastStartsWithinDays": 7,
       "forecastEndsHours": { "min": 30, "max": 60 }
     },
+    "icon_eu": {
+      "notAt": [],
+      "pastStartsWithinDays": 7
+    },
     "dmi_harmonie_arome_europe": {
       "notAt": [],
       "pastStartsWithinDays": 7,

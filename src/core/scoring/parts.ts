@@ -76,11 +76,10 @@ const median = (xs: number[]) => {
 };
 
 /**
- * The depth check (#40). With a trusted model's depth (#99, `trustedCm`, ICON-D2): how far our snowpack
+ * The depth check (#40). With a trusted model's depth (#99, `trustedCm`, ICON-D2 or ICON-EU outside its area, #114): how far our snowpack
  * (`oursCm`) is from it, the same 10 / 25 cm steps, and the other models only cap it at medium when
  * they're `depthOthersCapFromCm` or more from it. Not the depth scoring uses: that is often the trusted
- * depth itself (#55), and would only agree with itself (#113 review). Without a trusted depth (outside
- * ICON-D2's area): how far apart all the models are, and how far ours is from their median. No models,
+ * depth itself (#55), and would only agree with itself (#113 review). Without a trusted depth: how far apart all the models are, and how far ours is from their median. No models,
  * no check. The reason always names every model's range and ours, so a disagreement is never hidden.
  */
 export function depthConfidence(

@@ -12,6 +12,7 @@ import {
   localise,
   modelWeight,
   snowSpreadMm,
+  withStandIns,
 } from './index.ts';
 
 const query: ForecastQuery = {
@@ -105,6 +106,50 @@ describe('blend', () => {
   it('is null in an hour no model has', () => {
     const empty: SpotSeries = { id: 'x', times: ['2026-11-29T06:00Z'], values: { icon_d2: { snowfall: [null] } } };
     expect(blend(empty, 'snowfall', DEFAULT_SCORING)[0]).toBeNull();
+  });
+});
+
+describe('withStandIns: ICON-EU where ICON-D2 is missing, never both (#114)', () => {
+  const times = ['2026-12-05T06:00Z', '2026-12-05T07:00Z', '2026-12-05T08:00Z'];
+  const series = (icon: SpotSeries['values']['icon_d2']): SpotSeries => ({
+    id: 'x',
+    times,
+    values: {
+      ecmwf_ifs: { snowfall_water_equivalent: [1, 1, 1], snow_depth: [0.1, 0.1, 0.1] },
+      ...(icon ? { icon_d2: icon } : {}),
+      icon_eu: { snowfall_water_equivalent: [5, 5, 5], snow_depth: [0.12, 0.12, 0.12] },
+    },
+  });
+
+  it('keeps ICON-EU only in the hours ICON-D2 has no value, ICON-D2 untouched', () => {
+    const out = withStandIns(series({ snowfall_water_equivalent: [4, null, null], snow_depth: [0.33, null, null] }), DEFAULT_SCORING);
+    expect(out.values.icon_eu!.snowfall_water_equivalent).toEqual([null, 5, 5]);
+    expect(out.values.icon_d2!.snowfall_water_equivalent).toEqual([4, null, null]);
+  });
+
+  it('never blends the two in one hour, and gives ICON-EU the same double weight once ICON-D2 ends', () => {
+    const out = withStandIns(series({ snowfall_water_equivalent: [4, null, null] }), DEFAULT_SCORING);
+    const blended = blend(out, 'snowfall_water_equivalent', DEFAULT_SCORING);
+    expect(blended[0]).toBeCloseTo((1 + 2 * 4) / 3, 5); // ECMWF and ICON-D2, not ICON-EU too
+    expect(blended[1]).toBeCloseTo((1 + 2 * 5) / 3, 5); // ICON-EU in ICON-D2's place
+  });
+
+  it('swaps snow depth by spot only: inside ICON-D2’s area ICON-EU’s depth is dropped, even past ICON-D2’s horizon', () => {
+    const out = withStandIns(series({ snowfall_water_equivalent: [4, null, null], snow_depth: [0.33, null, null] }), DEFAULT_SCORING);
+    expect(out.values.icon_eu!.snow_depth).toEqual([null, null, null]);
+  });
+
+  it('keeps ICON-EU whole at a spot outside ICON-D2’s area, under its own name', () => {
+    const outside = series(undefined);
+    expect(withStandIns(outside, DEFAULT_SCORING).values.icon_eu).toEqual(outside.values.icon_eu);
+    // ICON-D2 asked for but all empty (how Open-Meteo answers outside its area in a multi-model request)
+    const empty = withStandIns(series({ snowfall_water_equivalent: [null, null, null], snow_depth: [null, null, null] }), DEFAULT_SCORING);
+    expect(empty.values.icon_eu).toEqual(outside.values.icon_eu);
+  });
+
+  it('changes nothing without stand-ins in the settings', () => {
+    const s = series({ snowfall_water_equivalent: [4, null, null] });
+    expect(withStandIns(s, { ...DEFAULT_SCORING, standIns: {} })).toEqual(s);
   });
 });
 
