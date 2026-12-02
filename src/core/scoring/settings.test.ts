@@ -8,6 +8,14 @@ import { GROUNDS } from '../spots.ts';
 // a misspelt key that would be silently ignored.
 
 describe('config/scoring.json', () => {
+  it('trusts only models the picks fetch for snow on the ground, and ones that have a snow depth (#99)', () => {
+    for (const model of scoringJson.confidence.depthTrusted) {
+      expect(PICKS_MODELS).toContain(model);
+      expect(model).not.toBe('dmi_harmonie_arome_europe'); // DMI has no snow depth (#104)
+    }
+    expect(scoringJson.confidence.depthOthersCapFromCm).toBeGreaterThan(0);
+  });
+
   it('names only real surfaces in the surface penalties', () => {
     for (const key of Object.keys(scoringJson.splitboard.surfacePenalty)) {
       expect(SURFACES).toContain(key);

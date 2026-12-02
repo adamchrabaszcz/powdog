@@ -293,6 +293,32 @@ describe('ranking and settings', () => {
       expect(scoreDay(at(30, [31, 32]), 'lift').confidenceWhy).toBeNull();
     });
 
+    describe('with a trusted model’s depth (#99: ICON-D2)', () => {
+      // Szrenica on 1 Dec 2026: ICON-D2 34 cm, ECMWF and GFS about 5; ours 10, so the depth used is ICON-D2's 34.
+      const szrenica = (used: number, trusted: number, models: number[]) =>
+        day('a', { snowpack: snowpack({ depthCm: 10 }), depth: { cm: used, source: 'icon_d2' }, trustedDepthCm: trusted, modelDepthsCm: models });
+
+      it.each([
+        ['the depth used agrees with it, the others too', 34, 34, [33, 35, 34], 'high'],
+        ['the depth used agrees with it, the others far off: capped at medium', 34, 34, [5, 6, 34], 'medium'],
+        ['the depth used 10 cm off it', 24, 34, [30, 34], 'medium'],
+        ['the depth used 25 cm off it', 9, 34, [5, 34], 'low'],
+      ] as const)('%s', (_label, used, trusted, models, expected) => {
+        expect(scoreDay(szrenica(used, trusted, [...models]), 'lift').confidence).toBe(expected);
+      });
+
+      it('is low → medium on 1 Dec’s typical day, and still names every model’s range and ours', () => {
+        const s = scoreDay(szrenica(34, 34, [5, 6, 34]), 'lift');
+        expect(scoreDay({ ...szrenica(34, 34, [5, 6, 34]), trustedDepthCm: null }, 'lift').confidence).toBe('low'); // the old rule
+        expect(s.confidence).toBe('medium');
+        expect(s.confidenceWhy).toBe('snow on the ground uncertain: models say 5–34 cm, ours 10 cm');
+      });
+
+      it('with no trusted depth (outside ICON-D2’s area), counts every model equally, as before', () => {
+        expect(scoreDay({ ...szrenica(10, 0, [5, 34]), trustedDepthCm: null }, 'lift').confidence).toBe('low');
+      });
+    });
+
     it('never changes the score or the ranking', () => {
       const days = [day('deep', { modelDepthsCm: [0, 60] }), day('thin', { snowpack: snowpack({ depthCm: 20 }) })];
       const withCheck = rank(days, 'lift');

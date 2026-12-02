@@ -15,6 +15,7 @@ import {
   hoursSinceSnowfall,
   liftedDepth,
   modelDepthsCm,
+  trustedDepthCm,
   picks,
   picksQuery,
   snowWaterFallbacks,
@@ -91,6 +92,18 @@ describe('modelDepthsCm (#40)', () => {
 
   it('asks for snow depth in the one picks request', () => {
     expect(PICKS_VARIABLES).toContain('snow_depth');
+  });
+
+  it('gives the trusted model’s depth, carried past its horizon with our change, or null without one (#99)', () => {
+    const s: SpotSeries = {
+      id: 'x',
+      times: ['2026-12-05T06:00Z', '2026-12-05T07:00Z', '2026-12-05T08:00Z'],
+      values: { icon_d2: { snow_depth: [0.3, null, null] }, gfs_seamless: { snow_depth: [0.05, 0.05, 0.05] } },
+    };
+    const ours = [10, 12, 13];
+    expect(trustedDepthCm(s, 0, (i) => ours[i]!)).toBe(30);
+    expect(trustedDepthCm(s, 2, (i) => ours[i]!)).toBe(33); // 30 cm at its last hour, plus our 3 cm since
+    expect(trustedDepthCm({ ...s, values: { gfs_seamless: s.values.gfs_seamless! } }, 0, (i) => ours[i]!)).toBeNull();
   });
 
   it('leaves DMI out of the depth check: it has no snow depth (#104)', () => {

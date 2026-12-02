@@ -28,6 +28,13 @@ export interface ScoringSettings {
     depthMediumFromSpreadCm: number;
     depthLowFromSpreadCm: number;
     depthOffMedianCm: number;
+    /**
+     * Models trusted for snow on the ground (#99): where one has a depth, confidence comes from how
+     * well the depth used agrees with it, and the others can only cap it at medium.
+     */
+    depthTrusted: Model[];
+    /** Other models this far (cm) from the trusted depth cap confidence at medium: the disagreement still counts. */
+    depthOthersCapFromCm: number;
   };
   lift: {
     weights: { newSnow: number; quality: number; base: number; visibility: number; weekday: number };
@@ -97,7 +104,12 @@ export interface ScoringSettings {
   snowAlerts: { minCm48h: number; updateFactor: number; maxPerRun: number };
 }
 
-export const DEFAULT_SCORING: ScoringSettings = scoringJson;
+// A JSON list reads as plain strings: only `depthTrusted` is narrowed to model names, the rest of the
+// file stays checked by its shape. settings.test.ts checks every name in it is a known model.
+export const DEFAULT_SCORING: ScoringSettings = {
+  ...scoringJson,
+  confidence: { ...scoringJson.confidence, depthTrusted: scoringJson.confidence.depthTrusted as Model[] },
+};
 
 /** Settings with some values replaced, one level deep per section, for tuning and tests. */
 export function withOverrides(overrides: { [K in keyof ScoringSettings]?: Partial<ScoringSettings[K]> } = {}): ScoringSettings {
