@@ -7,7 +7,7 @@ import { fakeD1, fakeKV } from '../worker/fake-cloudflare.ts';
 import { type Env, worker } from '../worker/index.ts';
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
 import { verifySignature } from '../worker/sign.ts';
-import { collect, send } from './collect.ts';
+import { OPEN_METEO_RETRY_MS, OPEN_METEO_TRIES, collect, retrying, send } from './collect.ts';
 
 // The collector (#76) on a real response recorded on 2026-11-28 (Praděd and Kasprowy Wierch), with a fake
 // fetch: no network. The last test sends the run to the real Worker code.
@@ -16,6 +16,9 @@ const { spots } = catalogueJson as Catalogue;
 const two = spots.filter((s) => s.id === 'praded' || s.id === 'kasprowy-wierch');
 const NOW = new Date('2026-11-28T11:00:00Z');
 const KEY = 'test-ingest-key';
+
+/** Retries without waiting or logging (#118). */
+const NO_WAIT = { wait: async () => {}, log: () => {} };
 
 const answering = (status: number, body: unknown) =>
   (async () => new Response(JSON.stringify(body), { status, statusText: status === 200 ? 'OK' : 'Bad Gateway' })) as unknown as typeof fetch;
@@ -66,14 +69,82 @@ describe('collect', () => {
     const row = await unpack(run.history[0]!.gz);
     expect(row.values.knmi_harmonie_arome_europe.snow_depth.every((x: number) => x === 0.3)).toBe(true);
 
-    const without = await collect(routed(502), NOW, two);
+    const without = await collect(routed(502), NOW, two, NO_WAIT);
     expect(without.ranking.lift).toBeDefined();
     expect(JSON.stringify(without.problems)).toContain('Open-Meteo snow depth request (KNMI) failed: HTTP 502 Bad Gateway');
   });
 
   it('throws, sending nothing, when the forecast can’t be fetched or no spot has data', async () => {
-    await expect(collect(answering(502, {}), NOW, two)).rejects.toThrow('Open-Meteo: HTTP 502 Bad Gateway');
+    await expect(collect(answering(502, {}), NOW, two, NO_WAIT)).rejects.toThrow('Open-Meteo: HTTP 502 Bad Gateway');
     await expect(collect(answering(200, { error: true, reason: 'quota' }), NOW, two)).rejects.toThrow('no spot has data');
+  });
+
+  it('gets through a connection that fails once, as at 10:07 and 16:07 UTC on 2 Dec (#118)', async () => {
+    let calls = 0;
+    const flaky = (async () => {
+      calls++;
+      if (calls === 1) throw new TypeError('fetch failed', { cause: new Error('Connect Timeout Error') });
+      return new Response(JSON.stringify(fixture));
+    }) as unknown as typeof fetch;
+    const run = await collect(flaky, NOW, two, NO_WAIT);
+    expect(run.ranking.lift).toBeDefined();
+    expect(calls).toBe(3); // the forecast twice, then KNMI's depth once
+  });
+});
+
+describe('retrying (#118)', () => {
+  const answers = (...steps: (number | Error)[]) => {
+    const calls: number[] = [];
+    const fetchFn = (async () => {
+      const step = steps[calls.length] ?? 200;
+      calls.push(calls.length + 1);
+      if (step instanceof Error) throw step;
+      return new Response('{}', { status: step, statusText: step === 200 ? 'OK' : 'Server Error' });
+    }) as unknown as typeof fetch;
+    return { fetchFn, calls };
+  };
+  const run = (fetchFn: typeof fetch) => {
+    const waits: number[] = [];
+    const lines: string[] = [];
+    const f = retrying(fetchFn, { wait: async (ms) => void waits.push(ms), log: (l) => void lines.push(l) });
+    return { f, waits, lines };
+  };
+
+  it.each([
+    ['a failed connection', [new TypeError('fetch failed')]],
+    ['a 503', [503]],
+    ['a 429', [429]],
+    ['two failures in a row', [new TypeError('fetch failed'), 502]],
+  ] as const)('tries again after %s, 30 s apart, and logs each failed try', async (_label, failures) => {
+    const { fetchFn, calls } = answers(...failures);
+    const { f, waits, lines } = run(fetchFn);
+    expect((await f('https://api.open-meteo.com/v1/forecast')).status).toBe(200);
+    expect(calls.length).toBe(failures.length + 1);
+    expect(waits).toEqual(failures.map(() => OPEN_METEO_RETRY_MS));
+    expect(lines).toHaveLength(failures.length);
+    expect(lines[0]).toMatch(new RegExp(`^Open-Meteo: .*, try 1 of ${OPEN_METEO_TRIES}; again in 30 s$`));
+  });
+
+  it('gives up after the last try: its answer as it is, or its error thrown', async () => {
+    const bad = run(answers(502, 502, 502, 200).fetchFn);
+    expect((await bad.f('x')).status).toBe(502);
+    expect(bad.waits).toHaveLength(OPEN_METEO_TRIES - 1);
+    const down = new TypeError('fetch failed');
+    await expect(run(answers(down, down, down).fetchFn).f('x')).rejects.toBe(down);
+  });
+
+  it('doesn’t try again on a 4xx other than 429: a bad request won’t get better', async () => {
+    const { fetchFn, calls } = answers(400);
+    const { f, waits } = run(fetchFn);
+    expect((await f('x')).status).toBe(400);
+    expect(calls).toHaveLength(1);
+    expect(waits).toEqual([]);
+  });
+
+  it('names the cause of a failed connection in the log', async () => {
+    const { f, lines } = run(answers(new TypeError('fetch failed', { cause: new Error('Connect Timeout Error') })).fetchFn);
+    await f('x');
+    expect(lines[0]).toBe('Open-Meteo: fetch failed: Connect Timeout Error, try 1 of 3; again in 30 s');
   });
 });
 

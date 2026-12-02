@@ -18,6 +18,44 @@ const failed = (why: string): Parsed<SpotSeries> => ({ series: [], problems: [`O
 /** Today and the next two days, as `npm run picks`. */
 export const COLLECT_DAYS = 3;
 
+/** Tries per Open-Meteo request, and the wait between them (#118): one network hiccup shouldn't lose a run. */
+export const OPEN_METEO_TRIES = 3;
+export const OPEN_METEO_RETRY_MS = 30_000;
+
+/** How a run waits and logs between tries; tests pass their own, so they never really wait. */
+export interface RetryOptions {
+  wait?: (ms: number) => Promise<void>;
+  log?: (line: string) => void;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Worth another try: the server's fault or too many requests. Any other 4xx won't get better. */
+const retryable = (status: number) => status >= 500 || status === 429;
+
+/**
+ * `fetchFn` with up to `OPEN_METEO_TRIES` tries, `OPEN_METEO_RETRY_MS` apart, when the connection fails
+ * or the answer is retryable (#118). Each failed try is logged. The last try's answer is returned as it
+ * is, and its error thrown, so the caller fails as it did without retries.
+ */
+export function retrying(fetchFn: typeof fetch, { wait = sleep, log = console.warn }: RetryOptions = {}): typeof fetch {
+  return (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    for (let attempt = 1; ; attempt++) {
+      const last = attempt === OPEN_METEO_TRIES;
+      try {
+        const res = await fetchFn(input, init);
+        if (last || !retryable(res.status)) return res;
+        log(`Open-Meteo: HTTP ${res.status} ${res.statusText}, try ${attempt} of ${OPEN_METEO_TRIES}; again in ${OPEN_METEO_RETRY_MS / 1000} s`);
+      } catch (e) {
+        if (last) throw e;
+        const cause = e instanceof Error && e.cause instanceof Error ? `: ${e.cause.message}` : '';
+        log(`Open-Meteo: ${e instanceof Error ? e.message : String(e)}${cause}, try ${attempt} of ${OPEN_METEO_TRIES}; again in ${OPEN_METEO_RETRY_MS / 1000} s`);
+      }
+      await wait(OPEN_METEO_RETRY_MS);
+    }
+  }) as typeof fetch;
+}
+
 async function gzipBase64(value: unknown): Promise<string> {
   const stream = new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'));
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
@@ -29,20 +67,21 @@ async function gzipBase64(value: unknown): Promise<string> {
 /**
  * One run: the shared scores (no personal data: no home base, so no drive limit) and a lean history
  * row per spot with data. Throws when the forecast can't be fetched or no spot has data, so nothing
- * is sent and the latest good run stays.
+ * is sent and the latest good run stays. Both Open-Meteo requests are tried again on a passing fault (#118).
  */
-export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[]): Promise<SharedRun> {
+export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], retry: RetryOptions = {}): Promise<SharedRun> {
+  const openMeteo = retrying(fetchFn, retry);
   // One day more than scored: Open-Meteo counts its days in UTC, so the evening run (22:17 UTC) would
   // otherwise miss the last local day, and the snowfall heads-up (#84) needs the lead time.
   const query = picksQuery(spots, COLLECT_DAYS + 1);
-  const res = await fetchFn(forecastUrl(query));
+  const res = await openMeteo(forecastUrl(query));
   if (!res.ok) throw new Error(`Open-Meteo: HTTP ${res.status} ${res.statusText}`);
   const runAt = now.toISOString();
   const main = parseForecast(await res.json(), query, { now: runAt });
   // KNMI's snow depth comes on its own (#119). It only adds to the depth check: if it fails, the run
   // goes on without it and says so.
   const depthQuery = picksDepthQuery(spots, COLLECT_DAYS + 1);
-  const depth = await fetchFn(forecastUrl(depthQuery))
+  const depth = await openMeteo(forecastUrl(depthQuery))
     .then(async (r) => (r.ok ? parseForecast(await r.json(), depthQuery, { now: runAt }) : failed(`HTTP ${r.status} ${r.statusText}`)))
     .catch((e: unknown) => failed(e instanceof Error ? e.message : String(e)));
   const { series, problems, coverage } = mergeSeries(main, depth);

@@ -2,6 +2,7 @@
 
 - Status: Accepted; its schedule is superseded by [0013](0013-worker-starts-the-collector.md)
 - Date: 2026-11-29
+- Changed: 2026-12-02, the collector tries each Open-Meteo request up to 3 times, 30 s apart, on a failed connection, a 5xx or a 429, logging each failed try (#118). Two of four runs on 2 Dec failed on one connection timeout from the runner; at worst (both requests failing every try: 3 × 10 s connection timeouts and 2 × 30 s waits each) a run takes about 3 minutes longer, inside the job's 10-minute limit
 
 ## Context
 The collector fetches forecasts and bulletins 4 times a day (ADR 0003) and computes the results the Worker stores and serves (ADR 0002). ADR 0002 first put it in the Worker's Cron Triggers. On the Workers Free plan a cron invocation gets 10 ms of CPU time. One collector run needs far more: measured on 2026-11-28/29 with live data for 18 spots (60 past days, three models), parsing the 3.3 MB response takes 12–19 ms, turning it into series 30–43 ms, and the snowpacks and days 100–120 ms, so about 170 ms in all, 17 times the limit. It grows with every spot and with every planned feature (ensembles, fronts, per-spot bias).
