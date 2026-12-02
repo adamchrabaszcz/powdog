@@ -38,6 +38,28 @@ const spots = [spot('near', 50.1, 15.1), spot('far', 47, 11), spot('banned', 50,
 const view = (dog: Score[], over: Partial<Parameters<typeof latestView>[1]> = {}) =>
   latestView(run(dog), { now: hoursAfter(1), home: null, spots, top: 3, ...over });
 
+describe('latestView: the big snowfalls coming (#97)', () => {
+  const ranged = [{ ...spot('near', 50.1, 15.1), range: 'Karkonosze' }, { ...spot('far', 47, 11), range: 'Alps' }];
+  // 29 Nov is the run's day: 12 + 14 cm at Near, 2 cm at Far.
+  const snowy = {
+    ...run([score('near', 60)]),
+    snow: {
+      near: { '2026-11-29': { cm: 12, byModel: { ecmwf_ifs: 10 } }, '2026-11-30': { cm: 14, byModel: { ecmwf_ifs: 12 } } },
+      far: { '2026-11-29': { cm: 2, byModel: {} } },
+    },
+  };
+
+  it('lists the ranges a big snowfall is coming to, from the run’s snow, as the heads-up would', () => {
+    const v = latestView(snowy, { now: hoursAfter(1), home: null, spots: ranged, top: 3 });
+    expect(v.snow).toMatchObject([{ range: 'Karkonosze', spotId: 'near', cm: 26, from: '2026-11-29', until: '2026-11-30' }]);
+  });
+
+  it('lists none from an out-of-date run, or a run without a snowfall summary', () => {
+    expect(latestView(snowy, { now: hoursAfter(9), home: null, spots: ranged, top: 3 }).snow).toEqual([]);
+    expect(latestView(run([score('near', 60)]), { now: hoursAfter(1), home: null, spots: ranged, top: 3 }).snow).toEqual([]);
+  });
+});
+
 describe('latestView', () => {
   it('passes the model coverage on, apart from the problems, and an empty list for runs before it (#98)', () => {
     expect(view([score('near', 60)]).coverage).toEqual([]);
