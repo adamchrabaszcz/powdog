@@ -1,10 +1,10 @@
 // `npm run picks`: today's and the next days' best spots per riding mode, on real data (#36).
-// The only part with I/O: one fetch to Open-Meteo and printing. Everything else is src/core.
+// The only part with I/O: two fetches to Open-Meteo and printing. Everything else is src/core.
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { type HomeBase, parseHomeBase } from '../core/drive.ts';
-import { forecastUrl, parseForecast } from '../core/open-meteo.ts';
-import { formatPicks, picks, picksQuery } from '../core/picks/index.ts';
+import { forecastUrl, mergeSeries, parseForecast } from '../core/open-meteo.ts';
+import { formatPicks, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
 import type { Catalogue } from '../core/spots.ts';
 
 const DAYS = 3;
@@ -41,10 +41,14 @@ async function readHomeBase(): Promise<{ home: HomeBase | null; problem: string 
 
 const { spots } = catalogue as Catalogue;
 const query = picksQuery(spots, DAYS);
+// KNMI's snow depth comes on its own request (#119); a failure is a problem line, like the main one's.
+const depthQuery = picksDepthQuery(spots, DAYS);
 const now = new Date().toISOString();
-const [{ series, problems, coverage }, { home, problem }] = await Promise.all([
+const [main, depth, { home, problem }] = await Promise.all([
   fetchJson(forecastUrl(query)).then((json) => parseForecast(json, query, { now })),
+  fetchJson(forecastUrl(depthQuery)).then((json) => parseForecast(json, depthQuery, { now })),
   readHomeBase(),
 ]);
+const { series, problems, coverage } = mergeSeries(main, depth);
 const allProblems = problem ? [...problems, problem] : problems;
 console.log(formatPicks(picks(spots, series, { now, days: DAYS, top: TOP, problems: allProblems, coverage, home })));

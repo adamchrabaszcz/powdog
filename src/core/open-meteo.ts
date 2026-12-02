@@ -15,7 +15,14 @@ export const ENSEMBLE_URL = 'https://ensemble-api.open-meteo.com/v1/ensemble';
  * `ecmwf_ifs` (~9 km) in #104; it stays here so history rows and recorded responses from before still
  * read, and is never relabelled as the 9 km run.
  */
-export type Model = 'ecmwf_ifs' | 'ecmwf_ifs025' | 'gfs_seamless' | 'icon_d2' | 'icon_eu' | 'dmi_harmonie_arome_europe';
+export type Model =
+  | 'ecmwf_ifs'
+  | 'ecmwf_ifs025'
+  | 'gfs_seamless'
+  | 'icon_d2'
+  | 'icon_eu'
+  | 'dmi_harmonie_arome_europe'
+  | 'knmi_harmonie_arome_europe';
 /** How a model is named in what riders read. */
 export const MODEL_LABELS: Record<Model, string> = {
   ecmwf_ifs: 'ECMWF',
@@ -24,6 +31,7 @@ export const MODEL_LABELS: Record<Model, string> = {
   icon_d2: 'ICON-D2',
   icon_eu: 'ICON-EU',
   dmi_harmonie_arome_europe: 'DMI HARMONIE',
+  knmi_harmonie_arome_europe: 'KNMI HARMONIE',
 };
 
 /** Hourly variables powdog uses, in the units Open-Meteo returns. The parser passes values through unchanged. */
@@ -231,6 +239,26 @@ export function parseForecast(json: unknown, q: ForecastQuery, opts: { now?: str
     series.push({ id: loc.id, times, values });
   });
   return { series, problems, coverage };
+}
+
+/**
+ * A second forecast request's models added to the first's, spot by spot (#119: KNMI's snow depth comes
+ * on its own, since one request asks every model for every variable). Only where both have the same
+ * hours; a spot whose hours differ keeps the first's models and says so. Problems and coverage of both.
+ */
+export function mergeSeries(main: Parsed<SpotSeries>, extra: Parsed<SpotSeries>): Parsed<SpotSeries> {
+  const problems = [...main.problems, ...extra.problems];
+  const byId = new Map(extra.series.map((s) => [s.id, s]));
+  const series = main.series.map((s) => {
+    const more = byId.get(s.id);
+    if (!more) return s;
+    if (more.times.length !== s.times.length || more.times[0] !== s.times[0]) {
+      problems.push(`${s.id}: the second request's hours (${more.times[0]}, ${more.times.length}) differ from the first's (${s.times[0]}, ${s.times.length}); its models are left out`);
+      return s;
+    }
+    return { ...s, values: { ...s.values, ...more.values } };
+  });
+  return { series, problems, coverage: [...main.coverage, ...extra.coverage] };
 }
 
 export function parseEnsemble(json: unknown, q: EnsembleQuery): Parsed<EnsembleSeries> {

@@ -10,6 +10,7 @@ import { forecastDates, snowWaterFallbacks, spotDays } from './days.ts';
 import type { PicksReport } from './report.ts';
 
 export {
+  PICKS_DEPTH_MODELS,
   PICKS_MODELS,
   PICKS_PAST_DAYS,
   PICKS_VARIABLES,
@@ -19,11 +20,14 @@ export {
   liftedDepth,
   modelDepthsCm,
   trustedDepthCm,
+  trustedDepthsCm,
+  picksDepthQuery,
   picksQuery,
   snowWaterFallbacks,
   spotDays,
   weatherHours,
   withSnowWater,
+  withoutIgnoredDepths,
 } from './days.ts';
 export { formatPicks, nearMisses } from './report.ts';
 export type { PicksReport } from './report.ts';

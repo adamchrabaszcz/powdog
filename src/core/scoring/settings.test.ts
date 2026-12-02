@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import scoringJson from '../../../config/scoring.json' with { type: 'json' };
-import { PICKS_MODELS, PICKS_VARIABLES } from '../picks/index.ts';
+import { PICKS_DEPTH_MODELS, PICKS_MODELS, PICKS_VARIABLES } from '../picks/index.ts';
 import { SURFACES } from '../snowpack/index.ts';
 import { GROUNDS } from '../spots.ts';
 
@@ -8,12 +8,20 @@ import { GROUNDS } from '../spots.ts';
 // a misspelt key that would be silently ignored.
 
 describe('config/scoring.json', () => {
-  it('trusts only models the picks fetch for snow on the ground, and ones that have a snow depth (#99)', () => {
+  it('trusts only models the picks fetch for snow on the ground, and ones that have a snow depth (#99, #119)', () => {
     for (const model of scoringJson.confidence.depthTrusted) {
-      expect(PICKS_MODELS).toContain(model);
+      expect([...PICKS_MODELS, ...PICKS_DEPTH_MODELS]).toContain(model);
       expect(model).not.toBe('dmi_harmonie_arome_europe'); // DMI has no snow depth (#104)
     }
     expect(scoringJson.confidence.depthOthersCapFromCm).toBeGreaterThan(0);
+  });
+
+  it('leaves depths out only for fetched models, on real grounds (#119)', () => {
+    const ignoreOn: Record<string, string[]> = scoringJson.depth.ignoreOn;
+    for (const [model, grounds] of Object.entries(ignoreOn)) {
+      expect([...PICKS_MODELS, ...PICKS_DEPTH_MODELS]).toContain(model);
+      for (const g of grounds) expect(GROUNDS).toContain(g);
+    }
   });
 
   it('gives each stand-in the role of the model it stands in for, both fetched (#114)', () => {

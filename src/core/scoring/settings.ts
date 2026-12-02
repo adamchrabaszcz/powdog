@@ -36,7 +36,8 @@ export interface ScoringSettings {
     depthOffMedianCm: number;
     /**
      * Models trusted for snow on the ground (#99): where one has a depth, confidence comes from how
-     * well our snowpack agrees with it, and the others can only cap it at medium.
+     * well our snowpack agrees with their mean and how well they agree with each other (#119), and the
+     * others can only cap it at medium.
      */
     depthTrusted: Model[];
     /** Other models this far (cm) from the trusted depth cap confidence at medium: the disagreement still counts. */
@@ -94,7 +95,14 @@ export interface ScoringSettings {
    * analysis (station reports, satellite), as does ICON-EU's, its stand-in outside its area (#114); past its
    * horizon its last value is carried forward with our change.
    */
-  depth: { liftFrom: Partial<Record<Model, boolean>> };
+  depth: {
+    liftFrom: Partial<Record<Model, boolean>>;
+    /**
+     * Models whose snow depth scoring leaves out on some ground (#119): KNMI's glacier cells keep ~50 cm
+     * through the summer, so on a glacier it overstates this season's snow. History keeps it.
+     */
+    ignoreOn: Partial<Record<Model, Ground[]>>;
+  };
   /** The drive-time estimate until real routing (#43): straight-line km × `roadFactor` ÷ `averageKmh`. */
   drive: { roadFactor: number; averageKmh: number };
   /**
@@ -111,12 +119,13 @@ export interface ScoringSettings {
   snowAlerts: { minCm48h: number; updateFactor: number; maxPerRun: number };
 }
 
-// JSON reads as plain strings: only `depthTrusted` and the stand-in targets are narrowed to model names,
-// the rest of the file stays checked by its shape. settings.test.ts checks every name in it is a known model.
+// JSON reads as plain strings: only `depthTrusted`, the stand-in targets and the ignored grounds are
+// narrowed, the rest of the file stays checked by its shape. settings.test.ts checks every name in it.
 export const DEFAULT_SCORING: ScoringSettings = {
   ...scoringJson,
   standIns: scoringJson.standIns as ScoringSettings['standIns'],
   confidence: { ...scoringJson.confidence, depthTrusted: scoringJson.confidence.depthTrusted as Model[] },
+  depth: { ...scoringJson.depth, ignoreOn: scoringJson.depth.ignoreOn as ScoringSettings['depth']['ignoreOn'] },
 };
 
 /** Settings with some values replaced, one level deep per section, for tuning and tests. */

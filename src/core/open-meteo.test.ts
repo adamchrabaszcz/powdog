@@ -6,6 +6,7 @@ import {
   type ForecastQuery,
   ensembleUrl,
   forecastUrl,
+  mergeSeries,
   parseEnsemble,
   parseForecast,
 } from './open-meteo.ts';
@@ -212,6 +213,35 @@ describe('parseForecast', () => {
   it('reports a forecast taken at a different height than asked', () => {
     const r = parseForecast(forecastFixture, { ...forecastQuery, locations: [{ ...locations[0]!, elevationM: 1200 }, locations[1]!] });
     expect(r.problems).toContain('praded: forecast is for 1491 m, not the requested 1200 m');
+  });
+});
+
+describe('mergeSeries: a second request’s models per spot (#119)', () => {
+  const times = ['2026-12-05T06:00Z', '2026-12-05T07:00Z'];
+  const main = {
+    series: [{ id: 'szrenica', times, values: { icon_d2: { snow_depth: [0.33, 0.33] } } }, { id: 'praded', times, values: {} }],
+    problems: ['a'],
+    coverage: [{ spotId: 'szrenica', model: 'icon_d2' as const, kind: 'area' as const }],
+  };
+
+  it('adds the second request’s models where the hours match, with the problems and coverage of both', () => {
+    const extra = { series: [{ id: 'szrenica', times, values: { knmi_harmonie_arome_europe: { snow_depth: [0.28, 0.28] } } }], problems: ['b'], coverage: [] };
+    const out = mergeSeries(main, extra);
+    expect(out.series[0]!.values).toEqual({ icon_d2: { snow_depth: [0.33, 0.33] }, knmi_harmonie_arome_europe: { snow_depth: [0.28, 0.28] } });
+    expect(out.series[1]).toEqual(main.series[1]); // nothing for Praděd: unchanged
+    expect(out.problems).toEqual(['a', 'b']);
+    expect(out.coverage).toEqual(main.coverage);
+  });
+
+  it('leaves the second request’s models out where the hours differ, and says so', () => {
+    const extra = { series: [{ id: 'szrenica', times: times.slice(1), values: { knmi_harmonie_arome_europe: { snow_depth: [0.28] } } }], problems: [], coverage: [] };
+    const out = mergeSeries(main, extra);
+    expect(out.series[0]!.values).toEqual(main.series[0]!.values);
+    expect(out.problems[1]).toMatch(/^szrenica: the second request's hours .* differ/);
+  });
+
+  it('keeps the first request whole when the second brought nothing', () => {
+    expect(mergeSeries(main, { series: [], problems: ['failed'], coverage: [] }).series).toEqual(main.series);
   });
 });
 
