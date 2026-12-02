@@ -30,7 +30,7 @@ export interface ScoringSettings {
     depthOffMedianCm: number;
     /**
      * Models trusted for snow on the ground (#99): where one has a depth, confidence comes from how
-     * well the depth used agrees with it, and the others can only cap it at medium.
+     * well our snowpack agrees with it, and the others can only cap it at medium.
      */
     depthTrusted: Model[];
     /** Other models this far (cm) from the trusted depth cap confidence at medium: the disagreement still counts. */
