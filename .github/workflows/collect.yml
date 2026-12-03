@@ -4,8 +4,17 @@ name: collect
 # shared run, signed, to the Worker. No Cloudflare token and no personal data here: the only secret is
 # the signing key. Never runs for pull requests. Started only by dispatch: the Worker's hourly cron
 # starts it at 04, 10, 16 and 22 UTC (ADR 0013), since GitHub never fired a schedule here; or by hand.
+#
+# Some runners can't reach Open-Meteo for the whole run (#123), and a free runner's region can't be
+# picked. So when the first try fails, it logs what the runner can reach and a second job tries again
+# on a fresh runner, often in another region. The run is red only when both fail.
 on:
   workflow_dispatch:
+    inputs:
+      fail_first:
+        description: 'Test only: make the first try fail, to check the second one runs'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,8 +25,44 @@ concurrency:
 
 jobs:
   collect:
-    # A fork runs its own Worker: it changes this and the URL below.
+    # A fork runs its own Worker: it changes this, the one in `again` and the URL below.
     if: github.repository == 'adamchrabaszcz/powdog'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ok: ${{ steps.collect.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - id: collect
+        continue-on-error: true
+        run: |
+          if [ "$FAIL_FIRST" = true ]; then echo 'Failed on purpose (fail_first)'; exit 1; fi
+          npm run collect -- --post
+        env:
+          FAIL_FIRST: ${{ inputs.fail_first }}
+          INGEST_URL: https://app.powdog.workers.dev/api/ingest
+          INGEST_KEY: ${{ secrets.INGEST_KEY }}
+      - name: What this runner can reach
+        if: steps.collect.outcome == 'failure'
+        run: |
+          # DNS answers, then a connection over IPv4 and over IPv6 (#123); none of it fails the step.
+          getent ahostsv4 api.open-meteo.com || echo 'IPv4: no DNS answer'
+          getent ahostsv6 api.open-meteo.com || echo 'IPv6: no DNS answer'
+          for v in 4 6; do
+            curl -$v -sS -o /dev/null --max-time 15 -w "IPv$v: HTTP %{http_code} in %{time_total} s\n" \
+              'https://api.open-meteo.com/v1/forecast?latitude=50.7&longitude=15.7&hourly=temperature_2m&forecast_days=1' \
+              || echo "IPv$v: no connection"
+          done
+
+  again:
+    needs: collect
+    # Only when the first try ran and didn't send a run.
+    if: ${{ !cancelled() && github.repository == 'adamchrabaszcz/powdog' && needs.collect.outputs.ok != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,3 +76,14 @@ jobs:
         env:
           INGEST_URL: https://app.powdog.workers.dev/api/ingest
           INGEST_KEY: ${{ secrets.INGEST_KEY }}
+      - name: What this runner can reach
+        if: failure()
+        run: |
+          # DNS answers, then a connection over IPv4 and over IPv6 (#123); none of it fails the step.
+          getent ahostsv4 api.open-meteo.com || echo 'IPv4: no DNS answer'
+          getent ahostsv6 api.open-meteo.com || echo 'IPv6: no DNS answer'
+          for v in 4 6; do
+            curl -$v -sS -o /dev/null --max-time 15 -w "IPv$v: HTTP %{http_code} in %{time_total} s\n" \
+              'https://api.open-meteo.com/v1/forecast?latitude=50.7&longitude=15.7&hourly=temperature_2m&forecast_days=1' \
+              || echo "IPv$v: no connection"
+          done
