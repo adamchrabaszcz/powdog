@@ -1,5 +1,9 @@
 {
   "expectedGaps": {
+    "ecmwf_ifs": {
+      "notAt": [],
+      "neverHas": ["freezing_level_height"]
+    },
     "icon_d2": {
       "notAt": ["pilsko", "skrzyczne", "kasprowy-wierch", "hala-gasienicowa", "jasna-chopok"],
       "pastStartsWithinDays": 7,

@@ -43,7 +43,8 @@ function step(state: State, h: WeatherHour, i: number, s: SnowpackSettings, slop
   const t = h.temperatureC;
   if (t === null) return; // skipped, never guessed
   addSnow(state, h.snowWaterMm ?? 0, t, i, s);
-  if ((h.rainMm ?? 0) > 0 && totalSwe(state.layers) > 0) state.lastRainOnSnowHour = i;
+  const rain = h.rainMm ?? 0;
+  if (rain > 0 && rain >= s.rainOnSnowMinMm && totalSwe(state.layers) > 0) state.lastRainOnSnowHour = i;
   // The snow surface: the air plus what the sun adds on this slope. New snow's density stays the air's.
   const sun = slope ? sunOn(state.gaps, h, slope, s) : 0;
   for (const l of state.layers) l.sunAgeHours += sun * s.sunSettlingHoursPerC;

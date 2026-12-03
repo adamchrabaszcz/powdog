@@ -25,6 +25,8 @@ export const PICKS_VARIABLES: Variable[] = [
   'snowfall',
   'snowfall_water_equivalent',
   'rain',
+  'precipitation',
+  'freezing_level_height',
   'temperature_2m',
   'wind_speed_10m',
   'wind_gusts_10m',
@@ -87,6 +89,66 @@ export function withSnowWater(series: SpotSeries): SpotSeries {
         return typeof cm === 'number' ? snowfallCmToWaterMm(cm) : null;
       });
       return [model, { ...v, snowfall_water_equivalent: water }];
+    }),
+  );
+  return { ...series, values };
+}
+
+const median = (xs: number[]) => {
+  const sorted = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+};
+
+/**
+ * Each model's rain and snow water split by us at the spot's height (#122, `s.split`), after
+ * `withSnowWater`. Per hour the total is the model's `precipitation` (or its rain + snow water where that's
+ * missing): all snow water when the freezing level is at or below the summit and the summit is below
+ * `snowBelowC`, all rain otherwise. The split replaces the model's two parts and never adds to them, so
+ * snow water + rain stay the total. A model without a freezing level takes the other models' median for
+ * that hour; an hour without a total, a temperature or any freezing level keeps the model's own split, as
+ * does a series without its height. Models in `dropColdRain` keep their own snow; only their cold rain goes.
+ */
+export function withOurSplit(series: SpotSeries, s: ScoringSettings = DEFAULT_SCORING): SpotSeries {
+  const top = series.elevationM;
+  if (top === undefined) return series;
+  const models = Object.keys(series.values) as Model[];
+  const levels = series.times.map((_, i) =>
+    models.flatMap((m) => {
+      const fl = series.values[m]?.freezing_level_height?.[i];
+      return typeof fl === 'number' ? [fl] : [];
+    }),
+  );
+  const values = Object.fromEntries(
+    models.map((m) => {
+      const v = series.values[m];
+      if (!v?.rain && !v?.precipitation) return [m, v];
+      const dropOnly = s.split.dropColdRain.includes(m);
+      const rain: (number | null)[] = [];
+      const snow: (number | null)[] = [];
+      series.times.forEach((_, i) => {
+        const r = v.rain?.[i] ?? null;
+        const sw = v.snowfall_water_equivalent?.[i] ?? null;
+        const p = v.precipitation?.[i];
+        const t = v.temperature_2m?.[i];
+        const own = v.freezing_level_height?.[i];
+        const fl = typeof own === 'number' ? own : levels[i]!.length ? median(levels[i]!) : null;
+        const total = typeof p === 'number' ? p : r !== null && sw !== null ? r + sw : null;
+        if (total === null || typeof t !== 'number' || fl === null) {
+          rain.push(r);
+          snow.push(sw);
+          return;
+        }
+        const cold = fl <= top && t < s.split.snowBelowC;
+        if (dropOnly) {
+          rain.push(cold ? 0 : r);
+          snow.push(sw);
+        } else {
+          rain.push(cold ? 0 : total);
+          snow.push(cold ? total : 0);
+        }
+      });
+      return [m, { ...v, rain, snowfall_water_equivalent: snow }];
     }),
   );
   return { ...series, values };
@@ -207,8 +269,9 @@ export function withoutIgnoredDepths(series: SpotSeries, ground: Ground, s: Scor
  * can't be read for on this ground are left out (#119).
  */
 export function spotDays(spot: Spot, raw: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
-  // Snow water first (#46), so the stand-in decides per hour on the water each model really has.
-  const series = withoutIgnoredDepths(withStandIns(withSnowWater(raw), s), spot.ground, s);
+  // Snow water first (#46) and our rain/snow split (#122), so the stand-in decides per hour on the water
+  // each model really has.
+  const series = withoutIgnoredDepths(withStandIns(withOurSplit(withSnowWater(raw), s), s), spot.ground, s);
   const local = localise(series.times, s);
   const hours = weatherHours(series, s);
   const snow = hours.map((h) => h.snowWaterMm);

@@ -98,6 +98,12 @@ describe('buildSnowpack', () => {
     expect(p.surface).toBe('wet');
   });
 
+  it('a trace of rain under the minimum doesn’t flag the snow; drizzle does (#122)', () => {
+    const after = (rainMm: number) => buildSnowpack(timed([...base(), ...hours(3, { temperatureC: -1, rainMm })])).flags.rainOnSnow;
+    expect(after(0.05)).toBe(false); // one model's drizzle, blended
+    expect(after(0.17)).toBe(true); // Szrenica, 3 Dec 2026, 09:00 UTC
+  });
+
   it('a windy storm packs the new snow', () => {
     const p = buildSnowpack(timed([...base(), ...hours(20, { temperatureC: -7, snowWaterMm: 1, windKmh: 45 })]));
     expect(p.newSnow24hCm).toBe(25); // 20 mm of water at 80 kg/m³

@@ -26,6 +26,7 @@ export {
   snowWaterFallbacks,
   spotDays,
   weatherHours,
+  withOurSplit,
   withSnowWater,
   withoutIgnoredDepths,
 } from './days.ts';

@@ -38,7 +38,8 @@ export const MODEL_LABELS: Record<Model, string> = {
 export type Variable =
   | 'snowfall' // cm, converted from water at a fixed 0.7 cm per mm (units.ts)
   | 'snowfall_water_equivalent' // mm; served for every model though the hourly docs don't list it (#46)
-  | 'rain' // mm
+  | 'rain' // mm, large-scale only: Open-Meteo's convective `showers` are in neither it nor snow water
+  | 'precipitation' // mm, the total: rain, showers and snow water (#122)
   | 'temperature_2m' // °C
   | 'wind_speed_10m' // km/h
   | 'wind_gusts_10m' // km/h
@@ -79,6 +80,8 @@ export interface SpotSeries {
   times: string[];
   /** values[model][variable][hour]; null where the model has no value. */
   values: Partial<Record<Model, Partial<Record<Variable, Values>>>>;
+  /** The height the values are for, m: the summit. Our rain/snow split needs it (#122); without it the models' own split stays. */
+  elevationM?: number;
 }
 
 export interface EnsembleSeries {
@@ -236,7 +239,7 @@ export function parseForecast(json: unknown, q: ForecastQuery, opts: { now?: str
       }
       values[model] = Object.fromEntries(columns.map(([v, c]) => [v, c.values]));
     }
-    series.push({ id: loc.id, times, values });
+    series.push({ id: loc.id, times, values, elevationM: loc.elevationM });
   });
   return { series, problems, coverage };
 }
