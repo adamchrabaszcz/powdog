@@ -664,7 +664,7 @@ describe('picks and the report', () => {
     // Praděd is about 2.5 h from the made-up home: in; Kasprowy about 0.5 h: dogs banned there anyway.
     expect(dog(withHome).find((x) => x.spotId === 'praded')!.reasons.join(' ')).not.toMatch(/too far/);
     expect(formatPicks(withHome)).toContain('Drive times are estimates from your home base');
-    expect(formatPicks(report)).toContain('No home base set: the dog’s drive limit is off.');
+    expect(formatPicks(report)).toContain('No home base set: the drive doesn’t count (dog and piste days).');
     // A home far away puts both out for the dog, while the shared run (no home) is unchanged.
     const far = picks(two, series, { now: NOW, days: 1, top: 3, problems: [], home: { lat: 45, lon: 5 } });
     expect(dog(far).every((x) => x.excluded)).toBe(true);

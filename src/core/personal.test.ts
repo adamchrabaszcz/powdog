@@ -25,6 +25,7 @@ const score = (spotId: string, over: Partial<Score> = {}): Score => ({
 const ranked = (scores: Score[], mode: Mode = 'dog') =>
   ({ lift: {}, splitboard: {}, dog: {}, [mode]: { '2026-11-29': scores } }) as Ranking;
 const dogDay = (r: Ranking) => r.dog['2026-11-29']!;
+const pisteDay = (r: Ranking) => r.piste['2026-11-29']!;
 
 describe('personalise: the dog’s drive limit (#43, #61)', () => {
   it('excludes a spot beyond 2.5 h for this user, saying it is an estimate, and keeps it as a possible near miss', () => {
@@ -77,9 +78,11 @@ describe('personalise: the dog’s drive limit (#43, #61)', () => {
     expect(s!.reasons).toEqual(['fact one', 'fact two', 'about 3 h drive: too far for a dog day', '70% cloud: not sunny enough', avalanche]);
   });
 
-  it('leaves the other modes alone', () => {
-    const r = personalise(ranked([score('far', { mode: 'splitboard' })], 'splitboard'), { driveHours: { far: 6 } });
-    expect(r.splitboard['2026-11-29']![0]!.excluded).toBe(false);
+  it('leaves the powder modes alone', () => {
+    for (const mode of ['lift', 'splitboard'] as const) {
+      const r = personalise(ranked([score('far', { mode })], mode), { driveHours: { far: 6 } });
+      expect(r[mode]['2026-11-29']![0], mode).toEqual(score('far', { mode }));
+    }
   });
 
   it('gives each user their own view of one shared ranking', () => {
@@ -87,5 +90,51 @@ describe('personalise: the dog’s drive limit (#43, #61)', () => {
     expect(dogDay(personalise(shared, { driveHours: { praded: 1.5 } }))[0]!.excluded).toBe(false);
     expect(dogDay(personalise(shared, { driveHours: { praded: 4 } }))[0]!.excluded).toBe(true);
     expect(dogDay(shared)[0]!.excluded).toBe(false); // the shared ranking itself is untouched
+  });
+});
+
+describe('personalise: a Piste day is a day trip (#136)', () => {
+  const piste = (spotId: string, over: Partial<Score> = {}) =>
+    score(spotId, { mode: 'piste', reasons: [avalanche, '95% sun 08:00–12:00', '12 km of pistes, 8 lifts'], ...over });
+  const one = (s: Score, hours: number) => pisteDay(personalise(ranked([s], 'piste'), { driveHours: { [s.spotId]: hours } }))[0]!;
+
+  it('costs nothing up to 2.5 h, and nothing without a home base', () => {
+    expect(one(piste('near'), 2.5)).toEqual(piste('near'));
+    expect(pisteDay(personalise(ranked([piste('near')], 'piste'), { driveHours: {} }))[0]).toEqual(piste('near'));
+  });
+
+  it('takes 10 points for each hour beyond, saying so right after the safety notes', () => {
+    const s = one(piste('skrzyczne'), 4.5);
+    expect(s).toMatchObject({ score: 50, excluded: false });
+    expect(s.reasons).toEqual([avalanche, 'about 4.5 h drive: a long day trip', '95% sun 08:00–12:00', '12 km of pistes, 8 lifts']);
+    expect(one(piste('a'), 3).score).toBe(65);
+    expect(one(piste('a', { score: 15 }), 5).score).toBe(0); // never below 0
+  });
+
+  it('takes 5 h, and leaves a spot beyond out with its score kept, so it can still be a near miss', () => {
+    expect(one(piste('a'), 5)).toMatchObject({ score: 45, excluded: false });
+    const s = one(piste('jasna'), 6);
+    expect(s).toMatchObject({ excluded: true, score: 0, scoreIfAllowed: 70, failedRules: 1 });
+    expect(s.reasons).toEqual(['about 6 h drive: too far for a day trip', avalanche]);
+  });
+
+  it('keeps a day out for a fact as it is, the fact first', () => {
+    const noLifts = piste('far', { score: 0, excluded: true, failedRules: 1, facts: 1, reasons: ['no lifts here', avalanche] });
+    expect(one(noLifts, 4)).toEqual(noLifts);
+    expect(one(noLifts, 6).reasons).toEqual(['no lifts here', 'about 6 h drive: too far for a day trip', avalanche]);
+  });
+
+  it('lowers what a day out for a rule could have had, and says why (#137 review)', () => {
+    const out = piste('far', { score: 0, excluded: true, scoreIfAllowed: 60, failedRules: 1, reasons: ['some rule', avalanche] });
+    expect(one(out, 4)).toEqual({ ...out, scoreIfAllowed: 45, reasons: ['some rule', avalanche, 'about 4 h drive: a long day trip'] });
+  });
+
+  it('ranks again after the penalty: a near hill beats a better far resort', () => {
+    const r = personalise(ranked([piste('glacier', { score: 79 }), piste('hill', { score: 65 })], 'piste'), { driveHours: { glacier: 4.5, hill: 2 } });
+    expect(pisteDay(r).map((x) => [x.spotId, x.score])).toEqual([['hill', 65], ['glacier', 59]]);
+  });
+
+  it('uses the Piste limits, not the dog’s', () => {
+    expect(one(piste('a'), 3).excluded).toBe(false); // out for a dog day at 3 h
   });
 });

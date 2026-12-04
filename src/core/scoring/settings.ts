@@ -107,6 +107,14 @@ export interface ScoringSettings {
     gustCloseKmh: number;
     gustPenalty: number;
     icePenalty: number;
+    /**
+     * A Piste day is a day trip (#136), applied per user by the personal step: up to `freeDriveHours` from
+     * the home base costs nothing, each hour beyond costs `drivePenaltyPerHour` points, and beyond
+     * `maxDriveHours` the spot is out for that user.
+     */
+    freeDriveHours: number;
+    drivePenaltyPerHour: number;
+    maxDriveHours: number;
   };
   /**
    * What's under the snow (#41): the least depth, cm, to tour and ride on each kind of ground.
