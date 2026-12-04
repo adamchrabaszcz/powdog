@@ -27,6 +27,17 @@ describe('config/spots.json', () => {
       expect.arrayContaining(['szrenica', 'sniezka-lomniczka', 'czarna-gora', 'snieznik', 'pilsko', 'skrzyczne']),
     );
   });
+
+  it('gives every spot with lifts its resort’s size, still to verify, and none without lifts (#132)', () => {
+    for (const s of catalogue.spots) {
+      if (s.lifts) {
+        expect(s.pisteKm, s.id).toBeGreaterThan(0);
+        expect(s.verify ?? [], s.id).toContain('pisteKm');
+      } else {
+        expect([s.pisteKm, s.liftCount], s.id).toEqual([undefined, undefined]);
+      }
+    }
+  });
 });
 
 describe('exposures the owner confirmed (#92)', () => {

@@ -463,7 +463,7 @@ describe('the depth scoring uses (#55)', () => {
 describe('piste mode (#106)', () => {
   const window = { fromHour: 9, toHour: 13, windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 5, tempMinC: -6, tempMaxC: -3 };
   const sunny = (id: string, over: Partial<Omit<SpotDay, 'spot'>> = {}) =>
-    day(id, { dogWindow: window, daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, tempMinC: -6, tempMaxC: -3 }, weekday: 2, ...over });
+    day(id, { dogWindow: window, daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, tempMinC: -6, tempMaxC: -3 }, weekday: 2, spot: { pisteKm: 50, liftCount: 20 }, ...over });
 
   it('ranks sunny, cold and calm above cloudy and windy', () => {
     const grey = sunny('grey', { dogWindow: { ...window, cloudMeanPct: 90 }, daytime: { windMaxKmh: 45, gustMaxKmh: 45, cloudMeanPct: 95, tempMinC: -6, tempMaxC: -3 } });
@@ -495,6 +495,27 @@ describe('piste mode (#106)', () => {
     const fresh = (cm: number) => scoreDay(sunny('a', { snowpack: snowpack({ newSnow24hCm: cm, newSnow72hCm: cm }) }), 'piste').score;
     expect(fresh(5)).toBeGreaterThan(fresh(0));
     expect(fresh(30)).toBe(fresh(0));
+  });
+
+  it('counts the resort’s size with diminishing returns (#132)', () => {
+    const at = (pisteKm: number) => scoreDay(sunny(`km-${pisteKm}`, { spot: { pisteKm, liftCount: 10 } } as never), 'piste');
+    expect(rank([sunny('small', { spot: { pisteKm: 5 } } as never), sunny('big', { spot: { pisteKm: 45 } } as never)], 'piste').map((s) => s.spotId)).toEqual(['big', 'small']);
+    // 5 → 45 km gains far more than 40 → 80 km.
+    expect(at(45).score - at(5).score).toBeGreaterThan(at(80).score - at(40).score);
+    expect(at(80).score).toBe(at(50).score); // full from 50 km
+    expect(at(45).reasons).toContain('45 km of pistes, 10 lifts');
+  });
+
+  it('says when a resort’s size is unknown, and gives it no size points', () => {
+    const unknown = scoreDay(sunny('new', { spot: {} } as never), 'piste');
+    expect(unknown.reasons).toContain('resort size unknown');
+    expect(unknown.score).toBeLessThan(scoreDay(sunny('known'), 'piste').score);
+  });
+
+  it('never lets size beat a clearly better weather day', () => {
+    const smallBluebird = sunny('small', { spot: { pisteKm: 5 } } as never);
+    const bigGrey = sunny('big', { dogWindow: { ...window, cloudMeanPct: 80 }, daytime: { windMaxKmh: 30, gustMaxKmh: 40, cloudMeanPct: 85, tempMinC: -6, tempMaxC: -3 } });
+    expect(rank([bigGrey, smallBluebird], 'piste').map((s) => s.spotId)).toEqual(['small', 'big']);
   });
 
   it('excludes spots without lifts, and never rules a spot out for thin natural snow', () => {
