@@ -1,5 +1,6 @@
 // Piste (#106): lift-served, on the groomed runs, for the days without powder: sun, light wind, a
-// temperature that keeps the snow firm but not icy, a little fresh snow, no ice, fewer people.
+// temperature that keeps the snow firm but not icy, a frozen night before a sunny day, a little fresh
+// snow, no ice, fewer people.
 
 import { add, avalancheNote, exclude, fraction, hhmm, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
@@ -43,6 +44,14 @@ export function scorePiste(d: SpotDay, s: ScoringSettings): Tally {
   const { tempMinC: min, tempMaxC: max } = d.daytime;
   if (min === null || max === null) add(t, 0, 'no temperature data');
   else add(t, c.weights.temperature * temperature(min, max, c), temperatureReason(min, max, c));
+
+  // Frost then sun (#138): this side refroze overnight (its snowpack at 08:00, #68) and a sunny day warms
+  // it enough to soften: firm corduroy early, best by mid-morning. A side the sun already softened is wet,
+  // not crust, so it gets nothing; ranking keeps the spot's best side and names it.
+  const sunny = sunCloud !== null && sunCloud < 50;
+  if (d.snowpack.surface === 'crust' && sunny && max !== null && max >= c.softenFromC) {
+    add(t, c.weights.frostThenSun * sunniness(sunCloud), 'frozen overnight, softening in the sun: firm early, best mid-morning');
+  }
 
   const fresh = d.snowpack.newSnow24hCm;
   if (fresh >= c.freshFromCm && fresh <= c.freshUntilCm) add(t, c.weights.freshSnow, `${fresh} cm new on the groomed runs`);

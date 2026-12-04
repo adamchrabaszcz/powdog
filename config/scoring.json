@@ -55,13 +55,14 @@
     "maxDriveHours": 2.5
   },
   "piste": {
-    "weights": { "sun": 25, "visibility": 10, "calm": 15, "temperature": 20, "freshSnow": 10, "weekday": 10, "size": 10 },
+    "weights": { "sun": 25, "visibility": 5, "calm": 15, "temperature": 15, "frostThenSun": 10, "freshSnow": 10, "weekday": 10, "size": 10 },
     "sizeFullKm": 50,
     "calmUntilKmh": 40,
     "coldZeroC": -20,
     "coldFullC": -8,
     "warmFullC": -1,
     "warmZeroC": 3,
+    "softenFromC": -2,
     "freshFromCm": 2,
     "freshUntilCm": 10,
     "gustCloseKmh": 50,
