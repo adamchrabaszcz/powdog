@@ -66,6 +66,8 @@ interface Best {
 /**
  * The best pick of today or tomorrow across the modes, or null when there's none. A powder day always
  * wins (#106): Piste only when neither day has a powder pick worth going for, however high Piste scores.
+ * Worth going is the score alone, like the filled circle; the ❄ submenu's "After it:" uses the alert's
+ * test (score and confidence) on purpose, as it is the heads-up's own text.
  */
 function bestPick(days: Partial<Record<Mode, DayPicks[]>>, worthGoingFrom: number): Best | null {
   const dates = [...new Set(Object.values(days).flatMap((ds) => ds.slice(0, 2).map((d) => d.date)))];

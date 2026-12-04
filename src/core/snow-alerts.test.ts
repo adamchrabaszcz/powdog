@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Mode, Score } from './scoring/index.ts';
+import { DEFAULT_SCORING, type Mode, type Score, withOverrides } from './scoring/index.ts';
 import type { DayPicks, LatestView } from './serve.ts';
 import { snowAlerts, upcomingSnowfalls } from './snow-alerts.ts';
 import type { SnowSummary } from './snowfall.ts';
@@ -62,14 +62,16 @@ describe('snowAlerts', () => {
 
   it('names a Piste pick after it only on a day without a powder pick that would alert (#106)', () => {
     const piste = [day('2026-12-05', [pick('praded', 95, 'piste', '2026-12-05')])];
-    const after = (dogScore: number) => {
+    const after = (dogScore: number, s = DEFAULT_SCORING) => {
       const dog = [day('2026-12-05', [pick('czarna', dogScore, 'dog', '2026-12-05')])];
-      return snowAlerts(snow(11, 13), rangeOf, view({ modes: { ...view().modes, dog, piste } }), {}, NOW).alerts[0]!.message;
+      return snowAlerts(snow(11, 13), rangeOf, view({ modes: { ...view().modes, dog, piste } }), {}, NOW, s).alerts[0]!.message;
     };
     expect(after(74)).toContain('Sat 5 Dec: 🐕 Czarna Góra 74');
     expect(after(74)).not.toMatch(/⛷|Praděd/);
     // The splitboard's 66 and the dog's 60 wouldn't alert: Piste leads that day.
     expect(after(60)).toContain('Sat 5 Dec: ⛷ Praděd 95');
+    // With the bar at 80, the dog's 74 wouldn't alert either: the same rule as pick alerts with those settings.
+    expect(after(74, withOverrides({ alerts: { minScore: 80 } }))).toContain('Sat 5 Dec: ⛷ Praděd 95');
   });
 
   it('stays quiet below 15 cm in 48 h and for an out-of-date run', () => {
