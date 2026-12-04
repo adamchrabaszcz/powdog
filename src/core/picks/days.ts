@@ -103,8 +103,8 @@ const median = (xs: number[]) => {
 /**
  * Each model's rain and snow water split by us at the spot's height (#122, `s.split`), after
  * `withSnowWater`. Per hour the total is the model's `precipitation` (or its rain + snow water where that's
- * missing): all snow water when the freezing level is at or below the summit and the summit is below
- * `snowBelowC`, all rain otherwise. The split replaces the model's two parts and never adds to them, so
+ * missing): all snow water when the freezing level is at or below the summit (plus `freezingLevelMarginM`)
+ * and the summit is below `snowBelowC`, all rain otherwise. The split replaces the model's two parts and never adds to them, so
  * snow water + rain stay the total. A model without a freezing level takes the other models' median for
  * that hour; an hour without a total, a temperature or any freezing level keeps the model's own split, as
  * does a series without its height. Models in `dropColdRain` keep their own snow; only their cold rain goes.
@@ -139,7 +139,7 @@ export function withOurSplit(series: SpotSeries, s: ScoringSettings = DEFAULT_SC
           snow.push(sw);
           return;
         }
-        const cold = fl <= top && t < s.split.snowBelowC;
+        const cold = fl <= top + s.split.freezingLevelMarginM && t < s.split.snowBelowC;
         if (dropOnly) {
           rain.push(cold ? 0 : r);
           snow.push(sw);

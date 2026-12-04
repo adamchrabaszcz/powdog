@@ -106,13 +106,14 @@ export interface ScoringSettings {
   /**
    * Our rain/snow split at the spot's height (#122). Open-Meteo moves the temperature to the summit but
    * keeps each model's split, made for its lower, warmer cell: rain at −7 °C. Per model and hour, its
-   * `precipitation` is snow water when its freezing level is at or below the summit and the summit is
-   * below `snowBelowC`, otherwise rain (warm air aloft: rain, or freezing rain, a crust). A model without a
+   * `precipitation` is snow water when its freezing level is at or below the summit plus
+   * `freezingLevelMarginM` (snow can survive some way below the 0 °C level) and the summit is below
+   * `snowBelowC`, otherwise rain (warm air aloft: rain, or freezing rain, a crust). A model without a
    * freezing level takes the other models' median. Models in `dropColdRain` keep their own snow: their cold
    * rain only stops counting as rain (DMI's totals run about 1.7 times the global models'; its cold rain
    * as snow overshot every trusted depth).
    */
-  split: { snowBelowC: number; dropColdRain: Model[] };
+  split: { snowBelowC: number; freezingLevelMarginM: number; dropColdRain: Model[] };
   /** The drive-time estimate until real routing (#43): straight-line km × `roadFactor` ÷ `averageKmh`. */
   drive: { roadFactor: number; averageKmh: number };
   /**

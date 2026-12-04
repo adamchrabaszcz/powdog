@@ -17,7 +17,7 @@ Options considered:
 ## Decision
 Per model and hour, at the summit (`withOurSplit` in core `picks/days.ts`, `split` in `config/scoring.json`):
 - The total is the model's `precipitation`; without it, its rain + snow water.
-- **Freezing level at or below the summit and the summit below `snowBelowC` (0 °C):** all of it is snow water.
+- **Freezing level at or below the summit (plus `freezingLevelMarginM`, 0 m for now) and the summit below `snowBelowC` (0 °C):** all of it is snow water.
 - **Otherwise** (warm air aloft, or the summit above zero): all of it is rain. Warm air aloft over a cold summit is rain or freezing rain, a crust.
 - The split replaces the model's rain and snow water and never adds to them: snow water + rain stay the total.
 - **No freezing level** (ECMWF on Open-Meteo has none): the other models' median for that hour. None at all, no total or no temperature: the model's own split, as before.
@@ -30,4 +30,4 @@ This continues #48, where we took the models' snow water and worked out the dept
 - Snow totals, our depth, the powder surface, confidence and the snowfall heads-up all read our split. History keeps each model's own values.
 - The request gains `precipitation` and `freezing_level_height` (ADR 0003): about 20% of the free limit.
 - Tuned on one month with one big snowfall, against model depths (ICON-D2 or ICON-EU, and KNMI, which is HARMONIE like DMI), not measurements. The thresholds and `dropColdRain` are config; #100's measured depths are the real check.
-- The rule uses the air at the summit and one freezing level: it can't see a shallow cold layer under warm air at the summit itself, or snow that survives a few hundred metres below the freezing level.
+- The rule uses the air at the summit and one freezing level: it can't see a shallow cold layer under warm air at the summit itself, or snow that survives a few hundred metres below the freezing level (`freezingLevelMarginM` is there to tune that).
