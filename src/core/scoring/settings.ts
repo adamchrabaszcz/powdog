@@ -103,6 +103,17 @@ export interface ScoringSettings {
      */
     ignoreOn: Partial<Record<Model, Ground[]>>;
   };
+  /**
+   * Our rain/snow split at the spot's height (#122). Open-Meteo moves the temperature to the summit but
+   * keeps each model's split, made for its lower, warmer cell: rain at −7 °C. Per model and hour, its
+   * `precipitation` is snow water when its freezing level is at or below the summit plus
+   * `freezingLevelMarginM` (snow can survive some way below the 0 °C level) and the summit is below
+   * `snowBelowC`, otherwise rain (warm air aloft: rain, or freezing rain, a crust). A model without a
+   * freezing level takes the other models' median. Models in `dropColdRain` keep their own snow: their cold
+   * rain only stops counting as rain (DMI's totals run about 1.7 times the global models'; its cold rain
+   * as snow overshot every trusted depth).
+   */
+  split: { snowBelowC: number; freezingLevelMarginM: number; dropColdRain: Model[] };
   /** The drive-time estimate until real routing (#43): straight-line km × `roadFactor` ÷ `averageKmh`. */
   drive: { roadFactor: number; averageKmh: number };
   /**
@@ -119,13 +130,15 @@ export interface ScoringSettings {
   snowAlerts: { minCm48h: number; updateFactor: number; maxPerRun: number };
 }
 
-// JSON reads as plain strings: only `depthTrusted`, the stand-in targets and the ignored grounds are
-// narrowed, the rest of the file stays checked by its shape. settings.test.ts checks every name in it.
+// JSON reads as plain strings: only `depthTrusted`, the stand-in targets, the ignored grounds and the
+// split's models are narrowed, the rest of the file stays checked by its shape. settings.test.ts checks
+// every name in it.
 export const DEFAULT_SCORING: ScoringSettings = {
   ...scoringJson,
   standIns: scoringJson.standIns as ScoringSettings['standIns'],
   confidence: { ...scoringJson.confidence, depthTrusted: scoringJson.confidence.depthTrusted as Model[] },
   depth: { ...scoringJson.depth, ignoreOn: scoringJson.depth.ignoreOn as ScoringSettings['depth']['ignoreOn'] },
+  split: { ...scoringJson.split, dropColdRain: scoringJson.split.dropColdRain as Model[] },
 };
 
 /** Settings with some values replaced, one level deep per section, for tuning and tests. */

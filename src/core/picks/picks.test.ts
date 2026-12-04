@@ -21,6 +21,7 @@ import {
   picksQuery,
   snowWaterFallbacks,
   spotDays,
+  withOurSplit,
   withSnowWater,
   withoutIgnoredDepths,
 } from './index.ts';
@@ -322,6 +323,126 @@ describe('snow water (#46)', () => {
     const ranked = picks(grassyPair, synthetic, { now: NOW, days: 2, top: 3, problems: [] }).ranked.splitboard['2026-11-29']!;
     expect(ranked.map((x) => x.spotId)).toEqual(['praded', 'szrenica']);
     expect(ranked.some((x) => x.excluded)).toBe(false);
+  });
+});
+
+describe('our rain/snow split at the summit (#122)', () => {
+  // Szrenica's top, 1,362 m. Each hour: the model's temperature at the top, its freezing level, its total,
+  // and how it split it.
+  const times = ['2026-12-03T14:00Z', '2026-11-23T19:00Z', '2026-11-12T20:00Z'];
+  const at = (values: SpotSeries['values']) => withOurSplit({ id: 'szrenica', times, elevationM: 1362, values });
+  const gfs = {
+    // 3 Dec: −1.5 °C at the top, but the freezing level at 2,800 m: real rain on the snow (Wrocław iced over).
+    // 23 Nov: −7.8 °C under a 500 m freezing level: the model's 0.6 mm of "rain" is our height shift.
+    // 12 Nov: +1 °C at the top under a low freezing level: rain.
+    temperature_2m: [-1.5, -7.8, 1],
+    freezing_level_height: [2800, 500, 900],
+    precipitation: [0.3, 1.6, 1.5],
+    rain: [0.3, 0.6, 1.5],
+    snowfall_water_equivalent: [0, 1, 0],
+  };
+
+  it('keeps rain under warm air aloft, and turns cold rain under a low freezing level into snow', () => {
+    const v = at({ gfs_seamless: gfs }).values.gfs_seamless!;
+    expect(v.rain).toEqual([0.3, 0, 1.5]);
+    expect(v.snowfall_water_equivalent).toEqual([0, 1.6, 0]);
+  });
+
+  it('never counts water twice: snow water + rain is the model’s precipitation, every hour', () => {
+    const v = at({ gfs_seamless: gfs }).values.gfs_seamless!;
+    times.forEach((_, i) => expect(v.rain![i]! + v.snowfall_water_equivalent![i]!).toBeCloseTo(gfs.precipitation[i]!));
+  });
+
+  it('gives ECMWF, which has no freezing level, the other models’ median', () => {
+    const ecmwf = { temperature_2m: [-1.5, -7.8, -3], freezing_level_height: [null, null, null], precipitation: [0.3, 1.6, 1], rain: [0.3, 0.6, 1], snowfall_water_equivalent: [0, 1, 0] };
+    const level = (fl: number[]) => ({ ...gfs, freezing_level_height: fl });
+    // Hour 3: 400, 900 and 3,000 m: the median, 900 m, is under the top, so −3 °C there is snow.
+    const v = at({ ecmwf_ifs: ecmwf, gfs_seamless: level([2800, 500, 400]), icon_d2: level([2800, 500, 900]), icon_eu: level([2800, 500, 3000]) }).values.ecmwf_ifs!;
+    expect(v.rain).toEqual([0.3, 0, 0]);
+    expect(v.snowfall_water_equivalent).toEqual([0, 1.6, 1]);
+  });
+
+  it('only drops the cold rain of a model in `dropColdRain` (DMI), keeping its own snow', () => {
+    const v = at({ dmi_harmonie_arome_europe: gfs }).values.dmi_harmonie_arome_europe!;
+    expect(v.rain).toEqual([0.3, 0, 1.5]);
+    expect(v.snowfall_water_equivalent).toEqual([0, 1, 0]);
+  });
+
+  it('splits rain + snow water when precipitation is missing, and keeps the model’s split without a freezing level or a height', () => {
+    const { precipitation: _p, ...noTotal } = gfs;
+    expect(at({ gfs_seamless: noTotal }).values.gfs_seamless!.snowfall_water_equivalent).toEqual([0, 1.6, 0]);
+    const noLevel = { ...gfs, freezing_level_height: [null, null, null] };
+    expect(at({ gfs_seamless: noLevel }).values.gfs_seamless!.rain).toEqual(gfs.rain);
+    expect(withOurSplit({ id: 'szrenica', times, values: { gfs_seamless: gfs } }).values.gfs_seamless!.rain).toEqual(gfs.rain);
+  });
+
+  it('moves the cut-off up by `freezingLevelMarginM`: snow can survive below the 0 °C level', () => {
+    const near = { ...gfs, freezing_level_height: [1600, 1600, 1600] }; // 238 m over the summit
+    const split = (marginM: number) =>
+      withOurSplit({ id: 'szrenica', times, elevationM: 1362, values: { gfs_seamless: near } }, { ...DEFAULT_SCORING, split: { ...DEFAULT_SCORING.split, freezingLevelMarginM: marginM } }).values.gfs_seamless!;
+    expect(split(0).snowfall_water_equivalent).toEqual([0, 0, 0]);
+    expect(split(300).snowfall_water_equivalent).toEqual([0.3, 1.6, 0]); // the +1 °C hour stays rain
+  });
+
+  it('leaves a depth-only model (KNMI) as it is', () => {
+    const knmi = { snow_depth: [0.3, 0.3, 0.3] };
+    expect(at({ gfs_seamless: gfs, knmi_harmonie_arome_europe: knmi }).values.knmi_harmonie_arome_europe).toBe(knmi);
+  });
+
+  it('carries the summit height from the request into each series', () => {
+    expect(series.map((s) => s.elevationM)).toEqual(two.map((s) => s.topElevationM));
+  });
+});
+
+describe('picks with our rain/snow split, on made-up weather (#122)', () => {
+  // Both spots: a base from 25 Nov, then a night storm at −7 °C under a 500 m freezing level into Sunday.
+  // At Praděd the models call the storm "rain" (their cell's split); at Szrenica they call it snow, but at
+  // 06:00Z drizzle falls at −1.5 °C under warm air aloft (freezing level 2,800 m): rain on the snow.
+  const hrs = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
+  const base = (h: number) => h < 24;
+  const storm = (h: number) => h >= 3 * 24 + 18 && h < 4 * 24 + 6; // 28 Nov 18:00Z – 29 Nov 06:00Z
+  const drizzle = (h: number) => h === 4 * 24 + 6; // 29 Nov 06:00Z, before Sunday 08:00 local
+  const weather = (stormAsRain: boolean, withDrizzle: boolean, stormMm = 1.2) => {
+    const wet = (h: number) => withDrizzle && drizzle(h);
+    const precipitation = hrs.map((_, h) => (base(h) ? 1 : storm(h) ? stormMm : wet(h) ? 0.3 : 0));
+    const rain = hrs.map((_, h) => (storm(h) && stormAsRain ? stormMm : wet(h) ? 0.3 : 0));
+    return {
+      precipitation,
+      rain,
+      snowfall_water_equivalent: precipitation.map((p, h) => p - rain[h]!),
+      temperature_2m: hrs.map((_, h) => (wet(h) ? -1.5 : -7)),
+      freezing_level_height: hrs.map((_, h) => (wet(h) ? 2800 : 500)),
+      wind_speed_10m: hrs.map(() => 5),
+      wind_gusts_10m: hrs.map(() => 10),
+      cloud_cover: hrs.map(() => 100),
+    };
+  };
+  const at = (id: string, w: ReturnType<typeof weather>): SpotSeries => ({
+    id,
+    times: hrs,
+    elevationM: grassyPair.find((s) => s.id === id)!.topElevationM,
+    values: { ecmwf_ifs: w, gfs_seamless: w },
+  });
+  const synthetic = [at('praded', weather(true, false)), at('szrenica', weather(false, true))];
+  const sunday = (id: string) => spotDays(grassyPair.find((s) => s.id === id)!, synthetic.find((s) => s.id === id)!, ['2026-11-29'])[0]!.snowpack;
+
+  it('reads the cold "rain" under a low freezing level as powder, and the drizzle under warm air aloft as rain on the snow', () => {
+    expect(sunday('praded').surface).toBe('powder');
+    expect(sunday('praded').flags.rainOnSnow).toBe(false);
+    expect(sunday('szrenica').flags.rainOnSnow).toBe(true);
+    expect(sunday('szrenica').surface).not.toBe('powder');
+  });
+
+  it('ranks Praděd’s cold "rain" storm, now snow, above a smaller real snowfall; with the models’ split it lost', () => {
+    // Szrenica gets half the storm, as snow, and no drizzle.
+    const series = [at('praded', weather(true, false)), at('szrenica', weather(false, false, 0.6))];
+    const sunday = (xs: SpotSeries[]) => picks(grassyPair, xs, { now: NOW, days: 2, top: 3, problems: [] }).ranked.splitboard['2026-11-29']!;
+    const after = sunday(series);
+    expect(after.map((x) => x.spotId)).toEqual(['praded', 'szrenica']);
+    expect(after[0]!.score).toBeGreaterThan(after[1]!.score);
+    // Without a height the models' own split stays: Praděd's storm is rain on the snow, as before #122.
+    const before = sunday(series.map(({ elevationM: _height, ...s }) => s));
+    expect(before.map((x) => x.spotId)).toEqual(['szrenica', 'praded']);
   });
 });
 

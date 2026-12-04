@@ -22,6 +22,12 @@ export interface SnowpackSettings {
   settlingHours: number;
   /** New snow counts as fresh for this long, hours. */
   freshHours: number;
+  /**
+   * Rain on snow counts from this much in an hour, mm (#122): the blend turns one model's drizzle into
+   * traces that can't make a crust. Not higher: on 3 Dec 2026 drizzle of 0.1–0.17 mm an hour (blended)
+   * glazed the snow at Szrenica and iced Wrocław over.
+   */
+  rainOnSnowMinMm: number;
   /** A thaw this recent makes the surface wet, hours. */
   wetWithinHours: number;
   /** Fresh snow needed to call the surface powder (or wind-packed), cm. */
@@ -52,6 +58,7 @@ export const DEFAULT_SNOWPACK: SnowpackSettings = {
   oldSnowDensity: 300,
   settlingHours: 240,
   freshHours: 72,
+  rainOnSnowMinMm: 0.1,
   wetWithinHours: 12,
   powderMinCm: 5,
   bareBelowCm: 5,

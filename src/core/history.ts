@@ -4,8 +4,9 @@
 import type { Model, SpotSeries, Variable } from './open-meteo.ts';
 
 /**
- * Snow (as water), temperature, wind, cloud and each model's own snow depth. Freezing level from ADR
- * 0005 isn't fetched (ECMWF has none); snow depth is what the mid-winter check (#50) compares.
+ * Snow (as water), temperature, wind, cloud and each model's own snow depth. The freezing level (ADR 0005)
+ * and precipitation are fetched for our rain/snow split (#122) but not kept; snow depth is what the
+ * mid-winter check (#50) compares.
  */
 export const HISTORY_VARIABLES = ['snowfall_water_equivalent', 'temperature_2m', 'wind_speed_10m', 'cloud_cover', 'snow_depth'] as const satisfies readonly Variable[];
 

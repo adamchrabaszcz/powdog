@@ -89,10 +89,11 @@ describe('config/models.json', () => {
   });
 
   it('expects gaps only from the regional models; the global ones must have every hour', () => {
-    expect(Object.keys(EXPECTED_GAPS)).toEqual(['icon_d2', 'icon_eu', 'dmi_harmonie_arome_europe', 'knmi_harmonie_arome_europe']);
+    expect(Object.keys(EXPECTED_GAPS)).toEqual(['ecmwf_ifs', 'icon_d2', 'icon_eu', 'dmi_harmonie_arome_europe', 'knmi_harmonie_arome_europe']);
     // ICON-EU covers every spot and the whole forecast asked for; only its past starts later (#114).
     expect(EXPECTED_GAPS.icon_eu).toEqual({ notAt: [], pastStartsWithinDays: 7 });
-    expect(EXPECTED_GAPS.ecmwf_ifs).toBeUndefined();
+    // ECMWF has every hour everywhere; Open-Meteo just never sends its freezing level (#122).
+    expect(EXPECTED_GAPS.ecmwf_ifs).toEqual({ notAt: [], neverHas: ['freezing_level_height'] });
     expect(EXPECTED_GAPS.gfs_seamless).toBeUndefined();
   });
 });

@@ -2,7 +2,7 @@
 // snowfall. Plain TypeScript, no I/O.
 
 import type { Model, SpotSeries } from './open-meteo.ts';
-import { withSnowWater } from './picks/days.ts';
+import { withOurSplit, withSnowWater } from './picks/days.ts';
 import { DEFAULT_SCORING, type LocalHour, type ScoringSettings, blend, localise, withStandIns } from './scoring/index.ts';
 import { OPEN_METEO_SNOW_CM_PER_MM } from './units.ts';
 
@@ -21,10 +21,11 @@ const toCm = (mm: number) => Math.round(mm * OPEN_METEO_SNOW_CM_PER_MM * 10) / 1
 /**
  * New snow per local day for `dates`. A model counts for a day only when it has every hour of it (ICON-D2
  * stops early): a half-covered day would look like less snow, not less certainty. The blend has the
- * stand-ins applied (#114), so ICON-D2 and ICON-EU never both count; each model's own total is raw.
+ * stand-ins applied (#114), so ICON-D2 and ICON-EU never both count; each model's own total is without
+ * them. Both come after our rain/snow split (#122).
  */
 export function daySnow(series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING, local: LocalHour[] = localise(series.times, s)): Record<string, DaySnow> {
-  const water = withSnowWater(series);
+  const water = withOurSplit(withSnowWater(series), s);
   const blended = blend(withStandIns(water, s), 'snowfall_water_equivalent', s);
   const out: Record<string, DaySnow> = {};
   for (const date of dates) {
