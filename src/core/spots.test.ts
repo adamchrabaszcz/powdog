@@ -22,9 +22,10 @@ describe('config/spots.json', () => {
   it('marks spots without a bulletin as null, never as a guessed region', () => {
     const noBulletin = catalogue.spots.filter((s) => s.avalanche === null).map((s) => s.id);
     // ADR 0004: Polish Karkonosze, Śnieżnik and the Beskids have no bulletin; the Czech one
-    // for the other side of the ridge is not borrowed.
+    // for the other side of the ridge is not borrowed. The Czech one covers Krkonoše and Jeseníky only,
+    // not Orlické hory.
     expect(noBulletin).toEqual(
-      expect.arrayContaining(['szrenica', 'sniezka-lomniczka', 'czarna-gora', 'snieznik', 'pilsko', 'skrzyczne']),
+      expect.arrayContaining(['szrenica', 'sniezka-lomniczka', 'destne', 'czarna-gora', 'snieznik', 'pilsko', 'skrzyczne']),
     );
   });
 

@@ -76,6 +76,25 @@
       "verify": ["topElevationM", "dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
+      "id": "destne",
+      "name": "Deštné v Orlických horách",
+      "country": "CZ",
+      "range": "Orlické hory",
+      "lat": 50.3,
+      "lon": 16.37,
+      "topElevationM": 870,
+      "baseElevationM": 655,
+      "lifts": true,
+      "pisteKm": 4.5,
+      "liftCount": 4,
+      "avalanche": null,
+      "dogs": "unknown",
+      "ground": "grassy",
+      "exposure": ["W"],
+      "webcams": [],
+      "verify": ["lat", "lon", "exposure", "dogs", "webcams", "pisteKm", "liftCount"]
+    },
+    {
       "id": "praded",
       "name": "Praděd",
       "country": "CZ",
