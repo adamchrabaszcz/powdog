@@ -11,15 +11,13 @@ export interface PersonalSettings {
 }
 
 /**
- * The dog's drive limit (#43) on one shared score: a spot beyond `dog.maxDriveHours` is out for this
- * user, worded and placed as when dog scoring checked it: after the facts, which scoring always puts
- * first ("dogs are not allowed here"), and before the other dog rules. A newly excluded day keeps only
- * its safety notes, like any excluded day. It's a judgement call, so the day keeps the score it would
- * have had without its rules and can still be a near miss (#54).
+ * A drive limit on one shared score: the spot is out for this user, worded and placed as when scoring
+ * checked it: after the facts, which scoring always puts first ("dogs are not allowed here"), and before
+ * the mode's other rules. A newly excluded day keeps only its safety notes, like any excluded day. It's
+ * a judgement call, so the day keeps the score it would have had without its rules and can still be a
+ * near miss (#54).
  */
-function applyDrive(score: Score, hours: number | undefined, s: ScoringSettings): Score {
-  if (score.mode !== 'dog' || hours === undefined || hours <= s.dog.maxDriveHours) return score;
-  const reason = `about ${hours} h drive: too far for a dog day`;
+function outFor(score: Score, reason: string): Score {
   if (!score.excluded) {
     const reasons = [reason, ...score.reasons.slice(0, score.notes)];
     return { ...score, score: 0, excluded: true, scoreIfAllowed: score.score, failedRules: 1, reasons };
@@ -28,7 +26,36 @@ function applyDrive(score: Score, hours: number | undefined, s: ScoringSettings)
   return { ...score, failedRules: score.failedRules + 1, reasons };
 }
 
-/** One user's view of the shared ranking: their drive limit applied, then ranked again in the same order. */
+/** The dog's drive limit (#43): beyond `dog.maxDriveHours` the spot is out for this user. */
+function applyDogDrive(score: Score, hours: number, s: ScoringSettings): Score {
+  return hours <= s.dog.maxDriveHours ? score : outFor(score, `about ${hours} h drive: too far for a dog day`);
+}
+
+/**
+ * A Piste day is a day trip (#136): free up to `piste.freeDriveHours`, `piste.drivePenaltyPerHour` points
+ * off for each hour beyond, out beyond `piste.maxDriveHours`. Out, it keeps its score without the drive,
+ * like the dog's limit. The penalty's reason goes right after the safety notes, so it isn't lost among
+ * the parts. A day already out keeps its reasons; only the score it could have had drops.
+ */
+function applyDayTrip(score: Score, hours: number, s: ScoringSettings): Score {
+  const c = s.piste;
+  if (hours <= c.freeDriveHours) return score;
+  if (hours > c.maxDriveHours) return outFor(score, `about ${hours} h drive: too far for a day trip`);
+  const penalty = Math.round(c.drivePenaltyPerHour * (hours - c.freeDriveHours));
+  if (score.excluded) return score.scoreIfAllowed === null ? score : { ...score, scoreIfAllowed: Math.max(0, score.scoreIfAllowed - penalty) };
+  const reasons = [...score.reasons.slice(0, score.notes), `about ${hours} h drive: a long day trip`, ...score.reasons.slice(score.notes)];
+  return { ...score, score: Math.max(0, score.score - penalty), reasons };
+}
+
+/** The user's drive on one shared score, in the modes it counts in. */
+function applyDrive(score: Score, hours: number | undefined, s: ScoringSettings): Score {
+  if (hours === undefined) return score;
+  if (score.mode === 'dog') return applyDogDrive(score, hours, s);
+  if (score.mode === 'piste') return applyDayTrip(score, hours, s);
+  return score;
+}
+
+/** One user's view of the shared ranking: their drive applied (dog and Piste), then ranked again in the same order. */
 export function personalise(ranked: Ranking, user: PersonalSettings, s: ScoringSettings = DEFAULT_SCORING): Ranking {
   return Object.fromEntries(
     Object.entries(ranked).map(([mode, byDate]) => [
