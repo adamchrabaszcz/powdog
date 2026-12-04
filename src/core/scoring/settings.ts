@@ -92,16 +92,21 @@ export interface ScoringSettings {
    * `coldZeroC` or `warmZeroC`: hard and icy, or slush), a little fresh snow (`freshFromCm` to
    * `freshUntilCm` in 24 h; more is a powder day), a weekday and the resort's size: its piste km with
    * diminishing returns, √(km ÷ `sizeFullKm`), so 10 km more counts a lot at a small hill and little at a
-   * big one. Rain on the snow, then frost, is ice.
+   * big one. Rain on the snow, then frost, is ice. Frost then sun (#138): the side's snowpack refroze
+   * overnight (surface crust at 08:00) and a sunny day warms to `softenFromC` or more, so it softens by
+   * mid-morning; scaled by the cloud on the sunniest stretch: full with none, nothing from
+   * `frostSunMaxCloudPct`, so the bonus has no step.
    */
   piste: {
-    weights: { sun: number; visibility: number; calm: number; temperature: number; freshSnow: number; weekday: number; size: number };
+    weights: { sun: number; visibility: number; calm: number; temperature: number; frostThenSun: number; freshSnow: number; weekday: number; size: number };
     sizeFullKm: number;
     calmUntilKmh: number;
     coldZeroC: number;
     coldFullC: number;
     warmFullC: number;
     warmZeroC: number;
+    softenFromC: number;
+    frostSunMaxCloudPct: number;
     freshFromCm: number;
     freshUntilCm: number;
     gustCloseKmh: number;

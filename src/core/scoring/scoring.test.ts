@@ -469,7 +469,7 @@ describe('piste mode (#106)', () => {
     const grey = sunny('grey', { dogWindow: { ...window, cloudMeanPct: 90 }, daytime: { windMaxKmh: 45, gustMaxKmh: 45, cloudMeanPct: 95, tempMinC: -6, tempMaxC: -3 } });
     const ranked = rank([grey, sunny('bluebird')], 'piste');
     expect(ranked.map((s) => s.spotId)).toEqual(['bluebird', 'grey']);
-    expect(ranked[0]!.score).toBeGreaterThanOrEqual(80);
+    expect(ranked[0]!.score).toBeGreaterThanOrEqual(70); // worth an alert, even without a frozen night (#138)
     expect(ranked[1]!.reasons.join(' · ')).toMatch(/overcast, flat light/);
   });
 
@@ -516,6 +516,46 @@ describe('piste mode (#106)', () => {
     const smallBluebird = sunny('small', { spot: { pisteKm: 5 } } as never);
     const bigGrey = sunny('big', { dogWindow: { ...window, cloudMeanPct: 80 }, daytime: { windMaxKmh: 30, gustMaxKmh: 40, cloudMeanPct: 85, tempMinC: -6, tempMaxC: -3 } });
     expect(rank([bigGrey, smallBluebird], 'piste').map((s) => s.spotId)).toEqual(['small', 'big']);
+  });
+
+  describe('frost then sun (#138)', () => {
+    const FROST = 'frozen overnight, softening in the sun: firm early, best mid-morning';
+    const frozen = snowpack({ surface: 'crust', flags: { crust: true, newSnowOnCrust: false, rainOnSnow: false, windPacked: false } });
+    const softening = { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, tempMinC: -6, tempMaxC: -1 };
+    const at = (id: string, over: Partial<Omit<SpotDay, 'spot'>> = {}) => scoreDay(sunny(id, { daytime: softening, ...over }), 'piste');
+
+    it('scores the same sunny day higher after a frozen night, and says why', () => {
+      const s = at('a', { snowpack: frozen });
+      expect(s.score).toBeGreaterThan(at('a').score);
+      expect(s.reasons).toContain(FROST);
+    });
+
+    it('gives a side the sun already softened nothing: slush by midday', () => {
+      const wet = at('a', { snowpack: snowpack({ surface: 'wet' }) });
+      expect(wet.reasons).not.toContain(FROST);
+      expect(wet.score).toBe(at('a').score);
+    });
+
+    it('needs the sun and a day warm enough to soften it', () => {
+      expect(at('a', { snowpack: frozen, dogWindow: { ...window, cloudMeanPct: 70 } }).reasons).not.toContain(FROST);
+      expect(at('a', { snowpack: frozen, daytime: { ...softening, tempMaxC: -5 } }).reasons).not.toContain(FROST);
+    });
+
+    it('grows with the sun, without a step: full with no cloud, nothing from 50% (#139 review)', () => {
+      const bonus = (cloudMeanPct: number) => {
+        const w = { dogWindow: { ...window, cloudMeanPct } };
+        return at('a', { snowpack: frozen, ...w }).score - at('a', w).score;
+      };
+      expect([bonus(0), bonus(25), bonus(50)]).toEqual([10, 5, 0]);
+      expect(at('a', { snowpack: frozen, dogWindow: { ...window, cloudMeanPct: 50 } }).reasons).not.toContain(FROST);
+    });
+
+    it('keeps the side that refroze, of a spot’s two, and names it (#68)', () => {
+      const side = (exposure: 'N' | 'SE', pack: Snowpack, note: string | null) => sunny('spot', { daytime: softening, snowpack: pack, side: { exposure, note } });
+      const best = rank([side('N', snowpack(), 'north side'), side('SE', frozen, 'south-east side: sun crust (flat slopes: old)')], 'piste');
+      expect(best).toHaveLength(1);
+      expect(best[0]!.reasons).toEqual(expect.arrayContaining(['south-east side: sun crust (flat slopes: old)', FROST]));
+    });
   });
 
   it('excludes spots without lifts, and never rules a spot out for thin natural snow', () => {
