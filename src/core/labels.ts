@@ -3,8 +3,8 @@
 
 import type { Mode } from './scoring/index.ts';
 
-export const MODE_ICON: Record<Mode, string> = { lift: '🚡', splitboard: '🏂', dog: '🐕' };
-export const MODE_TITLE: Record<Mode, string> = { lift: 'Lift powder', splitboard: 'Splitboard', dog: 'Splitboard with the dog' };
+export const MODE_ICON: Record<Mode, string> = { lift: '🚡', splitboard: '🏂', dog: '🐕', piste: '⛷' };
+export const MODE_TITLE: Record<Mode, string> = { lift: 'Lift powder', splitboard: 'Splitboard', dog: 'Splitboard with the dog', piste: 'Piste' };
 
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 /** "Sat 5 Dec" for a local date (YYYY-MM-DD). */

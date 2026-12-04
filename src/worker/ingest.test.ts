@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Mode, Ranking, Score } from '../core/scoring/index.ts';
+import { MODES, type Mode, type Ranking, type Score } from '../core/scoring/index.ts';
 import type { SharedRun } from '../core/store.ts';
 import { fakeD1, fakeKV } from './fake-cloudflare.ts';
 import { type Env, worker } from './index.ts';
@@ -34,7 +34,7 @@ const score = (spotId: string, mode: Mode, value = 60): Score => ({
 });
 const sharedRun = async (runAt = RUN_AT, value = 60): Promise<SharedRun> => ({
   runAt,
-  ranking: Object.fromEntries((['lift', 'splitboard', 'dog'] as Mode[]).map((m) => [m, { '2026-11-30': [score('praded', m, value)] }])) as unknown as Ranking,
+  ranking: Object.fromEntries(MODES.map((m) => [m, { '2026-11-30': [score('praded', m, value)] }])) as unknown as Ranking,
   spotNames: { praded: 'Praděd' },
   problems: [],
   history: [{ spotId: 'praded', gz: await gzip({ snowfall: [0, 1, 2] }) }],

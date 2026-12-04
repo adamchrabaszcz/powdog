@@ -5,8 +5,10 @@ import type { Snowpack } from '../snowpack/index.ts';
 import type { DogRule, Ground } from '../spots.ts';
 import type { Side } from './side.ts';
 
-export type Mode = 'lift' | 'splitboard' | 'dog';
-export const MODES: readonly Mode[] = ['lift', 'splitboard', 'dog'];
+export type Mode = 'lift' | 'splitboard' | 'dog' | 'piste';
+export const MODES: readonly Mode[] = ['lift', 'splitboard', 'dog', 'piste'];
+/** The modes that chase fresh snow; Piste (#106) is for the days without it. */
+export const POWDER_MODES: readonly Mode[] = ['lift', 'splitboard', 'dog'];
 
 export type Confidence = 'high' | 'medium' | 'low';
 
@@ -23,6 +25,8 @@ export interface DaytimeWeather {
   gustMaxKmh: number | null;
   cloudMeanPct: number | null;
   tempMinC: number | null;
+  /** The warmest hour, for slush on the pistes (#106). */
+  tempMaxC: number | null;
 }
 
 /** The dog's best stretch of the day (#42): the sunniest `windowHours` in a row, local hours, and its weather. */

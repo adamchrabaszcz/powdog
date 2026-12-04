@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkRun } from './run-check.ts';
-import type { Mode, Ranking, Score } from './scoring/index.ts';
+import { MODES, type Mode, type Ranking, type Score } from './scoring/index.ts';
 import type { SharedRun } from './store.ts';
 
 // Only a whole run is stored (#75): a partial one would replace good picks with fewer.
@@ -22,7 +22,7 @@ const score = (spotId: string, mode: Mode): Score => ({
 });
 const whole = (): SharedRun => ({
   runAt: '2026-11-30T04:17:00.000Z',
-  ranking: Object.fromEntries((['lift', 'splitboard', 'dog'] as Mode[]).map((m) => [m, { '2026-11-30': [score('a', m), score('b', m)] }])) as unknown as Ranking,
+  ranking: Object.fromEntries(MODES.map((m) => [m, { '2026-11-30': [score('a', m), score('b', m)] }])) as unknown as Ranking,
   spotNames: { a: 'A', b: 'B' },
   problems: ['c: no forecast data'],
   history: [

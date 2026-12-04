@@ -2,7 +2,7 @@
 // spot. Plain TypeScript, no I/O: the Worker remembers what was sent and sends the messages.
 
 import { MODE_ICON, MODE_TITLE, dayLabel, fitTitle, localDate, timeLabel } from './labels.ts';
-import { DEFAULT_SCORING, MODES, type Score, type ScoringSettings } from './scoring/index.ts';
+import { DEFAULT_SCORING, POWDER_MODES, type Score, type ScoringSettings } from './scoring/index.ts';
 import type { LatestView } from './serve.ts';
 
 export interface PickAlert {
@@ -30,7 +30,8 @@ export function pickAlerts(view: LatestView, sent: ReadonlySet<string>, now: num
   const a = s.alerts;
   const from = localDate(now, s.daytime.timeZone);
   const found: { alert: PickAlert; score: number }[] = [];
-  for (const mode of MODES) {
+  // Not Piste (#106) yet: its alerts come once a powder day can always win over it (#106, step 2).
+  for (const mode of POWDER_MODES) {
     for (const day of view.modes[mode].filter((d) => d.date >= from).slice(0, a.days)) {
       const pick: Score | undefined = day.picks.find((p) => p.spotId === day.best);
       if (!pick || pick.score < a.minScore || (pick.confidence === 'low' && !a.allowLowConfidence)) continue;

@@ -4,7 +4,7 @@ import type { SharedRun } from './store.ts';
 
 export const run = (runAt: string, over: Partial<SharedRun> = {}): SharedRun => ({
   runAt,
-  ranking: { lift: {}, splitboard: {}, dog: {} },
+  ranking: { lift: {}, splitboard: {}, dog: {}, piste: {} },
   spotNames: { praded: 'Praděd' },
   problems: [],
   history: [{ spotId: 'praded', gz: 'AAEC' }],

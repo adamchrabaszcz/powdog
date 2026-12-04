@@ -1,0 +1,55 @@
+// Piste (#106): lift-served, on the groomed runs, for the days without powder: sun, light wind, a
+// temperature that keeps the snow firm but not icy, a little fresh snow, no ice, fewer people.
+
+import { add, avalancheNote, exclude, fraction, hhmm, note, sunniness, type Tally, tally } from './parts.ts';
+import type { ScoringSettings } from './settings.ts';
+import type { SpotDay } from './types.ts';
+
+/** 0–1: full in the sweet spot, nothing at either end (hard and icy, or slush). */
+function temperature(min: number, max: number, c: ScoringSettings['piste']): number {
+  const cold = fraction(min - c.coldZeroC, c.coldFullC - c.coldZeroC);
+  const warm = fraction(c.warmZeroC - max, c.warmZeroC - c.warmFullC);
+  return Math.min(cold, warm);
+}
+
+/** Worded on the rounded temperatures it shows, so "-8 to -3 °C" never reads as too cold. */
+function temperatureReason(min: number, max: number, c: ScoringSettings['piste']): string {
+  const [lo, hi] = [Math.round(min), Math.round(max)];
+  const range = lo === hi ? `${lo} °C` : `${lo} to ${hi} °C`;
+  if (hi > c.warmFullC) return `${range}: soft, slushy later`;
+  if (lo < c.coldFullC) return `${range}: cold, hard pistes`;
+  return `${range}: firm, grippy snow`;
+}
+
+export function scorePiste(d: SpotDay, s: ScoringSettings): Tally {
+  const c = s.piste;
+  const t = tally();
+  note(t, avalancheNote(d.avalancheLevel));
+  if (!d.spot.lifts) exclude(t, 'no lifts here', { fact: true });
+
+  // Sun on the day's sunniest stretch, as for the dog (#42); the rest over the whole daytime.
+  const w = d.dogWindow;
+  const sunCloud = w ? w.cloudMeanPct : d.daytime.cloudMeanPct;
+  const when = w ? ` ${hhmm(w.fromHour)}–${hhmm(w.toHour)}` : '';
+  add(t, c.weights.sun * sunniness(sunCloud), sunCloud === null ? 'no cloud data' : `${Math.round(100 - sunCloud)}% sun${when}`);
+  const cloud = d.daytime.cloudMeanPct;
+  add(t, c.weights.visibility * sunniness(cloud), cloud === null ? 'no cloud data' : cloud > 70 ? 'overcast, flat light' : 'good visibility');
+
+  const wind = d.daytime.windMaxKmh;
+  add(t, c.weights.calm * (1 - fraction(wind ?? c.calmUntilKmh, c.calmUntilKmh)), wind === null ? 'no wind data' : `wind ${Math.round(wind)} km/h`);
+  const gust = d.daytime.gustMaxKmh;
+  if (gust !== null && gust > c.gustCloseKmh) add(t, -c.gustPenalty, `gusts ${Math.round(gust)} km/h: lifts may close`);
+
+  const { tempMinC: min, tempMaxC: max } = d.daytime;
+  if (min === null || max === null) add(t, 0, 'no temperature data');
+  else add(t, c.weights.temperature * temperature(min, max, c), temperatureReason(min, max, c));
+
+  const fresh = d.snowpack.newSnow24hCm;
+  if (fresh >= c.freshFromCm && fresh <= c.freshUntilCm) add(t, c.weights.freshSnow, `${fresh} cm new on the groomed runs`);
+  if (d.snowpack.flags.rainOnSnow && min !== null && min < 0) add(t, -c.icePenalty, 'rain on the snow, then frost: icy pistes');
+  if (d.weekday >= 1 && d.weekday <= 5) add(t, c.weights.weekday, 'a weekday: fewer people on the pistes');
+
+  // Resorts make and groom their own snow: our natural-snow depth can't say what's open.
+  add(t, 0, 'check which pistes and lifts are open');
+  return t;
+}

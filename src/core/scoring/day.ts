@@ -119,12 +119,13 @@ export function daytimeWeather(series: SpotSeries, local: LocalHour[], date: str
     gustMaxKmh: max(pick(blend(series, 'wind_gusts_10m', s), idx)),
     cloudMeanPct: mean(pick(blend(series, 'cloud_cover', s), idx)),
     tempMinC: min(pick(blend(series, 'temperature_2m', s), idx)),
+    tempMaxC: max(pick(blend(series, 'temperature_2m', s), idx)),
   };
 }
 
 /**
- * The sunniest `hours` in a row inside the daytime window (#42), with their wind, gusts and lowest
- * temperature, so a clear morning isn't averaged away by a cloudy afternoon. Ties go to the earlier
+ * The sunniest `hours` in a row inside the daytime window (#42), with their wind, gusts and lowest and
+ * highest temperature, so a clear morning isn't averaged away by a cloudy afternoon. Ties go to the earlier
  * window; a day shorter than `hours` is one window. null when no hour has cloud data.
  */
 export function bestWindow(series: SpotSeries, local: LocalHour[], date: string, hours: number, s: ScoringSettings): DogWindow | null {
@@ -147,6 +148,7 @@ export function bestWindow(series: SpotSeries, local: LocalHour[], date: string,
     windMaxKmh: max(pick(wind!, w)),
     gustMaxKmh: max(pick(gust!, w)),
     tempMinC: min(pick(temp!, w)),
+    tempMaxC: max(pick(temp!, w)),
   };
 }
 

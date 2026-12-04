@@ -5,6 +5,9 @@ import type { Ground } from '../spots.ts';
 import type { AvalancheLevel, Confidence, SpotDay } from './types.ts';
 import type { ScoringSettings } from './settings.ts';
 
+/** "09:00" for a local hour. */
+export const hhmm = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
+
 /** value / full, clamped to 0–1. */
 export const fraction = (value: number, full: number) => Math.max(0, Math.min(1, value / full));
 

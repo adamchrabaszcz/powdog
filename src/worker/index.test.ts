@@ -53,7 +53,7 @@ describe('worker', () => {
     expect(res).toMatchObject({ status: 200, cache: 'private, no-store' });
     const view = res.json as unknown as LatestView;
     expect(view).toMatchObject({ runAt: RUN_AT, ageHours: 1, outOfDate: false, homeBase: false, spotNames: { praded: 'Praděd' } });
-    expect(Object.keys(view.modes)).toEqual(['lift', 'splitboard', 'dog']);
+    expect(Object.keys(view.modes)).toEqual(['lift', 'splitboard', 'dog', 'piste']);
     expect(users()).toEqual([{ email: 'rider@example.com', home_lat: null, home_lon: null }]); // created once…
     await call('GET', '/api/latest.json');
     expect(users()).toHaveLength(1); // …and found after

@@ -86,6 +86,26 @@ export interface ScoringSettings {
     maxDriveHours: number;
   };
   /**
+   * Piste (#106): lift-served, on the groomed runs, for the days without powder. Sun on the day's sunniest
+   * stretch (the dog's window, #42), the day's cloud as visibility, light wind (none at `calmUntilKmh`
+   * and above), the temperature sweet spot (full from `coldFullC` up to `warmFullC`, nothing at
+   * `coldZeroC` or `warmZeroC`: hard and icy, or slush), a little fresh snow (`freshFromCm` to
+   * `freshUntilCm` in 24 h; more is a powder day) and a weekday. Rain on the snow, then frost, is ice.
+   */
+  piste: {
+    weights: { sun: number; visibility: number; calm: number; temperature: number; freshSnow: number; weekday: number };
+    calmUntilKmh: number;
+    coldZeroC: number;
+    coldFullC: number;
+    warmFullC: number;
+    warmZeroC: number;
+    freshFromCm: number;
+    freshUntilCm: number;
+    gustCloseKmh: number;
+    gustPenalty: number;
+    icePenalty: number;
+  };
+  /**
    * What's under the snow (#41): the least depth, cm, to tour and ride on each kind of ground.
    * Splitboard and dog modes exclude a spot below it; lift mode keeps its own base weight.
    */

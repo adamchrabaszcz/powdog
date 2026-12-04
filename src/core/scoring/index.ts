@@ -4,6 +4,7 @@
 import { scoreDog } from './dog.ts';
 import { scoreLift } from './lift.ts';
 import { type Tally, confidenceOf, depthConfidence, result, worse } from './parts.ts';
+import { scorePiste } from './piste.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './settings.ts';
 import { scoreSplitboard } from './splitboard.ts';
 import type { Mode, Score, SpotDay } from './types.ts';
@@ -12,13 +13,14 @@ export { SPREAD_WINDOW_HOURS, bestWindow, blend, daytimeHours, daytimeWeather, l
 export type { LocalHour } from './day.ts';
 export { DEFAULT_SCORING, withOverrides } from './settings.ts';
 export type { ScoringSettings } from './settings.ts';
-export { MODES } from './types.ts';
+export { MODES, POWDER_MODES } from './types.ts';
 export type { AvalancheLevel, Confidence, DaytimeWeather, DogWindow, Mode, Ranking, Score, SpotDay } from './types.ts';
 
 const byMode: Record<Mode, (d: SpotDay, s: ScoringSettings) => Tally> = {
   lift: scoreLift,
   splitboard: scoreSplitboard,
   dog: scoreDog,
+  piste: scorePiste,
 };
 
 /**

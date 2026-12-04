@@ -33,7 +33,7 @@ describe('collect', () => {
     const run = await collect(answering(200, fixture), NOW, two);
     expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
     expect(run.runAt).toBe('2026-11-28T11:00:00.000Z');
-    expect(Object.keys(run.ranking)).toEqual(['lift', 'splitboard', 'dog']);
+    expect(Object.keys(run.ranking)).toEqual(['lift', 'splitboard', 'dog', 'piste']);
     expect(run.history.map((r) => r.spotId).sort()).toEqual(['kasprowy-wierch', 'praded']);
     const row = await unpack(run.history[0]!.gz);
     expect(row).toMatchObject({ v: 1, from: '2026-11-28T00:00Z', hours: 72 });
