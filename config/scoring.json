@@ -63,6 +63,7 @@
     "warmFullC": -1,
     "warmZeroC": 3,
     "softenFromC": -2,
+    "frostSunMaxCloudPct": 50,
     "freshFromCm": 2,
     "freshUntilCm": 10,
     "gustCloseKmh": 50,

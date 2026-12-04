@@ -94,7 +94,8 @@ export interface ScoringSettings {
    * diminishing returns, √(km ÷ `sizeFullKm`), so 10 km more counts a lot at a small hill and little at a
    * big one. Rain on the snow, then frost, is ice. Frost then sun (#138): the side's snowpack refroze
    * overnight (surface crust at 08:00) and a sunny day warms to `softenFromC` or more, so it softens by
-   * mid-morning; scaled by the sun, and only when the sunniest stretch is more sun than cloud.
+   * mid-morning; scaled by the cloud on the sunniest stretch: full with none, nothing from
+   * `frostSunMaxCloudPct`, so the bonus has no step.
    */
   piste: {
     weights: { sun: number; visibility: number; calm: number; temperature: number; frostThenSun: number; freshSnow: number; weekday: number; size: number };
@@ -105,6 +106,7 @@ export interface ScoringSettings {
     warmFullC: number;
     warmZeroC: number;
     softenFromC: number;
+    frostSunMaxCloudPct: number;
     freshFromCm: number;
     freshUntilCm: number;
     gustCloseKmh: number;

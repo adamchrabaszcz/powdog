@@ -47,10 +47,11 @@ export function scorePiste(d: SpotDay, s: ScoringSettings): Tally {
 
   // Frost then sun (#138): this side refroze overnight (its snowpack at 08:00, #68) and a sunny day warms
   // it enough to soften: firm corduroy early, best by mid-morning. A side the sun already softened is wet,
-  // not crust, so it gets nothing; ranking keeps the spot's best side and names it.
-  const sunny = sunCloud !== null && sunCloud < 50;
-  if (d.snowpack.surface === 'crust' && sunny && max !== null && max >= c.softenFromC) {
-    add(t, c.weights.frostThenSun * sunniness(sunCloud), 'frozen overnight, softening in the sun: firm early, best mid-morning');
+  // not crust, so it gets nothing; ranking keeps the spot's best side and names it. Full with no cloud,
+  // nothing from `frostSunMaxCloudPct`, so a little more cloud never makes the bonus jump.
+  const sun = sunCloud === null ? 0 : fraction(c.frostSunMaxCloudPct - sunCloud, c.frostSunMaxCloudPct);
+  if (d.snowpack.surface === 'crust' && sun > 0 && max !== null && max >= c.softenFromC) {
+    add(t, c.weights.frostThenSun * sun, 'frozen overnight, softening in the sun: firm early, best mid-morning');
   }
 
   const fresh = d.snowpack.newSnow24hCm;

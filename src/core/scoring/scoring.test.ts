@@ -541,6 +541,15 @@ describe('piste mode (#106)', () => {
       expect(at('a', { snowpack: frozen, daytime: { ...softening, tempMaxC: -5 } }).reasons).not.toContain(FROST);
     });
 
+    it('grows with the sun, without a step: full with no cloud, nothing from 50% (#139 review)', () => {
+      const bonus = (cloudMeanPct: number) => {
+        const w = { dogWindow: { ...window, cloudMeanPct } };
+        return at('a', { snowpack: frozen, ...w }).score - at('a', w).score;
+      };
+      expect([bonus(0), bonus(25), bonus(50)]).toEqual([10, 5, 0]);
+      expect(at('a', { snowpack: frozen, dogWindow: { ...window, cloudMeanPct: 50 } }).reasons).not.toContain(FROST);
+    });
+
     it('keeps the side that refroze, of a spot’s two, and names it (#68)', () => {
       const side = (exposure: 'N' | 'SE', pack: Snowpack, note: string | null) => sunny('spot', { daytime: softening, snowpack: pack, side: { exposure, note } });
       const best = rank([side('N', snowpack(), 'north side'), side('SE', frozen, 'south-east side: sun crust (flat slopes: old)')], 'piste');
