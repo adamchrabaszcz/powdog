@@ -192,7 +192,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   const lines = [`${title}${titleOptions(icon, !v.outOfDate && best !== null)}`, '---'];
   lines.push(`Run ${WHEN.format(new Date(v.runAt))} (Warsaw time), ${v.ageHours} h ago · ${source} | color=gray`);
   if (v.outOfDate) lines.push('Out of date: the last run is over 8 h old. No pick is the best. | color=red');
-  if (!v.homeBase) lines.push('No home base: the dog’s drive limit is off | color=gray');
+  if (!v.homeBase) lines.push('No home base: the drive doesn’t count (dog and piste days) | color=gray');
   lines.push(...snowfallLines(v));
   for (const mode of modes) {
     lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);

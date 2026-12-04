@@ -118,12 +118,15 @@ describe('personalise: a Piste day is a day trip (#136)', () => {
     expect(s.reasons).toEqual(['about 6 h drive: too far for a day trip', avalanche]);
   });
 
-  it('keeps a day out for a fact as it is, the fact first, and lowers only what it could have had', () => {
+  it('keeps a day out for a fact as it is, the fact first', () => {
     const noLifts = piste('far', { score: 0, excluded: true, failedRules: 1, facts: 1, reasons: ['no lifts here', avalanche] });
     expect(one(noLifts, 4)).toEqual(noLifts);
     expect(one(noLifts, 6).reasons).toEqual(['no lifts here', 'about 6 h drive: too far for a day trip', avalanche]);
+  });
+
+  it('lowers what a day out for a rule could have had, and says why (#137 review)', () => {
     const out = piste('far', { score: 0, excluded: true, scoreIfAllowed: 60, failedRules: 1, reasons: ['some rule', avalanche] });
-    expect(one(out, 4)).toEqual({ ...out, scoreIfAllowed: 45 });
+    expect(one(out, 4)).toEqual({ ...out, scoreIfAllowed: 45, reasons: ['some rule', avalanche, 'about 4 h drive: a long day trip'] });
   });
 
   it('ranks again after the penalty: a near hill beats a better far resort', () => {

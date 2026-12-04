@@ -34,17 +34,20 @@ function applyDogDrive(score: Score, hours: number, s: ScoringSettings): Score {
 /**
  * A Piste day is a day trip (#136): free up to `piste.freeDriveHours`, `piste.drivePenaltyPerHour` points
  * off for each hour beyond, out beyond `piste.maxDriveHours`. Out, it keeps its score without the drive,
- * like the dog's limit. The penalty's reason goes right after the safety notes, so it isn't lost among
- * the parts. A day already out keeps its reasons; only the score it could have had drops.
+ * like the dog's limit. The penalty's reason goes right after the failed rules and safety notes, so it
+ * isn't lost among the parts; on a day already out it explains the lower score it could have had. A day
+ * out for a fact has no such score and stays as it is.
  */
 function applyDayTrip(score: Score, hours: number, s: ScoringSettings): Score {
   const c = s.piste;
   if (hours <= c.freeDriveHours) return score;
   if (hours > c.maxDriveHours) return outFor(score, `about ${hours} h drive: too far for a day trip`);
-  const penalty = Math.round(c.drivePenaltyPerHour * (hours - c.freeDriveHours));
-  if (score.excluded) return score.scoreIfAllowed === null ? score : { ...score, scoreIfAllowed: Math.max(0, score.scoreIfAllowed - penalty) };
-  const reasons = [...score.reasons.slice(0, score.notes), `about ${hours} h drive: a long day trip`, ...score.reasons.slice(score.notes)];
-  return { ...score, score: Math.max(0, score.score - penalty), reasons };
+  const allowed = score.excluded ? score.scoreIfAllowed : score.score;
+  if (allowed === null) return score;
+  const lowered = Math.max(0, allowed - Math.round(c.drivePenaltyPerHour * (hours - c.freeDriveHours)));
+  const at = score.failedRules + score.notes;
+  const reasons = [...score.reasons.slice(0, at), `about ${hours} h drive: a long day trip`, ...score.reasons.slice(at)];
+  return score.excluded ? { ...score, scoreIfAllowed: lowered, reasons } : { ...score, score: lowered, reasons };
 }
 
 /** The user's drive on one shared score, in the modes it counts in. */

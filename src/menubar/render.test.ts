@@ -207,6 +207,11 @@ describe('renderMenu', () => {
     expect(menu).not.toContain('Piste');
     expect(menu).toContain('🐕 Splitboard with the dog');
   });
+
+  it('says when the drive doesn’t count, for dog and piste days (#137)', () => {
+    expect(renderMenu(view({ homeBase: false }), 'live', NOW)).toContain('No home base: the drive doesn’t count (dog and piste days) | color=gray');
+    expect(renderMenu(view(), 'live', NOW)).not.toContain('No home base');
+  });
 });
 
 describe('the big snowfalls coming, in the menu (#97)', () => {
