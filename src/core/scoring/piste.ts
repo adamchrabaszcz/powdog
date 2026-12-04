@@ -49,6 +49,11 @@ export function scorePiste(d: SpotDay, s: ScoringSettings): Tally {
   if (d.snowpack.flags.rainOnSnow && min !== null && min < 0) add(t, -c.icePenalty, 'rain on the snow, then frost: icy pistes');
   if (d.weekday >= 1 && d.weekday <= 5) add(t, c.weights.weekday, 'a weekday: fewer people on the pistes');
 
+  // Size with diminishing returns: 10 km more counts a lot at a small hill, little at a big one.
+  const { pisteKm: km, liftCount: lifts } = d.spot;
+  if (km === undefined) add(t, 0, 'resort size unknown');
+  else add(t, c.weights.size * Math.sqrt(fraction(km, c.sizeFullKm)), `${km} km of pistes${lifts === undefined ? '' : `, ${lifts} lifts`}`);
+
   // Resorts make and groom their own snow: our natural-snow depth can't say what's open.
   add(t, 0, 'check which pistes and lifts are open');
   return t;

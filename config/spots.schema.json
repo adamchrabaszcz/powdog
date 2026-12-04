@@ -29,6 +29,8 @@
         "topElevationM": { "type": "integer", "minimum": 300, "maximum": 4810, "description": "Highest rideable point, metres above sea level; forecasts are taken here." },
         "baseElevationM": { "type": "integer", "minimum": 0, "maximum": 4000, "description": "Bottom of the riding, metres above sea level." },
         "lifts": { "type": "boolean", "description": "Lift-served riding exists (lift mode only scores spots with lifts)." },
+        "pisteKm": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000, "description": "The resort's groomed pistes, km, as it publishes them; Piste mode counts size with diminishing returns (#106)." },
+        "liftCount": { "type": "integer", "minimum": 1, "maximum": 300, "description": "The resort's lifts and cable cars, as it publishes them (#106)." },
         "avalanche": {
           "description": "EAWS bulletin for this spot, or null where no bulletin exists (ADR 0004).",
           "oneOf": [

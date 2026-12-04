@@ -32,6 +32,10 @@ export interface Spot {
   topElevationM: number;
   baseElevationM: number;
   lifts: boolean;
+  /** The resort's groomed pistes, km, as it publishes them (#106); only where there are lifts. */
+  pisteKm?: number;
+  /** The resort's lifts and cable cars, as it publishes them (#106). */
+  liftCount?: number;
   /** null where no avalanche bulletin exists for the area (ADR 0004). */
   avalanche: AvalancheRegion | null;
   dogs: DogRule;
@@ -51,7 +55,7 @@ export interface Catalogue {
 /** Every field of a spot, checked against the schema's properties in the tests. */
 export const SPOT_FIELDS = [
   'id', 'name', 'country', 'range', 'lat', 'lon', 'topElevationM', 'baseElevationM',
-  'lifts', 'avalanche', 'dogs', 'ground', 'exposure', 'webcams', 'verify',
+  'lifts', 'pisteKm', 'liftCount', 'avalanche', 'dogs', 'ground', 'exposure', 'webcams', 'verify',
 ] as const satisfies readonly (keyof Spot)[];
 
 // Compile-time check the other way round: a field added to `Spot` but not to the list fails here.

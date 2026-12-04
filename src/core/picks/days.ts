@@ -285,7 +285,15 @@ export function spotDays(spot: Spot, raw: SpotSeries, dates: string[], s: Scorin
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);
     if (morning < 0) return [];
     const shared = {
-      spot: { id: spot.id, name: spot.name, lifts: spot.lifts, dogs: spot.dogs, ground: spot.ground },
+      spot: {
+        id: spot.id,
+        name: spot.name,
+        lifts: spot.lifts,
+        dogs: spot.dogs,
+        ground: spot.ground,
+        ...(spot.pisteKm !== undefined && { pisteKm: spot.pisteKm }),
+        ...(spot.liftCount !== undefined && { liftCount: spot.liftCount }),
+      },
       date,
       weekday: local[morning]!.weekday,
       hoursSinceSnowfall: hoursSinceSnowfall(snow, morning),

@@ -90,10 +90,13 @@ export interface ScoringSettings {
    * stretch (the dog's window, #42), the day's cloud as visibility, light wind (none at `calmUntilKmh`
    * and above), the temperature sweet spot (full from `coldFullC` up to `warmFullC`, nothing at
    * `coldZeroC` or `warmZeroC`: hard and icy, or slush), a little fresh snow (`freshFromCm` to
-   * `freshUntilCm` in 24 h; more is a powder day) and a weekday. Rain on the snow, then frost, is ice.
+   * `freshUntilCm` in 24 h; more is a powder day), a weekday and the resort's size: its piste km with
+   * diminishing returns, √(km ÷ `sizeFullKm`), so 10 km more counts a lot at a small hill and little at a
+   * big one. Rain on the snow, then frost, is ice.
    */
   piste: {
-    weights: { sun: number; visibility: number; calm: number; temperature: number; freshSnow: number; weekday: number };
+    weights: { sun: number; visibility: number; calm: number; temperature: number; freshSnow: number; weekday: number; size: number };
+    sizeFullKm: number;
     calmUntilKmh: number;
     coldZeroC: number;
     coldFullC: number;

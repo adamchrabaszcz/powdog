@@ -11,12 +11,14 @@
       "topElevationM": 1362,
       "baseElevationM": 690,
       "lifts": true,
+      "pisteKm": 12,
+      "liftCount": 8,
       "avalanche": null,
       "dogs": "leash",
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "sniezka-lomniczka",
@@ -45,12 +47,14 @@
       "topElevationM": 1235,
       "baseElevationM": 715,
       "lifts": true,
+      "pisteKm": 27,
+      "liftCount": 16,
       "avalanche": { "feed": "CZ", "region": "CZ-04" },
       "dogs": "leash",
       "ground": "grassy",
       "exposure": ["N", "SE"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "pec-pod-snezkou",
@@ -62,12 +66,14 @@
       "topElevationM": 1215,
       "baseElevationM": 830,
       "lifts": true,
+      "pisteKm": 31.5,
+      "liftCount": 27,
       "avalanche": { "feed": "CZ", "region": "CZ-04" },
       "dogs": "leash",
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["topElevationM", "dogs", "webcams"]
+      "verify": ["topElevationM", "dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "praded",
@@ -96,12 +102,14 @@
       "topElevationM": 1310,
       "baseElevationM": 1013,
       "lifts": true,
+      "pisteKm": 3.9,
+      "liftCount": 8,
       "avalanche": { "feed": "CZ", "region": "CZ-06" },
       "dogs": "leash",
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["topElevationM", "dogs", "webcams"]
+      "verify": ["topElevationM", "dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "ramzova",
@@ -113,12 +121,14 @@
       "topElevationM": 1351,
       "baseElevationM": 760,
       "lifts": true,
+      "pisteKm": 8.6,
+      "liftCount": 5,
       "avalanche": { "feed": "CZ", "region": "CZ-06" },
       "dogs": "leash",
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "czarna-gora",
@@ -130,12 +140,14 @@
       "topElevationM": 1205,
       "baseElevationM": 600,
       "lifts": true,
+      "pisteKm": 12,
+      "liftCount": 9,
       "avalanche": null,
       "dogs": "unknown",
       "ground": "grassy",
       "exposure": ["NE"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "snieznik",
@@ -164,12 +176,14 @@
       "topElevationM": 1557,
       "baseElevationM": 700,
       "lifts": true,
+      "pisteKm": 10.6,
+      "liftCount": 8,
       "avalanche": null,
       "dogs": "allowed",
       "ground": "grassy",
       "exposure": ["NE"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "skrzyczne",
@@ -181,12 +195,13 @@
       "topElevationM": 1257,
       "baseElevationM": 520,
       "lifts": true,
+      "pisteKm": 40,
       "avalanche": null,
       "dogs": "allowed",
       "ground": "grassy",
       "exposure": ["N", "W"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "pisteKm"]
     },
     {
       "id": "kasprowy-wierch",
@@ -198,12 +213,14 @@
       "topElevationM": 1987,
       "baseElevationM": 1010,
       "lifts": true,
+      "pisteKm": 3.3,
+      "liftCount": 3,
       "avalanche": { "feed": "PL-12", "region": "PL-12" },
       "dogs": "banned",
       "ground": "rocky",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["webcams"]
+      "verify": ["webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "hala-gasienicowa",
@@ -232,12 +249,14 @@
       "topElevationM": 2024,
       "baseElevationM": 1100,
       "lifts": true,
+      "pisteKm": 51,
+      "liftCount": 20,
       "avalanche": { "feed": "SK", "region": "SK-05" },
       "dogs": "leash",
       "ground": "mixed",
       "exposure": ["N", "S"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "krippenstein",
@@ -249,12 +268,14 @@
       "topElevationM": 2100,
       "baseElevationM": 610,
       "lifts": true,
+      "pisteKm": 12,
+      "liftCount": 7,
       "avalanche": { "feed": "AT-04", "region": "AT-04-01" },
       "dogs": "allowed",
       "ground": "rocky",
       "exposure": ["NE", "S"],
       "webcams": [],
-      "verify": ["dogs", "webcams"]
+      "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "kitzsteinhorn",
@@ -266,12 +287,14 @@
       "topElevationM": 3029,
       "baseElevationM": 911,
       "lifts": true,
+      "pisteKm": 62.5,
+      "liftCount": 24,
       "avalanche": { "feed": "AT-05", "region": "AT-05" },
       "dogs": "unknown",
       "ground": "glacier",
       "exposure": ["E"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "stubai-glacier",
@@ -283,12 +306,14 @@
       "topElevationM": 3210,
       "baseElevationM": 1750,
       "lifts": true,
+      "pisteKm": 65,
+      "liftCount": 26,
       "avalanche": { "feed": "AT-07", "region": "AT-07" },
       "dogs": "unknown",
       "ground": "glacier",
       "exposure": ["NE"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "hintertux",
@@ -300,12 +325,14 @@
       "topElevationM": 3250,
       "baseElevationM": 1500,
       "lifts": true,
+      "pisteKm": 62,
+      "liftCount": 21,
       "avalanche": { "feed": "AT-07", "region": "AT-07" },
       "dogs": "unknown",
       "ground": "glacier",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["avalanche", "dogs", "webcams", "pisteKm", "liftCount"]
     }
   ]
 }

@@ -39,7 +39,7 @@ export interface DogWindow extends DaytimeWeather {
 
 /** Everything scoring needs about one spot on one day. Built by the pipeline; scoring only reads it. */
 export interface SpotDay {
-  spot: { id: string; name: string; lifts: boolean; dogs: DogRule; ground: Ground };
+  spot: { id: string; name: string; lifts: boolean; dogs: DogRule; ground: Ground; pisteKm?: number; liftCount?: number };
   /** Local date, YYYY-MM-DD. */
   date: string;
   /** 0 = Sunday … 6 = Saturday, local. */
