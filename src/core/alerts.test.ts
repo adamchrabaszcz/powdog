@@ -77,9 +77,31 @@ describe('pickAlerts', () => {
     expect(pickAlerts(v, new Set(), NOW).map((a) => a.key)).toEqual(['dog:2026-12-04:b', 'lift:2026-12-03:d', 'dog:2026-12-05:c']);
   });
 
-  it('never alerts a Piste pick yet, however high (#106: a powder day must win first)', () => {
-    const v = view([], { modes: { lift: [], splitboard: [], dog: [], piste: [day('2026-12-04', [score('jasna', 95, 'piste')])] } });
-    expect(pickAlerts(v, new Set(), NOW)).toEqual([]);
+  describe('a powder day always wins (#106)', () => {
+    const piste = [day('2026-12-04', [score('jasna', 90, 'piste')])];
+    const withDog = (value: number, confidence: Score['confidence'] = 'high') =>
+      view([day('2026-12-04', [score('czarna', value, 'dog', confidence)])], { modes: { lift: [], splitboard: [], dog: [day('2026-12-04', [score('czarna', value, 'dog', confidence)])], piste } });
+
+    it('alerts the 72 powder pick, not the 90 Piste one, on the same day', () => {
+      expect(pickAlerts(withDog(72), new Set(), NOW).map((a) => a.key)).toEqual(['dog:2026-12-04:czarna']);
+    });
+
+    it('alerts Piste on a day without a powder pick at the bar', () => {
+      const [a, ...rest] = pickAlerts(withDog(60), new Set(), NOW);
+      expect(rest).toEqual([]);
+      expect(a).toMatchObject({ key: 'piste:2026-12-04:jasna', title: '⛷ Fri 4 Dec: jasna 90' });
+      expect(a!.message.split('\n')[0]).toBe('Piste, Fri 4 Dec: jasna, score 90, high confidence.');
+    });
+
+    it('doesn’t let a low-confidence powder pick hold Piste back: it wouldn’t alert itself', () => {
+      expect(pickAlerts(withDog(75, 'low'), new Set(), NOW).map((a) => a.key)).toEqual(['piste:2026-12-04:jasna']);
+    });
+
+    it('holds Piste back only on the powder day itself', () => {
+      const v = withDog(72);
+      const pisteNextDay = { ...v, modes: { ...v.modes, piste: [...piste, day('2026-12-05', [score('jasna', 85, 'piste')])] } };
+      expect(pickAlerts(pisteNextDay, new Set(), NOW).map((a) => a.key)).toEqual(['piste:2026-12-05:jasna', 'dog:2026-12-04:czarna']);
+    });
   });
 
   it('keeps a long spot name inside the 40 characters', () => {

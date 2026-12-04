@@ -179,13 +179,26 @@ describe('renderMenu', () => {
     expect(menu).toMatch(/nothing worth going for/);
   });
 
-  it('shows Piste in its own section, never in the title or with the ◀ yet (#106)', () => {
-    const top = { date: '2026-11-30', picks: [score('czarna', 95, 'piste')], nearMisses: [], best: 'czarna' };
-    const menu = renderMenu(view({ modes: { ...view().modes, piste: [top] } }), 'live', NOW);
-    expect(lines(menu)[0]).toBe(`Mon · 68 ${GREEN} | ansi=true`); // the dog's 68, not Piste's 95
-    expect(menu).toContain('⛷ Piste | size=14');
-    expect(lines(menu).filter((l) => l.includes('◀'))).toHaveLength(1);
-    expect(menu.split('⛷ Piste')[1]).not.toContain('◀');
+  describe('a powder day always wins (#106)', () => {
+    const piste = [{ date: '2026-11-30', picks: [score('snieznik', 90, 'piste')], nearMisses: [], best: 'snieznik' }];
+    const dogAt = (value: number) => [{ date: '2026-11-30', picks: [score('czarna', value, 'dog')], nearMisses: [], best: 'czarna' }];
+    const menu = (dogScore: number) => renderMenu(view({ modes: { ...view().modes, dog: dogAt(dogScore), piste } }), 'live', NOW);
+    const arrowed = (m: string) => topLevel(m).filter((l) => l.includes('◀'));
+
+    it('keeps a 72 powder pick in the title and with the ◀, over a 90 Piste day', () => {
+      const m = menu(72);
+      expect(lines(m)[0]).toMatch(/^Mon · Czarna Góra 72 /);
+      expect(arrowed(m)).toHaveLength(1);
+      expect(m.split('⛷ Piste')[1]).not.toContain('◀');
+      expect(m).toContain('⛷ Piste | size=14'); // its own section stays
+    });
+
+    it('lets Piste lead when no powder pick is worth going for', () => {
+      const m = menu(60);
+      expect(lines(m)[0]).toMatch(/^Mon · Śnieżnik 90 /);
+      expect(arrowed(m)).toHaveLength(1);
+      expect(m.split('⛷ Piste')[1]).toContain('◀');
+    });
   });
 
   it('leaves the Piste section out when the Worker doesn’t serve it yet', () => {
