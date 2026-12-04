@@ -54,6 +54,19 @@
     "windowHours": 4,
     "maxDriveHours": 2.5
   },
+  "piste": {
+    "weights": { "sun": 30, "visibility": 10, "calm": 15, "temperature": 25, "freshSnow": 10, "weekday": 10 },
+    "calmUntilKmh": 40,
+    "coldZeroC": -20,
+    "coldFullC": -8,
+    "warmFullC": -1,
+    "warmZeroC": 3,
+    "freshFromCm": 2,
+    "freshUntilCm": 10,
+    "gustCloseKmh": 50,
+    "gustPenalty": 20,
+    "icePenalty": 25
+  },
   "ground": {
     "minDepthCm": { "grassy": 10, "mixed": 25, "rocky": 50, "glacier": 15 }
   },

@@ -166,13 +166,14 @@ describe('bestWindow: the dog’s sunniest stretch (#42)', () => {
 
   it('finds a clear morning before a cloudy afternoon, like Szrenica on Sunday', () => {
     const w = bestWindow(day((h) => (h < 12 ? 10 : 90)), local, '2026-11-29', 4, DEFAULT_SCORING);
-    expect(w).toEqual({ fromHour: 8, toHour: 12, cloudMeanPct: 10, windMaxKmh: 10, gustMaxKmh: 10, tempMinC: -8 });
+    expect(w).toEqual({ fromHour: 8, toHour: 12, cloudMeanPct: 10, windMaxKmh: 10, gustMaxKmh: 10, tempMinC: -8, tempMaxC: -8 });
   });
 
   it('judges wind and cold inside the window only', () => {
     const w = bestWindow(day((h) => (h < 12 ? 10 : 90), (h) => (h >= 13 ? 50 : 10), (h) => (h >= 14 ? -20 : -8)), local, '2026-11-29', 4, DEFAULT_SCORING);
     expect(w?.windMaxKmh).toBe(10);
     expect(w?.tempMinC).toBe(-8);
+    expect(w?.tempMaxC).toBe(-8);
   });
 
   it('finds an afternoon clearing too, and takes the earlier of equal windows', () => {

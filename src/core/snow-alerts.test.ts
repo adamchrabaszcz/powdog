@@ -34,6 +34,7 @@ const view = (over: Partial<LatestView> = {}): LatestView => ({
     lift: [],
     splitboard: [day('2026-12-05', [pick('snieznik', 66, 'splitboard', '2026-12-05')])],
     dog: [day('2026-12-05', [pick('czarna', 74, 'dog', '2026-12-05')])],
+    piste: [],
   },
   ...over,
 });
@@ -84,7 +85,7 @@ describe('snowAlerts', () => {
 
   it('says “about” when fewer than two models cover it, and that it’s too early for picks when none are after it', () => {
     const one: SnowSummary = { czarna: { '2026-12-03': { cm: 9, byModel: { gfs_seamless: 9 } }, '2026-12-04': { cm: 9, byModel: {} } } };
-    const [a] = snowAlerts(one, rangeOf, view({ modes: { lift: [], splitboard: [], dog: [] } }), {}, NOW).alerts;
+    const [a] = snowAlerts(one, rangeOf, view({ modes: { lift: [], splitboard: [], dog: [], piste: [] } }), {}, NOW).alerts;
     expect(a!.title).toBe('❄️ Masyw Śnieżnika: about 18 cm Thu–Fri');
     expect(a!.message).toMatch(/Too early to name spots after it/);
   });

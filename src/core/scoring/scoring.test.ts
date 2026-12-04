@@ -30,7 +30,7 @@ const day = (id: string, over: Partial<Omit<SpotDay, 'spot'>> & { spot?: Partial
   snowpack: over.snowpack ?? snowpack(),
   // The depth scoring uses follows our snowpack unless a test lifts it with a model's (#55).
   depth: over.depth ?? { cm: (over.snowpack ?? snowpack()).depthCm, source: null },
-  daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 20, tempMinC: -6, ...over.daytime },
+  daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 20, tempMinC: -6, tempMaxC: -3, ...over.daytime },
 });
 
 const powder = snowpack({ newSnow24hCm: 30, newSnow72hCm: 30, newSnowQuality: 'light', surface: 'powder' });
@@ -166,8 +166,8 @@ describe('dog mode', () => {
 
   describe('the best sunny stretch, not the daytime average (#42)', () => {
     // Szrenica-like: 53% cloud on average, but clear 08:00–12:00 and cloudy after.
-    const average = { windMaxKmh: 30, gustMaxKmh: 40, cloudMeanPct: 53, tempMinC: -18 };
-    const morning = { fromHour: 8, toHour: 12, windMaxKmh: 10, gustMaxKmh: 15, cloudMeanPct: 10, tempMinC: -8 };
+    const average = { windMaxKmh: 30, gustMaxKmh: 40, cloudMeanPct: 53, tempMinC: -18, tempMaxC: -6 };
+    const morning = { fromHour: 8, toHour: 12, windMaxKmh: 10, gustMaxKmh: 15, cloudMeanPct: 10, tempMinC: -8, tempMaxC: -6 };
     const clearMorning = good('morning', { daytime: average, dogWindow: morning });
 
     it('takes a sunny morning with a cloudy afternoon, and names the hours', () => {
@@ -457,5 +457,50 @@ describe('the depth scoring uses (#55)', () => {
     const deepStorm = (depth: SpotDay['depth']) => day('a', { snowpack: storm, depth, hoursSinceSnowfall: 50 });
     expect(scoreDay(deepStorm({ cm: 12, source: null }), 'dog').reasons[0]).toMatch(/not settled yet/);
     expect(scoreDay(deepStorm({ cm: 30, source: 'icon_d2' }), 'dog').excluded).toBe(false);
+  });
+});
+
+describe('piste mode (#106)', () => {
+  const window = { fromHour: 9, toHour: 13, windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 5, tempMinC: -6, tempMaxC: -3 };
+  const sunny = (id: string, over: Partial<Omit<SpotDay, 'spot'>> = {}) =>
+    day(id, { dogWindow: window, daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, tempMinC: -6, tempMaxC: -3 }, weekday: 2, ...over });
+
+  it('ranks sunny, cold and calm above cloudy and windy', () => {
+    const grey = sunny('grey', { dogWindow: { ...window, cloudMeanPct: 90 }, daytime: { windMaxKmh: 45, gustMaxKmh: 45, cloudMeanPct: 95, tempMinC: -6, tempMaxC: -3 } });
+    const ranked = rank([grey, sunny('bluebird')], 'piste');
+    expect(ranked.map((s) => s.spotId)).toEqual(['bluebird', 'grey']);
+    expect(ranked[0]!.score).toBeGreaterThanOrEqual(80);
+    expect(ranked[1]!.reasons.join(' · ')).toMatch(/overcast, flat light/);
+  });
+
+  it('marks ice after rain down, and says so', () => {
+    const icy = sunny('icy', { snowpack: snowpack({ flags: { crust: false, newSnowOnCrust: false, rainOnSnow: true, windPacked: false } }) });
+    const s = scoreDay(icy, 'piste');
+    expect(s.score).toBeLessThan(scoreDay(sunny('dry'), 'piste').score);
+    expect(s.reasons).toContain('rain on the snow, then frost: icy pistes');
+  });
+
+  it('keeps the sweet spot: very cold and slushy both score less than firm', () => {
+    const at = (tempMinC: number, tempMaxC: number) => scoreDay(sunny('a', { daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, tempMinC, tempMaxC } }), 'piste');
+    const firm = at(-6, -3);
+    expect(at(-16, -12).score).toBeLessThan(firm.score);
+    expect(at(1, 4).score).toBeLessThan(firm.score);
+    expect(at(1, 4).reasons.join(' · ')).toMatch(/slushy/);
+    expect(firm.reasons).toContain('-6 to -3 °C: firm, grippy snow');
+    expect(at(-8.3, -3).reasons).toContain('-8 to -3 °C: firm, grippy snow'); // worded as shown
+    expect(at(-9, -3).reasons).toContain('-9 to -3 °C: cold, hard pistes');
+  });
+
+  it('gives a little fresh snow a bonus, but not a big snowfall (that is a powder day)', () => {
+    const fresh = (cm: number) => scoreDay(sunny('a', { snowpack: snowpack({ newSnow24hCm: cm, newSnow72hCm: cm }) }), 'piste').score;
+    expect(fresh(5)).toBeGreaterThan(fresh(0));
+    expect(fresh(30)).toBe(fresh(0));
+  });
+
+  it('excludes spots without lifts, and never rules a spot out for thin natural snow', () => {
+    expect(scoreDay(sunny('touring', { spot: { lifts: false } } as never), 'piste')).toMatchObject({ excluded: true, reasons: ['no lifts here', 'avalanche danger 2'] });
+    const thin = scoreDay(sunny('thin', { snowpack: snowpack({ depthCm: 0 }) }), 'piste');
+    expect(thin.excluded).toBe(false);
+    expect(thin.reasons).toContain('check which pistes and lifts are open');
   });
 });

@@ -29,7 +29,7 @@ const view = (dog: DayPicks[], over: Partial<LatestView> = {}): LatestView => ({
   spotNames: { czarna: 'Czarna Góra', praded: 'Praděd', long: 'Červenohorské sedlo and the long ridge' },
   problems: [],
   homeBase: true,
-  modes: { lift: [], splitboard: [], dog },
+  modes: { lift: [], splitboard: [], dog, piste: [] },
   ...over,
 });
 
@@ -71,9 +71,15 @@ describe('pickAlerts', () => {
         lift: [day('2026-12-03', [score('d', 85, 'lift')])],
         splitboard: [],
         dog: [day('2026-12-03', [score('a', 71, 'dog')]), day('2026-12-04', [score('b', 90, 'dog')]), day('2026-12-05', [score('c', 80, 'dog')])],
+        piste: [],
       },
     });
     expect(pickAlerts(v, new Set(), NOW).map((a) => a.key)).toEqual(['dog:2026-12-04:b', 'lift:2026-12-03:d', 'dog:2026-12-05:c']);
+  });
+
+  it('never alerts a Piste pick yet, however high (#106: a powder day must win first)', () => {
+    const v = view([], { modes: { lift: [], splitboard: [], dog: [], piste: [day('2026-12-04', [score('jasna', 95, 'piste')])] } });
+    expect(pickAlerts(v, new Set(), NOW)).toEqual([]);
   });
 
   it('keeps a long spot name inside the 40 characters', () => {

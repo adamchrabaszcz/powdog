@@ -8,7 +8,7 @@ import { coverageLines } from '../core/coverage.ts';
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
 import { snowfallAfter, snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
 import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, localDate, timeLabel } from '../core/labels.ts';
-import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
+import { type Confidence, DEFAULT_SCORING, MODES, type Mode, POWDER_MODES, type Score } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
 
 const ZONE = DEFAULT_SCORING.daytime.timeZone;
@@ -62,11 +62,14 @@ interface Best {
   score: Score;
 }
 
-/** The best pick of today or tomorrow across the modes, or null when there's none worth going for. */
-function bestPick(days: Record<Mode, DayPicks[]>): Best | null {
+/**
+ * The best pick of today or tomorrow across the powder modes, or null when there's none worth going for.
+ * Piste (#106) has its own section only, until a powder day can always win over it (#106, step 2).
+ */
+function bestPick(days: Partial<Record<Mode, DayPicks[]>>): Best | null {
   let best: Best | null = null;
-  for (const mode of MODES) {
-    for (const day of days[mode].slice(0, 2)) {
+  for (const mode of POWDER_MODES) {
+    for (const day of (days[mode] ?? []).slice(0, 2)) {
       const top = day.best ? day.picks.find((s) => s.spotId === day.best) : undefined;
       if (top && (!best || top.score > best.score.score)) best = { mode, date: day.date, score: top };
     }
@@ -167,12 +170,14 @@ const titleOptions = (icon: string | null, ansi = false) => {
 export function renderMenu(v: LatestView, source: string, now: number, icon: string | null = null, worthGoingFrom = WORTH_GOING_FROM): string {
   // Days before today (Warsaw) are gone: never a pick for yesterday.
   const from = today(now);
-  const days = Object.fromEntries(MODES.map((m) => [m, v.modes[m].filter((d) => d.date >= from)])) as Record<Mode, DayPicks[]>;
+  // Only the modes the Worker serves: one deployed before Piste (#106) has none, and its section stays out.
+  const modes = MODES.filter((m) => v.modes[m] !== undefined);
+  const days = Object.fromEntries(modes.map((m) => [m, v.modes[m].filter((d) => d.date >= from)])) as Record<Mode, DayPicks[]>;
   // An out-of-date run has no best pick (ADR 0012), whatever the view says.
   const best = v.outOfDate ? null : bestPick(days);
   const stale = v.outOfDate ? `run of ${WHEN.format(new Date(v.runAt))}` : null;
   const names = (id: string) => clean(v.spotNames[id] ?? id);
-  const width = Math.max(0, ...MODES.flatMap((m) => days[m].flatMap((d) => d.picks.map((s) => [...names(s.spotId)].length))));
+  const width = Math.max(0, ...modes.flatMap((m) => days[m].flatMap((d) => d.picks.map((s) => [...names(s.spotId)].length))));
   const title = v.outOfDate
     ? `powdog ⚠ ${Math.floor(v.ageHours)} h`
     : best
@@ -185,7 +190,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   if (v.outOfDate) lines.push('Out of date: the last run is over 8 h old. No pick is the best. | color=red');
   if (!v.homeBase) lines.push('No home base: the dog’s drive limit is off | color=gray');
   lines.push(...snowfallLines(v));
-  for (const mode of MODES) {
+  for (const mode of modes) {
     lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);
     if (!days[mode].length) lines.push('nothing worth going for | color=gray');
     for (const day of days[mode]) lines.push(...dayLines(day, mode, best, names, width, stale, worthGoingFrom));

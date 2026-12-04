@@ -29,7 +29,7 @@ const score = (spotId: string, value: number, over: Partial<Score> = {}): Score 
 const banned = score('banned', 0, { excluded: true, failedRules: 1, facts: 1, reasons: ['dogs are not allowed here'] });
 const run = (dog: Score[]): LatestRun => ({
   runAt: RUN_AT,
-  ranking: { lift: {}, splitboard: {}, dog: { '2026-11-29': dog } } as Ranking,
+  ranking: { lift: {}, splitboard: {}, dog: { '2026-11-29': dog }, piste: {} } as Ranking,
   spotNames: { near: 'Near', far: 'Far', banned: 'Banned' },
   problems: [],
 });

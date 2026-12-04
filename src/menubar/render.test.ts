@@ -38,6 +38,7 @@ const view = (over: Partial<LatestView> = {}): LatestView => ({
       { date: '2026-11-30', picks: [score('czarna', 68, 'dog'), score('praded', 64, 'dog', { confidence: 'medium' })], nearMisses: [], best: 'czarna' },
       { date: '2026-12-01', picks: [score('snieznik', 66, 'dog', { date: '2026-12-01', confidence: 'low' })], nearMisses: [], best: 'snieznik' },
     ],
+    piste: [{ date: '2026-11-30', picks: [score('praded', 50, 'piste')], nearMisses: [], best: 'praded' }],
   },
   ...over,
 });
@@ -156,7 +157,7 @@ describe('renderMenu', () => {
 
   it('keeps near misses in the day’s submenu with their safety notes marked, after their failed rules', () => {
     const miss: Score = { ...score('czarna', 0, 'dog'), excluded: true, scoreIfAllowed: 71, failedRules: 1, reasons: ['too far', 'avalanche danger 2'] };
-    const v = view({ outOfDate: true, ageHours: 9, modes: { lift: [], splitboard: [], dog: [{ date: '2026-11-30', picks: [], nearMisses: [miss], best: null }] } });
+    const v = view({ outOfDate: true, ageHours: 9, modes: { lift: [], splitboard: [], dog: [{ date: '2026-11-30', picks: [], nearMisses: [miss], best: null }], piste: [] } });
     const menu = renderMenu(v, 'live', NOW);
     expect(menu).toContain('Mon 30 Nov  nothing worth going for | font=Menlo size=13 color=gray refresh=true\n--– Czarna Góra (71) out');
     expect(menu).toContain('----too far\n');
@@ -172,10 +173,26 @@ describe('renderMenu', () => {
   });
 
   it('says when nothing is worth going for', () => {
-    const none = view({ modes: { lift: [], splitboard: [{ date: '2026-11-30', picks: [], nearMisses: [], best: null }], dog: [] } });
+    const none = view({ modes: { lift: [], splitboard: [{ date: '2026-11-30', picks: [], nearMisses: [], best: null }], dog: [], piste: [] } });
     const menu = renderMenu(none, 'live', NOW);
     expect(lines(menu)[0]).toBe('powdog –');
     expect(menu).toMatch(/nothing worth going for/);
+  });
+
+  it('shows Piste in its own section, never in the title or with the ◀ yet (#106)', () => {
+    const top = { date: '2026-11-30', picks: [score('czarna', 95, 'piste')], nearMisses: [], best: 'czarna' };
+    const menu = renderMenu(view({ modes: { ...view().modes, piste: [top] } }), 'live', NOW);
+    expect(lines(menu)[0]).toBe(`Mon · 68 ${GREEN} | ansi=true`); // the dog's 68, not Piste's 95
+    expect(menu).toContain('⛷ Piste | size=14');
+    expect(lines(menu).filter((l) => l.includes('◀'))).toHaveLength(1);
+    expect(menu.split('⛷ Piste')[1]).not.toContain('◀');
+  });
+
+  it('leaves the Piste section out when the Worker doesn’t serve it yet', () => {
+    const { piste: _, ...older } = view().modes;
+    const menu = renderMenu(view({ modes: older as LatestView['modes'] }), 'live', NOW);
+    expect(menu).not.toContain('Piste');
+    expect(menu).toContain('🐕 Splitboard with the dog');
   });
 });
 
