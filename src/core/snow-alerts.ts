@@ -4,6 +4,7 @@
 
 import { MODE_ICON, dayLabel, fitTitle, localDate } from './labels.ts';
 import type { Model } from './open-meteo.ts';
+import { bestOf, leadingModes, wouldAlert } from './precedence.ts';
 import { DEFAULT_SCORING, POWDER_MODES, type ScoringSettings } from './scoring/index.ts';
 import type { LatestView } from './serve.ts';
 import type { SnowSummary } from './snowfall.ts';
@@ -95,18 +96,17 @@ const title = (prefix: string, range: string, f: Snowfall) => fitTitle(`${prefix
 const dayAfter = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /**
- * The best pick per day from the snowfall's last day on, across the powder modes, avalanche note first.
- * Shared by the heads-up and the menu bar's snowfall line (#97), so both say the same. Not Piste (#106)
- * yet, like pick alerts; every Worker serves the powder modes, one from before Piste doesn't serve it.
+ * The best pick per day from the snowfall's last day on, avalanche note first. Shared by the heads-up and
+ * the menu bar's snowfall line (#97), so both say the same. Piste only on a day without a powder pick
+ * that would alert, as for pick alerts (#106); a Worker from before Piste serves the powder modes only.
  */
 export function snowfallAfter(view: LatestView, f: Pick<Snowfall, 'until'>): string[] {
   const lines: string[] = [];
   const dates = [...new Set(POWDER_MODES.flatMap((m) => view.modes[m].map((d) => d.date)))].filter((d) => d >= f.until).sort();
   for (const date of dates) {
     let best: { icon: string; name: string; score: number; confidence: string; note: string } | null = null;
-    for (const mode of POWDER_MODES) {
-      const day = view.modes[mode].find((d) => d.date === date);
-      const pick = day?.picks.find((p) => p.spotId === day.best);
+    for (const mode of leadingModes(view, [date], (p) => wouldAlert(p))) {
+      const pick = bestOf(view.modes[mode].find((d) => d.date === date));
       if (pick && (!best || pick.score > best.score)) {
         best = { icon: MODE_ICON[mode], name: view.spotNames[pick.spotId] ?? pick.spotId, score: pick.score, confidence: pick.confidence, note: pick.reasons[0] ?? '' };
       }

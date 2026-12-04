@@ -60,11 +60,16 @@ describe('snowAlerts', () => {
     ]);
   });
 
-  it('never names a Piste pick after it, however high (#106: a powder day must win first)', () => {
+  it('names a Piste pick after it only on a day without a powder pick that would alert (#106)', () => {
     const piste = [day('2026-12-05', [pick('praded', 95, 'piste', '2026-12-05')])];
-    const [a] = snowAlerts(snow(11, 13), rangeOf, view({ modes: { ...view().modes, piste } }), {}, NOW).alerts;
-    expect(a!.message).toContain('Sat 5 Dec: 🐕 Czarna Góra 74');
-    expect(a!.message).not.toMatch(/⛷|Praděd/);
+    const after = (dogScore: number) => {
+      const dog = [day('2026-12-05', [pick('czarna', dogScore, 'dog', '2026-12-05')])];
+      return snowAlerts(snow(11, 13), rangeOf, view({ modes: { ...view().modes, dog, piste } }), {}, NOW).alerts[0]!.message;
+    };
+    expect(after(74)).toContain('Sat 5 Dec: 🐕 Czarna Góra 74');
+    expect(after(74)).not.toMatch(/⛷|Praděd/);
+    // The splitboard's 66 and the dog's 60 wouldn't alert: Piste leads that day.
+    expect(after(60)).toContain('Sat 5 Dec: ⛷ Praděd 95');
   });
 
   it('stays quiet below 15 cm in 48 h and for an out-of-date run', () => {
