@@ -60,6 +60,13 @@ describe('snowAlerts', () => {
     ]);
   });
 
+  it('never names a Piste pick after it, however high (#106: a powder day must win first)', () => {
+    const piste = [day('2026-12-05', [pick('praded', 95, 'piste', '2026-12-05')])];
+    const [a] = snowAlerts(snow(11, 13), rangeOf, view({ modes: { ...view().modes, piste } }), {}, NOW).alerts;
+    expect(a!.message).toContain('Sat 5 Dec: 🐕 Czarna Góra 74');
+    expect(a!.message).not.toMatch(/⛷|Praděd/);
+  });
+
   it('stays quiet below 15 cm in 48 h and for an out-of-date run', () => {
     expect(snowAlerts(snow(7, 7), rangeOf, view(), {}, NOW).alerts).toEqual([]);
     expect(snowAlerts(snow(11, 13), rangeOf, view({ outOfDate: true }), {}, NOW).alerts).toEqual([]);

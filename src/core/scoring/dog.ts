@@ -2,11 +2,9 @@
 // little wind, not too cold, snow the dog can move in), then the best of what's left:
 // sunny, calm, a base, and two or three days after a storm. Missing data never passes a rule.
 
-import { add, avalancheNote, baseReason, exclude, fraction, groundRule, knownLevel, missingLevelReason, note, sunniness, type Tally, tally } from './parts.ts';
+import { add, avalancheNote, baseReason, exclude, fraction, groundRule, hhmm, knownLevel, missingLevelReason, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
-
-const hhmm = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
 export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
   const c = s.dog;

@@ -1,11 +1,9 @@
 // Piste (#106): lift-served, on the groomed runs, for the days without powder: sun, light wind, a
 // temperature that keeps the snow firm but not icy, a little fresh snow, no ice, fewer people.
 
-import { add, avalancheNote, exclude, fraction, note, sunniness, type Tally, tally } from './parts.ts';
+import { add, avalancheNote, exclude, fraction, hhmm, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
-
-const hhmm = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
 /** 0–1: full in the sweet spot, nothing at either end (hard and icy, or slush). */
 function temperature(min: number, max: number, c: ScoringSettings['piste']): number {

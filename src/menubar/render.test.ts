@@ -210,6 +210,13 @@ describe('the big snowfalls coming, in the menu (#97)', () => {
     },
   ];
 
+  it('still renders a coming snowfall from a Worker that doesn’t serve Piste yet (#106)', () => {
+    const { piste: _, ...older } = view().modes;
+    const menu = renderMenu(view({ snow, modes: older as LatestView['modes'] }), 'live', NOW);
+    expect(menu).toContain('❄ Masyw Śnieżnika');
+    expect(menu).not.toContain('Piste');
+  });
+
   it('puts a line per range between the run and the first mode: where, how much, when', () => {
     const all = lines(renderMenu(view({ snow }), 'live', NOW));
     const at = all.findIndex((l) => l.startsWith('❄'));
