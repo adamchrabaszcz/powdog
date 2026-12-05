@@ -65,7 +65,8 @@ export function formatPicks(r: PicksReport): string {
  */
 export function planAheadLines(windows: SnowWindow[] | null, names: Record<string, string>, s = DEFAULT_SCORING): string[] {
   const p = s.planAhead;
-  const head = `PLAN AHEAD · days ${p.fromDay}–15 · ECMWF ensemble, a coarse outlook: chances and timing, amounts often run low in the mountains`;
+  // The ensemble's last day ends at 12:00 UTC: the last complete one is the day before.
+  const head = `PLAN AHEAD · days ${p.fromDay}–${p.days - 1} · ECMWF ensemble, a coarse outlook: chances and timing, amounts often run low in the mountains`;
   if (windows === null) return [head, '  the ensemble couldn’t be read this time (see data problems)'];
   if (windows.length === 0) return [head, `  nothing likely: no range has a ${p.minChancePct}%+ chance of ${p.minCm48h}+ cm in two days`];
   // "Sat 12–Sun 13 Dec"; the first month only when it differs ("Thu 31 Dec–Fri 1 Jan").

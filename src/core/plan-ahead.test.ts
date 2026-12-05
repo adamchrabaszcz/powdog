@@ -37,8 +37,20 @@ describe('snowByRunAndDay', () => {
     expect(byDay['2026-12-11']![0]).toBe(0);
   });
 
-  it('counts rain as no snow', () => {
+  it('counts rain as no snow, at 0 °C too, as our split does (#143 review)', () => {
     expect(snowByRunAndDay(ensemble('praded', ['2026-12-12'], 51, 1, 2))['2026-12-12']![0]).toBe(0);
+    expect(snowByRunAndDay(ensemble('praded', ['2026-12-12'], 51, 1, 0))['2026-12-12']![0]).toBe(0);
+  });
+
+  it('counts the 23-hour day when the clocks change (#143 review)', () => {
+    // Sat 27 – Mon 29 Mar 2027 in UTC; local Sun 28 Mar runs 00:00–23:00 in 23 hours.
+    const spring = Array.from({ length: 72 }, (_, i) => new Date(Date.UTC(2027, 2, 27, i)).toISOString());
+    const e: EnsembleSeries = {
+      id: 'praded',
+      times: spring,
+      members: { precipitation: Array.from({ length: 51 }, () => spring.map(() => 1)), temperature_2m: Array.from({ length: 51 }, () => spring.map(() => -6)) },
+    };
+    expect(snowByRunAndDay(e)['2027-03-28']![0]).toBeCloseTo(23 * 1.25);
   });
 
   it('leaves out a day some run doesn’t cover in full: the first and the last, cut by UTC', () => {
@@ -80,6 +92,14 @@ describe('snowWindows', () => {
     ]);
   });
 
+  it('never joins the days around one left out for missing data (#143 review)', () => {
+    const gap = ensemble('praded', ['2026-12-10', '2026-12-12'], 51, 0.5); // 15 cm on each of the two days
+    const fri11 = times.findIndex((_, i) => dateOf(i) === '2026-12-11');
+    gap.members.precipitation![7]![fri11 + 5] = null; // one hour of one run: Fri 11 Dec drops out
+    expect(snowByRunAndDay(gap)['2026-12-11']).toBeUndefined();
+    expect(snowWindows([gap], ranges, NOW)).toEqual([]); // not "Thu 10–Sat 12: 100% of 30 cm"
+  });
+
   it('ignores a spot without a range', () => {
     expect(snowWindows([ensemble('nowhere', ['2026-12-12'], 51)], ranges, NOW)).toEqual([]);
   });
@@ -91,7 +111,8 @@ describe('planAheadLines: the PLAN AHEAD section of npm run picks', () => {
 
   it('says what it is, then one line per range with the chance, the bar, the spot and the runs’ range', () => {
     const [head, line] = planAheadLines([w], names);
-    expect(head).toMatch(/^PLAN AHEAD · days 4–15 · ECMWF ensemble, a coarse outlook/);
+    // Days 4–14: the ensemble's 15th day ends at 12:00 UTC (#143 review).
+    expect(head).toMatch(/^PLAN AHEAD · days 4–14 · ECMWF ensemble, a coarse outlook/);
     expect(line).toBe('  Jeseníky · Sat 12–Sun 13 Dec: 65% chance of 20+ cm at Praděd (most runs 10–35 cm, of 51)');
   });
 
