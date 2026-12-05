@@ -5,6 +5,7 @@ import catalogue from '../../config/spots.json' with { type: 'json' };
 import { pickAlerts } from '../core/alerts.ts';
 import { type SentSnow, snowAlerts } from '../core/snow-alerts.ts';
 import { localDate } from '../core/labels.ts';
+import { type SentWindow, planAheadAlerts } from '../core/plan-ahead.ts';
 import { DEFAULT_SCORING } from '../core/scoring/index.ts';
 import { TOP_PICKS, latestView } from '../core/serve.ts';
 import type { Catalogue } from '../core/spots.ts';
@@ -48,6 +49,38 @@ export async function sendPickAlerts(db: D1Database, kv: KVNamespace, run: Lates
     } catch (e) {
       // Never the topic or the email: both are personal.
       console.warn(`pick alerts for user ${user.id} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return sent;
+}
+
+/** KV key with the plan-ahead heads-ups already sent to a user, per range (#146). */
+export const planAheadSentKey = (userId: string) => `plan-ahead-alerts:${userId}`;
+
+/**
+ * Sends each user their new plan-ahead heads-ups (#146): only from the run that read the ensemble, per
+ * range, remembered per user so a snowfall is told once (plus one "very likely"). Failures as for the
+ * snowfall heads-up. Nothing personal goes into the rule: everyone with a topic gets the same windows.
+ */
+export async function sendPlanAheadAlerts(db: D1Database, kv: KVNamespace, run: LatestRun, now: number, fetchFn: typeof fetch = fetch): Promise<number> {
+  if (!run.planAhead || run.planAhead.at !== run.runAt) return 0;
+  let sent = 0;
+  for (const user of await usersWithTopic(db)) {
+    try {
+      const before = (await kv.get<Record<string, SentWindow>>(planAheadSentKey(user.id), 'json')) ?? {};
+      const { alerts, remember: after } = planAheadAlerts(run.planAhead, run.runAt, run.spotNames, before, now);
+      if (alerts.length === 0 && JSON.stringify(after) === JSON.stringify(before)) continue;
+      try {
+        for (const a of alerts) {
+          await notify(fetchFn, user.topic, { title: a.title, message: a.message, priority: DEFAULT_SCORING.planAhead.alert.priority });
+          after[a.range] = a.sent;
+          sent++;
+        }
+      } finally {
+        await kv.put(planAheadSentKey(user.id), JSON.stringify(after));
+      }
+    } catch (e) {
+      console.warn(`plan-ahead alerts for user ${user.id} failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   return sent;

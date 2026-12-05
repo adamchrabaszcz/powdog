@@ -2,7 +2,7 @@
 // TypeScript, no I/O. Each run's snow is ours: precipitation is snow at or below `split.snowBelowC` at
 // the summit, in cm by our new-snow density, as the snowpack does. Counting runs gives the chance.
 
-import { localDate } from './labels.ts';
+import { dayLabel, daysLabel, fitTitle, localDate } from './labels.ts';
 import type { EnsembleQuery, EnsembleSeries } from './open-meteo.ts';
 import { localTime } from './scoring/day.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './scoring/settings.ts';
@@ -114,4 +114,69 @@ export function snowWindows(ensembles: EnsembleSeries[], rangeOf: Record<string,
     if (!held || w.chancePct > held.chancePct || (w.chancePct === held.chancePct && w.hi > held.hi)) byRange.set(range, w);
   }
   return [...byRange.values()].filter((w) => w.chancePct >= s.planAhead.minChancePct).sort((a, b) => b.chancePct - a.chancePct || b.hi - a.hi);
+}
+
+/** What was told per range (#146): the window's last day, its chance, and whether the "very likely" one went out. */
+export interface SentWindow {
+  until: string;
+  chancePct: number;
+  again: boolean;
+}
+
+export interface PlanAheadAlert {
+  range: string;
+  sent: SentWindow;
+  /** Under 40 characters (ADR 0007). */
+  title: string;
+  message: string;
+}
+
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
+const weekday = (date: string) => dayLabel(date).slice(0, 3);
+
+/**
+ * The plan-ahead heads-ups from one run (#146), per range: a window at `planAhead.alert.fromPct` or more,
+ * only from the run that read the ensemble (never from one carried to a later run). Once per snowfall, as
+ * the snowfall heads-up (#84): a window that starts by the day after the one told is the same, and its end
+ * moves on with it. One more message only when its chance rises from below `againFromPct` to it. At most
+ * `maxPerRun`, the likeliest first. `remember` is what to keep before any goes out: windows not over yet.
+ */
+export function planAheadAlerts(
+  p: PlanAhead | undefined,
+  runAt: string,
+  names: Record<string, string>,
+  sent: Readonly<Record<string, SentWindow>>,
+  now: number,
+  s: ScoringSettings = DEFAULT_SCORING,
+): { alerts: PlanAheadAlert[]; remember: Record<string, SentWindow> } {
+  const today = localDate(now, s.daytime.timeZone);
+  const remember = Object.fromEntries(Object.entries(sent).filter(([, t]) => t.until >= today));
+  if (!p || p.at !== runAt) return { alerts: [], remember };
+  const a = s.planAhead.alert;
+  const bar = s.planAhead.minCm48h;
+  const out: PlanAheadAlert[] = [];
+  for (const w of p.windows.filter((x) => x.chancePct >= a.fromPct)) {
+    const before = remember[w.range];
+    const same = before !== undefined && w.from <= dayAfter(before.until);
+    const until = same && before.until > w.until ? before.until : w.until;
+    const rose = same && !before.again && before.chancePct < a.againFromPct && w.chancePct >= a.againFromPct;
+    if (same && !rose) {
+      remember[w.range] = { ...before, until };
+      continue;
+    }
+    const spot = names[w.spotId] ?? w.spotId;
+    const [inFrom, inUntil] = [daysBetween(today, w.from), daysBetween(today, w.until)];
+    out.push({
+      range: w.range,
+      sent: { until, chancePct: w.chancePct, again: rose },
+      // "now" for the rise: a longer prefix would cut the range's name to a letter in 40 characters.
+      title: fitTitle('📅 ', w.range, `: ${rose ? 'now ' : ''}${w.chancePct}% of ${bar}+ cm ${weekday(w.from)}–${weekday(w.until)}`),
+      message: [
+        `${rose ? 'Now very likely' : 'Likely snow'} in ${inFrom}–${inUntil} days: ${w.chancePct}% of ECMWF's ${w.runs} runs bring ${bar}+ cm at ${spot}, ` +
+          `${daysLabel(w.from, w.until)} (most runs ${w.lo}–${w.hi} cm).`,
+        `A coarse outlook: chances and timing. The ❄ heads-up follows when it's ${s.planAhead.fromDay - 1} days out.`,
+      ].join('\n'),
+    });
+  }
+  return { alerts: out.slice(0, a.maxPerRun), remember };
 }
