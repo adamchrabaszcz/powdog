@@ -198,10 +198,20 @@ function column(raw: RawLocation, key: string, hours: number, label: string): Co
   return { values, absent: false, mismatch, gaps };
 }
 
-/** Reads a column and reports everything wrong with it: for series without a coverage check (ensembles). */
+/** Only the last hours of the last day are empty: the model's horizon ends within it, not a gap. */
+const endsEarly = (v: Values) => {
+  const last = v.findLastIndex((x) => x !== null);
+  return last >= 0 && v.length - 1 - last < 24 && v.slice(0, last + 1).every((x) => x !== null);
+};
+
+/**
+ * Reads a column and reports everything wrong with it: for series without a coverage check (ensembles).
+ * An ensemble that ends a few hours before the last day asked for (ECMWF's 15th day ends at 12:00 UTC)
+ * isn't a problem (#142); its last hours stay null.
+ */
 function reportedColumn(raw: RawLocation, key: string, hours: number, label: string, problems: string[]): Values {
   const c = column(raw, key, hours, label);
-  for (const p of [c.mismatch, c.gaps]) if (p) problems.push(p);
+  for (const p of [c.mismatch, endsEarly(c.values) ? null : c.gaps]) if (p) problems.push(p);
   return c.values;
 }
 

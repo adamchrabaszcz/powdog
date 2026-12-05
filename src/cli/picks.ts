@@ -3,8 +3,9 @@
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { type HomeBase, parseHomeBase } from '../core/drive.ts';
-import { forecastUrl, mergeSeries, parseForecast } from '../core/open-meteo.ts';
+import { ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
 import { formatPicks, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
+import { planAheadQuery } from '../core/plan-ahead.ts';
 import type { Catalogue } from '../core/spots.ts';
 
 const DAYS = 3;
@@ -43,12 +44,16 @@ const { spots } = catalogue as Catalogue;
 const query = picksQuery(spots, DAYS);
 // KNMI's snow depth comes on its own request (#119); a failure is a problem line, like the main one's.
 const depthQuery = picksDepthQuery(spots, DAYS);
+// Plan ahead (#142): ECMWF's ensemble, its own request; a failure is a problem line, not the end.
+const ensembleQuery = planAheadQuery(spots);
 const now = new Date().toISOString();
-const [main, depth, { home, problem }] = await Promise.all([
+const [main, depth, ensemble, { home, problem }] = await Promise.all([
   fetchJson(forecastUrl(query)).then((json) => parseForecast(json, query, { now })),
   fetchJson(forecastUrl(depthQuery)).then((json) => parseForecast(json, depthQuery, { now })),
+  fetchJson(ensembleUrl(ensembleQuery)).then((json) => parseEnsemble(json, ensembleQuery)),
   readHomeBase(),
 ]);
 const { series, problems, coverage } = mergeSeries(main, depth);
-const allProblems = problem ? [...problems, problem] : problems;
-console.log(formatPicks(picks(spots, series, { now, days: DAYS, top: TOP, problems: allProblems, coverage, home })));
+const allProblems = [...problems, ...ensemble.problems, ...(problem ? [problem] : [])];
+const ensembles = ensemble.series.length ? ensemble.series : null;
+console.log(formatPicks(picks(spots, series, { now, days: DAYS, top: TOP, problems: allProblems, coverage, home, ensembles })));

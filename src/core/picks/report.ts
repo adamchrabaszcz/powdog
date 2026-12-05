@@ -2,6 +2,7 @@
 // Every number says where it comes from (AGENTS.md): the header names the source and what's missing.
 
 import { type Coverage, coverageLines } from '../coverage.ts';
+import type { SnowWindow } from '../plan-ahead.ts';
 import { DEFAULT_SCORING, type Mode, type Ranking, type Score } from '../scoring/index.ts';
 import { summariseProblems, whyNothing } from './summary.ts';
 
@@ -17,6 +18,8 @@ export interface PicksReport {
   top: number;
   /** Whether a home base was given, so dog mode could limit the drive (#43). */
   homeBase: boolean;
+  /** Plan ahead (#142): the likely snow windows 4–15 days out; null when the ensemble couldn't be read; absent: not asked for. */
+  planAhead?: SnowWindow[] | null;
 }
 
 const MODE_TITLES: Record<Mode, string> = { lift: 'LIFT POWDER', splitboard: 'SPLITBOARD', dog: 'SPLITBOARD WITH THE DOG', piste: 'PISTE' };
@@ -47,12 +50,35 @@ export function formatPicks(r: PicksReport): string {
       nearMisses(scores, r.top - best.length).forEach((s) => out.push(missLine(s, r.spotNames)));
     }
   }
+  if (r.planAhead !== undefined) out.push('', ...planAheadLines(r.planAhead, r.spotNames));
   const coverage = coverageLines(r.coverage, r.spotNames, DEFAULT_SCORING.daytime.timeZone);
   if (coverage.length) out.push('', 'MODEL COVERAGE', ...coverage.map((c) => `  ${c}`));
   if (r.problems.length) {
     out.push('', `DATA PROBLEMS (${r.problems.length})`, ...summariseProblems(r.problems).map((p) => `  ${p}`));
   }
   return out.join('\n');
+}
+
+/**
+ * Plan ahead (#142): one line per range, the likeliest first, saying it's a chance from a coarse
+ * ensemble, with the bar and the runs' middle 80% so every number says where it comes from.
+ */
+export function planAheadLines(windows: SnowWindow[] | null, names: Record<string, string>, s = DEFAULT_SCORING): string[] {
+  const p = s.planAhead;
+  const head = `PLAN AHEAD · days ${p.fromDay}–15 · ECMWF ensemble, a coarse outlook: chances and timing, amounts often run low in the mountains`;
+  if (windows === null) return [head, '  the ensemble couldn’t be read this time (see data problems)'];
+  if (windows.length === 0) return [head, `  nothing likely: no range has a ${p.minChancePct}%+ chance of ${p.minCm48h}+ cm in two days`];
+  // "Sat 12–Sun 13 Dec"; the first month only when it differs ("Thu 31 Dec–Fri 1 Jan").
+  const days = (w: SnowWindow) => {
+    const [a, b] = [dayLabel(w.from), dayLabel(w.until)];
+    return `${a.slice(-3) === b.slice(-3) ? a.slice(0, -4) : a}–${b}`;
+  };
+  return [
+    head,
+    ...windows.map(
+      (w) => `  ${w.range} · ${days(w)}: ${w.chancePct}% chance of ${p.minCm48h}+ cm at ${names[w.spotId] ?? w.spotId} (most runs ${w.lo}–${w.hi} cm, of ${w.runs})`,
+    ),
+  ];
 }
 
 /**
