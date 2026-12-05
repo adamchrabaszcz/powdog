@@ -558,6 +558,34 @@ describe('piste mode (#106)', () => {
     });
   });
 
+  describe('confidence from the sun, not the natural snow (#140)', () => {
+    const clouds = (modelCloudPct: number[], over: Partial<Omit<SpotDay, 'spot'>> = {}) => scoreDay(sunny('a', { dogWindow: { ...window, modelCloudPct }, ...over }), 'piste');
+
+    it('is high when the models agree on the sun', () => {
+      expect(clouds([5, 10, 20])).toMatchObject({ confidence: 'high', confidenceWhy: null });
+    });
+
+    it('drops when they disagree, and says why', () => {
+      expect(clouds([10, 40])).toMatchObject({ confidence: 'medium', confidenceWhy: 'models disagree on the sun: 10–40% cloud' });
+      expect(clouds([10, 70])).toMatchObject({ confidence: 'low', confidenceWhy: 'models disagree on the sun: 10–70% cloud' });
+    });
+
+    it('is low with one model or none: nothing to check against', () => {
+      expect(clouds([10])).toMatchObject({ confidence: 'low', confidenceWhy: 'too few models for the sun to be sure' });
+      expect(scoreDay(sunny('a', { dogWindow: null }), 'piste').confidence).toBe('low');
+    });
+
+    it('ignores the natural-snow depth check, which still counts for the powder modes', () => {
+      const disagree = { modelDepthsCm: [5, 40] };
+      expect(clouds([5, 10], disagree)).toMatchObject({ confidence: 'high', confidenceWhy: null });
+      expect(scoreDay(sunny('a', disagree), 'lift').confidence).toBe('low');
+    });
+
+    it('still counts the snowfall spread: fresh snow and ice depend on it', () => {
+      expect(clouds([5, 10], { snowSpreadMm: 30 }).confidence).toBe('low');
+    });
+  });
+
   it('excludes spots without lifts, and never rules a spot out for thin natural snow', () => {
     expect(scoreDay(sunny('touring', { spot: { lifts: false } } as never), 'piste')).toMatchObject({ excluded: true, reasons: ['no lifts here', 'avalanche danger 2'] });
     const thin = scoreDay(sunny('thin', { snowpack: snowpack({ depthCm: 0 }) }), 'piste');

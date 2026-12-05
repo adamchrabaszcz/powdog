@@ -141,10 +141,16 @@ export function bestWindow(series: SpotSeries, local: LocalHour[], date: string,
   if (best === null) return null;
   const w = idx.slice(best.at, best.at + n);
   const fromHour = local[w[0]!]!.hour;
+  // Each model's own cloud there, for Piste's confidence (#140); only models with every hour count, as for the snow spread.
+  const modelCloudPct = modelSeries(series, 'cloud_cover')
+    .map((v) => w.map((i) => v[i]))
+    .filter((xs): xs is number[] => xs.every((x) => typeof x === 'number'))
+    .map((xs) => mean(xs)!);
   return {
     fromHour,
     toHour: fromHour + n,
     cloudMeanPct: best.cloud,
+    modelCloudPct,
     windMaxKmh: max(pick(wind!, w)),
     gustMaxKmh: max(pick(gust!, w)),
     tempMinC: min(pick(temp!, w)),

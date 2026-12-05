@@ -13,7 +13,8 @@
     "depthLowFromSpreadCm": 25,
     "depthOffMedianCm": 15,
     "depthTrusted": ["icon_d2", "icon_eu", "knmi_harmonie_arome_europe"],
-    "depthOthersCapFromCm": 25
+    "depthOthersCapFromCm": 25,
+    "piste": { "highBelowCloudSpreadPct": 25, "lowFromCloudSpreadPct": 50 }
   },
   "lift": {
     "weights": { "newSnow": 50, "quality": 15, "base": 20, "visibility": 10, "weekday": 5 },

@@ -166,7 +166,14 @@ describe('bestWindow: the dog’s sunniest stretch (#42)', () => {
 
   it('finds a clear morning before a cloudy afternoon, like Szrenica on Sunday', () => {
     const w = bestWindow(day((h) => (h < 12 ? 10 : 90)), local, '2026-11-29', 4, DEFAULT_SCORING);
-    expect(w).toEqual({ fromHour: 8, toHour: 12, cloudMeanPct: 10, windMaxKmh: 10, gustMaxKmh: 10, tempMinC: -8, tempMaxC: -8 });
+    expect(w).toEqual({ fromHour: 8, toHour: 12, cloudMeanPct: 10, windMaxKmh: 10, gustMaxKmh: 10, tempMinC: -8, tempMaxC: -8, modelCloudPct: [10] });
+  });
+
+  it('keeps each model’s own cloud over the window, only from models with every hour (#140)', () => {
+    const two = day((h) => (h < 12 ? 10 : 90));
+    two.values.ecmwf_ifs ={ cloud_cover: byLocalHour((h) => (h < 12 ? 50 : 90)) };
+    two.values.gfs_seamless = { cloud_cover: byLocalHour((h) => (h === 9 ? NaN : 0)).map((x) => (Number.isNaN(x) ? null : x)) };
+    expect(bestWindow(two, local, '2026-11-29', 4, DEFAULT_SCORING)?.modelCloudPct).toEqual([10, 50]);
   });
 
   it('judges wind and cold inside the window only', () => {

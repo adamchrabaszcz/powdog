@@ -42,6 +42,12 @@ export interface ScoringSettings {
     depthTrusted: Model[];
     /** Other models this far (cm) from the trusted depth cap confidence at medium: the disagreement still counts. */
     depthOthersCapFromCm: number;
+    /**
+     * Piste (#140) skips the depth check (resorts make their own snow) and checks the sun instead: the
+     * models' cloud on the sunniest stretch, max − min in percentage points, high below
+     * `highBelowCloudSpreadPct`, low from `lowFromCloudSpreadPct`. The snowfall spread still counts.
+     */
+    piste: { highBelowCloudSpreadPct: number; lowFromCloudSpreadPct: number };
   };
   lift: {
     weights: { newSnow: number; quality: number; base: number; visibility: number; weekday: number };
