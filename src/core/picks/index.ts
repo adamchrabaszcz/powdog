@@ -3,7 +3,8 @@
 import type { Coverage } from '../coverage.ts';
 import { type HomeBase, driveTable } from '../drive.ts';
 import { personalise } from '../personal.ts';
-import type { SpotSeries } from '../open-meteo.ts';
+import type { EnsembleSeries, SpotSeries } from '../open-meteo.ts';
+import { snowWindows } from '../plan-ahead.ts';
 import { DEFAULT_SCORING, MODES, type Ranking, type ScoringSettings, localise, rank } from '../scoring/index.ts';
 import type { Spot } from '../spots.ts';
 import { forecastDates, snowWaterFallbacks, spotDays } from './days.ts';
@@ -40,7 +41,16 @@ export type { PicksReport } from './report.ts';
 export function picks(
   spots: Spot[],
   series: SpotSeries[],
-  opts: { now: string; days: number; top: number; problems: string[]; coverage?: Coverage[]; home?: HomeBase | null },
+  opts: {
+    now: string;
+    days: number;
+    top: number;
+    problems: string[];
+    coverage?: Coverage[];
+    home?: HomeBase | null;
+    /** The ensemble for plan ahead (#142); null when it couldn't be read; absent: not asked for. */
+    ensembles?: EnsembleSeries[] | null;
+  },
   s: ScoringSettings = DEFAULT_SCORING,
 ): PicksReport {
   const byId = new Map(series.map((x) => [x.id, x]));
@@ -65,5 +75,8 @@ export function picks(
     coverage: opts.coverage ?? [],
     top: opts.top,
     homeBase: home !== null,
+    ...(opts.ensembles === undefined
+      ? {}
+      : { planAhead: opts.ensembles && snowWindows(opts.ensembles, Object.fromEntries(spots.map((spot) => [spot.id, spot.range])), Date.parse(opts.now), s) }),
   };
 }

@@ -170,6 +170,12 @@ export interface ScoringSettings {
    * `maxPerRun` ranges from one run, the snowiest first.
    */
   snowAlerts: { minCm48h: number; updateFactor: number; maxPerRun: number };
+  /**
+   * Plan ahead (#6, #142): the ECMWF ensemble for `days` days; from day `fromDay` (today is 1), per range
+   * the two days in a row with the best chance, across its runs, of `minCm48h` or more; shown from
+   * `minChancePct`. Its last day ends at 12:00 UTC, so the last complete day is `days` − 1.
+   */
+  planAhead: { days: number; fromDay: number; minCm48h: number; minChancePct: number };
 }
 
 // JSON reads as plain strings: only `depthTrusted`, the stand-in targets, the ignored grounds and the

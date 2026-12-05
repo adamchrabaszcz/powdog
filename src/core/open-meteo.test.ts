@@ -258,4 +258,17 @@ describe('parseEnsemble', () => {
     const r = parseEnsemble(ensembleFixture, { ...ensembleQuery, variables: ['rain'] });
     expect(r.problems).toContain('praded: rain ensemble has no members');
   });
+
+  it('takes a horizon ending within the last day as the end, not a gap; a gap before it stays a problem (#142)', () => {
+    const withHours = (f: (v: unknown[]) => unknown[]) => {
+      const body = JSON.parse(JSON.stringify(ensembleFixture)) as { hourly: Record<string, unknown[]> }[];
+      for (const loc of body) for (const k of Object.keys(loc.hourly)) if (k.startsWith('snowfall')) loc.hourly[k] = f(loc.hourly[k]!);
+      return parseEnsemble(body, ensembleQuery);
+    };
+    const ends = withHours((v) => v.map((x, i) => (i >= v.length - 11 ? null : x)));
+    expect(ends.problems).toEqual([]);
+    expect(ends.series[0]!.members.snowfall?.[0]?.at(-1)).toBeNull();
+    expect(withHours((v) => v.map((x, i) => (i === 5 ? null : x))).problems).toContain('praded: snowfall ensemble control has 1 of 48 hours missing');
+    expect(withHours((v) => v.map((x, i) => (i >= 20 ? null : x))).problems).toContain('praded: snowfall ensemble control has 28 of 48 hours missing');
+  });
 });
