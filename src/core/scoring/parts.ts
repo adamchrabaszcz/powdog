@@ -68,6 +68,19 @@ export function confidenceOf(snowSpreadMm: number | null, s: ScoringSettings): C
   return snowSpreadMm >= s.confidence.lowFromSpreadMm ? 'low' : 'medium';
 }
 
+/**
+ * Piste's confidence in the sun (#140): how far apart the models are on cloud over the day's sunniest
+ * stretch, max − min of their means, percentage points. One model or none can't be checked: low. The
+ * reason names the range when it lowers confidence.
+ */
+export function sunConfidence(modelCloudPct: number[], s: ScoringSettings): { confidence: Confidence; reason: string | null } {
+  if (modelCloudPct.length < 2) return { confidence: 'low', reason: 'too few models for the sun to be sure' };
+  const [lo, hi] = [Math.round(Math.min(...modelCloudPct)), Math.round(Math.max(...modelCloudPct))];
+  const c = s.confidence.piste;
+  if (hi - lo < c.highBelowCloudSpreadPct) return { confidence: 'high', reason: null };
+  return { confidence: hi - lo >= c.lowFromCloudSpreadPct ? 'low' : 'medium', reason: `models disagree on the sun: ${lo}–${hi}% cloud` };
+}
+
 const RANK: Record<Confidence, number> = { high: 2, medium: 1, low: 0 };
 /** The less certain of two confidences. */
 export const worse = (a: Confidence, b: Confidence): Confidence => (RANK[a] <= RANK[b] ? a : b);

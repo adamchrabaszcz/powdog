@@ -35,6 +35,11 @@ export interface DogWindow extends DaytimeWeather {
   fromHour: number;
   /** Local hour it ends, e.g. 12 for 12:00. */
   toHour: number;
+  /**
+   * Each model's mean cloud over the window, %, for Piste's confidence (#140): only models with a value
+   * for every hour of it. Optional: absent means none.
+   */
+  modelCloudPct?: number[];
 }
 
 /** Everything scoring needs about one spot on one day. Built by the pipeline; scoring only reads it. */

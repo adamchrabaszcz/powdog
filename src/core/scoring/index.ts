@@ -3,7 +3,7 @@
 
 import { scoreDog } from './dog.ts';
 import { scoreLift } from './lift.ts';
-import { type Tally, confidenceOf, depthConfidence, result, worse } from './parts.ts';
+import { type Tally, confidenceOf, depthConfidence, result, sunConfidence, worse } from './parts.ts';
 import { scorePiste } from './piste.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './settings.ts';
 import { scoreSplitboard } from './splitboard.ts';
@@ -24,11 +24,15 @@ const byMode: Record<Mode, (d: SpotDay, s: ScoringSettings) => Tally> = {
 };
 
 /**
- * Confidence is the worse of the snowfall spread and the depth check (#40), which also says why. The
- * side's reason (#68) comes right after the failed rules and safety notes.
+ * Confidence is the worse of the snowfall spread and a second check, which also says why: the depth
+ * check (#40), or for Piste the models' agreement on the sun (#140), as resorts make their own snow.
+ * The side's reason (#68) comes right after the failed rules and safety notes.
  */
 export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SCORING): Score {
-  const depth = depthConfidence(d.snowpack.depthCm, d.modelDepthsCm, s, d.trustedDepthCm ?? null, d.trustedSpreadCm ?? 0);
+  const check =
+    mode === 'piste'
+      ? sunConfidence(d.dogWindow?.modelCloudPct ?? [], s)
+      : depthConfidence(d.snowpack.depthCm, d.modelDepthsCm, s, d.trustedDepthCm ?? null, d.trustedSpreadCm ?? 0);
   const scored = result(byMode[mode](d, s));
   const sideNote = d.side?.note;
   if (sideNote) scored.reasons.splice(scored.failedRules + scored.notes, 0, sideNote);
@@ -36,8 +40,8 @@ export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SC
     spotId: d.spot.id,
     date: d.date,
     mode,
-    confidence: worse(confidenceOf(d.snowSpreadMm, s), depth.confidence),
-    confidenceWhy: depth.reason,
+    confidence: worse(confidenceOf(d.snowSpreadMm, s), check.confidence),
+    confidenceWhy: check.reason,
     avalancheLevel: d.avalancheLevel,
     ...scored,
   };
