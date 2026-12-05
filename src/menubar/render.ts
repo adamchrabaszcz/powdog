@@ -168,9 +168,11 @@ function snowfallLines(v: LatestView): string[] {
 function planAheadLines(v: LatestView): string[] {
   const p = v.planAhead;
   if (!p) return [];
-  const bar = DEFAULT_SCORING.planAhead.minCm48h;
+  const { minCm48h: bar, fromDay } = DEFAULT_SCORING.planAhead;
   const read = `ECMWF ensemble, read ${WHEN.format(new Date(p.at))}: a coarse outlook, chances and timing | color=gray size=11`;
-  if (!p.windows.length) return ['---', `📅 Plan ahead: no ${bar}+ cm likely in the next two weeks | color=gray ${OPENS_SUBMENU}`, `--${read}`];
+  // Named from the first day it checked (day `fromDay` from the read), so it never contradicts a ❄ line above (#145 review).
+  const first = new Date(Date.parse(`${localDate(Date.parse(p.at), ZONE)}T12:00:00Z`) + (fromDay - 1) * 86_400_000).toISOString().slice(0, 10);
+  if (!p.windows.length) return ['---', `📅 Plan ahead: no ${bar}+ cm likely from ${dayLabel(first)} | color=gray ${OPENS_SUBMENU}`, `--${read}`];
   const out = ['---', '📅 Plan ahead | size=14'];
   for (const w of p.windows) {
     out.push(`${clean(w.range)} · ${daysLabel(w.from, w.until)} · ${w.chancePct}% of ${bar}+ cm | ${OPENS_SUBMENU}`);

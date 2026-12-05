@@ -284,7 +284,8 @@ describe('plan ahead in the menu (#144)', () => {
 
   it('says so when nothing is likely, and shows nothing without a fresh plan ahead or from an older Worker', () => {
     const none = lines(renderMenu(view({ planAhead: { ...planAhead, windows: [] } }), 'live', NOW));
-    expect(none).toContain('📅 Plan ahead: no 20+ cm likely in the next two weeks | color=gray refresh=true');
+    // From day 4 of the read (Mon 30 Nov): Thu 3 Dec, so it never contradicts a ❄ line for days 1–3 (#145 review).
+    expect(none).toContain('📅 Plan ahead: no 20+ cm likely from Thu 3 Dec | color=gray refresh=true');
     expect(none).toContain(READ);
     expect(renderMenu(view({ planAhead: null }), 'live', NOW)).not.toContain('📅');
     expect(renderMenu(view(), 'live', NOW)).not.toContain('📅');

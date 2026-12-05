@@ -92,6 +92,15 @@ describe('collect', () => {
       }
     });
 
+    it('keeps the windows it can make and names a spot without ensemble data (#145 review)', async () => {
+      const { hourly: _gone, ...noHours } = ensemble[1]!;
+      const partial = (async (url: string) =>
+        new Response(JSON.stringify(url.includes('ensemble-api') ? [ensemble[0], noHours] : fixture))) as unknown as typeof fetch;
+      const run = await collect(partial, ten, two);
+      expect(run.planAhead?.windows.map((w) => w.spotId)).toEqual(['praded']);
+      expect(run.problems.some((p) => p.includes('kasprowy-wierch'))).toBe(true);
+    });
+
     it('goes on without it when it fails, and says so', async () => {
       const run = await collect(routed(400).fetchFn, ten, two, NO_WAIT);
       expect(run.planAhead).toBeUndefined();

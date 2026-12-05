@@ -105,23 +105,24 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
   const run: SharedRun = { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, coverage: report.coverage, history, snow };
   if (!ensembleDue(now.getTime())) return run;
   const ahead = await planAhead(openMeteo, spots, now);
-  return 'problem' in ahead ? { ...run, problems: [...run.problems, ahead.problem] } : { ...run, planAhead: ahead };
+  return { ...run, problems: [...run.problems, ...ahead.problems], ...(ahead.planAhead ? { planAhead: ahead.planAhead } : {}) };
 }
 
 /**
  * Plan ahead (#144): ECMWF's ensemble, once a day. It only adds to the run: a failure is one problem
- * line, the run goes on, and the Worker keeps showing the last plan ahead it has.
+ * line, the run goes on, and the Worker keeps showing the last plan ahead it has. A partly usable answer
+ * gives its windows and its problems too (#145 review), so a range without data never reads as no snow.
  */
-async function planAhead(openMeteo: typeof fetch, spots: Spot[], now: Date): Promise<PlanAhead | { problem: string }> {
+async function planAhead(openMeteo: typeof fetch, spots: Spot[], now: Date): Promise<{ planAhead?: PlanAhead; problems: string[] }> {
   const query = planAheadQuery(spots);
-  const failure = (why: string) => ({ problem: `Open-Meteo ensemble request (plan ahead) failed: ${why}` });
+  const failure = (why: string) => ({ problems: [`Open-Meteo ensemble request (plan ahead) failed: ${why}`] });
   try {
     const res = await openMeteo(ensembleUrl(query));
     if (!res.ok) return failure(`HTTP ${res.status} ${res.statusText}`);
     const parsed = parseEnsemble(await res.json(), query);
     if (parsed.series.length === 0) return failure(parsed.problems[0] ?? 'no spot has data');
     const ranges = Object.fromEntries(spots.map((s) => [s.id, s.range]));
-    return { at: now.toISOString(), windows: snowWindows(parsed.series, ranges, now.getTime()) };
+    return { planAhead: { at: now.toISOString(), windows: snowWindows(parsed.series, ranges, now.getTime()) }, problems: parsed.problems };
   } catch (e) {
     return failure(e instanceof Error ? e.message : String(e));
   }
