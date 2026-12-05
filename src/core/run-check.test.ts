@@ -92,4 +92,13 @@ describe('checkRun', () => {
     expect(problem((r) => (r.coverage = [{ spotId: 'a', model: 'icon_d2', kind: 'somewhere' }]))).toBe('a broken model coverage list');
     expect(problem((r) => (r.coverage = {}))).toBe('a broken model coverage list');
   });
+
+  it('takes a run with or without plan ahead (#144), but not a broken one', () => {
+    const w = { range: 'Jeseníky', spotId: 'praded', from: '2026-12-10', until: '2026-12-11', chancePct: 57, lo: 5, hi: 41, runs: 51 };
+    expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z', windows: [w] }))).toBeNull();
+    expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z', windows: [] }))).toBeNull();
+    expect(problem((r) => (r.planAhead = { at: 'soon', windows: [] }))).toBe('a broken plan ahead');
+    expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z', windows: [{ ...w, chancePct: '57%' }] }))).toBe('a broken plan ahead');
+    expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z' }))).toBe('a broken plan ahead');
+  });
 });

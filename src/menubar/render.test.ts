@@ -263,6 +263,35 @@ describe('the big snowfalls coming, in the menu (#97)', () => {
   });
 });
 
+describe('plan ahead in the menu (#144)', () => {
+  const window = { range: 'Masyw Śnieżnika', spotId: 'snieznik', from: '2026-12-10', until: '2026-12-11', chancePct: 57, lo: 5, hi: 41, runs: 51 };
+  const planAhead = { at: '2026-11-30T10:17:00.000Z', windows: [window] };
+  const READ = '--ECMWF ensemble, read Mon 11:17: a coarse outlook, chances and timing | color=gray size=11';
+
+  it('puts its section under the snowfall lines and above the modes: range, days, chance of 20+ cm', () => {
+    const all = lines(renderMenu(view({ planAhead }), 'live', NOW));
+    const at = all.indexOf('📅 Plan ahead | size=14');
+    expect(all[at - 1]).toBe('---');
+    expect(all[at + 1]).toBe('Masyw Śnieżnika · Thu 10–Fri 11 Dec · 57% of 20+ cm | refresh=true');
+    expect(all.findIndex((l) => l.startsWith('🚡'))).toBeGreaterThan(at);
+  });
+
+  it('opens on the spot, the runs’ range and when the ensemble was read', () => {
+    const all = lines(renderMenu(view({ planAhead }), 'live', NOW));
+    const at = all.indexOf('📅 Plan ahead | size=14');
+    expect(all.slice(at + 2, at + 4)).toEqual(['--At Śnieżnik: most runs 5–41 cm in the two days, of 51', READ]);
+  });
+
+  it('says so when nothing is likely, and shows nothing without a fresh plan ahead or from an older Worker', () => {
+    const none = lines(renderMenu(view({ planAhead: { ...planAhead, windows: [] } }), 'live', NOW));
+    // From day 4 of the read (Mon 30 Nov): Thu 3 Dec, so it never contradicts a ❄ line for days 1–3 (#145 review).
+    expect(none).toContain('📅 Plan ahead: no 20+ cm likely from Thu 3 Dec | color=gray refresh=true');
+    expect(none).toContain(READ);
+    expect(renderMenu(view({ planAhead: null }), 'live', NOW)).not.toContain('📅');
+    expect(renderMenu(view(), 'live', NOW)).not.toContain('📅');
+  });
+});
+
 describe('model coverage in the menu (#98)', () => {
   const coverage = [
     { spotId: 'praded', model: 'icon_d2' as const, kind: 'area' as const },

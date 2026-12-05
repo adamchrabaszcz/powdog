@@ -7,7 +7,7 @@
 import { coverageLines } from '../core/coverage.ts';
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
 import { snowfallAfter, snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
-import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, localDate, timeLabel } from '../core/labels.ts';
+import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
 import { bestOf, leadingModes } from '../core/precedence.ts';
 import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
@@ -160,6 +160,27 @@ function snowfallLines(v: LatestView): string[] {
   return out;
 }
 
+/**
+ * Plan ahead (#144), under the snowfall lines: one line per range, likeliest first, opening on its spot,
+ * the runs' range and when the ensemble was read. A grey line when nothing is likely; nothing at all
+ * when there's no fresh plan ahead, or from a Worker before it.
+ */
+function planAheadLines(v: LatestView): string[] {
+  const p = v.planAhead;
+  if (!p) return [];
+  const { minCm48h: bar, fromDay } = DEFAULT_SCORING.planAhead;
+  const read = `ECMWF ensemble, read ${WHEN.format(new Date(p.at))}: a coarse outlook, chances and timing | color=gray size=11`;
+  // Named from the first day it checked (day `fromDay` from the read), so it never contradicts a ❄ line above (#145 review).
+  const first = new Date(Date.parse(`${localDate(Date.parse(p.at), ZONE)}T12:00:00Z`) + (fromDay - 1) * 86_400_000).toISOString().slice(0, 10);
+  if (!p.windows.length) return ['---', `📅 Plan ahead: no ${bar}+ cm likely from ${dayLabel(first)} | color=gray ${OPENS_SUBMENU}`, `--${read}`];
+  const out = ['---', '📅 Plan ahead | size=14'];
+  for (const w of p.windows) {
+    out.push(`${clean(w.range)} · ${daysLabel(w.from, w.until)} · ${w.chancePct}% of ${bar}+ cm | ${OPENS_SUBMENU}`);
+    out.push(`--At ${clean(v.spotNames[w.spotId] ?? w.spotId)}: most runs ${w.lo}–${w.hi} cm in the two days, of ${w.runs}`, `--${read}`);
+  }
+  return out;
+}
+
 /** What goes after the title's `|`: the icon, when the plugin has one. */
 const titleOptions = (icon: string | null, ansi = false) => {
   const options = [icon ? `image=${icon}` : '', ansi ? 'ansi=true' : ''].filter(Boolean).join(' ');
@@ -194,6 +215,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   if (v.outOfDate) lines.push('Out of date: the last run is over 8 h old. No pick is the best. | color=red');
   if (!v.homeBase) lines.push('No home base: the drive doesn’t count (dog and piste days) | color=gray');
   lines.push(...snowfallLines(v));
+  lines.push(...planAheadLines(v));
   for (const mode of modes) {
     lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);
     if (!days[mode].length) lines.push('nothing worth going for | color=gray');

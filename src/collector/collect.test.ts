@@ -46,6 +46,69 @@ describe('collect', () => {
     expect(JSON.stringify(run.ranking)).not.toMatch(/drive/);
   });
 
+  describe('plan ahead, the ensemble once a day (#144)', () => {
+    // An ensemble answer for the two spots: 15 days from the run's day, 51 runs; every run snows 1 mm an
+    // hour at −6 °C (1.25 cm) on Fri 4 and Sat 5 Dec, days 7 and 8 from the 10:00 run on 28 Nov.
+    const ten = new Date('2026-11-28T10:07:00Z');
+    const hours = Array.from({ length: 15 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 28, i)).toISOString().slice(0, 16));
+    const snowy = (t: string) => t >= '2026-12-03T23:00' && t < '2026-12-05T23:00';
+    const member = (v: 'precipitation' | 'temperature_2m') => hours.map((t) => (v === 'temperature_2m' ? -6 : snowy(t) ? 1 : 0));
+    const hourly = Object.fromEntries([
+      ['time', hours],
+      ...(['precipitation', 'temperature_2m'] as const).flatMap((v) => [
+        [v, member(v)],
+        ...Array.from({ length: 50 }, (_, m) => [`${v}_member${String(m + 1).padStart(2, '0')}`, member(v)]),
+      ]),
+    ]);
+    const ensemble = two.map((s) => ({ latitude: s.lat, longitude: s.lon, elevation: s.topElevationM, hourly }));
+    const routed = (ensembleStatus = 200) => {
+      const urls: string[] = [];
+      const fetchFn = (async (url: string) => {
+        urls.push(url);
+        if (!url.includes('ensemble-api')) return new Response(JSON.stringify(fixture));
+        return new Response(JSON.stringify(ensembleStatus === 200 ? ensemble : {}), { status: ensembleStatus, statusText: ensembleStatus === 200 ? 'OK' : 'Bad Gateway' });
+      }) as unknown as typeof fetch;
+      return { fetchFn, urls };
+    };
+
+    it('reads it at the 10:00 UTC run, and the run carries the windows and when', async () => {
+      const { fetchFn, urls } = routed();
+      const run = await collect(fetchFn, ten, two);
+      expect(urls.filter((u) => u.includes('ensemble-api'))).toHaveLength(1);
+      expect(run.planAhead?.at).toBe('2026-11-28T10:07:00.000Z');
+      expect(run.planAhead?.windows).toEqual([
+        { range: 'Jeseníky', spotId: 'praded', from: '2026-12-04', until: '2026-12-05', chancePct: 100, lo: 60, hi: 60, runs: 51 },
+        { range: 'Tatry', spotId: 'kasprowy-wierch', from: '2026-12-04', until: '2026-12-05', chancePct: 100, lo: 60, hi: 60, runs: 51 },
+      ]);
+      expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
+    });
+
+    it('doesn’t at the other runs', async () => {
+      for (const at of ['2026-11-28T04:07:00Z', '2026-11-28T16:07:00Z', '2026-11-28T22:07:00Z']) {
+        const { fetchFn, urls } = routed();
+        const run = await collect(fetchFn, new Date(at), two);
+        expect(urls.some((u) => u.includes('ensemble-api')), at).toBe(false);
+        expect(run.planAhead, at).toBeUndefined();
+      }
+    });
+
+    it('keeps the windows it can make and names a spot without ensemble data (#145 review)', async () => {
+      const { hourly: _gone, ...noHours } = ensemble[1]!;
+      const partial = (async (url: string) =>
+        new Response(JSON.stringify(url.includes('ensemble-api') ? [ensemble[0], noHours] : fixture))) as unknown as typeof fetch;
+      const run = await collect(partial, ten, two);
+      expect(run.planAhead?.windows.map((w) => w.spotId)).toEqual(['praded']);
+      expect(run.problems.some((p) => p.includes('kasprowy-wierch'))).toBe(true);
+    });
+
+    it('goes on without it when it fails, and says so', async () => {
+      const run = await collect(routed(400).fetchFn, ten, two, NO_WAIT);
+      expect(run.planAhead).toBeUndefined();
+      expect(run.ranking.lift).toBeDefined();
+      expect(run.problems).toContain('Open-Meteo ensemble request (plan ahead) failed: HTTP 400 Bad Gateway');
+    });
+  });
+
   it('asks for one forecast day more than it scores: Open-Meteo’s days are UTC, the evening run needs the third local day', async () => {
     const urls: string[] = [];
     const fetchFn = (async (url: string) => {

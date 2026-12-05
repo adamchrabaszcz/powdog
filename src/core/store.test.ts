@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { run } from './store.fixture.ts';
-import { RUN_AHEAD_LIMIT_MS, memoryStore, runTime, withoutHistory } from './store.ts';
+import { RUN_AHEAD_LIMIT_MS, memoryStore, runTime, withCarriedPlanAhead, withoutHistory } from './store.ts';
 
 // The store's rules (#62, ADR 0012), on the in-memory store; src/worker/store.test.ts runs the same
 // rules against the real SQL.
@@ -48,5 +48,29 @@ describe('memoryStore', () => {
     expect(await s.store(run('2026-11-29T10:17:00.500Z'))).toBe('stored'); // later, though '.' < 'Z'
     await expect(s.store(run('2027-01-01T00:00:00Z'))).rejects.toThrow('ahead of the clock');
     expect((await s.latest())!.runAt).toBe('2026-11-29T10:17:00.500Z');
+  });
+
+  it('keeps the last plan ahead for runs without one, and takes a new one when it comes (#144)', async () => {
+    const s = memoryStore(() => NOW);
+    const morning = { at: '2026-11-29T10:17:00.000Z', windows: [] };
+    await s.store(run('2026-11-29T10:17:00.000Z', { planAhead: morning }));
+    await s.store(run('2026-11-29T16:17:00.000Z'));
+    expect((await s.latest())!.planAhead).toEqual(morning);
+    const next = { at: '2026-11-29T22:17:00.000Z', windows: [] };
+    await s.store(run('2026-11-29T22:17:00.000Z', { planAhead: next }));
+    expect((await s.latest())!.planAhead).toEqual(next);
+  });
+});
+
+describe('withCarriedPlanAhead', () => {
+  const latest = (over = {}) => withoutHistory(run('2026-11-29T16:17:00.000Z', over));
+  const p = { at: '2026-11-29T10:17:00.000Z', windows: [] };
+
+  it('carries the previous one, keeps its own, and adds none when neither has one', () => {
+    expect(withCarriedPlanAhead(latest(), latest({ planAhead: p })).planAhead).toEqual(p);
+    const own = { ...p, at: '2026-11-29T16:17:00.000Z' };
+    expect(withCarriedPlanAhead(latest({ planAhead: own }), latest({ planAhead: p })).planAhead).toEqual(own);
+    expect(withCarriedPlanAhead(latest(), latest())).not.toHaveProperty('planAhead');
+    expect(withCarriedPlanAhead(latest(), null)).not.toHaveProperty('planAhead');
   });
 });

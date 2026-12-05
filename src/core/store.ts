@@ -2,6 +2,7 @@
 // endpoint and any future cron share one write path. Plain TypeScript, no I/O; adapters live outside core.
 
 import type { Coverage } from './coverage.ts';
+import type { PlanAhead } from './plan-ahead.ts';
 import type { Ranking } from './scoring/index.ts';
 import type { SnowSummary } from './snowfall.ts';
 
@@ -23,6 +24,8 @@ export interface SharedRun {
   snow?: SnowSummary;
   /** Known model gaps, apart from `problems` (#98). Optional: runs from before it have none. */
   coverage?: Coverage[];
+  /** Plan ahead (#144): only the run that read the ensemble has it; the store keeps the last one for the others. */
+  planAhead?: PlanAhead;
 }
 
 /** What the Worker serves: the latest run without its history rows, which only go to D1. */
@@ -37,6 +40,13 @@ export interface Store {
 }
 
 export const withoutHistory = ({ history: _, ...rest }: SharedRun): LatestRun => rest;
+
+/**
+ * The run as stored for reading: a run without plan ahead keeps the previous one's (#144), as only one run
+ * a day reads the ensemble. How old it may be is for whoever shows it (`latestView`).
+ */
+export const withCarriedPlanAhead = (run: LatestRun, previous: LatestRun | null): LatestRun =>
+  run.planAhead || !previous?.planAhead ? run : { ...run, planAhead: previous.planAhead };
 
 /** How far ahead of the clock a run time may be: the same window the ingest signature allows (ADR 0012). */
 export const RUN_AHEAD_LIMIT_MS = 10 * 60_000;
@@ -65,7 +75,7 @@ export function memoryStore(now = () => Date.now()): Store & { history: Map<stri
       const runAt = runTime(run.runAt, now());
       if (latest && runAt <= latest.runAt) return 'not-newer';
       history.set(runAt, run.history);
-      latest = withoutHistory({ ...run, runAt });
+      latest = withCarriedPlanAhead(withoutHistory({ ...run, runAt }), latest);
       return 'stored';
     },
     async latest() {

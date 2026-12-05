@@ -60,6 +60,27 @@ describe('latestView: the big snowfalls coming (#97)', () => {
   });
 });
 
+describe('latestView: plan ahead (#144)', () => {
+  // Read at 10:17 UTC on 28 Nov, the day before the run.
+  const w = (from: string, until: string) => ({ range: 'Jeseníky', spotId: 'near', from, until, chancePct: 57, lo: 5, hi: 41, runs: 51 });
+  const planAhead = { at: '2026-11-28T10:17:00.000Z', windows: [w('2026-11-28', '2026-11-29'), w('2026-12-05', '2026-12-06')] };
+  const ahead = { ...run([score('near', 60)]), planAhead };
+  const at = (h: number) => latestView(ahead, { now: hoursAfter(h), home: null, spots, top: 3 }).planAhead;
+
+  it('serves the windows not yet over, with when the ensemble was read', () => {
+    expect(at(1)).toEqual({ at: planAhead.at, windows: planAhead.windows });
+    // From 30 Nov the first window is over.
+    expect(at(24)!.windows.map((x) => x.from)).toEqual(['2026-12-05']);
+  });
+
+  it('leaves it out after 48 h rather than show it stale, and when the run has none', () => {
+    // Read 18 h before the run: still there at 30 h after it, gone past 48 h.
+    expect(at(30)).not.toBeNull();
+    expect(at(31)).toBeNull();
+    expect(latestView(run([score('near', 60)]), { now: hoursAfter(1), home: null, spots, top: 3 }).planAhead).toBeNull();
+  });
+});
+
 describe('latestView', () => {
   it('passes the model coverage on, apart from the problems, and an empty list for runs before it (#98)', () => {
     expect(view([score('near', 60)]).coverage).toEqual([]);

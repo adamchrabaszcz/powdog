@@ -10,6 +10,12 @@ const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric',
 /** "Sat 5 Dec" for a local date (YYYY-MM-DD). */
 export const dayLabel = (date: string) => DAY.format(new Date(`${date}T12:00:00Z`));
 
+/** Two days: "Sat 12–Sun 13 Dec"; the first month only when it differs ("Thu 31 Dec–Fri 1 Jan"). */
+export function daysLabel(from: string, until: string): string {
+  const [a, b] = [dayLabel(from), dayLabel(until)];
+  return `${a.slice(-3) === b.slice(-3) ? a.slice(0, -4) : a}–${b}`;
+}
+
 /** Today's date (YYYY-MM-DD) in a time zone: a run's first day is yesterday after midnight until the next run. */
 export const localDate = (now: number, timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(now));
 

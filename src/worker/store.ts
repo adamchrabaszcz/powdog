@@ -1,7 +1,7 @@
 // The Cloudflare store (#62): D1 keeps the runs and their lean forecast history, KV the latest run
 // for fast reads. Implements the core `Store` (ADR 0010).
 
-import { type LatestRun, type SharedRun, type Store, runTime, withoutHistory } from '../core/store.ts';
+import { type LatestRun, type SharedRun, type Store, runTime, withCarriedPlanAhead, withoutHistory } from '../core/store.ts';
 
 export const LATEST_KEY = 'latest';
 
@@ -30,11 +30,13 @@ export function cloudflareStore(db: D1Database, kv: KVNamespace, now = () => Dat
         ...run.history.map((row) => db.prepare(INSERT_ROW).bind(runAt, row.spotId, fromBase64(row.gz))),
       ]);
       const stored = inserted!.meta.changes === 1;
+      const previous = await latest();
       if (!stored) {
         const inD1 = await db.prepare(LATEST_RUN_AT).first<{ run_at: string | null }>();
-        if (inD1?.run_at !== runAt || (await latest())?.runAt === runAt) return 'not-newer';
+        if (inD1?.run_at !== runAt || previous?.runAt === runAt) return 'not-newer';
       }
-      await kv.put(LATEST_KEY, JSON.stringify(withoutHistory({ ...run, runAt })));
+      // Plan ahead comes once a day (#144): a run without it keeps the one KV holds.
+      await kv.put(LATEST_KEY, JSON.stringify(withCarriedPlanAhead(withoutHistory({ ...run, runAt }), previous)));
       return stored ? 'stored' : 'not-newer';
     },
     latest,

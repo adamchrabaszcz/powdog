@@ -3,6 +3,8 @@
 
 import type { Coverage } from './coverage.ts';
 import { type HomeBase, driveTable } from './drive.ts';
+import { localDate } from './labels.ts';
+import type { PlanAhead } from './plan-ahead.ts';
 import { personalise } from './personal.ts';
 import { nearMisses } from './picks/report.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings } from './scoring/index.ts';
@@ -40,9 +42,21 @@ export interface LatestView {
    * about. None from an out-of-date run. Absent from a Worker deployed before it.
    */
   snow?: Snowfall[];
+  /**
+   * Plan ahead (#144): the ensemble's snow windows 4–14 days out and when it was read, kept until
+   * `planAhead.maxAgeHours`, then left out; windows already over are dropped. Absent from a Worker before it.
+   */
+  planAhead?: PlanAhead | null;
   /** Whether the user has a home base, so the dog's drive limit applies (#43). */
   homeBase: boolean;
   modes: Record<Mode, DayPicks[]>;
+}
+
+/** Plan ahead while it's young enough to plan with; null when there's none or it's too old. */
+function freshPlanAhead(p: PlanAhead | undefined, now: number, s: ScoringSettings): PlanAhead | null {
+  if (!p || now - Date.parse(p.at) > s.planAhead.maxAgeHours * 3_600_000) return null;
+  const today = localDate(now, s.daytime.timeZone);
+  return { ...p, windows: p.windows.filter((w) => w.until >= today) };
 }
 
 export function latestView(
@@ -72,6 +86,7 @@ export function latestView(
     problems: run.problems,
     coverage: run.coverage ?? [],
     snow: outOfDate ? [] : upcomingSnowfalls(run.snow ?? {}, Object.fromEntries(opts.spots.map((x) => [x.id, x.range])), opts.now, s),
+    planAhead: freshPlanAhead(run.planAhead, opts.now, s),
     homeBase: opts.home !== null,
     modes,
   };
