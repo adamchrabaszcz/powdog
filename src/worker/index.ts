@@ -13,7 +13,7 @@ import { cloudflareStore } from './store.ts';
 import { startCollector } from './start-collector.ts';
 import { setHome } from './users.ts';
 import { watchRuns } from './watch.ts';
-import { sendPickAlerts, sendSnowAlerts } from './alerts.ts';
+import { sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
 
 export interface Env extends IdentityEnv {
   POWDOG: KVNamespace;
@@ -66,6 +66,7 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
               if (!run) return;
               await sendSnowAlerts(env.DB, env.POWDOG, run, now(), fetchFn);
               await sendPickAlerts(env.DB, env.POWDOG, run, now(), fetchFn);
+              await sendPlanAheadAlerts(env.DB, env.POWDOG, run, now(), fetchFn);
             })
             .catch((e: unknown) => console.warn(`alerts failed: ${e instanceof Error ? e.message : String(e)}`));
           if (ctx) ctx.waitUntil(alerts);

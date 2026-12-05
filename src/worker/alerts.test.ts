@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Mode, Ranking, Score } from '../core/scoring/index.ts';
 import type { LatestRun } from '../core/store.ts';
-import { sendPickAlerts, sendSnowAlerts, sentKey, snowSentKey } from './alerts.ts';
+import { planAheadSentKey, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts, sentKey, snowSentKey } from './alerts.ts';
 import { fakeD1, fakeKV } from './fake-cloudflare.ts';
 
 // Pick alerts after a stored run (#83): each user with a topic, once per alert, one user's failure
@@ -117,5 +117,40 @@ describe('sendSnowAlerts', () => {
     expect(await sendSnowAlerts(d1, kv, run(), NOW, fetchFn)).toBe(0);
     expect(sent).toEqual([]);
     expect(kv.data.size).toBe(0);
+  });
+});
+
+describe('sendPlanAheadAlerts (#146)', () => {
+  const window = { range: 'Masyw Śnieżnika', spotId: 'czarna-gora', from: '2026-12-08', until: '2026-12-09', chancePct: 65, lo: 10, hi: 35, runs: 51 };
+  const ahead = (chancePct = 65, at = run().runAt): LatestRun => ({ ...run(), planAhead: { at, windows: [{ ...window, chancePct }] } });
+
+  it('tells each user with a topic once, remembered per range', async () => {
+    const { d1, kv, addUser, sent, fetchFn } = setup();
+    addUser('u1', 'topic-one');
+    addUser('u2', null);
+    expect(await sendPlanAheadAlerts(d1, kv, ahead(), NOW, fetchFn)).toBe(1);
+    expect(sent).toEqual([{ url: 'https://ntfy.sh/topic-one', title: '📅 Masyw Śnieżnika: 65% of 20+ cm Tue–Wed' }]);
+    expect(JSON.parse(kv.data.get(planAheadSentKey('u1'))!)).toEqual({ 'Masyw Śnieżnika': { until: '2026-12-09', chancePct: 65, again: false } });
+    expect(await sendPlanAheadAlerts(d1, kv, ahead(70), NOW, fetchFn)).toBe(0);
+  });
+
+  it('sends nothing from a plan ahead carried to a later run, or below the bar', async () => {
+    const { d1, kv, addUser, sent, fetchFn } = setup();
+    addUser('u1', 'topic-one');
+    expect(await sendPlanAheadAlerts(d1, kv, ahead(90, '2026-12-02T10:07:00.000Z'), NOW, fetchFn)).toBe(0);
+    expect(await sendPlanAheadAlerts(d1, kv, ahead(55), NOW, fetchFn)).toBe(0);
+    expect(await sendPlanAheadAlerts(d1, kv, run(), NOW, fetchFn)).toBe(0);
+    expect(sent).toEqual([]);
+    expect(kv.data.size).toBe(0);
+  });
+
+  it('one user’s failed send doesn’t stop the others, and isn’t remembered as sent', async () => {
+    const { d1, kv, addUser, sent, fetchFn } = setup('topic-bad');
+    addUser('u1', 'topic-bad');
+    addUser('u2', 'topic-good');
+    expect(await sendPlanAheadAlerts(d1, kv, ahead(), NOW, fetchFn)).toBe(1);
+    expect(sent.map((s) => s.url)).toEqual(['https://ntfy.sh/topic-bad', 'https://ntfy.sh/topic-good']);
+    expect(JSON.parse(kv.data.get(planAheadSentKey('u1'))!)).toEqual({});
+    expect(Object.keys(JSON.parse(kv.data.get(planAheadSentKey('u2'))!))).toEqual(['Masyw Śnieżnika']);
   });
 });

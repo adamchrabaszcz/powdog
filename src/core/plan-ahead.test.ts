@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EnsembleSeries } from './open-meteo.ts';
 import { planAheadLines } from './picks/report.ts';
-import { snowByRunAndDay, snowWindows } from './plan-ahead.ts';
+import { planAheadAlerts, snowByRunAndDay, snowWindows } from './plan-ahead.ts';
 
 // Plan ahead (#6, #142): made-up ensemble runs, 51 of them, the chance counted per range.
 
@@ -102,6 +102,65 @@ describe('snowWindows', () => {
 
   it('ignores a spot without a range', () => {
     expect(snowWindows([ensemble('nowhere', ['2026-12-12'], 51)], ranges, NOW)).toEqual([]);
+  });
+});
+
+describe('planAheadAlerts: the phone heads-up (#146)', () => {
+  const RUN = '2026-12-05T10:07:00.000Z';
+  const now = Date.parse(RUN) + 60_000;
+  const names = { spindl: 'Špindlerův Mlýn', praded: 'Praděd', kitz: 'Kitzsteinhorn' };
+  const w = (range: string, spotId: string, chancePct: number, from = '2026-12-09', until = '2026-12-10') => ({ range, spotId, from, until, chancePct, lo: 10, hi: 33, runs: 51 });
+  const plan = (...windows: ReturnType<typeof w>[]) => ({ at: RUN, windows });
+  const run = (p: ReturnType<typeof plan>, sent = {}, at = now) => planAheadAlerts(p, RUN, names, sent, at);
+
+  it('tells a window from 60%, worded as a chance with its source, and remembers it', () => {
+    const { alerts } = run(plan(w('Krkonoše', 'spindl', 57), w('Jeseníky', 'praded', 62)));
+    expect(alerts).toEqual([
+      {
+        range: 'Jeseníky',
+        sent: { until: '2026-12-10', chancePct: 62, again: false },
+        title: '📅 Jeseníky: 62% of 20+ cm Wed–Thu',
+        message:
+          "Likely snow in 4–5 days: 62% of ECMWF's 51 runs bring 20+ cm at Praděd, Wed 9–Thu 10 Dec (most runs 10–33 cm).\n" +
+          "A coarse outlook: chances and timing. The ❄ heads-up follows when it's 3 days out.",
+      },
+    ]);
+  });
+
+  it('tells a snowfall once: a window that overlaps or follows the one told is the same, and its end moves on', () => {
+    const sent = { Jeseníky: { until: '2026-12-10', chancePct: 62, again: false } };
+    const later = run(plan(w('Jeseníky', 'praded', 70, '2026-12-11', '2026-12-12')), sent);
+    expect(later.alerts).toEqual([]);
+    expect(later.remember.Jeseníky!.until).toBe('2026-12-12');
+    // Two days after the end told: a new snowfall.
+    expect(run(plan(w('Jeseníky', 'praded', 70, '2026-12-12', '2026-12-13')), sent).alerts).toHaveLength(1);
+  });
+
+  it('tells it once more when it becomes very likely, then never again', () => {
+    const sent = { Jeseníky: { until: '2026-12-10', chancePct: 62, again: false } };
+    const [rise] = run(plan(w('Jeseníky', 'praded', 84)), sent).alerts;
+    expect(rise!.title).toBe('📅 Jeseníky: now 84% of 20+ cm Wed–Thu');
+    expect(rise!.message).toMatch(/^Now very likely in 4–5 days: 84%/);
+    expect(rise!.sent.again).toBe(true);
+    expect(run(plan(w('Jeseníky', 'praded', 95)), { Jeseníky: rise!.sent }).alerts).toEqual([]);
+    // Told first at 85%: no "very likely" later, it was never below the bar.
+    expect(run(plan(w('Jeseníky', 'praded', 95)), { Jeseníky: { until: '2026-12-10', chancePct: 85, again: false } }).alerts).toEqual([]);
+  });
+
+  it('sends at most 2 a run, the likeliest first', () => {
+    const { alerts } = run(plan(w('Hohe Tauern', 'kitz', 90), w('Jeseníky', 'praded', 80), w('Krkonoše', 'spindl', 70)));
+    expect(alerts.map((a) => a.range)).toEqual(['Hohe Tauern', 'Jeseníky']);
+  });
+
+  it('only from the run that read the ensemble, never from one carried to a later run', () => {
+    const p = plan(w('Jeseníky', 'praded', 90));
+    expect(planAheadAlerts(p, '2026-12-05T16:07:00.000Z', names, {}, now).alerts).toEqual([]);
+    expect(planAheadAlerts(undefined, RUN, names, {}, now).alerts).toEqual([]);
+  });
+
+  it('forgets a snowfall once it’s over', () => {
+    const sent = { Jeseníky: { until: '2026-12-04', chancePct: 62, again: false }, Krkonoše: { until: '2026-12-10', chancePct: 70, again: false } };
+    expect(Object.keys(run(plan(), sent).remember)).toEqual(['Krkonoše']);
   });
 });
 

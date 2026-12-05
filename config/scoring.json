@@ -85,5 +85,6 @@
   "drive": { "roadFactor": 1.3, "averageKmh": 65 },
   "alerts": { "minScore": 70, "days": 3, "allowLowConfidence": false, "maxPerRun": 3, "priority": 4 },
   "snowAlerts": { "minCm48h": 15, "updateFactor": 1.5, "maxPerRun": 3 },
-  "planAhead": { "days": 15, "fromDay": 4, "minCm48h": 20, "minChancePct": 40, "maxAgeHours": 48 }
+  "planAhead": { "days": 15, "fromDay": 4, "minCm48h": 20, "minChancePct": 40, "maxAgeHours": 48,
+    "alert": { "fromPct": 60, "againFromPct": 80, "maxPerRun": 2, "priority": 3 } }
 }
