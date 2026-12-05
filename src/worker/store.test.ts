@@ -73,4 +73,13 @@ describe('cloudflareStore', () => {
     await expect(store.store(broken)).rejects.toThrow(); // spot_id NOT NULL
     expect([count('runs'), count('forecast_history')]).toEqual([0, 0]);
   });
+
+  it('keeps the last plan ahead in KV for runs without one (#144)', async () => {
+    const { store, kv } = setup();
+    const morning = { at: '2026-11-29T10:17:00.000Z', windows: [] };
+    await store.store(run('2026-11-29T10:17:00.000Z', { planAhead: morning }));
+    await store.store(run('2026-11-29T16:17:00.000Z'));
+    expect(JSON.parse(kv.data.get(LATEST_KEY)!)).toMatchObject({ runAt: '2026-11-29T16:17:00.000Z', planAhead: morning });
+    expect((await store.latest())!.planAhead).toEqual(morning);
+  });
 });

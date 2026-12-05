@@ -173,9 +173,10 @@ export interface ScoringSettings {
   /**
    * Plan ahead (#6, #142): the ECMWF ensemble for `days` days; from day `fromDay` (today is 1), per range
    * the two days in a row with the best chance, across its runs, of `minCm48h` or more; shown from
-   * `minChancePct`. Its last day ends at 12:00 UTC, so the last complete day is `days` − 1.
+   * `minChancePct`. Its last day ends at 12:00 UTC, so the last complete day is `days` − 1. Read once a
+   * day (#144); shown until `maxAgeHours` old, then left out rather than shown stale.
    */
-  planAhead: { days: number; fromDay: number; minCm48h: number; minChancePct: number };
+  planAhead: { days: number; fromDay: number; minCm48h: number; minChancePct: number; maxAgeHours: number };
 }
 
 // JSON reads as plain strings: only `depthTrusted`, the stand-in targets, the ignored grounds and the

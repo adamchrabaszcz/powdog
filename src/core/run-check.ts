@@ -51,6 +51,19 @@ const isCoverage = (v: unknown) =>
         (c.kind === 'variables' && isStrings(c.variables))),
   );
 
+/** Plan ahead (#144): optional, only the run that read the ensemble has it. */
+const isPlanAhead = (v: unknown) =>
+  isObject(v) &&
+  typeof v.at === 'string' &&
+  !Number.isNaN(Date.parse(v.at)) &&
+  Array.isArray(v.windows) &&
+  v.windows.every(
+    (w) =>
+      isObject(w) &&
+      ['range', 'spotId', 'from', 'until'].every((k) => typeof w[k] === 'string') &&
+      ['chancePct', 'lo', 'hi', 'runs'].every((k) => typeof w[k] === 'number'),
+  );
+
 /** The run, or what's wrong with it: the first problem found, worded for the collector's log. */
 export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (!isObject(v)) return { problem: 'not a run' };
@@ -81,5 +94,6 @@ export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (missing.length) return { problem: `no history row for ${missing.join(', ')}` };
   if (v.snow !== undefined && !isSnow(v.snow)) return { problem: 'a broken snowfall summary' };
   if (v.coverage !== undefined && !isCoverage(v.coverage)) return { problem: 'a broken model coverage list' };
+  if (v.planAhead !== undefined && !isPlanAhead(v.planAhead)) return { problem: 'a broken plan ahead' };
   return { run: v as unknown as SharedRun };
 }

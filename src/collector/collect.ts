@@ -2,9 +2,11 @@
 // send the shared run, signed, to the Worker. Web-standard APIs only (fetch, CompressionStream, Web
 // Crypto), no Node: on Workers Paid the Worker's scheduled() could call these as they are.
 
+import { ensembleDue } from '../core/collect-schedule.ts';
 import { historyRow } from '../core/history.ts';
-import { type Parsed, type SpotSeries, forecastUrl, mergeSeries, parseForecast } from '../core/open-meteo.ts';
+import { type Parsed, type SpotSeries, ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
 import { forecastDates, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
+import { type PlanAhead, planAheadQuery, snowWindows } from '../core/plan-ahead.ts';
 import { DEFAULT_SCORING, localise } from '../core/scoring/index.ts';
 import { type SnowSummary, daySnow } from '../core/snowfall.ts';
 import type { Spot } from '../core/spots.ts';
@@ -100,7 +102,29 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
     const local = localise(s.times, DEFAULT_SCORING);
     snow[s.id] = daySnow(s, forecastDates(local, runAt, COLLECT_DAYS), DEFAULT_SCORING, local);
   }
-  return { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, coverage: report.coverage, history, snow };
+  const run: SharedRun = { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, coverage: report.coverage, history, snow };
+  if (!ensembleDue(now.getTime())) return run;
+  const ahead = await planAhead(openMeteo, spots, now);
+  return 'problem' in ahead ? { ...run, problems: [...run.problems, ahead.problem] } : { ...run, planAhead: ahead };
+}
+
+/**
+ * Plan ahead (#144): ECMWF's ensemble, once a day. It only adds to the run: a failure is one problem
+ * line, the run goes on, and the Worker keeps showing the last plan ahead it has.
+ */
+async function planAhead(openMeteo: typeof fetch, spots: Spot[], now: Date): Promise<PlanAhead | { problem: string }> {
+  const query = planAheadQuery(spots);
+  const failure = (why: string) => ({ problem: `Open-Meteo ensemble request (plan ahead) failed: ${why}` });
+  try {
+    const res = await openMeteo(ensembleUrl(query));
+    if (!res.ok) return failure(`HTTP ${res.status} ${res.statusText}`);
+    const parsed = parseEnsemble(await res.json(), query);
+    if (parsed.series.length === 0) return failure(parsed.problems[0] ?? 'no spot has data');
+    const ranges = Object.fromEntries(spots.map((s) => [s.id, s.range]));
+    return { at: now.toISOString(), windows: snowWindows(parsed.series, ranges, now.getTime()) };
+  } catch (e) {
+    return failure(e instanceof Error ? e.message : String(e));
+  }
 }
 
 /** Sends a run, signed with the shared key, to the Worker's `/api/ingest`. */

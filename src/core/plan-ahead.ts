@@ -37,6 +37,12 @@ export interface SnowWindow {
   runs: number;
 }
 
+/** What a run carries (#144): the windows and when the ensemble was read, ISO UTC. */
+export interface PlanAhead {
+  at: string;
+  windows: SnowWindow[];
+}
+
 /**
  * Each run's new snow per local date, cm. A date counts only when it runs from local 00:00 to 23:00 and
  * every run has every one of its hours, so the 23- and 25-hour days when the clocks change count too.

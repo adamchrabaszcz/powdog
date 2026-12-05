@@ -2,6 +2,7 @@
 // Every number says where it comes from (AGENTS.md): the header names the source and what's missing.
 
 import { type Coverage, coverageLines } from '../coverage.ts';
+import { daysLabel } from '../labels.ts';
 import type { SnowWindow } from '../plan-ahead.ts';
 import { DEFAULT_SCORING, type Mode, type Ranking, type Score } from '../scoring/index.ts';
 import { summariseProblems, whyNothing } from './summary.ts';
@@ -69,15 +70,10 @@ export function planAheadLines(windows: SnowWindow[] | null, names: Record<strin
   const head = `PLAN AHEAD · days ${p.fromDay}–${p.days - 1} · ECMWF ensemble, a coarse outlook: chances and timing, amounts often run low in the mountains`;
   if (windows === null) return [head, '  the ensemble couldn’t be read this time (see data problems)'];
   if (windows.length === 0) return [head, `  nothing likely: no range has a ${p.minChancePct}%+ chance of ${p.minCm48h}+ cm in two days`];
-  // "Sat 12–Sun 13 Dec"; the first month only when it differs ("Thu 31 Dec–Fri 1 Jan").
-  const days = (w: SnowWindow) => {
-    const [a, b] = [dayLabel(w.from), dayLabel(w.until)];
-    return `${a.slice(-3) === b.slice(-3) ? a.slice(0, -4) : a}–${b}`;
-  };
   return [
     head,
     ...windows.map(
-      (w) => `  ${w.range} · ${days(w)}: ${w.chancePct}% chance of ${p.minCm48h}+ cm at ${names[w.spotId] ?? w.spotId} (most runs ${w.lo}–${w.hi} cm, of ${w.runs})`,
+      (w) => `  ${w.range} · ${daysLabel(w.from, w.until)}: ${w.chancePct}% chance of ${p.minCm48h}+ cm at ${names[w.spotId] ?? w.spotId} (most runs ${w.lo}–${w.hi} cm, of ${w.runs})`,
     ),
   ];
 }

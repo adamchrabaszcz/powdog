@@ -8,3 +8,11 @@ export const COLLECT_HOURS_UTC: readonly number[] = [4, 10, 16, 22];
 export function collectDue(now: number, hours: readonly number[] = COLLECT_HOURS_UTC): boolean {
   return hours.includes(new Date(now).getUTCHours());
 }
+
+/**
+ * The one run a day that reads ECMWF's ensemble for plan ahead (#144, ADR 0003: once a day): by 10:00 UTC
+ * its overnight run is out. The Worker keeps it for the other runs.
+ */
+export const ENSEMBLE_HOUR_UTC = 10;
+
+export const ensembleDue = (now: number) => new Date(now).getUTCHours() === ENSEMBLE_HOUR_UTC;
