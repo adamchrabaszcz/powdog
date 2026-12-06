@@ -30,6 +30,8 @@ export const OPEN_METEO_RETRY_MS = 30_000;
 export interface RetryOptions {
   wait?: (ms: number) => Promise<void>;
   log?: (line: string) => void;
+  /** Whose requests, at the start of each log line: Open-Meteo unless said (#188 review: the bulletins too). */
+  label?: string;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -42,18 +44,18 @@ const retryable = (status: number) => status >= 500 || status === 429;
  * or the answer is retryable (#118). Each failed try is logged. The last try's answer is returned as it
  * is, and its error thrown, so the caller fails as it did without retries.
  */
-export function retrying(fetchFn: typeof fetch, { wait = sleep, log = console.warn }: RetryOptions = {}): typeof fetch {
+export function retrying(fetchFn: typeof fetch, { wait = sleep, log = console.warn, label = 'Open-Meteo' }: RetryOptions = {}): typeof fetch {
   return (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     for (let attempt = 1; ; attempt++) {
       const last = attempt === OPEN_METEO_TRIES;
       try {
         const res = await fetchFn(input, init);
         if (last || !retryable(res.status)) return res;
-        log(`Open-Meteo: HTTP ${res.status} ${res.statusText}, try ${attempt} of ${OPEN_METEO_TRIES}; again in ${OPEN_METEO_RETRY_MS / 1000} s`);
+        log(`${label}: HTTP ${res.status} ${res.statusText}, try ${attempt} of ${OPEN_METEO_TRIES}; again in ${OPEN_METEO_RETRY_MS / 1000} s`);
       } catch (e) {
         if (last) throw e;
         const cause = e instanceof Error && e.cause instanceof Error ? `: ${e.cause.message}` : '';
-        log(`Open-Meteo: ${e instanceof Error ? e.message : String(e)}${cause}, try ${attempt} of ${OPEN_METEO_TRIES}; again in ${OPEN_METEO_RETRY_MS / 1000} s`);
+        log(`${label}: ${e instanceof Error ? e.message : String(e)}${cause}, try ${attempt} of ${OPEN_METEO_TRIES}; again in ${OPEN_METEO_RETRY_MS / 1000} s`);
       }
       await wait(OPEN_METEO_RETRY_MS);
     }
@@ -94,7 +96,7 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
   if (series.length === 0) throw new Error(`Open-Meteo: no spot has data${problems.length ? ` (${problems[0]})` : ''}`);
 
   // Avalanche bulletins (#185): today's and tomorrow's of each feed; a day without one stays 'unknown'.
-  const bulletins = await readBulletins(openMeteo, spots, now);
+  const bulletins = await readBulletins(retrying(fetchFn, { ...retry, label: 'avalanche bulletin' }), spots, now);
   const report = picks(spots, series, { now: runAt, days: COLLECT_DAYS, top: 3, problems: [...problems, ...bulletins.problems], coverage, avalanche: bulletins.table });
   // The forecast part only: from the start of today, UTC.
   const from = `${runAt.slice(0, 10)}T00:00:00Z`;

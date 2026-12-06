@@ -7,9 +7,12 @@ import type { AvalancheLevel } from './scoring/index.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './scoring/settings.ts';
 import type { Spot } from './spots.ts';
 
-/** One danger rating: a level (null for "no rating", "no snow" and the like), its height band, its part of the day. */
+/** One danger rating: a level, its height band, its part of the day. */
 export interface Rating {
+  /** 1–5; null without a level: either no snow (no danger there), or not rated (nobody assessed it). */
   level: 1 | 2 | 3 | 4 | 5 | null;
+  /** "No rating", or no value at all: nobody assessed this band, so a spot it reaches is 'unknown' (#188 review). "No snow" isn't. */
+  unrated: boolean;
   /** Metres; null where the bulletin gives none or says "treeline", which has no height here. */
   lowerM: number | null;
   upperM: number | null;
@@ -60,8 +63,11 @@ export function parseBulletins(json: unknown): Bulletin[] {
     if (!regions.length || typeof startTime !== 'string' || typeof endTime !== 'string') return [];
     const ratings = (Array.isArray(b.dangerRatings) ? b.dangerRatings : []).map((r): Rating => {
       const e = isObject(r) && isObject(r.elevation) ? r.elevation : {};
+      const value = isObject(r) && typeof r.mainValue === 'string' ? r.mainValue : null;
+      const level = value === null ? null : (LEVELS[value] ?? null);
       return {
-        level: isObject(r) && typeof r.mainValue === 'string' ? (LEVELS[r.mainValue] ?? null) : null,
+        level,
+        unrated: level === null && value !== 'no_snow',
         lowerM: metres(e.lowerBound),
         upperM: metres(e.upperBound),
         treeline: e.lowerBound === 'treeline' || e.upperBound === 'treeline',
@@ -79,7 +85,8 @@ const reaches = (r: Rating, spot: Spot) =>
  * A spot's reading for a local date from its feed's bulletins, or null when none covers it. A bulletin
  * counts when it names the spot's region or a micro-region inside it ("AT-07" takes "AT-07-02-02"; #31 maps
  * spots to micro-regions) and is valid at midday of that date. Of the ratings that reach the spot's heights,
- * the highest level: the safe side (#185). None with a level: 'unknown', never a guess.
+ * the highest level: the safe side (#185). Any of them not rated, or none with a level: 'unknown', never a
+ * guess, nor a level lower than the service gave (#188 review); a band of no snow doesn't count.
  */
 export function readingFor(spot: Spot, bulletins: Bulletin[], date: string, s: ScoringSettings = DEFAULT_SCORING): AvalancheReading | null {
   const region = spot.avalanche?.region;
@@ -96,12 +103,13 @@ export function readingFor(spot: Spot, bulletins: Bulletin[], date: string, s: S
     (b) => b.regions.some((r) => r === region || r.startsWith(`${region}-`)) && Date.parse(b.from) <= midday && midday < Date.parse(b.until),
   );
   if (!covering.length) return null;
-  const levels = covering.flatMap((b) => b.ratings.filter((r) => reaches(r, spot)).map((r) => r.level));
-  const known = levels.filter((l): l is NonNullable<Rating['level']> => l !== null);
+  const reaching = covering.flatMap((b) => b.ratings.filter((r) => reaches(r, spot)));
+  const known = reaching.flatMap((r) => (r.level === null ? [] : [r.level]));
+  const unrated = reaching.some((r) => r.unrated);
   // The validity of the bulletins used: the latest start and the earliest end, so none is shown past its own.
   const from = covering.map((b) => b.from).sort((a, b) => Date.parse(b) - Date.parse(a))[0]!;
   const until = covering.map((b) => b.until).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!;
-  return { level: known.length ? (Math.max(...known) as NonNullable<Rating['level']>) : 'unknown', from, until };
+  return { level: known.length && !unrated ? (Math.max(...known) as NonNullable<Rating['level']>) : 'unknown', from, until };
 }
 
 /** Every spot's readings for the dates, from all feeds' bulletins together. */

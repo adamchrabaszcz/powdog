@@ -22,8 +22,8 @@ describe('parseBulletins', () => {
       from: '2026-12-05T23:00:00+00:00',
       until: '2026-12-06T23:00:00+00:00',
       ratings: [
-        { level: 1, lowerM: null, upperM: 1600, treeline: false },
-        { level: 2, lowerM: 1600, upperM: null, treeline: false },
+        { level: 1, unrated: false, lowerM: null, upperM: 1600, treeline: false },
+        { level: 2, unrated: false, lowerM: 1600, upperM: null, treeline: false },
       ],
     });
   });
@@ -32,6 +32,8 @@ describe('parseBulletins', () => {
     expect(parseBulletins(cz).flatMap((b) => b.ratings.map((r) => r.level))).toEqual([null, null]); // early season, 6 Dec
     const odd = { bulletins: [{ regions: [{ regionID: 'X' }], validTime: { startTime: 'a', endTime: 'b' }, dangerRatings: [{ mainValue: 'no_snow' }, { mainValue: 'no_rating' }, {}] }] };
     expect(parseBulletins(odd)[0]!.ratings.map((r) => r.level)).toEqual([null, null, null]);
+    // No snow isn't the same as not rated (#188 review): only the second and third were never assessed.
+    expect(parseBulletins(odd)[0]!.ratings.map((r) => r.unrated)).toEqual([false, true, true]);
   });
 
   it('leaves out what it can’t read, and reads nothing from something that isn’t a feed', () => {
@@ -62,6 +64,20 @@ describe('readingFor: a spot’s level on a day', () => {
     expect(readingFor(spot('x', 'SK', 'SK-06', 1000, 2000), parseBulletins(sk), DAY)?.level).toBe(1); // the other bulletin
     expect(readingFor(spot('x', 'SK', 'SK-99', 1000, 2000), parseBulletins(sk), DAY)).toBeNull();
     expect(readingFor({ ...jasna, avalanche: null }, parseBulletins(sk), DAY)).toBeNull();
+  });
+
+  it('is unknown when a band reaching the spot wasn’t rated, never lower than the service said (#188 review)', () => {
+    const mixed = (upper: object) =>
+      parseBulletins({
+        bulletins: [{ regions: [{ regionID: 'R' }], validTime: { startTime: '2026-12-06T00:00:00Z', endTime: '2026-12-07T00:00:00Z' }, dangerRatings: [{ mainValue: 'low', elevation: { upperBound: '2200' } }, { ...upper, elevation: { lowerBound: '2200' } }] }],
+      });
+    // Low below 2200 m, the band above not rated: a spot reaching 2900 m is unknown, not 1.
+    expect(readingFor(spot('x', 'R', 'R', 1800, 2900), mixed({ mainValue: 'no_rating' }), DAY)?.level).toBe('unknown');
+    expect(readingFor(spot('x', 'R', 'R', 1800, 2900), mixed({}), DAY)?.level).toBe('unknown');
+    // A spot below 2200 m doesn't reach the unrated band: low.
+    expect(readingFor(spot('x', 'R', 'R', 1000, 2000), mixed({ mainValue: 'no_rating' }), DAY)?.level).toBe(1);
+    // No snow up there isn't a gap: the level below stands.
+    expect(readingFor(spot('x', 'R', 'R', 1800, 2900), mixed({ mainValue: 'no_snow' }), DAY)?.level).toBe(1);
   });
 
   it('counts a band at the treeline for every spot, its height being unknown here', () => {

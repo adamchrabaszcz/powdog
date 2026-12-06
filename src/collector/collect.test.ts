@@ -260,6 +260,13 @@ describe('retrying (#118)', () => {
     await f('x');
     expect(lines[0]).toBe('Open-Meteo: fetch failed: Connect Timeout Error, try 1 of 3; again in 30 s');
   });
+
+  it('names whose request it is: the avalanche bulletins aren’t Open-Meteo (#188 review)', async () => {
+    const lines: string[] = [];
+    const f = retrying(answers(503).fetchFn, { wait: async () => {}, log: (l) => lines.push(l), label: 'avalanche bulletin' });
+    await f('x');
+    expect(lines[0]).toBe('avalanche bulletin: HTTP 503 Server Error, try 1 of 3; again in 30 s');
+  });
 });
 
 describe('send', () => {
