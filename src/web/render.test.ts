@@ -362,6 +362,12 @@ describe('renderPage', () => {
         expect(marks.slice(0, 3)).toEqual(['snow', 'snow', '·']); // Wed 2: the forecast read it, no snow
         expect(marks.slice(5, 10)).toEqual(['○', '○', '○', '○', '○']); // 5–9 Dec: no figures
         expect(marks[14]).toBe('○'); // day 15, never whole in the ensemble
+        // A spot the ensemble had no data for at all: its days from plan ahead's first day are hollow too.
+        const v = perDay();
+        delete v.planAhead!.days!.praded;
+        const unknown = cards(v).map(cells)[0]!;
+        expect(unknown.slice(0, 3)).toEqual(['snow', 'snow', '·']);
+        expect(unknown.slice(3).every((m) => m === '○' || m === 'plan')).toBe(true);
       });
 
       it('keeps the window bars for a run from before it, and draws the same on Best’s teaser', () => {
