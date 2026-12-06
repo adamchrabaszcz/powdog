@@ -9,6 +9,9 @@
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-29",
   "workers_dev": true,
+  // The brand files as plain files at /brand/… (#156): the logo, the app icons, the web app manifest.
+  // Only docs/brand/ is served (docs/.assetsignore); public through an Access Bypass for /brand/*
+  "assets": { "directory": "./docs" },
   // Version preview addresses sit outside the Access app; not used
   "preview_urls": false,
   "kv_namespaces": [

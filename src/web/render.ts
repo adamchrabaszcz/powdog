@@ -12,7 +12,6 @@ import { type Best, bestPick } from '../core/precedence.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
-import { LOGO_SYMBOL } from './logo.ts';
 
 const ZONE = DEFAULT_SCORING.daytime.timeZone;
 /** Worth going for: the same bar as a pick alert and the menu bar's filled circle. */
@@ -32,8 +31,19 @@ const SCREENS: Screen[] = [
 /** Text into HTML: every name and reason comes from data. */
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-const logo = (size: number, label = '') =>
-  `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 100 100" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><use href="#logo"/></svg>`;
+/**
+ * The brand files, served as plain files from docs/brand/ (#156): public, and outside the MIT-licensed code
+ * (README, Licence). The page links them and never carries a copy.
+ */
+export const BRAND = {
+  logo: '/brand/logo-colour.svg',
+  touchIcon: '/brand/app-icon-180.png',
+  icon: '/brand/app-icon-192.png',
+  manifest: '/brand/manifest.webmanifest',
+};
+
+/** The logo; decorative next to the written name, so no alternative text. */
+const logo = (size: number) => `<img class="logo" src="${BRAND.logo}" width="${size}" height="${size}" alt="">`;
 
 function tabs(current: string): string {
   const links = SCREENS.map((s) => `<a href="#${s.id}"${s.id === current ? ' aria-current="page"' : ''}>${s.label}</a>`).join('');
@@ -187,11 +197,14 @@ export function renderPage(v: LatestView, now: number): string {
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#15181c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="powdog">
+<link rel="icon" href="${BRAND.icon}">
+<link rel="apple-touch-icon" href="${BRAND.touchIcon}">
+<link rel="manifest" href="${BRAND.manifest}">
 <title>powdog</title>
 <style>${CSS}</style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">${LOGO_SYMBOL}</svg>
 <div class="screens">
 ${bestScreen(v, best)}
 ${moreScreen(v)}
