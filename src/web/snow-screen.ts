@@ -25,12 +25,24 @@ export interface RangeSnow {
   window?: SnowWindow;
 }
 
-/** One card per range: the forecast's snowfalls first (the most snow first), then the windows by chance. */
-export function byRange(v: LatestView): RangeSnow[] {
+/**
+ * One card per range, what comes soonest and most first (#183): the forecast's snow in days 1–3 (#178's
+ * per-day figures), then plan ahead's chance; so Best's teaser, the first three, never misses the snow
+ * of the next days. A run without per-day snow keeps the order it had: the forecast's snowfalls (the most
+ * snow first), then the windows by chance.
+ */
+export function byRange(v: Pick<LatestView, 'snow' | 'planAhead' | 'forecastDays'>): RangeSnow[] {
   const out = new Map<string, RangeSnow>();
   for (const fall of v.snow ?? []) out.set(fall.range, { range: fall.range, fall });
   for (const window of v.planAhead?.windows ?? []) out.set(window.range, { ...(out.get(window.range) ?? { range: window.range }), window });
-  return [...out.values()];
+  const ranges = [...out.values()];
+  if (!v.forecastDays || Object.keys(v.forecastDays).length === 0) return ranges;
+  const soon = (r: RangeSnow) => {
+    const spot = r.fall?.spotId ?? r.window?.spotId;
+    return Object.values((spot && v.forecastDays?.[spot]) || {}).reduce((cm, d) => cm + d.cm, 0);
+  };
+  // A stable sort: ties keep the order above.
+  return ranges.sort((a, b) => soon(b) - soon(a) || (b.window?.chancePct ?? 0) - (a.window?.chancePct ?? 0));
 }
 
 /** The days something was read for, first and last (local dates). */
