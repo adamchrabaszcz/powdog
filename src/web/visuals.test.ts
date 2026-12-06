@@ -56,6 +56,22 @@ describe('a day as icons (design round 4)', () => {
     expect(said(chipsFor(s, { facts: {} }))).toEqual(['avalanche danger 3']);
   });
 
+  it('never draws an out-of-date run’s avalanche level as today’s: grey, unfilled, "not current" (#175 review)', () => {
+    const [chip] = factChips(3, facts(), snow(), undefined, true);
+    expect(chip!.mark).not.toContain('var(--av3)');
+    expect(chip!.mark).toContain('fill="none" stroke="var(--muted)"');
+    expect(chip!.said).toBe('avalanche danger 3, not current');
+    // The level is in the triangle only, never twice.
+    expect(factChips(3, facts(), snow(), undefined)[0]!.value).toBe('');
+  });
+
+  it('rounds before it writes: a drive of 1.995 h is 2:00, −0.3 °C is 0° (#175 review)', () => {
+    const values = (f: DayFacts, drive: number) => factChips(1, f, undefined, drive).map((c) => c.value);
+    expect(values(facts({ tempMinC: -0.3 }), 1.995)).toContain('2:00');
+    expect(values(facts({ tempMinC: -0.3 }), 1.995)).toContain('0°');
+    expect(values(facts({ tempMinC: -6.6 }), 0.5)).toEqual(['', '10–14', '22', '−7°', '0:30']);
+  });
+
   it('draws the avalanche level in its colour, "?" when unknown, "–" without a bulletin', () => {
     expect(avalancheMark(3)).toContain('fill="var(--av3)"');
     expect(avalancheMark('unknown')).toContain('>?</text>');
@@ -74,6 +90,7 @@ describe('reason icons', () => {
     expect(reasonIcon('sunny from 10:00')).toBe('sun');
     expect(reasonIcon('too windy')).toBe('breeze');
     expect(reasonIcon('−4 °C: firm, not icy')).toBe('temp');
+    expect(reasonIcon('a crust under the new snow')).toBe('crust'); // as the icon row draws it (#175 review)
     expect(reasonIcon('a little fresh snow: 3 cm')).toBe('fresh');
     expect(reasonIcon('about 2 h drive: a long day trip')).toBe('car');
     expect(reasonIcon('a weekday')).toBe('dot');

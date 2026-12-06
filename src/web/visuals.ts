@@ -61,12 +61,15 @@ export type Icon = keyof typeof PATHS;
 export const icon = (kind: Icon, size = 20) =>
   `<svg class="ico ico-${kind}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[kind]}</svg>`;
 
-/** The avalanche level as a triangle in its EAWS colour with the number; "?" when the level isn't known, "–" without a bulletin. */
-export function avalancheMark(level: AvalancheLevel, size = 24): string {
+/**
+ * The avalanche level as a triangle in its EAWS colour with the number; "?" when the level isn't known, "–"
+ * without a bulletin. `stale`: an out-of-date run's level, drawn grey and unfilled, never as today's (#175 review).
+ */
+export function avalancheMark(level: AvalancheLevel, size = 24, stale = false): string {
   const n = typeof level === 'number' ? level : null;
-  const fill = n === null ? 'none' : `var(--av${n})`;
+  const fill = n === null || stale ? 'none' : `var(--av${n})`;
   const text = n ?? (level === null ? '–' : '?');
-  return `<svg class="ava" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 22 20.5H2Z" fill="${fill}" stroke="${n === null ? 'currentColor' : fill}" stroke-width="1.7" stroke-linejoin="round"/><text x="12" y="18" text-anchor="middle" class="${n === null ? 'plain' : n >= 4 ? 'on-dark' : 'on-light'}">${text}</text></svg>`;
+  return `<svg class="ava" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 22 20.5H2Z" fill="${fill}" stroke="${fill === 'none' ? 'var(--muted)' : fill}" stroke-width="1.7" stroke-linejoin="round"/><text x="12" y="18" text-anchor="middle" class="${fill === 'none' ? 'plain' : n! >= 4 ? 'on-dark' : 'on-light'}">${text}</text></svg>`;
 }
 
 /**
@@ -78,7 +81,9 @@ export function reasonIcon(reason: string, safety = false): Icon {
   if (/drive|from home/i.test(reason)) return 'car';
   if (/sun|cloud|calm|visib/i.test(reason)) return 'sun';
   if (/wind|gust/i.test(reason)) return 'breeze';
-  if (/°C|cold|warm|frozen|soft|icy|crust/i.test(reason)) return 'temp';
+  // A crust as the icon row draws it (#175 review), before the cold.
+  if (/crust/i.test(reason)) return 'crust';
+  if (/°C|cold|warm|frozen|soft|icy/i.test(reason)) return 'temp';
   if (/snow|cm|powder|depth/i.test(reason)) return 'fresh';
   return 'dot';
 }
@@ -129,17 +134,26 @@ const TEMP = { coldUnder: -10, thawOver: 0 };
 /** What falls in the day: snowing from 1 cm, rain from 1 mm. */
 const FALLS = { snowFromCm: 1, rainFromMm: 1 };
 
-const deg = (c: number) => `${c > 0 ? '+' : c < 0 ? '−' : ''}${Math.abs(Math.round(c))}°`;
-const hm = (hours: number) => `${Math.floor(hours)}:${String(Math.round((hours % 1) * 60)).padStart(2, '0')}`;
+/** °C rounded first, then signed: −0.3 is "0°", never "−0°" (#175 review). */
+const deg = (c: number) => {
+  const r = Math.round(c);
+  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}°`;
+};
+/** Hours as h:mm, rounded to whole minutes first: 1.995 h is "2:00", never "1:60" (#175 review). */
+const hm = (hours: number) => {
+  const m = Math.round(hours * 60);
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+};
 
 /**
  * A day's facts as chips, in the agreed order (design round 4): the avalanche level first, then the sky,
  * the wind, the temperature, the snow on the score's side, the drive. A fact the day hasn't got is left out.
  */
-export function factChips(level: AvalancheLevel, f: DayFacts | undefined, snow: SnowFacts | undefined, driveHours: number | undefined): Chip[] {
+export function factChips(level: AvalancheLevel, f: DayFacts | undefined, snow: SnowFacts | undefined, driveHours: number | undefined, stale = false): Chip[] {
   const n = typeof level === 'number' ? level : null;
+  // The level is in the triangle; nothing under it (#175 review: not twice).
   const chips: Chip[] = [
-    { mark: avalancheMark(level), value: n === null ? (level === null ? '–' : '?') : String(n), said: n === null ? 'avalanche level not available' : `avalanche danger ${n}` },
+    { mark: avalancheMark(level, 24, stale), value: '', said: `${n === null ? 'avalanche level not available' : `avalanche danger ${n}`}${stale ? ', not current' : ''}` },
   ];
   if (f) {
     if ((f.snowingCm ?? 0) >= FALLS.snowFromCm) chips.push({ mark: icon('snowing', 24), value: `${Math.round(f.snowingCm!)}`, said: `snowing, ${Math.round(f.snowingCm!)} cm in the day` });
@@ -176,10 +190,10 @@ export function factChips(level: AvalancheLevel, f: DayFacts | undefined, snow: 
  * a score without one reads `flat`, then any side), the user's drive. Empty facts (a run before #176): only
  * the avalanche chip, and the reasons carry the rest.
  */
-export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours'>): Chip[] {
+export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours'> & { outOfDate?: boolean }): Chip[] {
   const f = v.facts?.[s.spotId]?.[s.date];
   const snow = f ? (f.snow[s.side ?? 'flat'] ?? Object.values(f.snow)[0]) : undefined;
-  return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId]);
+  return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId], v.outOfDate ?? false);
 }
 
 /**

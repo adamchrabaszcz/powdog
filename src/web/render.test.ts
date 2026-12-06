@@ -384,6 +384,8 @@ describe('renderPage', () => {
       expect(liftScreen).toContain('<span>sunny &lt;and&gt; calm</span></li>');
       // A near miss's note comes after its failed rule (`isSafetyNote`, shared with the menu bar).
       expect(liftScreen).toContain('<li>avalanche level 3 (considerable): check the bulletin <span class="muted">(not current, run of Mon 11:17)</span></li><li>deep fresh snow</li>');
+      // The avalanche icon isn't today's either (#175 review): grey and named "not current".
+      expect(liftScreen).toContain('aria-label="avalanche level not available, not current"');
       // Never "go" on an old forecast (#175 review): no green gauge, tile or square anywhere.
       expect(liftScreen).toContain('aria-label="score 82 of 100, not current"');
       const best = screen(old, 'best');
