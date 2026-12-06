@@ -1,6 +1,7 @@
 // `npm run collect`: one collector run (#76, ADR 0012). A dry run by default: fetches, scores and says
 // what it would send. With `--post` it signs and sends the run to INGEST_URL with INGEST_KEY (the
-// scheduled workflow); with `--ensemble` it reads plan ahead's ensemble at any hour (#180). The Node-only part; the work is in src/collector, on web-standard APIs.
+// scheduled workflow); with `--ensemble` it reads plan ahead's ensemble at any
+// hour (#180). The Node-only part; the work is in src/collector, on web-standard APIs.
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { collect, send } from '../collector/collect.ts';
