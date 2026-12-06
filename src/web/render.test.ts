@@ -57,7 +57,9 @@ describe('renderPage', () => {
   it('keeps the header, tabs and dots in place: only the cards scroll (#157)', () => {
     const page = renderPage(view(), NOW);
     expect(page).toContain('.screen{flex:0 0 100%;height:100%;overflow:hidden;');
-    expect(page).toContain('.screen>main{flex:1 1 auto;min-height:0;overflow-y:auto;');
+    // Up and down only, and only the vertical end held: a sideways swipe on the cards moves the screen (#160).
+    expect(page).toContain('.screen>main{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;');
+    expect(page).not.toContain('overscroll-behavior:contain');
     // Every screen is header, tabs, the scrolling cards, then the footer with the dots.
     for (const id of ['best', 'more']) expect(screen(page, id)).toMatch(/<header[^]*<nav class="tabs"[^]*<main>[^]*<\/main>\s*<footer>[^]*class="dots"/);
   });
