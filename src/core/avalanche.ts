@@ -7,7 +7,7 @@ import type { AvalancheLevel } from './scoring/index.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './scoring/settings.ts';
 import type { Spot } from './spots.ts';
 
-/** One danger rating: a level, its height band, its part of the day. */
+/** One danger rating: a level and its height band. A split day's two halves are two ratings; the highest counts. */
 export interface Rating {
   /** 1–5; null without a level: either no snow (no danger there), or not rated (nobody assessed it). */
   level: 1 | 2 | 3 | 4 | 5 | null;
