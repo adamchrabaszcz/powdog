@@ -25,3 +25,30 @@ export function leadingModes(view: Pick<LatestView, 'modes'>, dates: string[], w
   );
   return powderDay || view.modes.piste === undefined ? [...POWDER_MODES] : [...POWDER_MODES, 'piste'];
 }
+
+/** The best pick across the modes: where and when. */
+export interface Best {
+  mode: Mode;
+  date: string;
+  score: Score;
+}
+
+/**
+ * The best pick of the first two days across the modes, or null when there's none: what the menu-bar title
+ * and the phone page's first screen show (#150). A powder day always wins: Piste only when neither day has
+ * a powder pick worth going for (a score of `worthGoingFrom` or more), however high Piste scores. Worth
+ * going is the score alone, like the menu bar's filled circle; the ❄ submenu's "After it:" uses the
+ * alert's test (score and confidence) on purpose, as it is the heads-up's own text. Pass only the days
+ * still to come.
+ */
+export function bestPick(days: Partial<Record<Mode, DayPicks[]>>, worthGoingFrom: number): Best | null {
+  const dates = [...new Set(Object.values(days).flatMap((ds) => ds.slice(0, 2).map((d) => d.date)))];
+  let best: Best | null = null;
+  for (const mode of leadingModes({ modes: days as Record<Mode, DayPicks[]> }, dates, (s) => s.score >= worthGoingFrom)) {
+    for (const day of (days[mode] ?? []).slice(0, 2)) {
+      const top = bestOf(day);
+      if (top && (!best || top.score > best.score.score)) best = { mode, date: day.date, score: top };
+    }
+  }
+  return best;
+}
