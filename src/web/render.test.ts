@@ -376,6 +376,20 @@ describe('renderPage', () => {
         expect(teaser).toContain('class="cap"');
       });
 
+      it('puts what comes soonest and most first, on the Snow screen and in Best’s teaser (#183)', () => {
+        // No big snowfall: two windows, Karkonosze the likelier, but only Jeseníky has snow in the next days.
+        const v: Partial<LatestView> = {
+          snow: [],
+          planAhead: { ...planAhead, days: perDay().planAhead!.days! },
+          forecastDays: { praded: { '2026-11-30': { cm: 6, lo: 4, hi: 8 } }, snieznik: { '2026-11-30': { cm: 0, lo: null, hi: null } } },
+        };
+        const names = (html: string) => [...html.matchAll(/<b(?: class="rname")?>(Jeseníky|Karkonosze)<\/b>/g)].map((m) => m[1]);
+        expect(names(screen(renderPage(view(v), NOW), 'snow'))).toEqual(['Jeseníky', 'Karkonosze']);
+        expect(names(screen(renderPage(view(v), NOW), 'best').match(/<a class="card snow"[^]*?<\/a>/)![0])).toEqual(['Jeseníky', 'Karkonosze']);
+        // Without the forecast's days (a run before #178), the order it had: the likelier window first.
+        expect(names(screen(renderPage(view({ ...v, forecastDays: {} }), NOW), 'snow'))).toEqual(['Karkonosze', 'Jeseníky']);
+      });
+
       it('keeps the days in sight while the ranges scroll: the key and the axis stick under the tabs', () => {
         expect(screen(renderPage(view(perDay()), NOW), 'snow')).toMatch(/<div class="snowhead"><p class="key muted"[^]*?<div class="strip axis"/);
         expect(renderPage(view(), NOW)).toContain('.snowhead{position:sticky;top:0;');
