@@ -37,7 +37,10 @@ export interface DayFacts {
   /** What falls in the daytime window: snow cm as it falls, rain mm (`daytimePrecip`). */
   snowingCm: number | null;
   rainMm: number | null;
-  /** The snow on each side the spot is ridden on; a score names its side (`Score.side`). */
+  /**
+   * The snow on each side the spot is ridden on; a score names its side (`Score.side`). A score without a
+   * side (a run from before #68) reads the `flat` key, where a day without a side keeps its snow.
+   */
   snow: Partial<Record<Exposure, SnowFacts>>;
 }
 
