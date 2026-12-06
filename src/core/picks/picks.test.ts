@@ -672,6 +672,21 @@ describe('picks and the report', () => {
     expect(dog(picks(two, series, { now: NOW, days: 1, top: 3, problems: [] }))).toEqual(dog(report));
   });
 
+  it('scores with the levels read from the bulletins (#185): the dog’s limit applies, a day not read stays unknown', () => {
+    const day = picks(two, series, { now: NOW, days: 1, top: 3, problems: [] }).ranked.dog;
+    const date = Object.keys(day)[0]!;
+    const reading = (level: 1 | 2 | 3 | 4 | 5) => ({ [date]: { level, from: `${date}T00:00:00Z`, until: `${date}T23:00:00Z` } });
+    const avalanche = { praded: reading(3), 'kasprowy-wierch': reading(1) };
+    const scored = picks(two, series, { now: NOW, days: 1, top: 3, problems: [], avalanche }).ranked.dog[date]!;
+    const praded = scored.find((s) => s.spotId === 'praded')!;
+    expect(praded.avalancheLevel).toBe(3);
+    expect(praded.excluded).toBe(true); // above the dog's limit
+    expect(praded.reasons.some((r) => /too high for the dog/.test(r))).toBe(true);
+    expect(scored.find((s) => s.spotId === 'kasprowy-wierch')!.avalancheLevel).toBe(1);
+    // Without a reading for the day: 'unknown', as before.
+    expect(day[date]!.find((s) => s.spotId === 'praded')!.avalancheLevel).toBe('unknown');
+  });
+
   it('reports a spot without data instead of skipping it silently', () => {
     const r = picks([...two, spots.find((s) => s.id === 'pilsko')!], series, { now: NOW, days: 1, top: 3, problems: [] });
     expect(r.problems).toContain('pilsko: no forecast data');

@@ -73,8 +73,12 @@ export function picksQuery(spots: Spot[], forecastDays = 3): ForecastQuery {
   };
 }
 
-/** Until avalanche bulletins are read (step 2): no bulletin stays null, an existing one is 'unknown'. */
-export const avalancheFor = (spot: Spot): AvalancheLevel => (spot.avalanche === null ? null : 'unknown');
+/**
+ * A spot's level on a date: no bulletin region stays null; with one, the bulletin's level (#185, `levels`
+ * from `avalancheTable`), or 'unknown' where none was read for that date. Never a guess.
+ */
+export const avalancheFor = (spot: Spot, date?: string, levels?: Record<string, AvalancheLevel>): AvalancheLevel =>
+  spot.avalanche === null ? null : ((date !== undefined ? levels?.[date] : undefined) ?? 'unknown');
 
 /**
  * Each model's snow water, mm: `snowfall_water_equivalent` where it has a value, otherwise its
@@ -269,7 +273,7 @@ export function withoutIgnoredDepths(series: SpotSeries, ground: Ground, s: Scor
  * #114) are applied first, so every part below counts one of the two per hour, and depths a model
  * can't be read for on this ground are left out (#119).
  */
-export function spotDays(spot: Spot, raw: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING): SpotDay[] {
+export function spotDays(spot: Spot, raw: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING, levels?: Record<string, AvalancheLevel>): SpotDay[] {
   // Snow water first (#46) and our rain/snow split (#122), so the stand-in decides per hour on the water
   // each model really has.
   const series = withoutIgnoredDepths(withStandIns(withOurSplit(withSnowWater(raw), s), s), spot.ground, s);
@@ -303,7 +307,7 @@ export function spotDays(spot: Spot, raw: SpotSeries, dates: string[], s: Scorin
       dogWindow: bestWindow(series, local, date, s.dog.windowHours, s),
       snowSpreadMm: snowSpreadMm(series, local, date, s),
       modelDepthsCm: modelDepthsCm(series, morning),
-      avalancheLevel: avalancheFor(spot),
+      avalancheLevel: avalancheFor(spot, date, levels),
     };
     return spot.exposure.map((side) => {
       const snowpack = packAt(side, morning);

@@ -1,0 +1,117 @@
+// Avalanche danger from the EAWS bulletins (#185, ADR 0004): CAAML v6 JSON, one file per feed and day.
+// Plain TypeScript, no I/O: the collector fetches, this reads. A level is never guessed: a bulletin
+// without a rating, an expired one or a missing one leaves the spot 'unknown'.
+
+import { localDate } from './labels.ts';
+import type { AvalancheLevel } from './scoring/index.ts';
+import { DEFAULT_SCORING, type ScoringSettings } from './scoring/settings.ts';
+import type { Spot } from './spots.ts';
+
+/** One danger rating: a level (null for "no rating", "no snow" and the like), its height band, its part of the day. */
+export interface Rating {
+  level: 1 | 2 | 3 | 4 | 5 | null;
+  /** Metres; null where the bulletin gives none or says "treeline", which has no height here. */
+  lowerM: number | null;
+  upperM: number | null;
+  /** The bulletin's band said "treeline": its height is unknown, so it counts for every spot. */
+  treeline: boolean;
+}
+
+/** One bulletin: the micro-regions it covers, when it's valid, its ratings. */
+export interface Bulletin {
+  regions: string[];
+  /** ISO times with a zone. */
+  from: string;
+  until: string;
+  ratings: Rating[];
+}
+
+/** A spot's level for one day, with the bulletin's validity (#186 checks it when served). */
+export interface AvalancheReading {
+  level: AvalancheLevel;
+  from: string;
+  until: string;
+}
+
+/** spot id → local date → the reading; a spot or day without a bulletin isn't there. */
+export type AvalancheTable = Record<string, Record<string, AvalancheReading>>;
+
+const LEVELS: Record<string, Rating['level']> = { low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 };
+
+/** The bulletin file of `feed` for a local date (ADR 0004). */
+export const bulletinUrl = (feed: string, date: string) => `https://static.avalanche.report/eaws_bulletins/${date}/${date}-${feed}.json`;
+
+/** The feeds the catalogue names, each once. */
+export const feedsOf = (spots: Spot[]) => [...new Set(spots.flatMap((s) => (s.avalanche ? [s.avalanche.feed] : [])))].sort();
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const metres = (v: unknown) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : typeof v === 'number' ? v : null);
+
+/**
+ * A feed's bulletins from its CAAML v6 JSON. Anything it can't read (no regions, no times) is left out;
+ * a rating it can't read is a rating without a level, so it can only ever make a spot 'unknown'.
+ */
+export function parseBulletins(json: unknown): Bulletin[] {
+  if (!isObject(json) || !Array.isArray(json.bulletins)) return [];
+  return json.bulletins.flatMap((b): Bulletin[] => {
+    if (!isObject(b) || !Array.isArray(b.regions) || !isObject(b.validTime)) return [];
+    const regions = b.regions.flatMap((r) => (isObject(r) && typeof r.regionID === 'string' ? [r.regionID] : []));
+    const { startTime, endTime } = b.validTime;
+    if (!regions.length || typeof startTime !== 'string' || typeof endTime !== 'string') return [];
+    const ratings = (Array.isArray(b.dangerRatings) ? b.dangerRatings : []).map((r): Rating => {
+      const e = isObject(r) && isObject(r.elevation) ? r.elevation : {};
+      return {
+        level: isObject(r) && typeof r.mainValue === 'string' ? (LEVELS[r.mainValue] ?? null) : null,
+        lowerM: metres(e.lowerBound),
+        upperM: metres(e.upperBound),
+        treeline: e.lowerBound === 'treeline' || e.upperBound === 'treeline',
+      };
+    });
+    return [{ regions, from: startTime, until: endTime, ratings }];
+  });
+}
+
+/** Does a rating's height band reach the spot, anywhere between its base and its top? */
+const reaches = (r: Rating, spot: Spot) =>
+  r.treeline || ((r.lowerM === null || r.lowerM <= spot.topElevationM) && (r.upperM === null || r.upperM >= spot.baseElevationM));
+
+/**
+ * A spot's reading for a local date from its feed's bulletins, or null when none covers it. A bulletin
+ * counts when it names the spot's region or a micro-region inside it ("AT-07" takes "AT-07-02-02"; #31 maps
+ * spots to micro-regions) and is valid at midday of that date. Of the ratings that reach the spot's heights,
+ * the highest level: the safe side (#185). None with a level: 'unknown', never a guess.
+ */
+export function readingFor(spot: Spot, bulletins: Bulletin[], date: string, s: ScoringSettings = DEFAULT_SCORING): AvalancheReading | null {
+  const region = spot.avalanche?.region;
+  if (!region) return null;
+  const midday = (() => {
+    // Midday in the daytime window, local; one hour either side of a clock change doesn't matter here.
+    for (let h = 0; h < 48; h++) {
+      const t = Date.parse(`${date}T00:00:00Z`) + h * 3_600_000;
+      if (localDate(t, s.daytime.timeZone) === date && new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: s.daytime.timeZone }).format(t) === '12') return t;
+    }
+    return Date.parse(`${date}T11:00:00Z`);
+  })();
+  const covering = bulletins.filter(
+    (b) => b.regions.some((r) => r === region || r.startsWith(`${region}-`)) && Date.parse(b.from) <= midday && midday < Date.parse(b.until),
+  );
+  if (!covering.length) return null;
+  const levels = covering.flatMap((b) => b.ratings.filter((r) => reaches(r, spot)).map((r) => r.level));
+  const known = levels.filter((l): l is NonNullable<Rating['level']> => l !== null);
+  // The validity of the bulletins used: the latest start and the earliest end, so none is shown past its own.
+  const from = covering.map((b) => b.from).sort((a, b) => Date.parse(b) - Date.parse(a))[0]!;
+  const until = covering.map((b) => b.until).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!;
+  return { level: known.length ? (Math.max(...known) as NonNullable<Rating['level']>) : 'unknown', from, until };
+}
+
+/** Every spot's readings for the dates, from all feeds' bulletins together. */
+export function avalancheTable(spots: Spot[], bulletins: Bulletin[], dates: string[], s: ScoringSettings = DEFAULT_SCORING): AvalancheTable {
+  const out: AvalancheTable = {};
+  for (const spot of spots) {
+    for (const date of dates) {
+      const r = readingFor(spot, bulletins, date, s);
+      if (r) (out[spot.id] ??= {})[date] = r;
+    }
+  }
+  return out;
+}

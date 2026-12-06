@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-27
+- Changed: 2026-12-06, read (#185): each collector run fetches today's and tomorrow's file of every feed the catalogue names. A bulletin counts for a day when it's valid at that day's midday: the services' validity differs (Austria 17:00 to 17:00, Slovakia midnight to midnight, the Polish Tatras 18:00 to 20:00, the Czech services about 09:00 to 09:00). A spot takes its region's bulletin, or the micro-regions inside it ("AT-07" takes every "AT-07-…" until #31 maps spots to micro-regions), and of the ratings that reach between its base and its top, the highest: the safe side. A bulletin without a rating ("no rating", "no snow"; the Czech ones on 6 Dec 2026, early season), a missing file and a failed fetch all leave the spot 'unknown': never a guessed level. The run carries each level with its bulletin's validity; checking it when served is #186. Upper Austria (`AT-04`, Dachstein) wasn't in the feed on 6 Dec 2026; the feed also has `PL` with Polish Karkonosze (`PL-01`), for #30
 
 ## Context
 Every pick must show the avalanche danger where a bulletin exists. Scraping each national service's website would break often.
