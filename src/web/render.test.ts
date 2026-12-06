@@ -73,11 +73,13 @@ describe('renderPage', () => {
 
   it('moves the tab underline and the dot pill with the swipe, and darkens the tab arrived at, with no script (#162)', () => {
     const page = renderPage(view(), NOW);
-    expect(page).toContain('@supports (animation-timeline: scroll()){');
+    expect(page).toContain('@supports (animation-timeline: scroll()) and (timeline-scope: none){');
     expect(page).toContain('.screens{scroll-timeline:--swipe x}');
     // Two screens: the underline moves one tab width, the pill one dot (8 px and an 8 px gap).
     expect(page).toContain('@keyframes line{from{transform:translateX(0)}to{transform:translateX(100%)}}');
     expect(page).toContain('@keyframes pill{from{transform:translateX(0)}to{transform:translateX(16px)}}');
+    expect(page).toContain('gap:8px;width:max-content');
+    expect(page).toContain('.dots span{width:8px;height:8px;');
     expect(page).toContain('@keyframes tab0{0%{color:var(--ink)}100%{color:var(--muted)}}');
     expect(page).toContain('@keyframes tab1{0%{color:var(--muted)}100%{color:var(--ink)}}');
     // The small brand: as you swipe away from Best, or as Best's big header scrolls under the bar.
@@ -85,9 +87,9 @@ describe('renderPage', () => {
     expect(page).toContain('.brand.fold{animation:show linear both;animation-timeline:--hero;');
   });
 
-  it('still says where you are without scroll-driven animations', () => {
+  it('still says where you are without scroll-driven animations, or without timeline-scope to reach the bars (#163 review)', () => {
     const page = renderPage(view(), NOW);
-    expect(page).toContain('@supports not (animation-timeline: scroll()){\n.tabs .line,.dots .pill{display:none}\n.where{display:block}');
+    expect(page).toContain('@supports not ((animation-timeline: scroll()) and (timeline-scope: none)){\n.tabs .line,.dots .pill{display:none}\n.where{display:block}');
     expect(screen(page, 'more')).toContain('<h2 class="where">More</h2>');
   });
 

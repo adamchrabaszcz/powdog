@@ -136,6 +136,10 @@ ${where('More')}<div class="card list">${openable('Data problems', v.problems.sl
 </div></section>`;
 }
 
+/** A dot in the bottom bar and the gap between two, in px: the pill moves one of each per screen. */
+const DOT = 8;
+const DOT_GAP = 8;
+
 const CSS = `
 :root{--bg:#f6f4ef;--card:#fff;--ink:#1f2329;--muted:#4a5058;--line:#e2ddd2;--accent:#a9875b;--snow:#2f6fb0;--snow-bg:#eef4fa;--low:#c0392b;--medium:#8a6500;--high:#2e7d4f;--dot:#c9c3b6;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#15181c;--card:#1f2329;--ink:#eef0f2;--muted:#c8ccd2;--line:#343a42;--accent:#dcc08f;--snow:#7fb8e8;--snow-bg:#1b2836;--low:#ff7b6b;--medium:#f0c05a;--high:#6fd09a;--dot:#4a5058}}
@@ -185,8 +189,8 @@ details ul{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;
 .about a{color:var(--snow)}
 .bottom{padding:8px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid var(--line)}
 .run{margin:0 0 10px;text-align:center;font-size:13px;color:var(--muted)}
-.dots{position:relative;display:flex;justify-content:center;gap:8px;width:max-content;margin:0 auto}
-.dots span{width:8px;height:8px;border-radius:4px;background:var(--dot)}
+.dots{position:relative;display:flex;justify-content:center;gap:${DOT_GAP}px;width:max-content;margin:0 auto}
+.dots span{width:${DOT}px;height:${DOT}px;border-radius:4px;background:var(--dot)}
 .dots .pill{position:absolute;left:-5px;top:0;width:18px;height:8px;border-radius:4px;background:var(--ink)}
 `;
 
@@ -201,28 +205,31 @@ const at = (i: number, n: number) => `${n > 1 ? Math.round((i / (n - 1)) * 1000)
  * way a phone's own apps fold a large title. Older browsers skip all of it: the underline and pill sit hidden, the small brand shows,
  * and each screen names itself.
  */
-function motionCss(n: number): string {
-  const tabColour = SCREENS.map((_, i) => {
+function motionCss(screens: readonly Screen[]): string {
+  const n = screens.length;
+  const tabColour = screens.map((_, i) => {
     const frames = [`${at(i, n)}{color:var(--ink)}`];
     if (i > 0) frames.unshift(`${at(i - 1, n)}{color:var(--muted)}`);
     if (i < n - 1) frames.push(`${at(i + 1, n)}{color:var(--muted)}`);
     return `@keyframes tab${i}{${frames.join('')}}.tabs .t${i}{animation:tab${i} linear both;animation-timeline:--swipe}`;
   }).join('\n');
+  // The bars sit outside .screens and .hero, so they need timeline-scope too (Chrome 116, one after 115).
+  const motion = '(animation-timeline: scroll()) and (timeline-scope: none)';
   return `
-@supports (animation-timeline: scroll()){
+@supports ${motion}{
 body.app{timeline-scope:--swipe,--hero}
 .screens{scroll-timeline:--swipe x}
 .hero{view-timeline:--hero block}
 .tabs .line{width:calc(100% / ${n});animation:line linear both;animation-timeline:--swipe}
 @keyframes line{from{transform:translateX(0)}to{transform:translateX(${(n - 1) * 100}%)}}
 .dots .pill{animation:pill linear both;animation-timeline:--swipe}
-@keyframes pill{from{transform:translateX(0)}to{transform:translateX(${(n - 1) * 16}px)}}
+@keyframes pill{from{transform:translateX(0)}to{transform:translateX(${(n - 1) * (DOT + DOT_GAP)}px)}}
 ${tabColour}
 .brand.swipe{animation:show linear both;animation-timeline:--swipe;animation-range:0% ${at(1, n)}}
 .brand.fold{animation:show linear both;animation-timeline:--hero;animation-range:exit 50% exit 100%}
 @keyframes show{from{opacity:0}to{opacity:1}}
 }
-@supports not (animation-timeline: scroll()){
+@supports not (${motion}){
 .tabs .line,.dots .pill{display:none}
 .where{display:block}
 .brand.fold{display:none}
@@ -252,7 +259,7 @@ export function renderPage(v: LatestView, now: number): string {
 <link rel="apple-touch-icon" href="${BRAND.touchIcon}">
 <link rel="manifest" href="${BRAND.manifest}">
 <title>powdog</title>
-<style>${CSS}${motionCss(SCREENS.length)}</style>
+<style>${CSS}${motionCss(SCREENS)}</style>
 </head>
 <body class="app">
 ${topBar()}
