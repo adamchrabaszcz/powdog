@@ -93,7 +93,9 @@ describe('worker', () => {
     const res = await call('GET', '/');
     expect(res).toMatchObject({ status: 200, cache: 'private, no-store' });
     expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
-    expect(res.headers.get('content-security-policy')).toMatch(/^default-src 'none'; style-src 'unsafe-inline';/);
+    // No script; images and the manifest only from its own address (the brand files, #156).
+    expect(res.headers.get('content-security-policy')).toMatch(/^default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self';/);
+    expect(res.headers.get('content-security-policy')).not.toContain('script-src');
     expect(res.text).toMatch(/^<!doctype html>/);
     expect(res.text).toContain('Run Sun 05:17 · 1 h ago');
   });

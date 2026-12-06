@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Mode, Score } from '../core/scoring/index.ts';
 import { type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
-import { renderNoRun, renderPage } from './render.ts';
+import { BRAND, renderNoRun, renderPage } from './render.ts';
 
 // The phone page (#150): made-up picks, the page read back as text.
 
@@ -42,12 +43,14 @@ const view = (over: Partial<LatestView> = {}): LatestView => ({
 const screen = (page: string, id: string) => page.slice(page.indexOf(`id="${id}"`)).split('</section>\n<section')[0]!;
 
 describe('renderPage', () => {
-  it('is one whole page with no script, the logo defined once and drawn where it shows', () => {
+  it('is one whole page with no script, linking the brand files instead of carrying a copy (#156)', () => {
     const page = renderPage(view(), NOW);
     expect(page).toMatch(/^<!doctype html>/);
     expect(page).not.toContain('<script');
-    expect(page.match(/id="logo"/g)).toHaveLength(1);
-    expect(page.match(/<use href="#logo"\/>/g)).toHaveLength(3); // Best's header; More's header and About line
+    expect(page).not.toContain('<svg viewBox="0 0 100 100" role="img"'); // the logo stays in docs/brand/ only
+    expect(page.match(/<img class="logo" src="\/brand\/logo-colour.svg"/g)).toHaveLength(3); // Best's header; More's header and About line
+    expect(page).toContain('<link rel="apple-touch-icon" href="/brand/app-icon-180.png">');
+    expect(page).toContain('<link rel="manifest" href="/brand/manifest.webmanifest">');
     expect(page).toContain('-apple-system,system-ui,Roboto'); // the phone's own font, nothing to download
   });
 
@@ -116,6 +119,27 @@ describe('renderPage', () => {
     const empty = screen(renderPage(view(), NOW), 'more');
     expect(empty).toContain('No data problems');
     expect(empty).toContain('Every model covers every spot');
+  });
+});
+
+describe('the brand files the page links (#156)', () => {
+  // Served from docs/ (wrangler.jsonc "assets"), so /brand/x is docs/brand/x. Read as the menu bar's tests
+  // read files: base64, the one form the project's Node types allow; a missing file throws.
+  const read = (path: string) => {
+    const base64 = readFileSync(new URL(`../../docs${path}`, import.meta.url)).toString('base64');
+    return new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
+  };
+
+  it('all exist, and so do the icons the manifest names', () => {
+    for (const path of Object.values(BRAND)) expect(read(path).length).toBeGreaterThan(0);
+    const manifest = JSON.parse(read(BRAND.manifest)) as { start_url: string; display: string; icons: { src: string; sizes: string }[] };
+    expect(manifest).toMatchObject({ start_url: '/', display: 'standalone' });
+    expect(manifest.icons.map((i) => i.sizes)).toEqual(['192x192', '512x512']);
+    for (const icon of manifest.icons) expect(read(icon.src).length).toBeGreaterThan(0);
+  });
+
+  it('are the only files served: docs/.assetsignore lets through docs/brand/ alone', () => {
+    expect(read('/.assetsignore').split('\n').filter((l) => l && !l.startsWith('#'))).toEqual(['*', '!brand/', '!brand/**']);
   });
 });
 

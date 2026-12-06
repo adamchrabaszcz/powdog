@@ -40,8 +40,9 @@ const reply = (status: number, body: unknown) =>
   });
 
 /**
- * The phone page (#150): personal like the JSON, so never cached. The page has no script and loads
- * nothing: the policy lets in its own inline styles only, and no one may frame it.
+ * The phone page (#150): personal like the JSON, so never cached. The page has no script: the policy
+ * lets in its own inline styles, and images and the manifest from its own address only (the brand files,
+ * #156); no one may frame it.
  */
 const page = (status: number, html: string) =>
   new Response(html, {
@@ -49,7 +50,7 @@ const page = (status: number, html: string) =>
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'private, no-store',
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
     },
