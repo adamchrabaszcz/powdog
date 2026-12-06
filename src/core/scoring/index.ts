@@ -47,6 +47,13 @@ export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SC
   };
 }
 
+/**
+ * Whether reason `i` is a safety note (the avalanche line), so an out-of-date run marks it not current
+ * (ADR 0012). The notes come right after the failed rules, as scoring orders `reasons`; the one rule for
+ * every surface that shows reasons (#165 review).
+ */
+export const isSafetyNote = (s: Pick<Score, 'failedRules' | 'notes'>, i: number) => i >= s.failedRules && i < s.failedRules + s.notes;
+
 /** The ranking order: excluded spots last, then highest score first. The personal step re-ranks with it too. */
 export const byRank = (a: Score, b: Score) => Number(a.excluded) - Number(b.excluded) || b.score - a.score;
 

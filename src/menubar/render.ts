@@ -9,7 +9,7 @@ import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
 import { snowfallAfter, snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
 import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
 import { type Best, bestPick } from '../core/precedence.ts';
-import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
+import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
 
 const ZONE = DEFAULT_SCORING.daytime.timeZone;
@@ -75,13 +75,12 @@ const weekday = (date: string) => dayLabel(date).split(' ')[0]!;
 
 /**
  * A score's reasons at `depth`, the avalanche line first as scoring put it; when the run is out of date,
- * the safety notes say so and when they're from (ADR 0012: kept, marked not current). Then the
- * confidence in words, and why when it isn't high.
+ * the safety notes say so and when they're from (`isSafetyNote`; ADR 0012: kept, marked not current).
+ * Then the confidence in words, and why when it isn't high.
  */
 function reasonLines(s: Score, stale: string | null, depth: number): string[] {
-  const notesFrom = s.excluded ? s.failedRules : 0;
   const reasons = s.reasons.map((r, i) =>
-    stale && i >= notesFrom && i < notesFrom + s.notes ? `${sub(depth)}${clean(r)} (not current, ${stale}) | color=${DETAIL}` : `${sub(depth)}${clean(r)}`,
+    stale && isSafetyNote(s, i) ? `${sub(depth)}${clean(r)} (not current, ${stale}) | color=${DETAIL}` : `${sub(depth)}${clean(r)}`,
   );
   const why = s.confidenceWhy ? `: ${clean(s.confidenceWhy)}` : '';
   return [...reasons, `${sub(depth)}confidence ${s.confidence}${why} | color=${DETAIL}`];
