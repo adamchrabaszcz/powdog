@@ -13,12 +13,12 @@
       "lifts": true,
       "pisteKm": 12,
       "liftCount": 8,
-      "avalanche": null,
+      "avalanche": { "feed": "PL", "region": "PL-01" },
       "dogs": "leash",
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams", "pisteKm", "liftCount"]
+      "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "sniezka-lomniczka",
@@ -30,12 +30,12 @@
       "topElevationM": 1603,
       "baseElevationM": 900,
       "lifts": false,
-      "avalanche": null,
+      "avalanche": { "feed": "PL", "region": "PL-01" },
       "dogs": "leash",
       "ground": "rocky",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams"]
+      "verify": ["dogs", "webcams"]
     },
     {
       "id": "spindleruv-mlyn",
