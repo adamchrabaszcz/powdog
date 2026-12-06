@@ -4,8 +4,8 @@
 // Screens side by side, swiped left and right (CSS scroll snap), in a fixed order: the menu bar's, so a
 // screen is always the same number of swipes away. One frame around them, as in an app (#162): the top
 // bar with the tabs and the bottom bar with the dots stay, only the content slides and scrolls, and the
-// markers follow the finger through scroll-driven animations, so still no script. Now Best, Snow and More;
-// one screen per mode follows.
+// markers follow the finger through scroll-driven animations, so still no script. Best, Snow, a screen per
+// mode, More.
 
 import { coverageLines } from '../core/coverage.ts';
 import { MODE_TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
@@ -26,9 +26,12 @@ interface Screen {
   id: string;
   label: string;
 }
+/** A mode's tab (#155): short, so seven tabs fit a phone; its screen has the full title. */
+const MODE_TAB: Record<Mode, string> = { lift: 'Lift', splitboard: 'Split', dog: 'Dog', piste: 'Piste' };
 const SCREENS: Screen[] = [
   { id: 'best', label: 'Best' },
   { id: 'snow', label: 'Snow' },
+  ...MODES.map((m) => ({ id: m, label: MODE_TAB[m] })),
   { id: 'more', label: 'More' },
 ];
 
@@ -55,10 +58,12 @@ const brand = (copy: 'swipe' | 'fold') =>
 
 /**
  * The fixed top bar (#162): the small brand and one tab per screen, its underline following the swipe.
- * The tabs jump straight to a screen.
+ * The tabs jump straight to a screen; the best pick's mode has a dot (#155), "best" for screen readers.
  */
-function topBar(): string {
-  const links = SCREENS.map((s, i) => `<a href="#${s.id}" class="t${i}">${s.label}</a>`).join('');
+function topBar(winner: Mode | null): string {
+  const links = SCREENS.map((s, i) =>
+    s.id === winner ? `<a href="#${s.id}" class="t${i} win">${s.label}<span class="sr"> (best)</span></a>` : `<a href="#${s.id}" class="t${i}">${s.label}</a>`,
+  ).join('');
   return `<header class="top"><div class="brands">${brand('swipe')}${brand('fold')}</div><nav class="tabs" aria-label="Screens">${links}<span class="line" aria-hidden="true"></span></nav></header>`;
 }
 
@@ -224,6 +229,63 @@ ${cards}
 </div></section>`;
 }
 
+/**
+ * A score's reasons as scoring put them, the avalanche line first; on an out-of-date run the safety notes
+ * say they aren't current, and from which run, as in the menu bar (ADR 0012). Then why confidence isn't high.
+ */
+function reasonList(s: Score, stale: string | null, from = 0): string {
+  const notesFrom = s.excluded ? s.failedRules : 0;
+  const items = s.reasons
+    .map((r, i) => (stale && i >= notesFrom && i < notesFrom + s.notes ? `<li>${esc(r)} <span class="muted">(not current, ${esc(stale)})</span></li>` : `<li>${esc(r)}</li>`))
+    .slice(from);
+  if (s.confidenceWhy) items.push(`<li class="muted">${s.confidence} confidence: ${esc(s.confidenceWhy)}</li>`);
+  return items.length ? `<ul class="reasons">${items.join('')}</ul>` : '';
+}
+
+/** One of the day's other spots: name, score and how sure; it opens on its reasons. */
+const otherSpot = (s: Score, v: LatestView, stale: string | null) =>
+  `<details class="row"><summary>${esc(v.spotNames[s.spotId] ?? s.spotId)} <span class="muted">${s.score} · <span class="conf ${s.confidence}">${s.confidence}</span></span></summary>${reasonList(s, stale)}</details>`;
+
+/** A near miss: the score it would have had and the rules that put it out, the rest of its reasons inside. */
+function nearMiss(s: Score, v: LatestView, stale: string | null): string {
+  const would = s.scoreIfAllowed === null ? '' : ` (${s.scoreIfAllowed})`;
+  const why = s.reasons.slice(0, s.failedRules).map(esc).join(' · ');
+  return `<details class="row"><summary>${esc(v.spotNames[s.spotId] ?? s.spotId)}${would} <span class="muted">out: ${why}</span></summary>${reasonList(s, stale, s.failedRules)}</details>`;
+}
+
+/**
+ * A mode's day as a card (#155): the day's lead spot, score and how sure, "Best" when it's the best pick
+ * of all; it opens in place on the reasons, the day's other spots and the near misses, as the menu bar's
+ * submenus do. Only spans in the summary.
+ */
+function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, stale: string | null): string {
+  const lead = day.picks.find((s) => s.spotId === day.best) ?? day.picks[0];
+  const others = day.picks.filter((s) => s !== lead);
+  const isBest = !!lead && best !== null && best.mode === mode && best.date === day.date && best.score.spotId === lead.spotId;
+  const when = `${esc(dayLabel(day.date))}${isBest ? ' <b class="chip">Best</b>' : ''}`;
+  const head = lead
+    ? `<span class="kicker"><span>${when}</span><span class="conf ${lead.confidence}">${lead.confidence} confidence</span></span><span class="headline"><b class="spot">${esc(v.spotNames[lead.spotId] ?? lead.spotId)}</b><span class="score">${lead.score}</span></span>`
+    : `<span class="kicker"><span>${when}</span></span><span class="nothing muted">Nothing worth going for</span>`;
+  const body = [
+    lead ? reasonList(lead, stale) : '',
+    others.length ? `<div class="sub"><h3>Other spots</h3>${others.map((s) => otherSpot(s, v, stale)).join('')}</div>` : '',
+    day.nearMisses.length ? `<div class="sub"><h3>Near misses</h3>${day.nearMisses.map((s) => nearMiss(s, v, stale)).join('')}</div>` : '',
+  ].join('');
+  if (!body) return `<div class="card day">${head}</div>`;
+  return `<details class="card day"><summary>${head}</summary>${body}</details>`;
+}
+
+/** A mode's screen (#155): its full title, then a card per day from today. */
+function modeScreen(mode: Mode, days: DayPicks[], best: Best | null, v: LatestView): string {
+  const stale = v.outOfDate ? `run of ${timeLabel(Date.parse(v.runAt), ZONE)}` : null;
+  const warn = v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old. No pick is the best, and the safety notes aren’t current.</p>` : '';
+  const cards = days.length ? days.map((d) => dayCard(d, mode, best, v, stale)).join('\n') : '<p class="card muted">Nothing worth going for.</p>';
+  return `<section class="screen" id="${mode}" aria-label="${MODE_TITLE[mode]}"><div class="content">
+<h2 class="title">${MODE_TITLE[mode]}</h2>${warn}
+${cards}
+</div></section>`;
+}
+
 function bestScreen(v: LatestView, best: Best | null): string {
   const notes = [
     v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old. No pick is the best.</p>` : '',
@@ -311,6 +373,25 @@ h1{margin:0;font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.01em
 .axis i{height:auto;background:none;font-style:normal}
 .axis b{display:block;font-weight:400}
 .note{font-size:13px}
+.tabs a.win::after{content:'';display:inline-block;width:6px;height:6px;margin-left:3px;border-radius:3px;background:var(--accent);vertical-align:middle}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.title{margin:0;font-size:20px}
+.day{padding:16px 18px}
+.day summary{list-style:none;font-weight:400}
+.day summary::-webkit-details-marker{display:none}
+.day .headline{margin-top:6px}
+.day .spot{font-size:22px;font-weight:800;line-height:1.15}
+.day .score{font-size:36px}
+.day[open] .headline{padding-bottom:4px}
+.nothing{display:block;margin-top:6px}
+.chip{margin-left:4px;padding:1px 6px;border-radius:6px;background:var(--accent);color:var(--card);font-size:11px;letter-spacing:.05em}
+.day .reasons{margin-top:12px;font-size:14px}
+.sub{margin-top:14px}
+.sub h3{margin:0 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.sub .row{padding:10px 0;min-height:0}
+.sub .row:first-of-type{border-top:0}
+.sub summary{font-weight:600}
+.sub .reasons{margin-top:8px}
 .snow h2{margin:0 0 6px;font-size:16px}
 .flake{color:var(--snow);flex:none}
 .snow ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:14px}
@@ -399,10 +480,11 @@ export function renderPage(v: LatestView, now: number): string {
 <style>${CSS}${motionCss(SCREENS)}</style>
 </head>
 <body class="app">
-${topBar()}
+${topBar(best?.mode ?? null)}
 <div class="screens">
 ${bestScreen(v, best)}
 ${snowScreen(v, today)}
+${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v)).join('\n')}
 ${moreScreen(v)}
 </div>
 ${bottomBar(v)}

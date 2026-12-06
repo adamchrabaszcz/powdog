@@ -59,12 +59,14 @@ describe('renderPage', () => {
     expect(page).toMatch(/<body class="app">\s*<header class="top">[^]*<div class="screens">[^]*<\/div>\s*<footer class="bottom">[^]*<\/body>/);
     expect(page.match(/<nav class="tabs"/g)).toHaveLength(1);
     expect(page.match(/class="dots"/g)).toHaveLength(1);
+    // The menu bar's order; short mode tabs so seven fit a phone (#155), the best pick's mode marked.
     expect(page).toContain(
-      '<a href="#best" class="t0">Best</a><a href="#snow" class="t1">Snow</a><a href="#more" class="t2">More</a><span class="line" aria-hidden="true"></span>',
+      '<a href="#best" class="t0">Best</a><a href="#snow" class="t1">Snow</a><a href="#lift" class="t2">Lift</a><a href="#splitboard" class="t3">Split</a>' +
+        '<a href="#dog" class="t4 win">Dog<span class="sr"> (best)</span></a><a href="#piste" class="t5">Piste</a><a href="#more" class="t6">More</a><span class="line" aria-hidden="true"></span>',
     );
-    expect(page.indexOf('id="best"')).toBeLessThan(page.indexOf('id="snow"'));
-    expect(page.indexOf('id="snow"')).toBeLessThan(page.indexOf('id="more"'));
-    expect(page.match(/<div class="dots" aria-hidden="true">(<span><\/span>)+/)![0].match(/<span>/g)).toHaveLength(3);
+    const order = ['best', 'snow', 'lift', 'splitboard', 'dog', 'piste', 'more'].map((id) => page.indexOf(`<section class="screen" id="${id}"`));
+    expect(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!))).toBe(true);
+    expect(page.match(/<div class="dots" aria-hidden="true">(<span><\/span>)+/)![0].match(/<span>/g)).toHaveLength(7);
     expect(page).toContain('<p class="run">Run Mon 11:17 · 1.7 h ago</p>');
   });
 
@@ -79,15 +81,15 @@ describe('renderPage', () => {
     const page = renderPage(view(), NOW);
     expect(page).toContain('@supports (animation-timeline: scroll()) and (timeline-scope: none){');
     expect(page).toContain('.screens{scroll-timeline:--swipe x}');
-    // Three screens: the underline moves two tab widths, the pill two dots (8 px and an 8 px gap each).
-    expect(page).toContain('@keyframes line{from{transform:translateX(0)}to{transform:translateX(200%)}}');
-    expect(page).toContain('@keyframes pill{from{transform:translateX(0)}to{transform:translateX(32px)}}');
+    // Seven screens: the underline moves six tab widths, the pill six dots (8 px and an 8 px gap each).
+    expect(page).toContain('@keyframes line{from{transform:translateX(0)}to{transform:translateX(600%)}}');
+    expect(page).toContain('@keyframes pill{from{transform:translateX(0)}to{transform:translateX(96px)}}');
     expect(page).toContain('gap:8px;width:max-content');
     expect(page).toContain('.dots span{width:8px;height:8px;border-radius:4px;');
     expect(page).toContain('.dots .pill{position:absolute;left:-5px;top:0;width:18px;height:8px;border-radius:4px;'); // centred over its dot
-    expect(page).toContain('@keyframes tab0{0%{color:var(--ink)}50%{color:var(--muted)}}');
-    expect(page).toContain('@keyframes tab1{0%{color:var(--muted)}50%{color:var(--ink)}100%{color:var(--muted)}}');
-    expect(page).toContain('@keyframes tab2{50%{color:var(--muted)}100%{color:var(--ink)}}');
+    expect(page).toContain('@keyframes tab0{0%{color:var(--ink)}16.7%{color:var(--muted)}}');
+    expect(page).toContain('@keyframes tab3{33.3%{color:var(--muted)}50%{color:var(--ink)}66.7%{color:var(--muted)}}');
+    expect(page).toContain('@keyframes tab6{83.3%{color:var(--muted)}100%{color:var(--ink)}}');
     // The small brand: as you swipe away from Best, or as Best's big header scrolls under the bar.
     expect(page).toContain('.brand.swipe{animation:show linear both;animation-timeline:--swipe;');
     expect(page).toContain('.brand.fold{animation:show linear both;animation-timeline:--hero;');
@@ -229,6 +231,61 @@ describe('renderPage', () => {
       const none = screen(renderPage(view(), NOW), 'snow');
       expect(none).toContain('No big snowfall in the forecast.</p>');
       expect(none).toContain('Plan ahead isn’t available now');
+    });
+  });
+
+  describe('a screen per mode (#155)', () => {
+    const out = score('snieznik', 0, 'lift', {
+      excluded: true,
+      scoreIfAllowed: 74,
+      failedRules: 1,
+      notes: 1,
+      reasons: ['avalanche level 3: <too> risky', 'avalanche level 3 (considerable): check the bulletin', 'deep fresh snow'],
+    });
+    const lift = () => [
+      { date: '2026-11-30', picks: [score('praded', 82, 'lift'), score('czarna', 61, 'lift', { confidence: 'medium' })], nearMisses: [out], best: 'praded' },
+      day('2026-12-01', []),
+    ];
+    const modeView = (over: Partial<LatestView> = {}) => view({ modes: { ...view().modes, lift: lift() }, ...over });
+
+    it('has its full title, then a card per day: where, the score and how sure, “Best” on the best pick of all', () => {
+      const liftScreen = screen(renderPage(modeView(), NOW), 'lift');
+      expect(liftScreen).toContain('id="lift" aria-label="Lift powder"><div class="content">\n<h2 class="title">Lift powder</h2>');
+      expect(liftScreen).toContain(
+        '<summary><span class="kicker"><span>Mon 30 Nov <b class="chip">Best</b></span><span class="conf high">high confidence</span></span><span class="headline"><b class="spot">Praděd</b><span class="score">82</span></span></summary>',
+      );
+      // A day with nothing to open is a plain card.
+      expect(liftScreen).toContain('<div class="card day"><span class="kicker"><span>Tue 1 Dec</span></span><span class="nothing muted">Nothing worth going for</span></div>');
+      expect(screen(renderPage(modeView(), NOW), 'dog')).not.toContain('chip');
+      // The best pick's tab is marked, here Lift.
+      expect(renderPage(modeView(), NOW)).toContain('<a href="#lift" class="t2 win">Lift<span class="sr"> (best)</span></a>');
+    });
+
+    it('opens a day in place: the reasons, the day’s other spots, the near misses with why they’re out', () => {
+      const liftScreen = screen(renderPage(modeView(), NOW), 'lift');
+      expect(liftScreen).toContain('</summary><ul class="reasons"><li>avalanche level not available: check the bulletin before going</li><li>sunny &lt;and&gt; calm</li></ul>');
+      expect(liftScreen).toContain('<div class="sub"><h3>Other spots</h3><details class="row"><summary>Czarna Góra <span class="muted">61 · <span class="conf medium">medium</span></span></summary>');
+      expect(liftScreen).toContain(
+        '<div class="sub"><h3>Near misses</h3><details class="row"><summary>Śnieżnik (74) <span class="muted">out: avalanche level 3: &lt;too&gt; risky</span></summary>' +
+          '<ul class="reasons"><li>avalanche level 3 (considerable): check the bulletin</li><li>deep fresh snow</li></ul></details>',
+      );
+      // Only spans in a day's summary, as everything inside a <summary> must be.
+      for (const summary of liftScreen.match(/<details class="card day"><summary>.*?<\/summary>/g)!) expect(summary).not.toMatch(/<(ul|li|div|p|h\d)[ >]/);
+    });
+
+    it('marks an out-of-date run as the menu bar does: a warning, no “Best”, the safety notes not current', () => {
+      const old = renderPage(modeView({ outOfDate: true, ageHours: 9.2 }), NOW);
+      const liftScreen = screen(old, 'lift');
+      expect(liftScreen).toContain(`<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old.`);
+      expect(liftScreen).not.toContain('chip');
+      expect(old).not.toContain('class="t2 win"');
+      expect(liftScreen).toContain('<li>avalanche level not available: check the bulletin before going <span class="muted">(not current, run of Mon 11:17)</span></li><li>sunny &lt;and&gt; calm</li>');
+      // A near miss's note comes after its failed rule.
+      expect(liftScreen).toContain('<li>avalanche level 3 (considerable): check the bulletin <span class="muted">(not current, run of Mon 11:17)</span></li><li>deep fresh snow</li>');
+    });
+
+    it('says so when a mode has no days left', () => {
+      expect(screen(renderPage(view({ modes: { ...view().modes, piste: [] } }), NOW), 'piste')).toContain('<p class="card muted">Nothing worth going for.</p>');
     });
   });
 
