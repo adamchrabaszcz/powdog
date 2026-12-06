@@ -280,7 +280,7 @@ describe('renderPage', () => {
       expect(liftScreen).not.toContain('chip');
       expect(old).not.toContain('class="t2 win"');
       expect(liftScreen).toContain('<li>avalanche level not available: check the bulletin before going <span class="muted">(not current, run of Mon 11:17)</span></li><li>sunny &lt;and&gt; calm</li>');
-      // A near miss's note comes after its failed rule.
+      // A near miss's note comes after its failed rule (`isSafetyNote`, shared with the menu bar).
       expect(liftScreen).toContain('<li>avalanche level 3 (considerable): check the bulletin <span class="muted">(not current, run of Mon 11:17)</span></li><li>deep fresh snow</li>');
     });
 

@@ -12,7 +12,7 @@ import { MODE_TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/l
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
 import type { SnowWindow } from '../core/plan-ahead.ts';
 import { type Best, bestPick } from '../core/precedence.ts';
-import { DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
+import { DEFAULT_SCORING, MODES, type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { type Snowfall, snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
 
@@ -229,15 +229,16 @@ ${cards}
 </div></section>`;
 }
 
+/** A reason, marked not current when the run is out of date and it's a safety note (`isSafetyNote`, ADR 0012). */
+const reasonText = (s: Score, i: number, stale: string | null) =>
+  stale && isSafetyNote(s, i) ? `${esc(s.reasons[i]!)} <span class="muted">(not current, ${esc(stale)})</span>` : esc(s.reasons[i]!);
+
 /**
- * A score's reasons as scoring put them, the avalanche line first; on an out-of-date run the safety notes
- * say they aren't current, and from which run, as in the menu bar (ADR 0012). Then why confidence isn't high.
+ * A score's reasons as scoring put them, the avalanche line first, marked as the menu bar marks them on an
+ * out-of-date run. Then why confidence isn't high.
  */
 function reasonList(s: Score, stale: string | null, from = 0): string {
-  const notesFrom = s.excluded ? s.failedRules : 0;
-  const items = s.reasons
-    .map((r, i) => (stale && i >= notesFrom && i < notesFrom + s.notes ? `<li>${esc(r)} <span class="muted">(not current, ${esc(stale)})</span></li>` : `<li>${esc(r)}</li>`))
-    .slice(from);
+  const items = s.reasons.map((_, i) => `<li>${reasonText(s, i, stale)}</li>`).slice(from);
   if (s.confidenceWhy) items.push(`<li class="muted">${s.confidence} confidence: ${esc(s.confidenceWhy)}</li>`);
   return items.length ? `<ul class="reasons">${items.join('')}</ul>` : '';
 }
@@ -249,7 +250,7 @@ const otherSpot = (s: Score, v: LatestView, stale: string | null) =>
 /** A near miss: the score it would have had and the rules that put it out, the rest of its reasons inside. */
 function nearMiss(s: Score, v: LatestView, stale: string | null): string {
   const would = s.scoreIfAllowed === null ? '' : ` (${s.scoreIfAllowed})`;
-  const why = s.reasons.slice(0, s.failedRules).map(esc).join(' · ');
+  const why = s.reasons.slice(0, s.failedRules).map((_, i) => reasonText(s, i, stale)).join(' · ');
   return `<details class="row"><summary>${esc(v.spotNames[s.spotId] ?? s.spotId)}${would} <span class="muted">out: ${why}</span></summary>${reasonList(s, stale, s.failedRules)}</details>`;
 }
 

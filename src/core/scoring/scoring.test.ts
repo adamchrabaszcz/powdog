@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { Ground } from '../spots.ts';
-import { type SpotDay, rank, scoreDay, withOverrides } from './index.ts';
+import { type SpotDay, isSafetyNote, rank, scoreDay, withOverrides } from './index.ts';
 import { exclude, note, result, tally } from './parts.ts';
 
 // Fixed days, one rule at a time (AGENTS.md: scoring changes come with a ranking test).
@@ -250,6 +250,15 @@ describe('avalanche information is never dropped', () => {
       expect(s.avalancheLevel).toBeNull();
       expect(s.reasons.join(' | ')).toMatch(/no avalanche bulletin here/);
     }
+  });
+
+  it('says which reasons are the safety notes, after the failed rules, for every surface to mark (#165 review)', () => {
+    const notes = (s: ReturnType<typeof scoreDay>) => s.reasons.filter((_, i) => isSafetyNote(s, i));
+    expect(notes(scoreDay(day('a', { snowpack: powder, avalancheLevel: 2 }), 'lift'))).toEqual(['avalanche danger 2']);
+    expect(notes(scoreDay(day('a', { spot: { lifts: false }, avalancheLevel: 3 }), 'lift'))).toEqual(['avalanche danger 3']);
+    const twoRules = scoreDay(day('a', { spot: { dogs: 'banned' }, daytime: { cloudMeanPct: 70 } as SpotDay['daytime'], avalancheLevel: 2 }), 'dog');
+    expect(twoRules.failedRules).toBe(2);
+    expect(notes(twoRules)).toEqual(['avalanche danger 2']);
   });
 });
 
