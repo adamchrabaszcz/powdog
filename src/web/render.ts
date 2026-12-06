@@ -79,7 +79,7 @@ export function renderPage(v: LatestView, now: number): string {
 <body class="app">
 ${topBar(best?.mode ?? null)}
 <div class="screens">
-${bestScreen(v, best)}
+${bestScreen(v, best, days, today)}
 ${snowScreen(v, today)}
 ${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v)).join('\n')}
 ${moreScreen(v)}
