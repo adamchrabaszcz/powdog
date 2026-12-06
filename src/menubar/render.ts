@@ -44,7 +44,7 @@ export const OPENS_SUBMENU = 'refresh=true';
  * Details and status lines, light and dark menus (#148): secondary, still readable. macOS `gray` sat too
  * close to the dark menu's background.
  */
-const DETAIL = '#4a4a4a,#c8c8c8';
+const DETAIL = '#333333,#c8c8c8';
 
 /** The best pick's line: bold, with an arrow at the end, so the days stay aligned on the left. */
 const BEST = { mark: ' ◀', font: 'Menlo-Bold' };
