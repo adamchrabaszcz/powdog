@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EnsembleSeries } from './open-meteo.ts';
 import { planAheadLines } from './picks/report.ts';
-import { planAheadAlerts, snowByRunAndDay, snowWindows } from './plan-ahead.ts';
+import { planAheadAlerts, snowByRunAndDay, snowDays, snowWindows } from './plan-ahead.ts';
 
 // Plan ahead (#6, #142): made-up ensemble runs, 51 of them, the chance counted per range.
 
@@ -60,6 +60,32 @@ describe('snowByRunAndDay', () => {
     const ends = ensemble('praded', [], 51);
     ends.members.precipitation![7]![HOURS - 30] = null;
     expect(snowByRunAndDay(ends)['2026-12-18']).toBeUndefined();
+  });
+});
+
+describe('snowDays: every spot’s snow per day, for the phone page’s strip (#178)', () => {
+  it('gives each day from day 4 its median, the snowier runs’ cm and the chance of a day’s worth', () => {
+    // 33 of 51 runs snow 30 cm on Sat 12 (1 mm an hour at −6 °C); 20 of 51 on Sun 13.
+    const days = snowDays([ensemble('praded', ['2026-12-12'], 33), ensemble('szrenica', ['2026-12-13'], 20)], NOW);
+    expect(days.praded!['2026-12-12']).toEqual({ cm: 30, hi: 30, chancePct: 65 });
+    expect(days.szrenica!['2026-12-13']).toEqual({ cm: 0, hi: 30, chancePct: 39 }); // most runs dry, the snowier ones 30
+    expect(days.praded!['2026-12-11']).toEqual({ cm: 0, hi: 0, chancePct: 0 });
+  });
+
+  it('starts at day 4 and leaves out a day the ensemble doesn’t fully cover', () => {
+    const dates = Object.keys(snowDays([ensemble('praded', ['2026-12-12'], 51)], NOW).praded!);
+    expect(dates[0]).toBe('2026-12-08'); // Sat 5 is day 1
+    expect(dates.at(-1)).toBe('2026-12-19'); // the fixture's last whole local day
+    // A day missing an hour is left out.
+    const gap = ensemble('praded', ['2026-12-12'], 51);
+    gap.members.precipitation![0]![200] = null as unknown as number;
+    expect(Object.keys(snowDays([gap], NOW).praded!)).not.toContain(dateOf(200));
+  });
+
+  it('counts a day’s worth from planAhead.dayMinCm', () => {
+    // 0.3 mm an hour at −6 °C: 9 cm a day, just under the 10 cm bar.
+    expect(snowDays([ensemble('praded', ['2026-12-12'], 51, 0.3)], NOW).praded!['2026-12-12']!.chancePct).toBe(0);
+    expect(snowDays([ensemble('praded', ['2026-12-12'], 51, 0.4)], NOW).praded!['2026-12-12']!.chancePct).toBe(100);
   });
 });
 

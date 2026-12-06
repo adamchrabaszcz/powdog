@@ -83,7 +83,7 @@ function snowTeaser(v: LatestView, today: string): string {
   if (!ranges.length) return '';
   const read = daysRead(v, today);
   // Each range: its name and its strip, the figures on their bars (design round 4), the same as words for screen readers.
-  const rows = ranges.map((r) => `<span class="trange"><b class="rname">${esc(r.range)}</b>${rangeWords(r)}${strip(r, today, read)}</span>`);
+  const rows = ranges.map((r) => `<span class="trange"><b class="rname">${esc(r.range)}</b>${rangeWords(r, v, today, read)}${strip(r, today, read, v)}</span>`);
   // No aria-label: on a link it would replace the name, and screen readers would skip the lines (#164 review).
   return `<a class="card snow" href="#snow"><span class="snow-head">${icon('fresh', 18)}<h2>Snow coming</h2><span class="go" aria-hidden="true">›</span></span>${dayAxis(today)}${rows.join('')}</a>`;
 }

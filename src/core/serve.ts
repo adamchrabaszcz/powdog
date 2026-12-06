@@ -58,6 +58,12 @@ export interface LatestView {
   facts?: DayFactsTable;
   /** The user's drive per spot in `facts`, hours (#176); absent without a home base. Personal, as the view is. */
   driveHours?: Record<string, number>;
+  /**
+   * The forecast's new snow per day (#178), for the phone page's strip: the spots of `snow` and of plan
+   * ahead's windows, from today; the cm the snowfall heads-up counts and the models' low and high. None
+   * from an out-of-date run, as `snow`. Absent from a Worker before it.
+   */
+  forecastDays?: Record<string, Record<string, { cm: number; lo: number | null; hi: number | null }>>;
 }
 
 /** Plan ahead while it's young enough to plan with; null when there's none or it's too old. */
@@ -65,6 +71,16 @@ function freshPlanAhead(p: PlanAhead | undefined, now: number, s: ScoringSetting
   if (!p || now - Date.parse(p.at) > s.planAhead.maxAgeHours * 3_600_000) return null;
   const today = localDate(now, s.daytime.timeZone);
   return { ...p, windows: p.windows.filter((w) => w.until >= today) };
+}
+
+/** A table spot → date → value kept to the spots named and the dates from `from`. */
+function kept<T>(table: Record<string, Record<string, T>> | undefined, named: Set<string>, from: string): Record<string, Record<string, T>> {
+  const out: Record<string, Record<string, T>> = {};
+  for (const id of named) {
+    const byDate = Object.entries(table?.[id] ?? {}).filter(([date]) => date >= from);
+    if (byDate.length) out[id] = Object.fromEntries(byDate);
+  }
+  return out;
 }
 
 export function latestView(
@@ -90,6 +106,29 @@ export function latestView(
   // The facts and the drive of the spots this view names (#176): what a card can draw, nothing more.
   const named = new Set(MODES.flatMap((m) => modes[m].flatMap((d) => [...d.picks, ...d.nearMisses].map((x) => x.spotId))));
   const facts = factsFor(run.facts, named);
+  // Snow per day (#178) for the spots the Snow cards name: each snowfall's, each plan-ahead window's.
+  const snow = outOfDate ? [] : upcomingSnowfalls(run.snow ?? {}, Object.fromEntries(opts.spots.map((x) => [x.id, x.range])), opts.now, s);
+  const fresh = freshPlanAhead(run.planAhead, opts.now, s);
+  const snowSpots = new Set([...snow.map((f) => f.spotId), ...(fresh?.windows ?? []).map((w) => w.spotId)]);
+  const today = localDate(opts.now, s.daytime.timeZone);
+  const planAhead = fresh && fresh.days ? { ...fresh, days: kept(fresh.days, snowSpots, today) } : fresh;
+  const forecastDays = outOfDate
+    ? {}
+    : kept(
+        Object.fromEntries(
+          Object.entries(run.snow ?? {}).map(([id, byDate]) => [
+            id,
+            Object.fromEntries(
+              Object.entries(byDate).map(([date, d]) => {
+                const models = Object.values(d.byModel).filter((x): x is number => typeof x === 'number');
+                return [date, { cm: Math.round(d.cm), lo: models.length > 1 ? Math.round(Math.min(...models)) : null, hi: models.length > 1 ? Math.round(Math.max(...models)) : null }];
+              }),
+            ),
+          ]),
+        ),
+        snowSpots,
+        today,
+      );
   return {
     runAt: run.runAt,
     ageHours,
@@ -97,11 +136,12 @@ export function latestView(
     spotNames: run.spotNames,
     problems: run.problems,
     coverage: run.coverage ?? [],
-    snow: outOfDate ? [] : upcomingSnowfalls(run.snow ?? {}, Object.fromEntries(opts.spots.map((x) => [x.id, x.range])), opts.now, s),
-    planAhead: freshPlanAhead(run.planAhead, opts.now, s),
+    snow,
+    planAhead,
     homeBase: opts.home !== null,
     modes,
     facts,
+    forecastDays,
     ...(drive && { driveHours: Object.fromEntries(Object.keys(facts).flatMap((id) => (drive[id] === undefined ? [] : [[id, drive[id]]]))) }),
   };
 }

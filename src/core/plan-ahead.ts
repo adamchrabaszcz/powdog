@@ -37,10 +37,24 @@ export interface SnowWindow {
   runs: number;
 }
 
-/** What a run carries (#144): the windows and when the ensemble was read, ISO UTC. */
+/** One spot's day from the ensemble (#178): the likely cm, the snowier runs' cm, the chance of a real day's snow. */
+export interface DaySnow {
+  /** The runs' median, cm. */
+  cm: number;
+  /** The 90th percentile: what the snowier runs bring, cm. */
+  hi: number;
+  /** 0–100: the share of runs with `planAhead.dayMinCm` or more that day. */
+  chancePct: number;
+}
+
+/** spot id → local date → that day's snow, from day `planAhead.fromDay` on. */
+export type PlanAheadDays = Record<string, Record<string, DaySnow>>;
+
+/** What a run carries (#144): the windows and when the ensemble was read, ISO UTC; per day too (#178), optional: runs before it have none. */
 export interface PlanAhead {
   at: string;
   windows: SnowWindow[];
+  days?: PlanAheadDays;
 }
 
 /**
@@ -98,13 +112,38 @@ function likeliest(range: string, spotId: string, byDate: Record<string, number[
   return best?.w ?? null;
 }
 
+/** The first date plan ahead looks at: day `planAhead.fromDay` from `now` (today is day 1). */
+const firstDate = (now: number, s: ScoringSettings) =>
+  new Date(Date.parse(`${localDate(now, s.daytime.timeZone)}T12:00:00Z`) + (s.planAhead.fromDay - 1) * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Every spot's snow per day from day `planAhead.fromDay` on (#178), for the phone page's strip: the runs'
+ * median and 90th percentile, rounded, and the chance of `planAhead.dayMinCm` or more. A day the
+ * ensemble doesn't fully cover is left out, as in `snowByRunAndDay`.
+ */
+export function snowDays(ensembles: EnsembleSeries[], now: number, s: ScoringSettings = DEFAULT_SCORING): PlanAheadDays {
+  const from = firstDate(now, s);
+  const out: PlanAheadDays = {};
+  for (const e of ensembles) {
+    for (const [date, runs] of Object.entries(snowByRunAndDay(e, s))) {
+      if (date < from || runs.length === 0) continue;
+      const sorted = [...runs].sort((a, b) => a - b);
+      (out[e.id] ??= {})[date] = {
+        cm: round(percentile(sorted, 0.5)),
+        hi: round(percentile(sorted, 0.9)),
+        chancePct: Math.round((100 * runs.filter((cm) => cm >= s.planAhead.dayMinCm).length) / runs.length),
+      };
+    }
+  }
+  return out;
+}
+
 /**
  * Per range, its likeliest snowy two days from day `planAhead.fromDay` on (today is day 1), shown from
  * `planAhead.minChancePct`; the likeliest first. Days 1–3 are the daily forecast's (#97).
  */
 export function snowWindows(ensembles: EnsembleSeries[], rangeOf: Record<string, string>, now: number, s: ScoringSettings = DEFAULT_SCORING): SnowWindow[] {
-  const today = localDate(now, s.daytime.timeZone);
-  const fromDate = new Date(Date.parse(`${today}T12:00:00Z`) + (s.planAhead.fromDay - 1) * 86_400_000).toISOString().slice(0, 10);
+  const fromDate = firstDate(now, s);
   const byRange = new Map<string, SnowWindow>();
   for (const e of ensembles) {
     const range = rangeOf[e.id];
