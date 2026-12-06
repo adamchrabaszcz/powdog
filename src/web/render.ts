@@ -4,15 +4,17 @@
 // Screens side by side, swiped left and right (CSS scroll snap), in a fixed order: the menu bar's, so a
 // screen is always the same number of swipes away. One frame around them, as in an app (#162): the top
 // bar with the tabs and the bottom bar with the dots stay, only the content slides and scrolls, and the
-// markers follow the finger through scroll-driven animations, so still no script. This step has Best and
-// More; Snow and one screen per mode follow.
+// markers follow the finger through scroll-driven animations, so still no script. Now Best, Snow and More;
+// one screen per mode follows.
 
 import { coverageLines } from '../core/coverage.ts';
 import { MODE_TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
+import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
+import type { SnowWindow } from '../core/plan-ahead.ts';
 import { type Best, bestPick } from '../core/precedence.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
-import { snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
+import { type Snowfall, snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
 
 const ZONE = DEFAULT_SCORING.daytime.timeZone;
 /** Worth going for: the same bar as a pick alert and the menu bar's filled circle. */
@@ -26,6 +28,7 @@ interface Screen {
 }
 const SCREENS: Screen[] = [
   { id: 'best', label: 'Best' },
+  { id: 'snow', label: 'Snow' },
   { id: 'more', label: 'More' },
 ];
 
@@ -95,7 +98,7 @@ const noBestCard = (v: LatestView) =>
 const SNOWFLAKE =
   '<svg class="flake" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7"/></svg>';
 
-/** The snow coming, in short: the ❄ snowfalls (days 1–3), then the likeliest plan-ahead windows. */
+/** The snow coming, in short: the ❄ snowfalls (days 1–3), then the likeliest plan-ahead windows; it leads to the Snow screen (#154). */
 function snowTeaser(v: LatestView): string {
   const bar = DEFAULT_SCORING.planAhead.minCm48h;
   const lines = [
@@ -106,7 +109,94 @@ function snowTeaser(v: LatestView): string {
   ];
   if (!lines.length) return '';
   // The mark on the left, the heading and the lines beside it, as in the design.
-  return `<section class="card snow" aria-label="Snow coming">${SNOWFLAKE}<div><h2>Snow coming</h2><ul>${lines.join('')}</ul></div></section>`;
+  return `<a class="card snow" href="#snow" aria-label="Snow coming">${SNOWFLAKE}<div><h2>Snow coming</h2><ul>${lines.join('')}</ul></div><span class="go" aria-hidden="true">›</span></a>`;
+}
+
+/** The days the Snow screen's strips cover, today first: as far as the ensemble reads (#154). */
+const STRIP_DAYS = DEFAULT_SCORING.planAhead.days;
+/** The local date `n` days after `date` (YYYY-MM-DD). */
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const NARROW_DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'narrow', timeZone: 'UTC' });
+const between = (date: string, x: { from: string; until: string }) => date >= x.from && date <= x.until;
+const days = (x: { from: string; until: string }) => (x.from === x.until ? dayLabel(x.from) : daysLabel(x.from, x.until));
+
+/** One range on the Snow screen: its snowfall in the forecast, its likeliest plan-ahead window, or both. */
+interface RangeSnow {
+  range: string;
+  fall?: Snowfall;
+  window?: SnowWindow;
+}
+
+/** One card per range: the forecast's snowfalls first (the most snow first), then the windows by chance. */
+function byRange(v: LatestView): RangeSnow[] {
+  const out = new Map<string, RangeSnow>();
+  for (const fall of v.snow ?? []) out.set(fall.range, { range: fall.range, fall });
+  for (const window of v.planAhead?.windows ?? []) out.set(window.range, { ...(out.get(window.range) ?? { range: window.range }), window });
+  return [...out.values()];
+}
+
+/**
+ * A range's days as a strip, one cell per day under the screen's day axis: solid on the forecast's
+ * snowfall, shaded by chance on the plan-ahead window. Hidden from screen readers: the card's text says the same.
+ */
+function strip(r: RangeSnow, today: string): string {
+  const cells = Array.from({ length: STRIP_DAYS }, (_, i) => {
+    const date = addDays(today, i);
+    if (r.fall && between(date, r.fall)) return '<i class="fall"></i>';
+    if (r.window && between(date, r.window)) return `<i class="chance" style="--p:${r.window.chancePct}%"></i>`;
+    return '<i></i>';
+  });
+  return `<div class="strip" aria-hidden="true">${cells.join('')}</div>`;
+}
+
+/** The day axis the strips share: each day's initial and date. */
+function dayAxis(today: string): string {
+  const cells = Array.from({ length: STRIP_DAYS }, (_, i) => {
+    const date = addDays(today, i);
+    return `<i>${NARROW_DAY.format(new Date(`${date}T12:00:00Z`))}<b>${Number(date.slice(8))}</b></i>`;
+  });
+  return `<div class="strip axis" aria-hidden="true">${cells.join('')}</div>`;
+}
+
+/** A range's card: chance and amount together; tapped, it opens in place on the spot and the figures behind them. */
+function rangeCard(r: RangeSnow, v: LatestView, today: string): string {
+  const bar = DEFAULT_SCORING.planAhead.minCm48h;
+  const name = (spotId: string) => esc(v.spotNames[spotId] ?? spotId);
+  const lines: string[] = [];
+  const detail: string[] = [];
+  if (r.fall) {
+    const f = r.fall;
+    lines.push(`<li><b>${esc(snowfallAmount(f))}</b> · ${esc(days(f))}</li>`);
+    const models = Object.entries(f.byModel).map(([m, cm]) => `${esc(MODEL_LABELS[m as Model] ?? m)} ${Math.round(cm!)} cm`);
+    detail.push(`<li>Forecast, heaviest at ${name(f.spotId)}: about ${Math.round(f.cm)} cm</li>`);
+    if (models.length) detail.push(`<li class="muted">${models.join(' · ')}</li>`);
+  }
+  if (r.window) {
+    const w = r.window;
+    lines.push(`<li><b>${w.chancePct}% · ${w.lo}–${w.hi} cm</b> · ${esc(days(w))}</li>`);
+    detail.push(`<li>Plan ahead at ${name(w.spotId)}: ${w.chancePct}% of ${w.runs} runs bring ${bar}+ cm</li>`, `<li class="muted">Most runs ${w.lo}–${w.hi} cm over the two days</li>`);
+  }
+  return `<details class="card range"><summary><span class="head"><b>${esc(r.range)}</b><span class="chev" aria-hidden="true">›</span></span><ul>${lines.join('')}</ul>${strip(r, today)}</summary><ul class="detail">${detail.join('')}</ul></details>`;
+}
+
+/**
+ * The Snow screen (#154): one card per range with the snow coming, over a shared day axis, today first;
+ * days 1–3 from the forecast, then plan ahead's chances from ECMWF's ensemble.
+ */
+function snowScreen(v: LatestView, today: string): string {
+  const bar = DEFAULT_SCORING.planAhead.minCm48h;
+  const ranges = byRange(v);
+  const cards = ranges.length
+    ? ranges.map((r) => rangeCard(r, v, today)).join('\n')
+    : `<p class="card">No big snowfall in the forecast${v.planAhead ? `, and no ${bar}+ cm likely in the next ${STRIP_DAYS} days` : ''}.</p>`;
+  const shaded = v.planAhead
+    ? `Shaded: the chance of ${bar}+ cm over two days, from ECMWF’s ensemble, read ${esc(timeLabel(Date.parse(v.planAhead.at), ZONE))}: a coarse outlook.`
+    : 'Plan ahead isn’t available now: ECMWF’s ensemble is read once a day.';
+  return `<section class="screen" id="snow" aria-label="Snow"><div class="content">
+${where('Snow')}${dayAxis(today)}
+${cards}
+<p class="note muted">Solid: the forecast’s snowfall. ${shaded}</p>
+</div></section>`;
 }
 
 function bestScreen(v: LatestView, best: Best | null): string {
@@ -175,7 +265,26 @@ h1{margin:0;font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.01em
 .muted{color:var(--muted)}
 .card p.muted{margin:8px 0 0;font-size:14px}
 .reasons{margin:16px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
-.snow{background:var(--snow-bg);display:flex;align-items:center;gap:14px;padding:16px}
+.snow{background:var(--snow-bg);display:flex;align-items:center;gap:14px;padding:16px;color:inherit;text-decoration:none}
+.snow>div{flex:1}
+.go,.chev{color:var(--muted);font-size:22px;line-height:1}
+.range{padding:16px 18px}
+.range summary{list-style:none;font-weight:400}
+.range summary::-webkit-details-marker{display:none}
+.head{display:flex;justify-content:space-between;align-items:center;font-size:16px}
+.chev{transition:transform .2s}
+.range[open] .chev{transform:rotate(90deg)}
+.range ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.range ul b{color:var(--snow);font-weight:600}
+.range .detail{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);gap:4px}
+.strip{display:grid;grid-template-columns:repeat(${STRIP_DAYS},1fr);gap:3px;margin-top:12px}
+.strip i{height:10px;border-radius:3px;background:var(--line)}
+.strip i.fall{background:var(--snow)}
+.strip i.chance{background:color-mix(in srgb,var(--snow) var(--p),var(--line))}
+.axis{margin:0;padding:0 18px;font-size:11px;line-height:1.2;color:var(--muted);text-align:center}
+.axis i{height:auto;background:none;font-style:normal}
+.axis b{display:block;font-weight:400}
+.note{font-size:13px}
 .snow h2{margin:0 0 6px;font-size:16px}
 .flake{color:var(--snow);flex:none}
 .snow ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:14px}
@@ -267,6 +376,7 @@ export function renderPage(v: LatestView, now: number): string {
 ${topBar()}
 <div class="screens">
 ${bestScreen(v, best)}
+${snowScreen(v, today)}
 ${moreScreen(v)}
 </div>
 ${bottomBar(v)}
