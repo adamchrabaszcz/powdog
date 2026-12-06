@@ -193,8 +193,11 @@ describe('renderPage', () => {
       expect(old).toContain(`<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old, so the forecast’s snowfalls aren’t shown.</p>`);
       expect(old).toContain('The forecast’s snowfalls aren’t shown.</p>');
       expect(old).not.toContain('No big snowfall');
-      // Plan ahead has its own age limit, so its cards still show.
-      expect(cards({ outOfDate: true, ageHours: 9.2, snow: [], planAhead })).toHaveLength(2);
+      expect(old).not.toContain('Solid: the forecast’s snowfall.');
+      // Plan ahead has its own age limit, so its cards still show; days 1–3 were read by neither, so they're hollow.
+      const windows = cards({ outOfDate: true, ageHours: 9.2, snow: [], planAhead });
+      expect(windows).toHaveLength(2);
+      for (const card of windows) expect(cells(card).slice(0, 4)).toEqual(['<i class="unread">', '<i class="unread">', '<i class="unread">', expect.not.stringContaining('unread')]);
     });
 
     it('draws each range’s 15 days under one day axis from today: solid for the forecast, shaded by chance for plan ahead', () => {
