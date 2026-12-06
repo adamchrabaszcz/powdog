@@ -61,10 +61,10 @@ export function gauge(score: number, size: number): string {
 }
 const round = (n: number) => Math.round(n * 10) / 10;
 
-/** Confidence as three dots, as many filled as it's sure; the word stays next to them. */
+/** Confidence as three dots, as many filled as it's sure (#174 review: no word next to them); named for screen readers. */
 export const confidenceDots = (c: Confidence) => {
   const filled = { low: 1, medium: 2, high: 3 }[c];
-  return `<span class="dots3 ${c}" aria-hidden="true">${[1, 2, 3].map((i) => (i <= filled ? '<i class="on"></i>' : '<i></i>')).join('')}</span>`;
+  return `<span class="dots3 ${c}" role="img" aria-label="${c} confidence">${[1, 2, 3].map((i) => (i <= filled ? '<i class="on"></i>' : '<i></i>')).join('')}</span>`;
 };
 
 /** Snow as layers (#174): one up to the first bound, two up to the second, three above it. */

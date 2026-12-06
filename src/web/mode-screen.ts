@@ -26,7 +26,7 @@ function reasonList(s: Score, stale: string | null, from = 0, icons = false): st
 
 /** One of the day's other spots: name and its score as a bar against the worth-going line (#174); it opens on its reasons. */
 const otherSpot = (s: Score, v: LatestView, stale: string | null) =>
-  `<details class="row scored"><summary><span class="sname">${esc(v.spotNames[s.spotId] ?? s.spotId)} <span class="muted">${s.score} · <span class="conf ${s.confidence}">${s.confidence}</span></span></span>${scoreBar(s.score, s.confidence)}</summary>${reasonList(s, stale)}</details>`;
+  `<details class="row scored"><summary><span class="sname">${esc(v.spotNames[s.spotId] ?? s.spotId)} <span class="muted">${s.score}</span> ${confidenceDots(s.confidence)}</span>${scoreBar(s.score, s.confidence)}</summary>${reasonList(s, stale)}</details>`;
 
 /**
  * A near miss: a hollow bar to the score it would have had (#174) and the rules that put it out, the rest of
@@ -50,7 +50,7 @@ function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, st
   const when = `${esc(dayLabel(day.date))}${isBest ? ' <b class="chip">Best</b>' : ''}`;
   // The day's spot big, with its gauge and how sure as dots and a word (#174).
   const head = lead
-    ? `<span class="kicker"><span>${when}</span><span class="conf ${lead.confidence}">${confidenceDots(lead.confidence)} ${lead.confidence} confidence</span></span><span class="headline"><span><b class="spot">${esc(v.spotNames[lead.spotId] ?? lead.spotId)}</b><span class="muted worth">${worthLine(lead.score)}</span></span>${gauge(lead.score, 72)}</span>`
+    ? `<span class="kicker"><span>${when}</span>${confidenceDots(lead.confidence)}</span><span class="headline"><span><b class="spot">${esc(v.spotNames[lead.spotId] ?? lead.spotId)}</b><span class="muted worth">${worthLine(lead.score)}</span></span>${gauge(lead.score, 72)}</span>`
     : `<span class="kicker"><span>${when}</span></span><span class="nothing muted">Nothing worth going for</span>`;
   const body = [
     lead ? reasonList(lead, stale, 0, true) : '',

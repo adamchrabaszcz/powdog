@@ -117,8 +117,15 @@ details ul{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;
 .dots .pill{position:absolute;left:${-(PILL - DOT) / 2}px;top:0;width:${PILL}px;height:${DOT}px;border-radius:${DOT / 2}px;background:var(--ink)}
 .ico{flex:none;color:var(--muted)}
 .ico.lift,.ico.splitboard,.ico.dog,.ico.piste{color:var(--accent)}
-.icons li{display:flex;align-items:center;gap:10px}
-.icons li.avalanche .ico{color:var(--medium)}
+.icons li,.icons .li{display:flex;align-items:center;gap:10px}
+.icons .avalanche .ico{color:var(--medium)}
+.why{padding:14px 18px}
+.why summary{list-style:none;display:flex;flex-direction:column;gap:8px;font-weight:400}
+.why summary::-webkit-details-marker{display:none}
+p.why,.why summary .reasons{display:flex;flex-direction:column;gap:8px;margin:0}
+.more{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+.why[open] .chev{transform:rotate(90deg)}
+.why ul.reasons{margin-top:10px}
 .gauge{flex:none}
 .gauge text{font:800 24px/1 -apple-system,system-ui,Roboto,"Segoe UI",sans-serif;fill:var(--ink)}
 .dots3{display:inline-flex;gap:3px;vertical-align:middle}
@@ -132,7 +139,6 @@ details ul{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;
 .modeline{display:inline-flex;align-items:center;gap:6px}
 .answer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px}
 .answer p.muted{margin:4px 0 0;font-size:14px}
-.hero .reasons{margin-top:14px}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .tile{display:flex;flex-direction:column;gap:4px;min-width:0;padding:12px;border-radius:16px;background:var(--card);color:inherit;text-decoration:none}
 .tile.best{box-shadow:inset 0 0 0 2px var(--accent)}

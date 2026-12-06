@@ -8,10 +8,7 @@ import { DEFAULT_SCORING } from '../core/scoring/index.ts';
 import { type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { type Snowfall, snowfallAmount } from '../core/snow-alerts.ts';
 import { ZONE, esc, where } from './html.ts';
-import { LAYER_CM, captionedStack, layerBlocks, likelyCm } from './visuals.ts';
-
-/** What the layers mean, under the strips (#174). */
-export const LAYERS_NOTE = `Layers: up to ${LAYER_CM[0]} cm, ${LAYER_CM[0]}–${LAYER_CM[1]}, over ${LAYER_CM[1]}.`;
+import { captionedStack, layerBlocks, likelyCm } from './visuals.ts';
 
 /** The days the Snow screen's strips cover, today first: as far as the ensemble reads (#154). */
 export const STRIP_DAYS = DEFAULT_SCORING.planAhead.days;
@@ -89,17 +86,17 @@ function rangeCard(r: RangeSnow, v: LatestView, today: string, read: Read): stri
   if (r.fall) {
     const f = r.fall;
     lines.push(`<span><b>${esc(snowfallAmount(f))}</b> · ${esc(days(f))}</span>`);
-    // Opened (#174): a stack per model, so it shows whether they agree; each captioned with its figure.
+    // Opened (#174): a stack per model, so it shows whether they agree, and only what the card doesn't say
+    // already: where (#174 review).
     const models = Object.entries(f.byModel).map(([m, cm]) => captionedStack(esc(MODEL_LABELS[m as Model] ?? m), Math.round(cm!)));
-    detail.push(`<p>Forecast, heaviest at ${name(f.spotId)}: about ${Math.round(f.cm)} cm</p>`);
-    if (models.length) detail.push(`<p class="tag">What each model says</p><div class="stacks">${models.join('')}</div>`);
+    detail.push(models.length ? `<div class="stacks">${models.join('')}</div>` : '', `<p class="muted">Each model, at ${name(f.spotId)}</p>`);
   }
   if (r.window) {
     const w = r.window;
     lines.push(`<span><b>${w.chancePct}% · ${w.lo}–${w.hi} cm</b> · ${esc(days(w))}</span>`);
-    // Opened: the runs' low, likely and high as stacks, pale like the strip.
+    // Opened: the runs' low, likely and high as stacks, pale like the strip, and what the chance counts.
     const runs = [captionedStack('low', w.lo, true), captionedStack('likely', likelyCm(w), true), captionedStack('high', w.hi, true)];
-    detail.push(`<p>Plan ahead at ${name(w.spotId)}: ${w.chancePct}% of ${w.runs} runs bring ${bar}+ cm</p>`, `<p class="tag">Most runs, over the two days</p><div class="stacks">${runs.join('')}</div>`);
+    detail.push(`<div class="stacks">${runs.join('')}</div>`, `<p class="muted">${w.chancePct}% of ${w.runs} runs bring ${bar}+ cm, at ${name(w.spotId)}</p>`);
   }
   // Only phrasing content in the summary (#164 review): the lines and the strip are spans shown as blocks.
   return `<details class="card range"><summary><span class="head"><b>${esc(r.range)}</b><span class="chev" aria-hidden="true">›</span></span><span class="lines">${lines.join('')}</span>${strip(r, today, read)}</summary><div class="detail">${detail.join('')}</div></details>`;
@@ -118,12 +115,13 @@ export function snowScreen(v: LatestView, today: string): string {
   const warn = v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old, so the forecast’s snowfalls aren’t shown.</p>\n` : '';
   const none = `${forecast[0]!.toUpperCase()}${forecast.slice(1)}${v.planAhead ? `, and no ${bar}+ cm likely in ECMWF’s ensemble outlook` : ''}.`;
   const cards = ranges.length ? ranges.map((r) => rangeCard(r, v, today, read)).join('\n') : `<p class="card">${none}</p>`;
+  // Only what the cards don't show (#174 review): where plan ahead comes from and how old it is.
   const shaded = v.planAhead
-    ? `Shaded: the chance of ${bar}+ cm over two days, from ECMWF’s ensemble, read ${esc(timeLabel(Date.parse(v.planAhead.at), ZONE))}: a coarse outlook.`
+    ? `Plan ahead: ECMWF’s ensemble, read ${esc(timeLabel(Date.parse(v.planAhead.at), ZONE))}.`
     : 'Plan ahead isn’t available now: ECMWF’s ensemble is read once a day.';
   return `<section class="screen" id="snow" aria-label="Snow"><div class="content">
 ${where('Snow')}${warn}${dayAxis(today)}
 ${cards}
-<p class="note muted">${LAYERS_NOTE} ${v.outOfDate ? '' : 'Solid: the forecast’s snowfall. '}${shaded}</p>
+<p class="note muted">${shaded}</p>
 </div></section>`;
 }
