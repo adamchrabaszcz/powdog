@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
 import type { Score } from '../core/scoring/index.ts';
 import { likelyCm } from './snow-screen.ts';
-import { avalancheMark, chipsFor, factChips, gauge, reasonIcon, reasonIconOf, scoreBar } from './visuals.ts';
+import { avalancheMark, chipsFor, factChips, gauge, reasonIcon, reasonIconOf } from './visuals.ts';
 
 // The phone page's pictures (#174), each on its own.
 
@@ -101,12 +101,12 @@ describe('snow bars', () => {
   });
 });
 
-describe('a score as a bar', () => {
-  it('fills to the score in its confidence colour, a near miss hollow, the 70 line on both', () => {
-    expect(scoreBar(50, 'high')).toContain('<rect x="0" y="2" width="100" height="12" rx="6" fill="var(--high)"/>');
-    expect(scoreBar(74, 'low', true)).toContain('fill="none" stroke="var(--muted)"');
-    expect(scoreBar(74, 'low', true)).toContain('aria-label="would score 74"');
-    expect(scoreBar(null, 'low', true).match(/<rect/g)).toHaveLength(1);
-    for (const bar of [scoreBar(50, 'high'), scoreBar(null, 'low', true)]) expect(bar).toContain('<path d="M140 0V16"');
+describe('a near miss’s gauge (#175 feedback: one picture for every score)', () => {
+  it('is pale, filled to the score it would have had, named as such, never green', () => {
+    const g = gauge(74, 40, false, true);
+    expect(g).toContain('aria-label="would score 74"');
+    expect(g).toContain('stroke="var(--muted)" stroke-width="8"');
+    expect(g).toContain('opacity=".45"');
+    expect(g).not.toContain('stroke="var(--high)" stroke-width="8"');
   });
 });

@@ -88,18 +88,20 @@ export const reasonIconOf = (s: Score, i: number) => reasonIcon(s.reasons[i]!, i
 /**
  * The score as a gauge: a 270° arc filled to the score, green from `WORTH_GOING_FROM` (marked by a tick),
  * tan below it, the number in the middle. `stale`: an out-of-date run, never shown as worth going, so no
- * green (#175 review). Named for screen readers.
+ * green (#175 review). `out`: a near miss, pale, filled to the score it would have had. One picture for
+ * every score on the page (#175 feedback). Named for screen readers.
  */
-export function gauge(score: number, size: number, stale = false): string {
+export function gauge(score: number, size: number, stale = false, out = false): string {
   const r = 34;
   const c = 2 * Math.PI * r;
   const arc = c * 0.75;
   const angle = ((135 + (270 * WORTH_GOING_FROM) / 100) * Math.PI) / 180;
   const at = (radius: number) => `${round(42 + radius * Math.cos(angle))} ${round(42 + radius * Math.sin(angle))}`;
-  const colour = stale ? 'var(--muted)' : score >= WORTH_GOING_FROM ? 'var(--high)' : 'var(--accent)';
+  const colour = stale || out ? 'var(--muted)' : score >= WORTH_GOING_FROM ? 'var(--high)' : 'var(--accent)';
   const ring = (stroke: string, length: number) =>
-    `<circle cx="42" cy="42" r="${r}" fill="none" stroke="${stroke}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${round(length)} ${round(c)}" transform="rotate(135 42 42)"/>`;
-  return `<svg class="gauge" width="${size}" height="${size}" viewBox="0 0 84 84" role="img" aria-label="score ${score} of 100${stale ? ', not current' : ''}">${ring('var(--track)', arc)}${
+    `<circle cx="42" cy="42" r="${r}" fill="none" stroke="${stroke}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${round(length)} ${round(c)}" transform="rotate(135 42 42)"${out && stroke === colour ? ' opacity=".45"' : ''}/>`;
+  const label = `${out ? `would score ${score}` : `score ${score} of 100`}${stale ? ', not current' : ''}`;
+  return `<svg class="gauge${out ? ' out' : ''}" width="${size}" height="${size}" viewBox="0 0 84 84" role="img" aria-label="${label}">${ring('var(--track)', arc)}${
     score > 0 ? ring(colour, (arc * Math.min(score, 100)) / 100) : ''
   }<path d="M${at(27)}L${at(41)}" stroke="${stale ? 'var(--muted)' : 'var(--high)'}" stroke-width="2.5"/><text x="42" y="50" text-anchor="middle">${score}</text></svg>`;
 }
@@ -110,11 +112,10 @@ export const confidenceDots = (c: Confidence) => {
   return `<span class="dots3 ${c}" role="img" aria-label="${c} confidence">${[1, 2, 3].map((i) => (i <= filled ? '<i class="on"></i>' : '<i></i>')).join('')}</span>`;
 };
 
-/** One fact as a chip: its icon (or mark), its number, and a word under it when opened. */
+/** One fact as a chip: its icon (or mark) and its number. */
 export interface Chip {
   mark: string;
   value: string;
-  word: string;
   /** What a screen reader hears. */
   said: string;
 }
@@ -138,35 +139,35 @@ const hm = (hours: number) => `${Math.floor(hours)}:${String(Math.round((hours %
 export function factChips(level: AvalancheLevel, f: DayFacts | undefined, snow: SnowFacts | undefined, driveHours: number | undefined): Chip[] {
   const n = typeof level === 'number' ? level : null;
   const chips: Chip[] = [
-    { mark: avalancheMark(level), value: n === null ? (level === null ? '–' : '?') : String(n), word: n === null ? (level === null ? 'no bulletin' : 'check bulletin') : 'avalanche', said: n === null ? 'avalanche level not available' : `avalanche danger ${n}` },
+    { mark: avalancheMark(level), value: n === null ? (level === null ? '–' : '?') : String(n), said: n === null ? 'avalanche level not available' : `avalanche danger ${n}` },
   ];
   if (f) {
-    if ((f.snowingCm ?? 0) >= FALLS.snowFromCm) chips.push({ mark: icon('snowing', 24), value: `${Math.round(f.snowingCm!)}`, word: 'cm falling', said: `snowing, ${Math.round(f.snowingCm!)} cm in the day` });
-    else if ((f.rainMm ?? 0) >= FALLS.rainFromMm) chips.push({ mark: icon('rain', 24), value: `${Math.round(f.rainMm!)}`, word: 'mm rain', said: `rain, ${Math.round(f.rainMm!)} mm` });
+    if ((f.snowingCm ?? 0) >= FALLS.snowFromCm) chips.push({ mark: icon('snowing', 24), value: `${Math.round(f.snowingCm!)}`, said: `snowing, ${Math.round(f.snowingCm!)} cm in the day` });
+    else if ((f.rainMm ?? 0) >= FALLS.rainFromMm) chips.push({ mark: icon('rain', 24), value: `${Math.round(f.rainMm!)}`, said: `rain, ${Math.round(f.rainMm!)} mm` });
     else if (f.cloudPct !== null) {
       const kind: Icon = f.cloudPct < SKY.sunUnder ? 'sun' : f.cloudPct <= SKY.cloudyOver ? 'partly' : 'cloudy';
       const window = kind !== 'cloudy' && f.sunFrom !== null && f.sunTo !== null ? `${f.sunFrom}–${f.sunTo}` : null;
-      const word = { sun: 'sunny', partly: 'some cloud', cloudy: 'cloudy' }[kind as 'sun' | 'partly' | 'cloudy'];
-      chips.push({ mark: icon(kind, 24), value: window ?? `${f.cloudPct}%`, word, said: `${word}${window ? `, sunniest ${window}` : `, ${f.cloudPct}% cloud`}` });
+      const sky = { sun: 'sunny', partly: 'some cloud', cloudy: 'cloudy' }[kind as 'sun' | 'partly' | 'cloudy'];
+      chips.push({ mark: icon(kind, 24), value: window ?? `${f.cloudPct}%`, said: `${sky}${window ? `, sunniest ${window}` : `, ${f.cloudPct}% cloud`}` });
     }
     if (f.windKmh !== null) {
       const gusty = f.gustKmh !== null && f.gustKmh >= WIND.gustFrom;
       const kind: Icon = gusty ? 'gust' : f.windKmh < WIND.calmUnder ? 'calm' : f.windKmh <= WIND.strongOver ? 'breeze' : 'strong';
       const value = gusty ? f.gustKmh! : f.windKmh;
-      chips.push({ mark: icon(kind, 24), value: String(value), word: gusty ? 'gusts km/h' : 'km/h', said: gusty ? `gusts ${value} km/h` : `wind ${value} km/h` });
+      chips.push({ mark: icon(kind, 24), value: String(value), said: gusty ? `gusts ${value} km/h` : `wind ${value} km/h` });
     }
     if (f.tempMinC !== null && f.tempMaxC !== null) {
       const kind: Icon = f.tempMinC < TEMP.coldUnder ? 'cold' : f.tempMaxC > TEMP.thawOver ? 'thaw' : 'temp';
-      chips.push({ mark: icon(kind, 24), value: deg(f.tempMinC), word: `to ${deg(f.tempMaxC)}`, said: `${Math.round(f.tempMinC)} to ${Math.round(f.tempMaxC)} °C` });
+      chips.push({ mark: icon(kind, 24), value: deg(f.tempMinC), said: `${Math.round(f.tempMinC)} to ${Math.round(f.tempMaxC)} °C` });
     }
   }
   if (snow) {
     // A loaded crust first: an avalanche warning sign (#177 review), never hidden behind the fresh snow.
-    if (snow.newSnowOnCrust) chips.push({ mark: icon('loaded', 24), value: `${snow.freshCm}`, word: 'cm on a crust', said: `${snow.freshCm} cm of new snow on a crust: poor bonding` });
-    else if (snow.freshCm > 0) chips.push({ mark: icon(snow.quality === 'light' ? 'light' : 'fresh', 24), value: `${snow.freshCm}`, word: 'cm fresh', said: `${snow.freshCm} cm fresh${snow.quality ? `, ${snow.quality}` : ''}` });
-    else if (snow.crust || snow.rainOnSnow) chips.push({ mark: icon('crust', 24), value: '', word: 'crust', said: 'a crust on top' });
+    if (snow.newSnowOnCrust) chips.push({ mark: icon('loaded', 24), value: `${snow.freshCm}`, said: `${snow.freshCm} cm of new snow on a crust: poor bonding` });
+    else if (snow.freshCm > 0) chips.push({ mark: icon(snow.quality === 'light' ? 'light' : 'fresh', 24), value: `${snow.freshCm}`, said: `${snow.freshCm} cm fresh${snow.quality ? `, ${snow.quality}` : ''}` });
+    else if (snow.crust || snow.rainOnSnow) chips.push({ mark: icon('crust', 24), value: '', said: 'a crust on top' });
   }
-  if (driveHours !== undefined) chips.push({ mark: icon('car', 24), value: hm(driveHours), word: 'drive', said: `${hm(driveHours).replace(':', ' h ')} min drive` });
+  if (driveHours !== undefined) chips.push({ mark: icon('car', 24), value: hm(driveHours), said: `${hm(driveHours).replace(':', ' h ')} min drive` });
   return chips;
 }
 
@@ -181,10 +182,13 @@ export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours'>):
   return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId]);
 }
 
-/** Chips as a row: closed, icons and numbers; `words`, opened, a word under each. Spans only, so it fits a `<summary>`. */
-export const chipRow = (chips: Chip[], words = false) =>
-  `<span class="facts${words ? ' big' : ''}">${chips
-    .map((c) => `<span class="fact" role="img" aria-label="${esc(c.said)}">${c.mark}${c.value ? `<b>${esc(c.value)}</b>` : ''}${words ? `<small>${esc(c.word)}</small>` : ''}</span>`)
+/**
+ * Chips as a row: icons and numbers, the same closed and opened (#175 feedback: opened, the reasons below
+ * them are the explanation). Spans only, so it fits a `<summary>`.
+ */
+export const chipRow = (chips: Chip[]) =>
+  `<span class="facts">${chips
+    .map((c) => `<span class="fact" role="img" aria-label="${esc(c.said)}">${c.mark}${c.value ? `<b>${esc(c.value)}</b>` : ''}</span>`)
     .join('')}</span>`;
 
 /** Snow bars (design round 4, 3A): a 0–`SNOW_SCALE_CM` cm scale; deeper bars stop at the top. */
@@ -212,23 +216,6 @@ export function captionedBars(items: { label: string; cm: number }[], plan: bool
     return `<rect x="${x}" y="${y(cm)}" width="36" height="${round(h - y(cm))}" rx="4" fill="${barFill(plan)}"/><text x="${x + 18}" y="${y(cm) - 5}" text-anchor="middle" class="fig">${cm}</text><text x="${x + 18}" y="${h + 15}" text-anchor="middle">${esc(label)}</text>`;
   });
   return `<svg class="bars" viewBox="0 -18 ${w} ${h + 38}" aria-hidden="true">${bars.join('')}</svg>`;
-}
-
-/**
- * A score as a bar against the worth-going line, coloured by how sure it is; a near miss is hollow, up to
- * the score it would have had. Named for screen readers.
- */
-export function scoreBar(score: number | null, confidence: Confidence, out = false): string {
-  const w = 200;
-  const x = (s: number) => round((s / 100) * w);
-  const label = score === null ? 'out' : out ? `would score ${score}` : `score ${score}`;
-  const fill =
-    score === null
-      ? ''
-      : out
-        ? `<rect x="0.75" y="2.75" width="${Math.max(x(score) - 1.5, 0)}" height="10.5" rx="5" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3"/>`
-        : `<rect x="0" y="2" width="${x(score)}" height="12" rx="6" fill="var(--${confidence})"/>`;
-  return `<svg class="bar" viewBox="0 0 ${w} 16" preserveAspectRatio="none" role="img" aria-label="${label}"><rect x="0" y="2" width="${w}" height="12" rx="6" fill="var(--track)"/>${fill}<path d="M${x(WORTH_GOING_FROM)} 0V16" stroke="var(--high)" stroke-width="1.5" stroke-dasharray="3 2"/></svg>`;
 }
 
 /** A mountain ridge behind Best's answer: a far range, snow caps, a near slope. */

@@ -45,6 +45,7 @@ const reasonItem = (s: Score, i: number) => `<li>${icon(reasonIconOf(s, i), 18)}
  */
 function why(s: Score, v: LatestView): string {
   const safety = s.reasons.flatMap((_, i) => (isSafetyNote(s, i) ? [`<span class="li">${icon('avalanche', 18)}<span>${esc(s.reasons[i]!)}</span></span>`] : []));
+  // Opened, the reasons in full below the icons, the text explaining them; the avalanche line, shown already, once (#175 feedback).
   const rest = s.reasons.flatMap((_, i) => (isSafetyNote(s, i) ? [] : [reasonItem(s, i)]));
   if (s.confidenceWhy) rest.push(`<li class="muted">${icon('dot', 18)}<span>${esc(s.confidenceWhy)}</span></li>`);
   const shown = `${chipRow(chipsFor(s, v))}<span class="reasons icons">${safety.join('')}</span>`;

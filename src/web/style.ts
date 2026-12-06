@@ -86,9 +86,9 @@ svg .pill{fill:var(--snow-bg)}
 .day .spot{font-size:26px;font-weight:800;line-height:1.15}
 .worth{font-size:13px}
 .day[open] .headline{padding-bottom:4px}
-.scored summary{display:flex;flex-direction:column;gap:4px}
-.bar{display:block;width:100%;height:14px}
-.why{font-size:13px;font-weight:400}
+.scored summary{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sname{display:flex;flex-direction:column;gap:2px;min-width:0}
+.outwhy{font-size:13px;font-weight:400}
 .nothing{display:block;margin-top:6px}
 .chip{margin-left:4px;padding:1px 6px;border-radius:6px;background:var(--accent);color:var(--card);font-size:11px;letter-spacing:.05em}
 .day .reasons{margin-top:12px;font-size:14px}
@@ -130,15 +130,8 @@ p.why,.why summary .reasons{display:flex;flex-direction:column;gap:8px;margin:0}
 .facts{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px}
 .fact{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:34px;font-size:13px}
 .fact b{font-weight:700}
-.fact small{font-size:11px;color:var(--muted);white-space:nowrap}
-.facts.big .fact{min-width:58px;font-size:15px}
-.facts.big svg{width:30px;height:30px}
-.day[open] summary .facts{display:none}
 .ava text{font:800 10px/1 -apple-system,system-ui,Roboto,"Segoe UI",sans-serif}
 .ava .on-light{fill:#1f2329}.ava .on-dark{fill:#fff}.ava .plain{fill:currentColor}
-.all{margin-top:10px}
-.all summary{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
-.all[open] .chev{transform:rotate(90deg)}
 .dots3.low .on{background:var(--low)}.dots3.medium .on{background:var(--medium)}.dots3.high .on{background:var(--high)}
 .hero{position:relative;overflow:hidden;background:var(--snow-bg);border-radius:20px;padding:16px 18px 22px}
 .hero>*{position:relative}

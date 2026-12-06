@@ -359,19 +359,17 @@ describe('renderPage', () => {
       expect(liftScreen).toContain('<span>avalanche level not available: check the bulletin before going</span></li><li><svg class="ico ico-sun"');
       // No reason's kind as a class on its line: a "snow" one drew as the Snow card (#174 review).
       expect(liftScreen).not.toMatch(/<li class="(snow|sun|avalanche|temp|car)/);
-      // The other spots as bars against the worth-going line, opening on their reasons.
+      // The other spots with the same gauge as every score (#175 feedback), how sure as dots, opening on their reasons.
       expect(liftScreen).toContain(
-        '<div class="sub"><h3>Other spots</h3><details class="row scored"><summary><span class="sname">Czarna Góra <span class="muted">61</span> <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>' +
-          '<svg class="bar" viewBox="0 0 200 16" preserveAspectRatio="none" role="img" aria-label="score 61">',
+        '<div class="sub"><h3>Other spots</h3><details class="row scored"><summary><span class="sname">Czarna Góra <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>' +
+          '<svg class="gauge" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="score 61 of 100">',
       );
-      expect(liftScreen).toContain('<rect x="0" y="2" width="122" height="12" rx="6" fill="var(--medium)"/><path d="M140 0V16"');
-      // A near miss: a hollow bar to the score it would have had, and why it's out.
+      // A near miss: a pale gauge to the score it would have had, and why it's out.
       expect(liftScreen).toContain(
-        '<div class="sub"><h3>Near misses</h3><details class="row scored out"><summary><span class="sname">Śnieżnik (74)</span><svg class="bar" viewBox="0 0 200 16" preserveAspectRatio="none" role="img" aria-label="would score 74">',
+        '<div class="sub"><h3>Near misses</h3><details class="row scored out"><summary><span class="sname">Śnieżnik<span class="muted outwhy">out: avalanche level 3: &lt;too&gt; risky</span></span>' +
+          '<svg class="gauge out" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="would score 74">',
       );
-      expect(liftScreen).toContain(
-        '<span class="muted why">out: avalanche level 3: &lt;too&gt; risky</span></summary><ul class="reasons"><li>avalanche level 3 (considerable): check the bulletin</li><li>deep fresh snow</li></ul></details>',
-      );
+      expect(liftScreen).toContain('</summary><ul class="reasons"><li>avalanche level 3 (considerable): check the bulletin</li><li>deep fresh snow</li></ul></details>');
       // Only spans in a day's summary, as everything inside a <summary> must be.
       for (const summary of liftScreen.match(/<details class="card day"><summary>.*?<\/summary>/g)!) expect(summary).not.toMatch(/<(ul|li|div|p|h\d)[ >]/);
     });
@@ -394,7 +392,7 @@ describe('renderPage', () => {
       for (const html of [liftScreen, best]) expect(html).not.toMatch(/stroke="var\(--high\)" stroke-width="8"/);
     });
 
-    it('draws a day as a row of icons, opened bigger with a word each, the avalanche line in full, the reasons a tap away (design round 4)', () => {
+    it('draws a day as a row of icons; opened, the same icons and the reasons below them in full, once (#175 feedback)', () => {
       const f = { cloudPct: 80, sunFrom: 12, sunTo: 16, windKmh: 45, gustKmh: 70, tempMinC: -12, tempMaxC: -8, snowingCm: 4, rainMm: 0, snow: { N: { freshCm: 18, quality: 'light' as const, surface: 'powder' as const, crust: false, newSnowOnCrust: true, rainOnSnow: false, windPacked: true } } };
       const v = modeView({ facts: { praded: { '2026-11-30': f } } });
       v.modes.lift[0]!.picks[0] = { ...v.modes.lift[0]!.picks[0]!, side: 'N' };
@@ -407,12 +405,14 @@ describe('renderPage', () => {
         '-12 to -8 °C',
         '18 cm of new snow on a crust: poor bonding',
       ]);
-      expect(summary).not.toContain('<small>'); // closed: icons and numbers only
+      expect(summary).not.toContain('<small>'); // icons and numbers only
+      // Opened: the icons stay in the summary as they were; below them the reasons in full, once, the
+      // avalanche line first: the text explains the icons, so no second, bigger row.
       const opened = card.slice(card.indexOf('</summary>'));
-      expect(opened).toMatch(/^<\/summary><span class="facts big">/);
-      expect(opened).toContain('<small>cm on a crust</small>');
-      // The avalanche line in words, then every reason a tap away.
-      expect(opened).toMatch(/<\/span><ul class="reasons icons"><li><svg class="ico ico-avalanche"[^>]*>.*?<\/svg><span>avalanche level not available: check the bulletin before going<\/span><\/li><\/ul><details class="all"><summary>Reasons/);
+      expect(opened).not.toContain('class="facts');
+      expect(opened).toMatch(/^<\/summary><ul class="reasons icons"><li><svg class="ico ico-avalanche"[^>]*>.*?<\/svg><span>avalanche level not available: check the bulletin before going<\/span><\/li><li>/);
+      expect(opened).toContain('<span>sunny &lt;and&gt; calm</span>');
+      expect(opened.match(/check the bulletin before going/g)).toHaveLength(1);
     });
 
     it('says so when a mode has no days left', () => {
