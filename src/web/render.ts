@@ -2,10 +2,10 @@
 // Plain TypeScript, no I/O; no framework, no build step, no script in the page.
 //
 // Screens side by side, swiped left and right (CSS scroll snap), in a fixed order: the menu bar's, so a
-// screen is always the same number of swipes away. Each screen carries the tab strip with itself marked
-// and the dots, so nothing needs a script to follow the swipe. The header, tabs and footer stay in place
-// and only the cards between them scroll (#157), as in an app. This step has Best and More; Snow and one
-// screen per mode follow.
+// screen is always the same number of swipes away. One frame around them, as in an app (#162): the top
+// bar with the tabs and the bottom bar with the dots stay, only the content slides and scrolls, and the
+// markers follow the finger through scroll-driven animations, so still no script. This step has Best and
+// More; Snow and one screen per mode follow.
 
 import { coverageLines } from '../core/coverage.ts';
 import { MODE_TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
@@ -46,20 +46,28 @@ export const BRAND = {
 /** The logo; decorative next to the written name, so no alternative text. */
 const logo = (size: number) => `<img class="logo" src="${BRAND.logo}" width="${size}" height="${size}" alt="">`;
 
-function tabs(current: string): string {
-  const links = SCREENS.map((s) => `<a href="#${s.id}"${s.id === current ? ' aria-current="page"' : ''}>${s.label}</a>`).join('');
-  return `<nav class="tabs" aria-label="Screens">${links}</nav>`;
+/** The small logo and name. Two copies on top of each other: one shows as you swipe away from Best, one as Best's big header scrolls up. */
+const brand = (copy: 'swipe' | 'fold') =>
+  `<span class="brand ${copy}"${copy === 'fold' ? ' aria-hidden="true"' : ''}>${logo(30)}<span class="name">powdog</span></span>`;
+
+/**
+ * The fixed top bar (#162): the small brand and one tab per screen, its underline following the swipe.
+ * The tabs jump straight to a screen.
+ */
+function topBar(): string {
+  const links = SCREENS.map((s, i) => `<a href="#${s.id}" class="t${i}">${s.label}</a>`).join('');
+  return `<header class="top"><div class="brands">${brand('swipe')}${brand('fold')}</div><nav class="tabs" aria-label="Screens">${links}<span class="line" aria-hidden="true"></span></nav></header>`;
 }
 
-function dots(current: string): string {
-  const at = SCREENS.findIndex((s) => s.id === current);
-  const spans = SCREENS.map((_, i) => `<span${i === at ? ' class="on"' : ''}></span>`).join('');
-  return `<div class="dots" aria-label="Screen ${at + 1} of ${SCREENS.length}">${spans}</div>`;
+/** The fixed bottom bar: the run status and the dots, their pill following the swipe. */
+function bottomBar(v: LatestView): string {
+  const run = `Run ${esc(timeLabel(Date.parse(v.runAt), ZONE))} · ${v.ageHours} h ago`;
+  const spans = SCREENS.map(() => '<span></span>').join('');
+  return `<footer class="bottom"><p class="run">${run}</p><div class="dots" aria-hidden="true">${spans}<i class="pill"></i></div></footer>`;
 }
 
-/** The smaller header on every screen but the first. */
-const smallHeader = (v: LatestView) =>
-  `<header class="bar">${logo(34)}<span class="name">powdog</span><span class="muted">${esc(timeLabel(Date.parse(v.runAt), ZONE))}</span></header>`;
+/** A screen's own name, shown only where the bars can't follow the swipe (no scroll-driven animations). */
+const where = (label: string) => `<h2 class="where">${label}</h2>`;
 
 /** The best pick's card: where, when, how sure, and why. */
 function bestCard(best: Best, v: LatestView): string {
@@ -106,13 +114,12 @@ function bestScreen(v: LatestView, best: Best | null): string {
     v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old. No pick is the best.</p>` : '',
     v.homeBase ? '' : '<p class="muted">No home base: the drive doesn’t count (dog and piste days).</p>',
   ].join('');
-  const run = `Run ${esc(timeLabel(Date.parse(v.runAt), ZONE))} · ${v.ageHours} h ago`;
-  return `<section class="screen" id="best" aria-label="Best">
-<header class="hero">${logo(96)}<span class="name">powdog</span></header>
-${tabs('best')}
-<main>${notes}${best ? bestCard(best, v) : noBestCard(v)}${snowTeaser(v)}</main>
-<footer><p class="run">${run}</p>${dots('best')}</footer>
-</section>`;
+  // The big header folds into the top bar as this screen scrolls up; the snow coming sits above the best
+  // pick, where a phone shows it without scrolling (#162).
+  return `<section class="screen" id="best" aria-label="Best"><div class="content">
+<div class="hero">${logo(96)}<span class="name">powdog</span></div>
+${notes}${snowTeaser(v)}${best ? bestCard(best, v) : noBestCard(v)}
+</div></section>`;
 }
 
 /** A list that opens in place; a plain line when there's nothing in it. */
@@ -123,33 +130,40 @@ function openable(title: string, items: string[], empty: string): string {
 
 function moreScreen(v: LatestView): string {
   const coverage = coverageLines(v.coverage ?? [], v.spotNames, ZONE);
-  return `<section class="screen" id="more" aria-label="More">
-${smallHeader(v)}
-${tabs('more')}
-<main><div class="card list">${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}</div>
-<p class="about">${logo(28)}<span>powdog · <a href="${README}">How it works</a></span></p></main>
-<footer>${dots('more')}</footer>
-</section>`;
+  return `<section class="screen" id="more" aria-label="More"><div class="content">
+${where('More')}<div class="card list">${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}</div>
+<p class="about">${logo(28)}<span>powdog · <a href="${README}">How it works</a></span></p>
+</div></section>`;
 }
+
+/** A dot in the bottom bar and the gap between two, in px: the pill moves one of each per screen. */
+const DOT = 8;
+const DOT_GAP = 8;
+/** The pill's width, centred over its dot. */
+const PILL = 18;
 
 const CSS = `
 :root{--bg:#f6f4ef;--card:#fff;--ink:#1f2329;--muted:#4a5058;--line:#e2ddd2;--accent:#a9875b;--snow:#2f6fb0;--snow-bg:#eef4fa;--low:#c0392b;--medium:#8a6500;--high:#2e7d4f;--dot:#c9c3b6;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#15181c;--card:#1f2329;--ink:#eef0f2;--muted:#c8ccd2;--line:#343a42;--accent:#dcc08f;--snow:#7fb8e8;--snow-bg:#1b2836;--low:#ff7b6b;--medium:#f0c05a;--high:#6fd09a;--dot:#4a5058}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,system-ui,Roboto,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
-.screens{display:flex;height:100dvh;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none}
+body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+.top,.bottom{flex:none;width:100%;max-width:480px;margin:0 auto;background:var(--bg)}
+.top{padding:calc(env(safe-area-inset-top) + 10px) 16px 0;border-bottom:1px solid var(--line)}
+.brands{position:relative;height:34px}
+.brand{position:absolute;inset:0;display:flex;align-items:center;gap:8px}
+.brand .name{font-size:20px;font-weight:800;letter-spacing:-.01em}
+.tabs{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;font-size:13px;text-align:center}
+.tabs a{padding:10px 2px;color:var(--muted);text-decoration:none;font-weight:600}
+.tabs .line{position:absolute;left:0;bottom:-1px;height:2px;background:var(--ink)}
+.screens{flex:1 1 auto;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none}
 .screens::-webkit-scrollbar{display:none}
-.screen{flex:0 0 100%;height:100%;overflow:hidden;scroll-snap-align:start;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-.screen>*{width:100%;max-width:480px;margin-left:auto;margin-right:auto;flex:none}
-.hero{display:flex;align-items:center;justify-content:space-between;padding:20px 20px 4px}
+.screen{flex:0 0 100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scroll-snap-align:start;scroll-snap-stop:always}
+.content{max-width:480px;min-height:100%;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.content>*{flex:none}
+.hero{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 0}
 .hero .name{font-size:34px;font-weight:800;letter-spacing:-.02em}
-.bar{display:flex;align-items:center;gap:8px;padding:16px 16px 0}
-.bar .name{flex:1;font-size:20px;font-weight:800;letter-spacing:-.01em}
-.tabs{display:flex;justify-content:space-around;padding:6px 16px 0;border-bottom:1px solid var(--line);font-size:13px}
-.tabs a{padding:10px 4px;color:var(--muted);text-decoration:none}
-.tabs a[aria-current]{color:var(--ink);font-weight:700;box-shadow:inset 0 -2px 0 var(--ink)}
-.screen>main{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;padding:16px;display:flex;flex-direction:column;gap:14px}
-.screen>main>*{flex:none}
+.where{display:none;margin:0;font-size:20px}
 body>main{padding:16px}
 .card{background:var(--card);border-radius:18px;padding:18px}
 .kicker{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
@@ -167,7 +181,7 @@ h1{margin:0;font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.01em
 .snow ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .snow b{color:var(--snow);font-weight:600}
 .warn{margin:0;padding:12px 14px;border-radius:12px;background:#c0392b;color:#fff;font-weight:600}
-main>p.muted{margin:0}
+.content>p.muted{margin:0}
 .list{padding:0;overflow:hidden}
 .row{display:block;margin:0;padding:14px 16px;min-height:48px;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}
@@ -175,12 +189,54 @@ summary{cursor:pointer;font-weight:600}
 details ul{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .about{display:flex;align-items:center;justify-content:center;gap:8px;margin:auto 0 0;font-size:13px;color:var(--muted)}
 .about a{color:var(--snow)}
-footer{padding:8px 16px 22px}
+.bottom{padding:8px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid var(--line)}
 .run{margin:0 0 10px;text-align:center;font-size:13px;color:var(--muted)}
-.dots{display:flex;justify-content:center;gap:8px}
-.dots span{width:8px;height:8px;border-radius:4px;background:var(--dot)}
-.dots span.on{width:18px;background:var(--ink)}
+.dots{position:relative;display:flex;justify-content:center;gap:${DOT_GAP}px;width:max-content;margin:0 auto}
+.dots span{width:${DOT}px;height:${DOT}px;border-radius:${DOT / 2}px;background:var(--dot)}
+.dots .pill{position:absolute;left:${-(PILL - DOT) / 2}px;top:0;width:${PILL}px;height:${DOT}px;border-radius:${DOT / 2}px;background:var(--ink)}
 `;
+
+/** A swipe position as a keyframe percentage: screen `i` of `n` is at i ÷ (n − 1). */
+const at = (i: number, n: number) => `${n > 1 ? Math.round((i / (n - 1)) * 1000) / 10 : 0}%`;
+
+/**
+ * The motion (#162), all driven by scrolling, none by time and no script: `--swipe` is how far the screens
+ * have been swiped, `--hero` how far Best's big header has scrolled out of sight. The tab underline and the
+ * dot pill move with the swipe; each tab is darkest when its screen is in place; the small brand fades in
+ * as you swipe away from Best (one copy) or as Best's big header scrolls up under the bar (the other), the
+ * way a phone's own apps fold a large title. Older browsers skip all of it: the underline and pill sit hidden, the small brand shows,
+ * and each screen names itself.
+ */
+function motionCss(screens: readonly Screen[]): string {
+  const n = screens.length;
+  const tabColour = screens.map((_, i) => {
+    const frames = [`${at(i, n)}{color:var(--ink)}`];
+    if (i > 0) frames.unshift(`${at(i - 1, n)}{color:var(--muted)}`);
+    if (i < n - 1) frames.push(`${at(i + 1, n)}{color:var(--muted)}`);
+    return `@keyframes tab${i}{${frames.join('')}}.tabs .t${i}{animation:tab${i} linear both;animation-timeline:--swipe}`;
+  }).join('\n');
+  // The bars sit outside .screens and .hero, so they need timeline-scope too (Chrome 116, one after 115).
+  const motion = '(animation-timeline: scroll()) and (timeline-scope: none)';
+  return `
+@supports ${motion}{
+body.app{timeline-scope:--swipe,--hero}
+.screens{scroll-timeline:--swipe x}
+.hero{view-timeline:--hero block}
+.tabs .line{width:calc(100% / ${n});animation:line linear both;animation-timeline:--swipe}
+@keyframes line{from{transform:translateX(0)}to{transform:translateX(${(n - 1) * 100}%)}}
+.dots .pill{animation:pill linear both;animation-timeline:--swipe}
+@keyframes pill{from{transform:translateX(0)}to{transform:translateX(${(n - 1) * (DOT + DOT_GAP)}px)}}
+${tabColour}
+.brand.swipe{animation:show linear both;animation-timeline:--swipe;animation-range:0% ${at(1, n)}}
+.brand.fold{animation:show linear both;animation-timeline:--hero;animation-range:exit 50% exit 100%}
+@keyframes show{from{opacity:0}to{opacity:1}}
+}
+@supports not (${motion}){
+.tabs .line,.dots .pill{display:none}
+.where{display:block}
+.brand.fold{display:none}
+}`;
+}
 
 /**
  * The whole page for one user's view. Days before today (Warsaw) are left out, as in the menu bar, so the
@@ -205,13 +261,15 @@ export function renderPage(v: LatestView, now: number): string {
 <link rel="apple-touch-icon" href="${BRAND.touchIcon}">
 <link rel="manifest" href="${BRAND.manifest}">
 <title>powdog</title>
-<style>${CSS}</style>
+<style>${CSS}${motionCss(SCREENS)}</style>
 </head>
-<body>
+<body class="app">
+${topBar()}
 <div class="screens">
 ${bestScreen(v, best)}
 ${moreScreen(v)}
 </div>
+${bottomBar(v)}
 </body>
 </html>
 `;
