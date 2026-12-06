@@ -24,7 +24,9 @@ const setup = (now = NOW) => {
     const headers: Record<string, string> = token ? { 'Cf-Access-Jwt-Assertion': token } : {};
     const body = opts.body === undefined ? null : JSON.stringify(opts.body);
     const res = await w.fetch(new Request(`https://powdog.example${path}`, { method, headers, body }), env);
-    return { status: res.status, cache: res.headers.get('cache-control'), json: (await res.json()) as Record<string, unknown> };
+    const text = await res.text();
+    const json = (res.headers.get('content-type')?.startsWith('application/json') ? JSON.parse(text) : {}) as Record<string, unknown>;
+    return { status: res.status, cache: res.headers.get('cache-control'), json, text, headers: res.headers };
   };
   const users = () => sqlite.prepare('SELECT email, home_lat, home_lon FROM users').all();
   const store = (runAt = RUN_AT) => cloudflareStore(d1, env.POWDOG, () => now).store(run(runAt));
@@ -81,9 +83,25 @@ describe('worker', () => {
     expect(users()).toEqual([{ email: 'rider@example.com', home_lat: null, home_lon: null }]);
   });
 
+  it('serves the phone page (#150) behind Access, never cached, with no script allowed', async () => {
+    const { call, store } = setup();
+    expect((await call('GET', '/', { token: null })).status).toBe(403);
+    const empty = await call('GET', '/');
+    expect(empty.status).toBe(503);
+    expect(empty.text).toContain('No run stored yet');
+    await store();
+    const res = await call('GET', '/');
+    expect(res).toMatchObject({ status: 200, cache: 'private, no-store' });
+    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(res.headers.get('content-security-policy')).toMatch(/^default-src 'none'; style-src 'unsafe-inline';/);
+    expect(res.text).toMatch(/^<!doctype html>/);
+    expect(res.text).toContain('Run Sun 05:17 · 1 h ago');
+  });
+
   it('answers 404 for other paths and 405 for other methods, before any sign-in check', async () => {
     const { call } = setup();
-    expect((await call('GET', '/', { token: null })).status).toBe(404);
+    expect((await call('GET', '/nope', { token: null })).status).toBe(404);
+    expect((await call('POST', '/', { token: null })).status).toBe(405);
     expect((await call('POST', '/api/latest.json', { token: null })).status).toBe(405);
   });
 

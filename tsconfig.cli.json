@@ -5,7 +5,8 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM"]
   },
-  "include": ["src/cli", "src/collector", "src/menubar", "menubar"],
+  // The phone page (src/web) is plain rendering like the menu bar's; its tests read the brand files.
+  "include": ["src/cli", "src/collector", "src/menubar", "menubar", "src/web"],
   // The collector's tests run it against the Worker's code, so they're checked with the Worker's types.
   "exclude": ["src/collector/**/*.test.ts"]
 }

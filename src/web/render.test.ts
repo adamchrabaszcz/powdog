@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import type { Mode, Score } from '../core/scoring/index.ts';
+import type { LatestView } from '../core/serve.ts';
+import { renderNoRun, renderPage } from './render.ts';
+
+// The phone page (#150): made-up picks, the page read back as text.
+
+const NOW = Date.parse('2026-11-30T12:00:00Z');
+const score = (spotId: string, value: number, mode: Mode, over: Partial<Score> = {}): Score => ({
+  spotId,
+  date: '2026-11-30',
+  mode,
+  score: value,
+  excluded: false,
+  scoreIfAllowed: null,
+  failedRules: 0,
+  facts: 0,
+  notes: 1,
+  confidence: 'high',
+  confidenceWhy: null,
+  avalancheLevel: 'unknown',
+  reasons: ['avalanche level not available: check the bulletin before going', 'sunny <and> calm'],
+  ...over,
+});
+const day = (date: string, picks: Score[]) => ({ date, picks, nearMisses: [], best: picks[0]?.spotId ?? null });
+const view = (over: Partial<LatestView> = {}): LatestView => ({
+  runAt: '2026-11-30T10:17:00.000Z',
+  ageHours: 1.7,
+  outOfDate: false,
+  spotNames: { praded: 'Praděd', czarna: 'Czarna Góra', snieznik: 'Śnieżnik' },
+  problems: [],
+  homeBase: true,
+  modes: {
+    lift: [day('2026-11-30', [score('praded', 55, 'lift')])],
+    splitboard: [day('2026-11-30', [])],
+    dog: [day('2026-11-30', [score('czarna', 68, 'dog', { confidence: 'low', confidenceWhy: 'models say 8–32 cm' })])],
+    piste: [day('2026-11-30', [score('snieznik', 60, 'piste')])],
+  },
+  ...over,
+});
+/** One screen's HTML, from its opening tag to the next screen. */
+const screen = (page: string, id: string) => page.slice(page.indexOf(`id="${id}"`)).split('</section>\n<section')[0]!;
+
+describe('renderPage', () => {
+  it('is one whole page with no script, the logo defined once and drawn where it shows', () => {
+    const page = renderPage(view(), NOW);
+    expect(page).toMatch(/^<!doctype html>/);
+    expect(page).not.toContain('<script');
+    expect(page.match(/id="logo"/g)).toHaveLength(1);
+    expect(page.match(/<use href="#logo"\/>/g)).toHaveLength(3); // Best's header; More's header and About line
+    expect(page).toContain('-apple-system,system-ui,Roboto'); // the phone's own font, nothing to download
+  });
+
+  it('puts the screens in order, each marking itself in the tabs and the dots', () => {
+    const page = renderPage(view(), NOW);
+    expect(page.indexOf('id="best"')).toBeLessThan(page.indexOf('id="more"'));
+    expect(screen(page, 'best')).toContain('<a href="#best" aria-current="page">Best</a><a href="#more">More</a>');
+    expect(screen(page, 'more')).toContain('<a href="#best">Best</a><a href="#more" aria-current="page">More</a>');
+    expect(screen(page, 'more')).toContain('aria-label="Screen 2 of 2"><span></span><span class="on"></span>');
+  });
+
+  it('shows the best pick first: where, when, the mode, how sure and why, its text escaped', () => {
+    const best = screen(renderPage(view(), NOW), 'best');
+    expect(best).toContain('Best · Mon 30 Nov · Splitboard with the dog');
+    expect(best).toContain('<h1>Czarna Góra</h1><span class="score">68</span>');
+    expect(best).toContain('<span class="conf low">low confidence</span>');
+    expect(best).toContain('Under 70: not worth a trip yet');
+    expect(best).toContain('<li>sunny &lt;and&gt; calm</li>');
+    expect(best).toContain('<li class="muted">models say 8–32 cm</li></ul>'); // why, once: the word is in the top line
+    expect(best).not.toContain('confidence low');
+    expect(best).toContain('Run Mon 11:17 · 1.7 h ago');
+  });
+
+  it('lets a powder pick worth going for win over a higher Piste score', () => {
+    const v = view();
+    v.modes.dog = [day('2026-11-30', [score('czarna', 72, 'dog')])];
+    v.modes.piste = [day('2026-11-30', [score('snieznik', 90, 'piste')])];
+    expect(renderPage(v, NOW)).toContain('<h1>Czarna Góra</h1><span class="score">72</span>');
+    expect(renderPage(v, NOW)).toContain('Worth going');
+  });
+
+  it('never shows yesterday’s pick after midnight', () => {
+    const v = view({ modes: { lift: [day('2026-11-29', [score('praded', 95, 'lift')])], splitboard: [], dog: [], piste: [] } });
+    expect(renderPage(v, NOW)).toContain('<h1>Nothing to pick</h1>');
+  });
+
+  it('shows an out-of-date run as such: a warning and no best pick', () => {
+    const best = screen(renderPage(view({ outOfDate: true, ageHours: 9.2 }), NOW), 'best');
+    expect(best).toContain('Out of date: the last run is over 8 h old.');
+    expect(best).toContain('<h1>No current pick</h1>');
+    expect(best).not.toContain('class="score"');
+  });
+
+  it('says when there’s no home base', () => {
+    expect(renderPage(view({ homeBase: false }), NOW)).toContain('No home base: the drive doesn’t count');
+    expect(renderPage(view(), NOW)).not.toContain('No home base');
+  });
+
+  it('sums up the snow coming: the snowfalls first, then the likeliest plan-ahead windows', () => {
+    const snow = [{ range: 'Jeseníky', spotId: 'praded', from: '2026-11-30', until: '2026-12-01', cm: 20, lo: 16, hi: 24, byModel: {} }];
+    const planAhead = { at: '2026-11-30T10:17:00.000Z', windows: [{ range: 'Karkonosze', spotId: 'snieznik', from: '2026-12-03', until: '2026-12-04', chancePct: 86, lo: 19, hi: 45, runs: 51 }] };
+    const best = screen(renderPage(view({ snow, planAhead }), NOW), 'best');
+    expect(best).toContain('<li><b>Jeseníky</b> 16–24 cm · Mon–Tue</li><li><b>Karkonosze</b> 86% of 20+ cm, most runs 19–45 cm · Thu 3–Fri 4 Dec</li>');
+    expect(best).toMatch(/aria-label="Snow coming"><svg class="flake" width="28"[^>]*>.*<\/svg><div><h2>Snow coming<\/h2>/);
+    expect(screen(renderPage(view(), NOW), 'best')).not.toContain('Snow coming');
+  });
+
+  it('keeps data problems and model coverage on the last screen, opening in place', () => {
+    const coverage = [{ spotId: 'praded', model: 'icon_d2' as const, kind: 'area' as const }];
+    const more = screen(renderPage(view({ problems: ['praded: <rain> missing'], coverage }), NOW), 'more');
+    expect(more).toContain('<summary>Data problems <span class="muted">1</span></summary><ul><li>praded: &lt;rain&gt; missing</li></ul>');
+    expect(more).toContain('<summary>Model coverage <span class="muted">1</span></summary>');
+    expect(more).toContain('How it works');
+    const empty = screen(renderPage(view(), NOW), 'more');
+    expect(empty).toContain('No data problems');
+    expect(empty).toContain('Every model covers every spot');
+  });
+});
+
+describe('renderNoRun', () => {
+  it('says the page fills after the first run', () => {
+    expect(renderNoRun()).toContain('No run stored yet');
+  });
+});

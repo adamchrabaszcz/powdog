@@ -62,7 +62,7 @@ One collector run: the same forecasts and scoring as `npm run picks`, for every 
 
 ### The Worker, on your Cloudflare account
 
-The Worker serves each signed-in user their picks from the latest run (`GET /api/latest.json`), keeps their home base (`PUT /api/me/home`, `{"lat": …, "lon": …}`, rounded to about 1 km) and takes the collector's signed runs (`POST /api/ingest`). Everything stays on the free plans. Until the first run arrives, `/api/latest.json` answers 503. Once:
+The Worker serves each signed-in user their picks from the latest run (`GET /api/latest.json`, and as a page for the phone at `/`, below), keeps their home base (`PUT /api/me/home`, `{"lat": …, "lon": …}`, rounded to about 1 km) and takes the collector's signed runs (`POST /api/ingest`). Everything stays on the free plans. Until the first run arrives, `/api/latest.json` answers 503. Once:
 
 1. `npx wrangler login`
 2. `npx wrangler kv namespace create POWDOG` and `npx wrangler d1 create powdog --jurisdiction eu`, then put your account id (`npx wrangler whoami`) and both new ids in `wrangler.jsonc`. They're identifiers, not secrets; a separate Cloudflare account for powdog keeps its credentials away from anything else you run
@@ -82,6 +82,8 @@ The Worker serves each signed-in user their picks from the latest run (`GET /api
      After each new run you get one message per really good pick coming up (score 70+, medium or high confidence, today and the next two days; `alerts` in `config/scoring.json`), once per mode, day and spot. And a **snowfall heads-up** (#84) when a range gets 15 cm or more in 48 h in the next days (`snowAlerts`): how much (the models' range), when, and the best pick per day after it; once per snowfall (a long storm stays one), plus one update if the forecast grows by half; at most three ranges per run, the snowiest first. And a **plan-ahead heads-up** (#146) further out, once a day after the ensemble is read: a range with a 60% or better chance of 20+ cm in two days, 4–14 days out (`planAhead.alert`), as a chance with its source; once per snowfall, plus once more if it rises to 80%; at most two a run, at normal priority
 8. The collector's start (#87, ADR 0013): put your repository in `COLLECT_REPO` in `wrangler.jsonc`. On GitHub, **Settings → Developer settings → Fine-grained tokens → Generate new token**: only your powdog repository, permission **Actions: read and write** and nothing else, an expiry date you put in your calendar. Then `npx wrangler secret put GITHUB_DISPATCH_TOKEN` and paste it in; it isn't saved anywhere else. Renew it the same way before it expires. Without it the Worker only logs that it couldn't start a run
 9. Deploy with `npx wrangler deploy`, or connect Workers Builds to the repository with builds for forks' pull requests switched off
+
+**On your phone** (#150): open the Worker's address (`https://app.<your subdomain>.workers.dev/`) and sign in through Access. Swipe left and right: **Best** (the best pick of today or tomorrow, as in the menu-bar title, with its reasons and the snow coming) and **More** (data problems, model coverage); the snow outlook and a screen per mode follow. It follows the phone's light or dark setting and uses its own font. Nothing is cached and the page runs no script.
 
 The Worker checks Access's signed token on every request itself, so a request that gets past Access some other way still gets nothing. `/api/ingest` takes only a run signed with the key less than 10 minutes ago, whole, and newer than the latest stored one.
 

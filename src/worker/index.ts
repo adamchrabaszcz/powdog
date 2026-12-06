@@ -1,5 +1,5 @@
-// The Worker (#64, ADR 0002, 0012): serves each signed-in user their picks from the latest shared run,
-// lets them set their home base, takes the collector's signed runs (#75), starts the collector (#87) and
+// The Worker (#64, ADR 0002, 0012): serves each signed-in user their picks from the latest shared run, as
+// JSON and as the phone page (#150), lets them set their home base, takes the collector's signed runs (#75), starts the collector (#87) and
 // watches for missed runs (#77).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
@@ -13,6 +13,7 @@ import { cloudflareStore } from './store.ts';
 import { startCollector } from './start-collector.ts';
 import { setHome } from './users.ts';
 import { watchRuns } from './watch.ts';
+import { renderNoRun, renderPage } from '../web/render.ts';
 import { sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
 
 export interface Env extends IdentityEnv {
@@ -27,7 +28,7 @@ export interface Env extends IdentityEnv {
   GITHUB_DISPATCH_TOKEN?: string;
 }
 
-const ROUTES = ['GET /api/latest.json', 'PUT /api/me/home', 'POST /api/ingest'];
+const ROUTES = ['GET /', 'GET /api/latest.json', 'PUT /api/me/home', 'POST /api/ingest'];
 
 const { spots } = catalogue as Catalogue;
 
@@ -36,6 +37,22 @@ const reply = (status: number, body: unknown) =>
     status,
     // Personal: never cached by Cloudflare or a browser cache shared with others.
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store' },
+  });
+
+/**
+ * The phone page (#150): personal like the JSON, so never cached. The page has no script and loads
+ * nothing: the policy lets in its own inline styles only, and no one may frame it.
+ */
+const page = (status: number, html: string) =>
+  new Response(html, {
+    status,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'private, no-store',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+    },
   });
 
 /** The Worker, with its clock, Access keys and outgoing fetch (ntfy) passed in so tests can fake them. */
@@ -89,6 +106,10 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       }
 
       const run = await cloudflareStore(env.DB, env.POWDOG).latest();
+      if (route === 'GET /') {
+        if (!run) return page(503, renderNoRun());
+        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }), now()));
+      }
       if (!run) return reply(503, { error: 'no run stored yet' });
       return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }));
     },

@@ -8,7 +8,7 @@ import { coverageLines } from '../core/coverage.ts';
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
 import { snowfallAfter, snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
 import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
-import { bestOf, leadingModes } from '../core/precedence.ts';
+import { type Best, bestPick } from '../core/precedence.ts';
 import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
 
@@ -72,29 +72,6 @@ const today = (now: number) => localDate(now, ZONE);
 /** "Sat" from "Sat 5 Dec". */
 const weekday = (date: string) => dayLabel(date).split(' ')[0]!;
 
-interface Best {
-  mode: Mode;
-  date: string;
-  score: Score;
-}
-
-/**
- * The best pick of today or tomorrow across the modes, or null when there's none. A powder day always
- * wins (#106): Piste only when neither day has a powder pick worth going for, however high Piste scores.
- * Worth going is the score alone, like the filled circle; the ❄ submenu's "After it:" uses the alert's
- * test (score and confidence) on purpose, as it is the heads-up's own text.
- */
-function bestPick(days: Partial<Record<Mode, DayPicks[]>>, worthGoingFrom: number): Best | null {
-  const dates = [...new Set(Object.values(days).flatMap((ds) => ds.slice(0, 2).map((d) => d.date)))];
-  let best: Best | null = null;
-  for (const mode of leadingModes({ modes: days as Record<Mode, DayPicks[]> }, dates, (s) => worthGoing(s, worthGoingFrom))) {
-    for (const day of (days[mode] ?? []).slice(0, 2)) {
-      const top = bestOf(day);
-      if (top && (!best || top.score > best.score.score)) best = { mode, date: day.date, score: top };
-    }
-  }
-  return best;
-}
 
 /**
  * A score's reasons at `depth`, the avalanche line first as scoring put it; when the run is out of date,
