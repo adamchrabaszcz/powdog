@@ -64,6 +64,28 @@ const isPlanAhead = (v: unknown) =>
       ['chancePct', 'lo', 'hi', 'runs'].every((k) => typeof w[k] === 'number'),
   );
 
+const isNumberOrNull = (v: unknown) => v === null || typeof v === 'number';
+const isSnowFacts = (v: unknown) =>
+  isObject(v) &&
+  typeof v.freshCm === 'number' &&
+  (v.quality === null || typeof v.quality === 'string') &&
+  typeof v.surface === 'string' &&
+  ['crust', 'newSnowOnCrust', 'rainOnSnow', 'windPacked'].every((k) => typeof v[k] === 'boolean');
+/** Each spot's day as numbers (#176): optional, as runs from before it have none. spot → date → facts, snow per side. */
+const isFacts = (v: unknown) =>
+  isObject(v) &&
+  Object.values(v).every(
+    (byDate) =>
+      isObject(byDate) &&
+      Object.values(byDate).every(
+        (d) =>
+          isObject(d) &&
+          ['cloudPct', 'sunFrom', 'sunTo', 'windKmh', 'gustKmh', 'tempMinC', 'tempMaxC', 'snowingCm', 'rainMm'].every((k) => k in d && isNumberOrNull(d[k])) &&
+          isObject(d.snow) &&
+          Object.values(d.snow).every(isSnowFacts),
+      ),
+  );
+
 /** The run, or what's wrong with it: the first problem found, worded for the collector's log. */
 export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (!isObject(v)) return { problem: 'not a run' };
@@ -95,5 +117,6 @@ export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (v.snow !== undefined && !isSnow(v.snow)) return { problem: 'a broken snowfall summary' };
   if (v.coverage !== undefined && !isCoverage(v.coverage)) return { problem: 'a broken model coverage list' };
   if (v.planAhead !== undefined && !isPlanAhead(v.planAhead)) return { problem: 'a broken plan ahead' };
+  if (v.facts !== undefined && !isFacts(v.facts)) return { problem: 'a broken day facts table' };
   return { run: v as unknown as SharedRun };
 }

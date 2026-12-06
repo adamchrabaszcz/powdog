@@ -2,7 +2,7 @@
 
 import type { Model } from '../open-meteo.ts';
 import type { Snowpack } from '../snowpack/index.ts';
-import type { DogRule, Ground } from '../spots.ts';
+import type { DogRule, Exposure, Ground } from '../spots.ts';
 import type { Side } from './side.ts';
 
 export type Mode = 'lift' | 'splitboard' | 'dog' | 'piste';
@@ -54,6 +54,8 @@ export interface SpotDay {
   /** Hours since the last snowfall worth counting at 08:00, or null if none in the window. */
   hoursSinceSnowfall: number | null;
   daytime: DaytimeWeather;
+  /** What falls in the daytime window (#176), for the phone page's icons; scoring doesn't read it. Optional: absent means unknown. */
+  precip?: { snowCm: number | null; rainMm: number | null };
   /** The dog's sunniest stretch of the day and its weather (#42); null when no hour has cloud data. */
   dogWindow: DogWindow | null;
   /**
@@ -107,6 +109,8 @@ export interface Score {
   confidenceWhy: string | null;
   /** The day's avalanche danger, as in SpotDay, on every score, excluded or not, so no view can drop it. */
   avalancheLevel: AvalancheLevel;
+  /** The side this score is for (#68), so a picture of its snow shows that side's (#176). Absent: the day had no side. */
+  side?: Exposure;
   /** Plain words: every failed rule if any, then the avalanche note, then the rest by weight. */
   reasons: string[];
 }

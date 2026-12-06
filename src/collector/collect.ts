@@ -102,7 +102,7 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
     const local = localise(s.times, DEFAULT_SCORING);
     snow[s.id] = daySnow(s, forecastDates(local, runAt, COLLECT_DAYS), DEFAULT_SCORING, local);
   }
-  const run: SharedRun = { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, coverage: report.coverage, history, snow };
+  const run: SharedRun = { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, coverage: report.coverage, history, snow, ...(report.facts && { facts: report.facts }) };
   if (!ensembleDue(now.getTime())) return run;
   const ahead = await planAhead(openMeteo, spots, now);
   return { ...run, problems: [...run.problems, ...ahead.problems], ...(ahead.planAhead ? { planAhead: ahead.planAhead } : {}) };

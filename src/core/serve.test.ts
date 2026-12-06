@@ -81,6 +81,29 @@ describe('latestView: plan ahead (#144)', () => {
   });
 });
 
+describe('latestView: each named spot’s day as numbers (#176)', () => {
+  const snow = { freshCm: 8, quality: null, surface: 'old' as const, crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false };
+  const f = { cloudPct: 20, sunFrom: 9, sunTo: 13, windKmh: 10, gustKmh: 20, tempMinC: -5, tempMaxC: -1, snowingCm: 0, rainMm: 0, snow: { N: snow } };
+  const withFacts = { ...run([score('near', 60), score('far', 50)]), facts: { near: { '2026-11-29': f }, far: { '2026-11-29': f }, elsewhere: { '2026-11-29': f } } };
+
+  it('passes the facts of the spots the view names, and nothing else', () => {
+    const v = latestView(withFacts, { now: hoursAfter(1), home: null, spots, top: 3 });
+    expect(Object.keys(v.facts!).sort()).toEqual(['far', 'near']);
+    expect(v.facts!.near!['2026-11-29']).toEqual(f);
+    expect(v.driveHours).toBeUndefined(); // no home base, no drive
+  });
+
+  it('adds the user’s drive to those spots, near misses included, from their home base', () => {
+    const v = latestView(withFacts, { now: hoursAfter(1), home: { lat: 50, lon: 15 }, spots, top: 3 });
+    expect(Object.keys(v.driveHours!).sort()).toEqual(['far', 'near']); // far is a near miss now
+    expect(v.driveHours!.near).toBeLessThan(v.driveHours!.far!);
+  });
+
+  it('is empty for a run from before it', () => {
+    expect(view([score('near', 60)]).facts).toEqual({});
+  });
+});
+
 describe('latestView', () => {
   it('passes the model coverage on, apart from the problems, and an empty list for runs before it (#98)', () => {
     expect(view([score('near', 60)]).coverage).toEqual([]);
