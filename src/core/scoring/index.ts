@@ -43,6 +43,7 @@ export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SC
     confidence: worse(confidenceOf(d.snowSpreadMm, s), check.confidence),
     confidenceWhy: check.reason,
     avalancheLevel: d.avalancheLevel,
+    ...(d.side && { side: d.side.exposure }),
     ...scored,
   };
 }

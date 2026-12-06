@@ -47,7 +47,12 @@ describe('collect', () => {
     // Each spot's day as numbers, for the phone page's icons (#176): every scored day, and through the run check.
     expect(Object.keys(run.facts!).sort()).toEqual(['kasprowy-wierch', 'praded']);
     expect(Object.keys(run.facts!.praded!)).toEqual(Object.keys(run.ranking.lift));
-    expect(run.facts!.praded![Object.keys(run.ranking.lift)[0]!]).toMatchObject({ cloudPct: expect.any(Number), windKmh: expect.any(Number), freshCm: expect.any(Number) });
+    const first = run.facts!.praded![Object.keys(run.ranking.lift)[0]!]!;
+    expect(first).toMatchObject({ cloudPct: expect.any(Number), windKmh: expect.any(Number) });
+    // The snow of each side the spot is ridden on (#177 review); each score names its side.
+    expect(Object.keys(first.snow)).toEqual(two.find((s) => s.id === 'praded')!.exposure);
+    expect(Object.values(first.snow)[0]).toMatchObject({ freshCm: expect.any(Number), surface: expect.any(String), newSnowOnCrust: expect.any(Boolean) });
+    expect(run.ranking.lift[Object.keys(run.ranking.lift)[0]!]!.every((s) => typeof s.side === 'string')).toBe(true);
     expect(JSON.stringify(run.facts)).not.toMatch(/drive|home/);
   });
 

@@ -82,7 +82,8 @@ describe('latestView: plan ahead (#144)', () => {
 });
 
 describe('latestView: each named spot’s day as numbers (#176)', () => {
-  const f = { cloudPct: 20, sunFrom: 9, sunTo: 13, windKmh: 10, gustKmh: 20, tempMinC: -5, tempMaxC: -1, freshCm: 8, quality: null, crust: false, rainOnSnow: false, windPacked: false, snowingCm: 0, rainMm: 0 };
+  const snow = { freshCm: 8, quality: null, surface: 'old' as const, crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false };
+  const f = { cloudPct: 20, sunFrom: 9, sunTo: 13, windKmh: 10, gustKmh: 20, tempMinC: -5, tempMaxC: -1, snowingCm: 0, rainMm: 0, snow: { N: snow } };
   const withFacts = { ...run([score('near', 60), score('far', 50)]), facts: { near: { '2026-11-29': f }, far: { '2026-11-29': f }, elsewhere: { '2026-11-29': f } } };
 
   it('passes the facts of the spots the view names, and nothing else', () => {

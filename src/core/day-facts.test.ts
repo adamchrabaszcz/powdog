@@ -29,8 +29,8 @@ const day = (id: string, date: string, over: Partial<SpotDay> = {}): SpotDay => 
 });
 
 describe('factsOf', () => {
-  it('carries the day’s weather, sun window and snow as rounded numbers', () => {
-    expect(factsOf(day('praded', '2026-11-30'))).toEqual({
+  it('carries the day’s weather, sun window and the side’s snow as rounded numbers', () => {
+    expect(factsOf(day('praded', '2026-11-30', { side: { exposure: 'N', note: null } }))).toEqual({
       cloudPct: 39,
       sunFrom: 10,
       sunTo: 14,
@@ -38,13 +38,20 @@ describe('factsOf', () => {
       gustKmh: 42,
       tempMinC: -6,
       tempMaxC: -2,
-      freshCm: 12,
-      quality: 'light',
-      crust: true, // new snow on a crust is a crust under it
-      rainOnSnow: false,
-      windPacked: true,
       snowingCm: 1.2,
       rainMm: 0,
+      snow: {
+        N: {
+          freshCm: 12,
+          quality: 'light',
+          surface: 'powder',
+          // A loaded crust is an avalanche warning sign, kept apart from a crust to ride on (#177 review).
+          crust: false,
+          newSnowOnCrust: true,
+          rainOnSnow: false,
+          windPacked: true,
+        },
+      },
     });
   });
 
@@ -55,16 +62,28 @@ describe('factsOf', () => {
 });
 
 describe('dayFacts', () => {
-  it('keeps one per spot and date, the first side’s when a spot has several', () => {
+  it('keeps the weather once per spot and date, and the snow of every side, so a score’s side finds its own (#177 review)', () => {
     const table = dayFacts([
-      day('praded', '2026-11-30'),
-      day('praded', '2026-11-30', { snowpack: { ...day('x', 'x').snowpack, newSnow24hCm: 30 } }),
+      day('praded', '2026-11-30', { side: { exposure: 'N', note: null } }),
+      day('praded', '2026-11-30', { side: { exposure: 'S', note: 'south side: crust' }, snowpack: { ...day('x', 'x').snowpack, newSnow24hCm: 3, surface: 'crust' } }),
       day('praded', '2026-12-01'),
       day('snieznik', '2026-11-30'),
     ]);
     expect(Object.keys(table)).toEqual(['praded', 'snieznik']);
     expect(Object.keys(table.praded!)).toEqual(['2026-11-30', '2026-12-01']);
-    expect(table.praded!['2026-11-30']!.freshCm).toBe(12);
+    const both = table.praded!['2026-11-30']!;
+    expect(Object.keys(both.snow)).toEqual(['N', 'S']);
+    expect([both.snow.N!.freshCm, both.snow.S!.freshCm, both.snow.S!.surface]).toEqual([12, 3, 'crust']);
+    // A day without a side is the open slope.
+    expect(Object.keys(table.praded!['2026-12-01']!.snow)).toEqual(['flat']);
+  });
+});
+
+describe('Score.side', () => {
+  it('names the side a score is for, so its picture shows that side’s snow', async () => {
+    const { scoreDay } = await import('./scoring/index.ts');
+    expect(scoreDay(day('praded', '2026-11-30', { side: { exposure: 'NE', note: null } }), 'lift').side).toBe('NE');
+    expect(scoreDay(day('praded', '2026-11-30'), 'lift').side).toBeUndefined();
   });
 });
 
