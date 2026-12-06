@@ -1,16 +1,82 @@
 import { describe, expect, it } from 'vitest';
-import { gauge, layers, likelyCm, reasonIcon, scoreBar } from './visuals.ts';
+import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
+import type { Score } from '../core/scoring/index.ts';
+import { likelyCm } from './snow-screen.ts';
+import { avalancheMark, chipsFor, factChips, gauge, reasonIcon, reasonIconOf, scoreBar } from './visuals.ts';
 
 // The phone page's pictures (#174), each on its own.
 
-describe('snow layers', () => {
-  it('stacks one layer up to 20 cm, two up to 40, three above', () => {
-    expect([0, 1, 20, 21, 40, 41, 90].map(layers)).toEqual([0, 1, 1, 2, 2, 3, 3]);
+const facts = (over: Partial<DayFacts> = {}): DayFacts => ({
+  cloudPct: 40,
+  sunFrom: 10,
+  sunTo: 14,
+  windKmh: 22,
+  gustKmh: 35,
+  tempMinC: -6,
+  tempMaxC: -2,
+  snowingCm: 0,
+  rainMm: 0,
+  snow: {},
+  ...over,
+});
+const snow = (over: Partial<SnowFacts> = {}): SnowFacts => ({ freshCm: 12, quality: 'medium', surface: 'powder', crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false, ...over });
+const said = (chips: { said: string }[]) => chips.map((c) => c.said);
+
+describe('a day as icons (design round 4)', () => {
+  it('reads the avalanche level, sky, wind, temperature, the side’s snow and the drive, in that order', () => {
+    expect(said(factChips(2, facts(), snow(), 1.67))).toEqual([
+      'avalanche danger 2',
+      'some cloud, sunniest 10–14',
+      'wind 22 km/h',
+      '-6 to -2 °C',
+      '12 cm fresh, medium',
+      '1 h 40 min drive',
+    ]);
   });
 
-  it('takes the middle of the low and high figures, or the one figure there is', () => {
-    expect(likelyCm({ lo: 19, hi: 45 })).toBe(32);
-    expect(likelyCm({ lo: null, hi: null, cm: 23.6 })).toBe(24);
+  it('picks each icon from its number: sun, cloud, snowing, rain; calm, strong, gusts; cold, thaw', () => {
+    const kinds = (f: DayFacts) => factChips(1, f, undefined, undefined).map((c) => c.mark.match(/ico-(\w+)/)?.[1] ?? 'ava');
+    expect(kinds(facts({ cloudPct: 10, windKmh: 8, tempMinC: -14 }))).toEqual(['ava', 'sun', 'calm', 'cold']);
+    expect(kinds(facts({ cloudPct: 90, windKmh: 45, tempMaxC: 3 }))).toEqual(['ava', 'cloudy', 'strong', 'thaw']);
+    expect(kinds(facts({ snowingCm: 6, gustKmh: 65 }))).toEqual(['ava', 'snowing', 'gust', 'temp']);
+    expect(kinds(facts({ rainMm: 2 }))).toEqual(['ava', 'rain', 'breeze', 'temp']);
+  });
+
+  it('shows a loaded crust before any fresh snow: an avalanche warning sign, never hidden (#177 review)', () => {
+    expect(factChips(2, facts(), snow({ newSnowOnCrust: true }), undefined).at(-1)!.said).toBe('12 cm of new snow on a crust: poor bonding');
+    expect(factChips(2, facts(), snow({ freshCm: 0, crust: true }), undefined).at(-1)!.said).toBe('a crust on top');
+    expect(factChips(2, facts(), snow({ freshCm: 8, quality: 'light' }), undefined).at(-1)!.mark).toContain('ico-light');
+  });
+
+  it('takes the snow of the side the score is for, and leaves out what the run doesn’t have', () => {
+    const s = { spotId: 'praded', date: '2026-11-30', avalancheLevel: 3, side: 'S' } as Score;
+    const v = { facts: { praded: { '2026-11-30': facts({ snow: { N: snow({ freshCm: 30 }), S: snow({ freshCm: 4 }) } }) } }, driveHours: {} };
+    expect(said(chipsFor(s, v)).at(-1)).toBe('4 cm fresh, medium');
+    // A run before #176: only the avalanche chip; the reasons carry the rest.
+    expect(said(chipsFor(s, { facts: {} }))).toEqual(['avalanche danger 3']);
+  });
+
+  it('draws the avalanche level in its colour, "?" when unknown, "–" without a bulletin', () => {
+    expect(avalancheMark(3)).toContain('fill="var(--av3)"');
+    expect(avalancheMark('unknown')).toContain('>?</text>');
+    expect(avalancheMark(null)).toContain('>–</text>');
+  });
+});
+
+describe('reason icons', () => {
+  it('gives every safety note the avalanche icon, whatever its words (#175 review)', () => {
+    const s = { reasons: ['considerable danger: choose low-angle terrain', 'sunny'], failedRules: 0, notes: 1 } as Score;
+    expect([reasonIconOf(s, 0), reasonIconOf(s, 1)]).toEqual(['avalanche', 'sun']);
+    expect(reasonIcon('considerable danger: choose low-angle terrain')).toBe('avalanche');
+  });
+
+  it('finds the weather, the wind, the cold, the snow and the drive in the other reasons', () => {
+    expect(reasonIcon('sunny from 10:00')).toBe('sun');
+    expect(reasonIcon('too windy')).toBe('breeze');
+    expect(reasonIcon('−4 °C: firm, not icy')).toBe('temp');
+    expect(reasonIcon('a little fresh snow: 3 cm')).toBe('fresh');
+    expect(reasonIcon('about 2 h drive: a long day trip')).toBe('car');
+    expect(reasonIcon('a weekday')).toBe('dot');
   });
 });
 
@@ -19,8 +85,19 @@ describe('the gauge', () => {
     expect(gauge(70, 48)).toContain('stroke="var(--high)" stroke-width="8"');
     expect(gauge(69, 48)).toContain('stroke="var(--accent)"');
     expect(gauge(69, 48)).toContain('role="img" aria-label="score 69 of 100"');
-    // An empty score draws only the track and the 70 tick.
     expect(gauge(0, 48).match(/<circle/g)).toHaveLength(1);
+  });
+
+  it('is never green on an out-of-date run (#175 review)', () => {
+    expect(gauge(90, 48, true)).not.toContain('var(--high)');
+    expect(gauge(90, 48, true)).toContain('aria-label="score 90 of 100, not current"');
+  });
+});
+
+describe('snow bars', () => {
+  it('stand for the middle of the low and high figures, or the one figure there is', () => {
+    expect(likelyCm({ lo: 19, hi: 45 })).toBe(32);
+    expect(likelyCm({ lo: null, hi: null, cm: 23.6 })).toBe(24);
   });
 });
 
@@ -29,19 +106,7 @@ describe('a score as a bar', () => {
     expect(scoreBar(50, 'high')).toContain('<rect x="0" y="2" width="100" height="12" rx="6" fill="var(--high)"/>');
     expect(scoreBar(74, 'low', true)).toContain('fill="none" stroke="var(--muted)"');
     expect(scoreBar(74, 'low', true)).toContain('aria-label="would score 74"');
-    // A near miss out for a fact has no score it could have had: the track and the line only.
     expect(scoreBar(null, 'low', true).match(/<rect/g)).toHaveLength(1);
     for (const bar of [scoreBar(50, 'high'), scoreBar(null, 'low', true)]) expect(bar).toContain('<path d="M140 0V16"');
-  });
-});
-
-describe('reason icons', () => {
-  it('finds the avalanche line first, then the weather, the cold, the snow and the drive', () => {
-    expect(reasonIcon('avalanche danger 3: too much new snow')).toBe('avalanche');
-    expect(reasonIcon('sunny from 10:00, light wind')).toBe('sun');
-    expect(reasonIcon('−4 °C: firm, not icy')).toBe('temp');
-    expect(reasonIcon('a little fresh snow: 3 cm')).toBe('snow');
-    expect(reasonIcon('about 2 h drive: a long day trip')).toBe('car');
-    expect(reasonIcon('a weekday')).toBe('dot');
   });
 });

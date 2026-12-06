@@ -56,7 +56,9 @@ describe('renderPage', () => {
 
   it('is one app frame: the top bar, the screens that slide, the bottom bar, each once (#162)', () => {
     const page = renderPage(view(), NOW);
-    expect(page).toMatch(/<body class="app">\s*<header class="top">[^]*<div class="screens">[^]*<\/div>\s*<footer class="bottom">[^]*<\/body>/);
+    // The plan-ahead stripe is defined once, first, for every striped bar (#174).
+    expect(page).toMatch(/<body class="app">\s*<svg width="0" height="0" class="defs"[^]*?<\/svg>\s*<header class="top">[^]*<div class="screens">[^]*<\/div>\s*<footer class="bottom">[^]*<\/body>/);
+    expect(page.match(/<pattern id="plan"/g)).toHaveLength(1);
     expect(page.match(/<nav class="tabs"/g)).toHaveLength(1);
     expect(page.match(/class="dots"/g)).toHaveLength(1);
     // The menu bar's order; short mode tabs so seven fit a phone (#155), the best pick's mode marked.
@@ -113,14 +115,30 @@ describe('renderPage', () => {
     expect(best).toContain('</span></p></div><svg class="gauge" width="88" height="88" viewBox="0 0 84 84" role="img" aria-label="score 68 of 100">');
     expect(best).not.toContain('short of worth going');
     expect(best).not.toContain('class="conf');
-    // Why, short (#174 review): the avalanche line always shows, with its own icon; the rest opens on a tap, escaped.
+    // Why, short (design round 4): the day as icons, the avalanche line always in words; the rest a tap away, escaped.
     const why = best.match(/<details class="card why">[^]*?<\/details>/)![0];
-    expect(why).toMatch(/^<details class="card why"><summary><span class="reasons icons"><span class="li"><svg class="ico ico-avalanche"[^>]*>.*?<\/svg><span>avalanche level not available: check the bulletin before going<\/span><\/span><\/span>/);
-    expect(why).toContain('<span class="more muted">2 more reasons<span class="chev" aria-hidden="true">›</span></span></summary>');
+    expect(why).toMatch(/^<details class="card why"><summary><span class="facts"><span class="fact" role="img" aria-label="avalanche level not available">/);
+    expect(why).toMatch(/<span class="reasons icons"><span class="li"><svg class="ico ico-avalanche"[^>]*>.*?<\/svg><span>avalanche level not available: check the bulletin before going<\/span><\/span><\/span>/);
+    expect(why).toContain('<span class="more muted">Reasons<span class="chev" aria-hidden="true">›</span></span></summary>');
     expect(why).toContain('<span>sunny &lt;and&gt; calm</span></li>');
     expect(why).toContain('<span>models say 8–32 cm</span></li></ul>');
     // The ridge sits behind the answer only, never behind the reasons.
     expect(best.indexOf('</article>')).toBeLessThan(best.indexOf('<details class="card why">'));
+  });
+
+  it('draws the best pick’s day as a row of icons from the run’s facts, its side’s snow and the user’s drive (design round 4)', () => {
+    const f = { cloudPct: 10, sunFrom: 9, sunTo: 13, windKmh: 12, gustKmh: 20, tempMinC: -8, tempMaxC: -3, snowingCm: 0, rainMm: 0, snow: { flat: { freshCm: 15, quality: 'light' as const, surface: 'powder' as const, crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false } } };
+    const v = view({ facts: { czarna: { '2026-11-30': f } }, driveHours: { czarna: 1.5 } });
+    const why = screen(renderPage(v, NOW), 'best').match(/<details class="card why">[^]*?<\/details>/)![0];
+    expect([...why.matchAll(/class="fact" role="img" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      'avalanche level not available',
+      'sunny, sunniest 9–13',
+      'wind 12 km/h',
+      '-8 to -3 °C',
+      '15 cm fresh, light',
+      '1 h 30 min drive',
+    ]);
+    expect(why).toContain('<svg class="ico ico-sun" width="24"');
   });
 
   it('lets a powder pick worth going for win over a higher Piste score', () => {
@@ -141,7 +159,7 @@ describe('renderPage', () => {
     expect(tiles).toContain('<a class="tile" href="#lift"><span class="tm"><span>Lift</span><svg class="ico ico-lift"');
     expect(tiles).toMatch(/href="#lift">.*?<span class="spot">Śnieżnik<\/span><span class="day">Tue 1 Dec<\/span>.*?aria-label="score 63 of 100"/);
     expect(tiles).toContain('<a class="tile best" href="#dog">');
-    expect(tiles).toContain('href="#splitboard"><span class="tm"><span>Splitboard</span><svg class="ico ico-splitboard" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">');
+    expect(tiles).toContain('href="#splitboard"><span class="tm"><span>Splitboard</span><svg class="ico ico-splitboard" width="20" height="20" viewBox="0 0 24 24"');
     expect(tiles).toContain('<span class="day">Nothing worth going for</span>');
   });
 
@@ -180,14 +198,13 @@ describe('renderPage', () => {
     const windows = ['Karkonosze', 'Krkonoše', 'Tatry'].map((range, i) => ({ range, spotId: 'snieznik', from: '2026-12-03', until: '2026-12-04', chancePct: 86 - i, lo: 19, hi: 45, runs: 51 }));
     const best = screen(renderPage(view({ snow, planAhead: { at: '2026-11-30T10:17:00.000Z', windows } }), NOW), 'best');
     const teaser = best.match(/<a class="card snow"[^]*?<\/a>/)![0];
-    // Each range's figures on the strip above their days, the same as words for screen readers (#174 review).
-    expect(teaser).toContain('<span class="trange"><b class="rname">Jeseníky</b><span class="sr">16–24 cm, Mon 30 Nov–Tue 1 Dec</span><span class="strip labels" aria-hidden="true"><b class="fall" style="grid-column:1 / 3">16–24 cm</b></span>');
-    expect(teaser).toContain('<b class="chance" style="grid-column:4 / 6">86%</b>');
-    expect(teaser).toContain('<i class="fall"><b></b></i>'); // 20 cm: one layer
-    expect(teaser).toContain('<i class="chance" style="--p:86%"><b></b><b></b></i>'); // 32 cm likely: two
+    // Each range: its name, the words for screen readers, its strip of bars with their figures (design round 4).
+    expect(teaser).toContain('<span class="trange"><b class="rname">Jeseníky</b><span class="sr">16–24 cm, Mon 30 Nov–Tue 1 Dec</span><svg class="strip"');
+    expect(teaser).toMatch(/<text [^>]*class="fig">16–24<\/text>/);
+    expect(teaser).toMatch(/fill="url\(#plan\)"\/><text [^>]*class="fig">19–45<\/text>.*?class="pct">86%<\/text>/);
     expect(teaser).not.toContain('Tatry');
     // A link to the Snow screen (#154), named by its heading and lines, no aria-label to hide them (#164 review).
-    expect(teaser).toMatch(/^<a class="card snow" href="#snow"><span class="snow-head"><svg class="ico ico-snow"[^>]*>.*?<\/svg><h2>Snow coming<\/h2>/);
+    expect(teaser).toMatch(/^<a class="card snow" href="#snow"><span class="snow-head"><svg class="ico ico-fresh"[^>]*>.*?<\/svg><h2>Snow coming<\/h2>/);
     // At a glance first (#174): the answer, the tiles, then the snow and the week.
     expect(best.indexOf('<nav class="tiles"')).toBeLessThan(best.indexOf('Snow coming'));
     expect(best.indexOf('Snow coming')).toBeLessThan(best.indexOf('<section class="card week"'));
@@ -204,20 +221,32 @@ describe('renderPage', () => {
       ],
     };
     const page = () => screen(renderPage(view({ snow, planAhead }), NOW), 'snow');
-    const cells = (card: string) => card.match(/<span class="strip" aria-hidden="true">(.*?)<\/span>/)![1]!.match(/<i[^>]*>/g)!;
+    /**
+     * Each of a strip's 15 days as drawn (design round 4): 'snow' under a forecast bar, 'plan' under a striped
+     * one, '·' a thin line (read, no snow), '○' hollow (nothing read). Read back from the SVG's rects.
+     */
+    const cells = (card: string) => {
+      const svg = card.match(/<svg class="strip"[^]*?<\/svg>/)![0];
+      const out = Array<string>(15).fill('?');
+      for (const m of svg.matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="[\d.]+" rx="4" fill="([^"]+)"/g)) {
+        const from = (Number(m[1]) - 2) / 20;
+        for (let i = from; i < from + (Number(m[2]) + 4) / 20; i++) out[i] = m[3] === 'url(#plan)' ? 'plan' : 'snow';
+      }
+      for (const m of svg.matchAll(/<rect x="([\d.]+)" y="41" width="16" height="3" rx="1.5" fill="var\(--track\)"/g)) out[(Number(m[1]) - 2) / 20] = '·';
+      for (const m of svg.matchAll(/<rect x="([\d.]+)" y="40.5" width="15" height="3" rx="1.5" fill="none"/g)) out[(Number(m[1]) - 2.5) / 20] = '○';
+      return out;
+    };
     const cards = (v: Partial<LatestView>) => screen(renderPage(view(v), NOW), 'snow').split('<details class="card range">').slice(1);
 
     it('has one card per range, the forecast’s snowfalls first, a range’s snowfall and window together', () => {
       const cards = page().split('<details class="card range">').slice(1);
       expect(cards).toHaveLength(2);
       expect(cards[0]).toContain('<b>Jeseníky</b>');
-      // A range with both: two marks on its strip, each above its own days (#174 review), and the same as words.
-      expect(cards[0]).toContain(
-        '<span class="sr">16–24 cm, Mon 30 Nov–Tue 1 Dec; 45% chance of 20+ cm, 8–30 cm, Thu 10–Fri 11 Dec</span>' +
-          '<span class="strip labels" aria-hidden="true"><b class="fall" style="grid-column:1 / 3">16–24 cm</b><b class="chance" style="grid-column:11 / 13">45%</b></span>',
-      );
+      // A range with both: two bars on its strip, each with its figure on top (design round 4), and the same as words.
+      expect(cards[0]).toContain('<span class="sr">16–24 cm, Mon 30 Nov–Tue 1 Dec; 45% chance of 20+ cm, 8–30 cm, Thu 10–Fri 11 Dec</span><svg class="strip"');
+      expect(cards[0]).toMatch(/class="fig">16–24<\/text>.*class="fig">8–30<\/text>.*class="pct">45%<\/text>/);
       expect(cards[1]).toContain('<b>Karkonosze</b>');
-      expect(cards[1]).toContain('<b class="chance" style="grid-column:4 / 6">86%</b>');
+      expect(cards[1]).toMatch(/class="fig">19–45<\/text>.*class="pct">86%<\/text>/);
     });
 
     it('keeps the summary to phrasing content: no list or block inside it (#164 review)', () => {
@@ -230,11 +259,11 @@ describe('renderPage', () => {
     it('draws the days nothing was read for hollow, never as no snow (#164 review)', () => {
       // Plan ahead read two days ago: its 15 days end two days before the strip's.
       const old = cards({ planAhead: { ...planAhead, at: '2026-11-28T10:07:00.000Z' } }).map(cells)[0]!;
-      expect(old.slice(12)).toEqual(['<i>', '<i class="unread">', '<i class="unread">']);
+      expect(old.slice(12)).toEqual(['·', '○', '○']);
       // No plan ahead: only the forecast's days 1–3 were read.
       const forecastOnly = cards({ snow }).map(cells)[0]!;
-      expect(forecastOnly.slice(2, 4)).toEqual(['<i>', '<i class="unread">']);
-      expect(forecastOnly.filter((c) => c === '<i class="unread">')).toHaveLength(12);
+      expect(forecastOnly.slice(0, 4)).toEqual(['snow', 'snow', '·', '○']);
+      expect(forecastOnly.filter((c) => c === '○')).toHaveLength(12);
     });
 
     it('says the forecast’s snowfalls aren’t shown when the run is out of date, never “no big snowfall” (#164 review)', () => {
@@ -246,44 +275,41 @@ describe('renderPage', () => {
       // Plan ahead has its own age limit, so its cards still show; days 1–3 were read by neither, so they're hollow.
       const windows = cards({ outOfDate: true, ageHours: 9.2, snow: [], planAhead });
       expect(windows).toHaveLength(2);
-      for (const card of windows) expect(cells(card).slice(0, 4)).toEqual(['<i class="unread">', '<i class="unread">', '<i class="unread">', expect.not.stringContaining('unread')]);
+      for (const card of windows) expect(cells(card).slice(0, 4)).toEqual(['○', '○', '○', expect.not.stringContaining('○')]);
     });
 
-    it('draws each range’s 15 days under one day axis from today: solid for the forecast, shaded by chance for plan ahead', () => {
+    it('draws each range’s 15 days under one day axis from today: a bar per snowfall as tall as its cm, solid for the forecast, striped for plan ahead (design round 4)', () => {
       const snowScreen = page();
       expect(snowScreen).toContain('<div class="strip axis" aria-hidden="true"><i>M<b>30</b></i><i>T<b>1</b></i>');
       expect(snowScreen.match(/<div class="strip axis"[^]*?<\/div>/)![0].match(/<i>/g)).toHaveLength(15);
       const [jeseniky, karkonosze] = snowScreen.split('<details class="card range">').slice(1).map(cells);
-      expect(jeseniky).toHaveLength(15);
-      expect(jeseniky!.slice(0, 3)).toEqual(['<i class="fall">', '<i class="fall">', '<i>']);
-      expect(jeseniky![10]).toBe('<i class="chance" style="--p:45%">');
-      expect(karkonosze![3]).toBe('<i class="chance" style="--p:86%">');
-      expect(karkonosze!.filter((c) => c !== '<i>')).toHaveLength(2);
-      // Each day a stack of layers by the likely amount (#174): 16–24 cm is one, 19–45 cm two.
-      expect(snowScreen).toContain('<i class="fall"><b></b></i><i class="fall"><b></b></i><i></i>');
-      expect(snowScreen).toContain('<i class="chance" style="--p:86%"><b></b><b></b></i>');
+      expect(jeseniky).toEqual(['snow', 'snow', '·', '·', '·', '·', '·', '·', '·', '·', 'plan', 'plan', '·', '·', '·']);
+      expect(karkonosze!.filter((c) => c === 'plan')).toEqual(['plan', 'plan']);
+      // As tall as the likely cm on one 0–50 cm scale: 20 cm lower than 32.
+      const top = (card: string) => Number(card.match(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="[\d.]+" rx="4"/)![1]);
+      const [j, k] = snowScreen.split('<details class="card range">').slice(1);
+      expect(top(j!)).toBeGreaterThan(top(k!));
+      // The key, once: solid is the forecast, striped plan ahead.
+      expect(snowScreen.match(/<p class="key muted"/g)).toHaveLength(1);
+      expect(snowScreen).toMatch(/fill="url\(#plan\)"\/><\/svg>Plan ahead/);
       // Under the cards only what they don't show (#174 review): where plan ahead comes from, and how old it is.
       expect(snowScreen).toContain('<p class="note muted">Plan ahead: ECMWF’s ensemble, read Mon 11:17.</p>');
-      // Light and dark: the strips use the theme's colours, never a fixed one.
-      expect(renderPage(view(), NOW)).toContain('.strip i.chance b{background:color-mix(in srgb,var(--snow) var(--p),var(--line))}');
+      // Light and dark: the bars and the stripe use the theme's colours, never a fixed one.
+      expect(renderPage(view(), NOW)).toMatch(/<pattern id="plan"[^]*?fill="var\(--snow\)"/);
     });
 
     it('opens a card in place on the spot and the figures behind it, names escaped', () => {
       const v = view({ snow, planAhead, spotNames: { praded: 'Praděd <top>', snieznik: 'Śnieżnik' } });
       const jeseniky = screen(renderPage(v, NOW), 'snow').split('<details class="card range">')[1]!;
-      // A stack per model (#174): 22 cm two layers, 18 cm one; then only where, which the card doesn't say (#174 review).
-      expect(jeseniky).toContain(
-        '<div class="detail"><div class="stacks">' +
-          '<figure class="stack"><span class="layers" aria-hidden="true"><b></b><b></b></span><figcaption><b>22 cm</b>ICON-D2</figcaption></figure>' +
-          '<figure class="stack"><span class="layers" aria-hidden="true"><b></b></span><figcaption><b>18 cm</b>ECMWF</figcaption></figure></div>' +
-          '<p class="at muted"><svg class="ico ico-pin" width="16"',
-      );
-      // The runs' low, likely and high, pale like the strip; then what the chance counts.
-      expect(jeseniky).toContain('</svg>Praděd &lt;top&gt;</p>'); // where, with a pin, escaped
-      expect(jeseniky).toContain('<figcaption><b>8 cm</b>low</figcaption>');
-      expect(jeseniky).toContain('<figure class="stack pale"><span class="layers" aria-hidden="true"><b></b></span><figcaption><b>19 cm</b>likely</figcaption></figure>');
-      expect(jeseniky).toContain('<figure class="stack pale"><span class="layers" aria-hidden="true"><b></b><b></b></span><figcaption><b>30 cm</b>high</figcaption></figure>');
-      expect(jeseniky).not.toContain('class="tag"');
+      // Two labelled groups (design round 4), each with its spot pinned, escaped: which is the forecast and which plan ahead.
+      const detail = jeseniky.slice(jeseniky.indexOf('<div class="detail">'));
+      expect(detail).toMatch(/^<div class="detail"><p class="grouphead"><b>Forecast · each model<\/b><span class="at muted"><svg class="ico ico-pin"[^>]*>.*?<\/svg>Praděd &lt;top&gt;<\/span><\/p><svg class="bars"/);
+      // A bar per model, solid, its figure on top and its name under it.
+      expect(detail).toMatch(/fill="var\(--snow\)"\/><text [^>]*class="fig">22<\/text><text [^>]*>ICON-D2<\/text>/);
+      expect(detail).toMatch(/class="fig">18<\/text><text [^>]*>ECMWF<\/text>/);
+      // The runs' low, likely and high, striped like the strip.
+      expect(detail).toContain('<p class="grouphead"><b>Plan ahead · 45% of 51 runs</b>');
+      expect(detail).toMatch(/fill="url\(#plan\)"\/><text [^>]*class="fig">8<\/text><text [^>]*>low<\/text>.*class="fig">19<\/text><text [^>]*>likely<\/text>.*class="fig">30<\/text><text [^>]*>high<\/text>/);
     });
 
     it('says when no snow is coming, and when plan ahead isn’t there', () => {
@@ -360,6 +386,33 @@ describe('renderPage', () => {
       expect(liftScreen).toContain('<span>sunny &lt;and&gt; calm</span></li>');
       // A near miss's note comes after its failed rule (`isSafetyNote`, shared with the menu bar).
       expect(liftScreen).toContain('<li>avalanche level 3 (considerable): check the bulletin <span class="muted">(not current, run of Mon 11:17)</span></li><li>deep fresh snow</li>');
+      // Never "go" on an old forecast (#175 review): no green gauge, tile or square anywhere.
+      expect(liftScreen).toContain('aria-label="score 82 of 100, not current"');
+      const best = screen(old, 'best');
+      expect(best).not.toContain('class="cell worth');
+      expect(best).toMatch(/<a class="tile" href="#lift">.*?aria-label="score 82 of 100, not current"/);
+      for (const html of [liftScreen, best]) expect(html).not.toMatch(/stroke="var\(--high\)" stroke-width="8"/);
+    });
+
+    it('draws a day as a row of icons, opened bigger with a word each, the avalanche line in full, the reasons a tap away (design round 4)', () => {
+      const f = { cloudPct: 80, sunFrom: 12, sunTo: 16, windKmh: 45, gustKmh: 70, tempMinC: -12, tempMaxC: -8, snowingCm: 4, rainMm: 0, snow: { N: { freshCm: 18, quality: 'light' as const, surface: 'powder' as const, crust: false, newSnowOnCrust: true, rainOnSnow: false, windPacked: true } } };
+      const v = modeView({ facts: { praded: { '2026-11-30': f } } });
+      v.modes.lift[0]!.picks[0] = { ...v.modes.lift[0]!.picks[0]!, side: 'N' };
+      const card = screen(renderPage(v, NOW), 'lift').match(/<details class="card day">[^]*?<\/details>\s*<\/details>|<details class="card day">[^]*?<div class="sub">/)![0];
+      const summary = card.slice(0, card.indexOf('</summary>'));
+      expect([...summary.matchAll(/class="fact" role="img" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual([
+        'avalanche level not available',
+        'snowing, 4 cm in the day',
+        'gusts 70 km/h',
+        '-12 to -8 °C',
+        '18 cm of new snow on a crust: poor bonding',
+      ]);
+      expect(summary).not.toContain('<small>'); // closed: icons and numbers only
+      const opened = card.slice(card.indexOf('</summary>'));
+      expect(opened).toMatch(/^<\/summary><span class="facts big">/);
+      expect(opened).toContain('<small>cm on a crust</small>');
+      // The avalanche line in words, then every reason a tap away.
+      expect(opened).toMatch(/<\/span><ul class="reasons icons"><li><svg class="ico ico-avalanche"[^>]*>.*?<\/svg><span>avalanche level not available: check the bulletin before going<\/span><\/li><\/ul><details class="all"><summary>Reasons/);
     });
 
     it('says so when a mode has no days left', () => {

@@ -6,7 +6,7 @@ import type { Best } from '../core/precedence.ts';
 import { type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { ZONE, esc } from './html.ts';
-import { confidenceDots, gauge, icon, reasonIcon, scoreBar } from './visuals.ts';
+import { type Icon, chipRow, chipsFor, confidenceDots, gauge, icon, reasonIconOf, scoreBar } from './visuals.ts';
 
 /** A reason, marked not current when the run is out of date and it's a safety note (`isSafetyNote`, ADR 0012). */
 const reasonText = (s: Score, i: number, stale: string | null) =>
@@ -16,13 +16,24 @@ const reasonText = (s: Score, i: number, stale: string | null) =>
  * A score's reasons as scoring put them, the avalanche line first, marked as the menu bar marks them on an
  * out-of-date run; with `icons`, an icon each (#174). Then why confidence isn't high.
  */
-function reasonList(s: Score, stale: string | null, from = 0, icons = false): string {
-  const item = (kind: ReturnType<typeof reasonIcon>, text: string, cls = '') =>
+function reasonList(s: Score, stale: string | null, from = 0, icons = false, only?: (i: number) => boolean): string {
+  const item = (kind: Icon, text: string, cls = '') =>
     // The kind is on the icon only: as a class on the line it could meet another rule (a "snow" reason drew as the Snow card, #174 review).
     `<li${cls ? ` class="${cls}"` : ''}>${icons ? `${icon(kind, 18)}<span>${text}</span>` : text}</li>`;
-  const items = s.reasons.map((r, i) => item(reasonIcon(r), reasonText(s, i, stale))).slice(from);
-  if (s.confidenceWhy) items.push(item('dot', `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, 'muted'));
+  const items = s.reasons.flatMap((_, i) => (i < from || (only && !only(i)) ? [] : [item(reasonIconOf(s, i), reasonText(s, i, stale))]));
+  if (s.confidenceWhy && !only) items.push(item('dot', `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, 'muted'));
   return items.length ? `<ul class="reasons${icons ? ' icons' : ''}">${items.join('')}</ul>` : '';
+}
+
+/**
+ * The lead spot's day opened (design round 4): its facts as big icons with a word each, the avalanche line
+ * in full as safety needs, every reason a tap away. Without facts (a run before #176), the reasons as before.
+ */
+function leadDetail(s: Score, v: LatestView, stale: string | null): string {
+  const chips = chipsFor(s, v);
+  if (chips.length <= 1) return reasonList(s, stale, 0, true);
+  const safety = reasonList(s, stale, 0, true, (i) => isSafetyNote(s, i));
+  return `${chipRow(chips, true)}${safety}<details class="all"><summary>Reasons<span class="chev" aria-hidden="true">›</span></summary>${reasonList(s, stale, 0, true)}</details>`;
 }
 
 /** One of the day's other spots: name and its score as a bar against the worth-going line (#174); it opens on its reasons. */
@@ -49,12 +60,12 @@ function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, st
   const others = day.picks.filter((s) => s !== lead);
   const isBest = !!lead && best !== null && best.mode === mode && best.date === day.date && best.score.spotId === lead.spotId;
   const when = `${esc(dayLabel(day.date))}${isBest ? ' <b class="chip">Best</b>' : ''}`;
-  // The day's spot big, with its gauge and how sure as dots and a word (#174).
+  // The day's spot big, with its gauge, how sure as dots, and its day as a row of icons (#174, design round 4).
   const head = lead
-    ? `<span class="kicker"><span>${when}</span>${confidenceDots(lead.confidence)}</span><span class="headline"><span><b class="spot">${esc(v.spotNames[lead.spotId] ?? lead.spotId)}</b></span>${gauge(lead.score, 72)}</span>`
+    ? `<span class="kicker"><span>${when}</span>${confidenceDots(lead.confidence)}</span><span class="headline"><span><b class="spot">${esc(v.spotNames[lead.spotId] ?? lead.spotId)}</b></span>${gauge(lead.score, 72, v.outOfDate)}</span>${chipRow(chipsFor(lead, v))}`
     : `<span class="kicker"><span>${when}</span></span><span class="nothing muted">Nothing worth going for</span>`;
   const body = [
-    lead ? reasonList(lead, stale, 0, true) : '',
+    lead ? leadDetail(lead, v, stale) : '',
     others.length ? `<div class="sub"><h3>Other spots</h3>${others.map((s) => otherSpot(s, v, stale)).join('')}</div>` : '',
     day.nearMisses.length ? `<div class="sub"><h3>Near misses</h3>${day.nearMisses.map((s) => nearMiss(s, v, stale)).join('')}</div>` : '',
   ].join('');

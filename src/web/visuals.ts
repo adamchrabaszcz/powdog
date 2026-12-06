@@ -1,25 +1,56 @@
-// The phone page's pictures (#174): the icons, the score gauge, confidence as dots, snow as layers and
-// a score as a bar. Drawn here as inline SVG or plain elements, so the page still runs no script and every
-// phone shows the same. Plain TypeScript, no I/O.
+// The phone page's pictures (#174): the icons, the score gauge, confidence as dots, a day's weather as a
+// row of icons with numbers, snow as bars and a score as a bar. Drawn here as inline SVG or plain elements,
+// so the page still runs no script and every phone shows the same. Plain TypeScript, no I/O.
 
-import { type Confidence, DEFAULT_SCORING } from '../core/scoring/index.ts';
+import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
+import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isSafetyNote } from '../core/scoring/index.ts';
+import type { LatestView } from '../core/serve.ts';
+import { esc } from './html.ts';
 
 /** Worth going for: the same bar as a pick alert and the menu bar's filled circle. */
 export const WORTH_GOING_FROM = DEFAULT_SCORING.alerts.minScore;
 
-/** Line icons on a 20 px grid, in the text's colour: the four ways of riding, then the kinds of reason. */
+const round = (n: number) => Math.round(n * 10) / 10;
+
+/** The sun's rays around (cx, cy), for the sky icons. */
+const rays = (cx: number, cy: number, r: number) =>
+  [0, 45, 90, 135, 180, 225, 270, 315]
+    .map((a) => {
+      const t = (a * Math.PI) / 180;
+      return `M${round(cx + Math.cos(t) * (r + 2.5))} ${round(cy + Math.sin(t) * (r + 2.5))}L${round(cx + Math.cos(t) * (r + 5))} ${round(cy + Math.sin(t) * (r + 5))}`;
+    })
+    .join('');
+const cloud = (dx = 0, dy = 0) => `M${7 + dx} ${19 + dy}h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.5 1.5A3.3 3.3 0 0 0 ${7 + dx} ${19 + dy}Z`;
+
+/**
+ * Line icons on a 24 px grid (design round 4), in the text's colour; colour only where it means something:
+ * the sun, cold or thaw, snow, no dogs.
+ */
 const PATHS = {
-  lift: '<path d="M1 3 19 6"/><path d="M10 4.5V8"/><rect x="5" y="8" width="10" height="9" rx="2"/><path d="M5 12h10"/>',
-  splitboard: '<rect x="2" y="8" width="16" height="4.5" rx="2.25" transform="rotate(-25 10 10)"/><path d="M6.5 11.5l1 1.7M12 9l1 1.7"/>',
-  dog: '<ellipse cx="10" cy="13.5" rx="4" ry="3.2"/><circle cx="4.6" cy="9" r="1.6"/><circle cx="8" cy="5.6" r="1.6"/><circle cx="12" cy="5.6" r="1.6"/><circle cx="15.4" cy="9" r="1.6"/>',
-  piste: '<path d="M1 17 8 4l4 6 2-3 5 10Z"/><path d="M7 14l2-2 2 1.5 2-2"/>',
-  avalanche: '<path d="M10 2 18 17H2Z"/><path d="M10 8v4M10 14.5v.3"/>',
-  sun: '<circle cx="10" cy="10" r="3.6"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M4 4l1.4 1.4M14.6 14.6 16 16M4 16l1.4-1.4M14.6 5.4 16 4"/>',
-  temp: '<path d="M8 3.5a2 2 0 0 1 4 0V11a3.6 3.6 0 1 1-4 0Z"/><path d="M10 8v5"/>',
-  snow: '<path d="M10 1.5v17M2.6 5.7l14.8 8.6M2.6 14.3l14.8-8.6"/>',
-  car: '<path d="M2 12l1.6-5h12.8L18 12v4H2Z"/><circle cx="5.8" cy="14" r="1"/><circle cx="14.2" cy="14" r="1"/>',
-  pin: '<path d="M10 18s-5.5-5.4-5.5-9.5a5.5 5.5 0 0 1 11 0C15.5 12.6 10 18 10 18Z"/><circle cx="10" cy="8.5" r="2"/>',
-  dot: '<circle cx="10" cy="10" r="2"/>',
+  lift: '<path d="M1.5 3.5l21 3.5"/><path d="M12 5.3V9.5"/><rect x="6" y="9.5" width="12" height="11" rx="2.5"/><path d="M6 14.5h12"/>',
+  splitboard: '<rect x="2.5" y="9.5" width="19" height="5.5" rx="2.75" transform="rotate(-25 12 12)"/><path d="M8 14l1.2 2M14.4 11l1.2 2"/>',
+  dog: '<ellipse cx="12" cy="16" rx="4.6" ry="3.6"/><circle cx="5.6" cy="10.6" r="1.8"/><circle cx="9.6" cy="6.6" r="1.8"/><circle cx="14.4" cy="6.6" r="1.8"/><circle cx="18.4" cy="10.6" r="1.8"/>',
+  piste: '<path d="M1.5 20.5 9.5 5l5 7.5 2.5-3.5 5.5 11.5Z"/><path d="M8.5 17l2.4-2.4 2.4 1.8 2.4-2.4"/>',
+  sun: `<circle cx="12" cy="12" r="4.2" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(12, 12, 4.2)}" stroke="var(--sun)"/>`,
+  partly: `<circle cx="9" cy="9" r="3.4" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(9, 9, 3.4)}" stroke="var(--sun)"/><path d="${cloud(2, 1)}" fill="var(--card)"/>`,
+  cloudy: `<path d="${cloud(0, -1)}"/><path d="M4 21h16" opacity=".5"/>`,
+  snowing: `<path d="${cloud(0, -5)}"/><g stroke="var(--snow)" stroke-width="1.5"><path d="M8 17v4M6.3 18l3.4 2M6.3 20l3.4-2"/><path d="M15.5 17v4M13.8 18l3.4 2M13.8 20l3.4-2"/></g>`,
+  rain: `<path d="${cloud(0, -4)}"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" stroke="var(--snow)"/>`,
+  calm: '<path d="M4 12h12"/>',
+  breeze: '<path d="M3 9h10a2.5 2.5 0 1 0-2.5-2.5M3 14h14a2.5 2.5 0 1 1-2.5 2.5"/>',
+  strong: '<path d="M3 7h10a2.5 2.5 0 1 0-2.5-2.5M3 12h16a2.5 2.5 0 1 0-2.5-2.5M3 17h12a2.5 2.5 0 1 1-2.5 2.5"/>',
+  gust: '<path d="M3 12h11a2.5 2.5 0 1 0-2.5-2.5M3 16h7"/><path d="M17 14l2-5 2 5" stroke="var(--medium)"/>',
+  temp: '<path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0Z"/><circle cx="12" cy="17" r="1.6" fill="currentColor"/><path d="M12 8v8"/>',
+  cold: '<g stroke="var(--cold)"><path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0Z"/><circle cx="12" cy="17" r="1.6" fill="var(--cold)"/><path d="M12 13v3"/></g>',
+  thaw: '<g stroke="var(--warm)"><path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0Z"/><circle cx="12" cy="17" r="1.6" fill="var(--warm)"/><path d="M12 6v10"/><path d="M19 15c0 1.5-1 2.5-2 2.5S15 16.5 15 15s2-3.5 2-3.5 2 2 2 3.5Z"/></g>',
+  fresh: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" stroke="var(--snow)"/>',
+  light: '<path d="M18 4C9 5 5 11 6 20M18 4c-1 7-5 11-12 12M10 12l4-1" stroke="var(--snow)"/>',
+  crust: '<path d="M3 15h18M3 19h18" opacity=".5"/><path d="M3 11l4 1 3-2 4 2 3-1 4 1"/><path d="M11 11l1 3-2 2" opacity=".7"/>',
+  loaded: '<path d="M3 15h18M3 19h18" opacity=".5"/><path d="M3 11l4 1 3-2 4 2 3-1 4 1" stroke="var(--medium)"/><path d="M12 3v5M9.8 4.2l4.4 2.6M9.8 6.8l4.4-2.6" stroke="var(--snow)"/>',
+  car: '<path d="M5 17H3.5v-3.5l2.5-1 3-4h6.5l3.5 4 1.5.6V17H19"/><path d="M9 17h6"/><circle cx="7" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/><path d="M9.6 9.5v3M6.5 12.5h12"/>',
+  pin: '<path d="M12 21s-6.5-6.4-6.5-11a6.5 6.5 0 0 1 13 0c0 4.6-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
+  dot: '<circle cx="12" cy="12" r="2.2"/>',
+  avalanche: '<path d="M12 2.5 22 20.5H2Z"/><path d="M12 9v5M12 17v.3"/>',
 };
 export type Icon = keyof typeof PATHS;
 
@@ -28,39 +59,50 @@ export type Icon = keyof typeof PATHS;
  * meets a rule for something else of that name (a bare "snow" drew as the Snow card, #174 review).
  */
 export const icon = (kind: Icon, size = 20) =>
-  `<svg class="ico ico-${kind}" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[kind]}</svg>`;
+  `<svg class="ico ico-${kind}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[kind]}</svg>`;
 
-/**
- * A reason's icon, from its words: scoring writes plain sentences, and the icon only helps the eye find
- * them (the avalanche line first of all), so a reason it doesn't recognise gets a plain dot.
- */
-export function reasonIcon(reason: string): Icon {
-  if (/avalanche/i.test(reason)) return 'avalanche';
-  if (/drive|from home/i.test(reason)) return 'car';
-  if (/sun|cloud|wind|calm|visib/i.test(reason)) return 'sun';
-  if (/°C|cold|warm|frozen|soft|icy|crust/i.test(reason)) return 'temp';
-  if (/snow|cm|powder|depth/i.test(reason)) return 'snow';
-  return 'dot';
+/** The avalanche level as a triangle in its EAWS colour with the number; "?" when the level isn't known, "–" without a bulletin. */
+export function avalancheMark(level: AvalancheLevel, size = 24): string {
+  const n = typeof level === 'number' ? level : null;
+  const fill = n === null ? 'none' : `var(--av${n})`;
+  const text = n ?? (level === null ? '–' : '?');
+  return `<svg class="ava" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 22 20.5H2Z" fill="${fill}" stroke="${n === null ? 'currentColor' : fill}" stroke-width="1.7" stroke-linejoin="round"/><text x="12" y="18" text-anchor="middle" class="${n === null ? 'plain' : n >= 4 ? 'on-dark' : 'on-light'}">${text}</text></svg>`;
 }
 
 /**
- * The score as a gauge: a 270° arc filled to the score, green from `WORTH_GOING_FROM` (marked by a tick),
- * tan below it, the number in the middle. Named for screen readers.
+ * A reason's icon. A safety note is always the avalanche line, whatever its words (#175 review: "considerable
+ * danger: choose low-angle terrain" got a plain dot); otherwise from its words, a plain dot when unknown.
  */
-export function gauge(score: number, size: number): string {
+export function reasonIcon(reason: string, safety = false): Icon {
+  if (safety || /avalanche|danger/i.test(reason)) return 'avalanche';
+  if (/drive|from home/i.test(reason)) return 'car';
+  if (/sun|cloud|calm|visib/i.test(reason)) return 'sun';
+  if (/wind|gust/i.test(reason)) return 'breeze';
+  if (/°C|cold|warm|frozen|soft|icy|crust/i.test(reason)) return 'temp';
+  if (/snow|cm|powder|depth/i.test(reason)) return 'fresh';
+  return 'dot';
+}
+/** The icon of a score's reason `i`: its safety notes are the avalanche line. */
+export const reasonIconOf = (s: Score, i: number) => reasonIcon(s.reasons[i]!, isSafetyNote(s, i));
+
+/**
+ * The score as a gauge: a 270° arc filled to the score, green from `WORTH_GOING_FROM` (marked by a tick),
+ * tan below it, the number in the middle. `stale`: an out-of-date run, never shown as worth going, so no
+ * green (#175 review). Named for screen readers.
+ */
+export function gauge(score: number, size: number, stale = false): string {
   const r = 34;
   const c = 2 * Math.PI * r;
   const arc = c * 0.75;
   const angle = ((135 + (270 * WORTH_GOING_FROM) / 100) * Math.PI) / 180;
   const at = (radius: number) => `${round(42 + radius * Math.cos(angle))} ${round(42 + radius * Math.sin(angle))}`;
-  const colour = score >= WORTH_GOING_FROM ? 'var(--high)' : 'var(--accent)';
+  const colour = stale ? 'var(--muted)' : score >= WORTH_GOING_FROM ? 'var(--high)' : 'var(--accent)';
   const ring = (stroke: string, length: number) =>
     `<circle cx="42" cy="42" r="${r}" fill="none" stroke="${stroke}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${round(length)} ${round(c)}" transform="rotate(135 42 42)"/>`;
-  return `<svg class="gauge" width="${size}" height="${size}" viewBox="0 0 84 84" role="img" aria-label="score ${score} of 100">${ring('var(--track)', arc)}${
+  return `<svg class="gauge" width="${size}" height="${size}" viewBox="0 0 84 84" role="img" aria-label="score ${score} of 100${stale ? ', not current' : ''}">${ring('var(--track)', arc)}${
     score > 0 ? ring(colour, (arc * Math.min(score, 100)) / 100) : ''
-  }<path d="M${at(27)}L${at(41)}" stroke="var(--high)" stroke-width="2.5"/><text x="42" y="50" text-anchor="middle">${score}</text></svg>`;
+  }<path d="M${at(27)}L${at(41)}" stroke="${stale ? 'var(--muted)' : 'var(--high)'}" stroke-width="2.5"/><text x="42" y="50" text-anchor="middle">${score}</text></svg>`;
 }
-const round = (n: number) => Math.round(n * 10) / 10;
 
 /** Confidence as three dots, as many filled as it's sure (#174 review: no word next to them); named for screen readers. */
 export const confidenceDots = (c: Confidence) => {
@@ -68,19 +110,109 @@ export const confidenceDots = (c: Confidence) => {
   return `<span class="dots3 ${c}" role="img" aria-label="${c} confidence">${[1, 2, 3].map((i) => (i <= filled ? '<i class="on"></i>' : '<i></i>')).join('')}</span>`;
 };
 
-/** Snow as layers (#174): one up to the first bound, two up to the second, three above it. */
-export const LAYER_CM = [20, 40] as const;
-export const layers = (cm: number) => (cm <= 0 ? 0 : cm <= LAYER_CM[0] ? 1 : cm <= LAYER_CM[1] ? 2 : 3);
-/** The amount that sets the layers: the middle of the low and high figures, or the one figure there is. */
-export const likelyCm = (x: { lo: number | null; hi: number | null; cm?: number }) =>
-  x.lo !== null && x.hi !== null ? Math.round((x.lo + x.hi) / 2) : Math.round(x.cm ?? 0);
+/** One fact as a chip: its icon (or mark), its number, and a word under it when opened. */
+export interface Chip {
+  mark: string;
+  value: string;
+  word: string;
+  /** What a screen reader hears. */
+  said: string;
+}
 
-/** A stack of layers: as many `<b>` as layers, drawn bottom up by the CSS. Spans only, so it fits a `<summary>`. */
-export const layerBlocks = (cm: number) => '<b></b>'.repeat(layers(cm));
+/** The sky's icon from cloud % (design round 4): sunny under 25, some cloud to 60, cloudy above. */
+const SKY = { sunUnder: 25, cloudyOver: 60 };
+/** Wind (km/h): calm under 20, a breeze to 40, strong above; gusts from 50 get their own icon. */
+const WIND = { calmUnder: 20, strongOver: 40, gustFrom: 50 };
+/** Temperature (°C): very cold under −10, thaw above 0. */
+const TEMP = { coldUnder: -10, thawOver: 0 };
+/** What falls in the day: snowing from 1 cm, rain from 1 mm. */
+const FALLS = { snowFromCm: 1, rainFromMm: 1 };
 
-/** A stack with its caption, for an opened card: the model or the runs' figure, in cm. */
-export const captionedStack = (label: string, cm: number, pale = false) =>
-  `<figure class="stack${pale ? ' pale' : ''}"><span class="layers" aria-hidden="true">${layerBlocks(cm) || '<b class="none"></b>'}</span><figcaption><b>${cm} cm</b>${label}</figcaption></figure>`;
+const deg = (c: number) => `${c > 0 ? '+' : c < 0 ? '−' : ''}${Math.abs(Math.round(c))}°`;
+const hm = (hours: number) => `${Math.floor(hours)}:${String(Math.round((hours % 1) * 60)).padStart(2, '0')}`;
+
+/**
+ * A day's facts as chips, in the agreed order (design round 4): the avalanche level first, then the sky,
+ * the wind, the temperature, the snow on the score's side, the drive. A fact the day hasn't got is left out.
+ */
+export function factChips(level: AvalancheLevel, f: DayFacts | undefined, snow: SnowFacts | undefined, driveHours: number | undefined): Chip[] {
+  const n = typeof level === 'number' ? level : null;
+  const chips: Chip[] = [
+    { mark: avalancheMark(level), value: n === null ? (level === null ? '–' : '?') : String(n), word: n === null ? (level === null ? 'no bulletin' : 'check bulletin') : 'avalanche', said: n === null ? 'avalanche level not available' : `avalanche danger ${n}` },
+  ];
+  if (f) {
+    if ((f.snowingCm ?? 0) >= FALLS.snowFromCm) chips.push({ mark: icon('snowing', 24), value: `${Math.round(f.snowingCm!)}`, word: 'cm falling', said: `snowing, ${Math.round(f.snowingCm!)} cm in the day` });
+    else if ((f.rainMm ?? 0) >= FALLS.rainFromMm) chips.push({ mark: icon('rain', 24), value: `${Math.round(f.rainMm!)}`, word: 'mm rain', said: `rain, ${Math.round(f.rainMm!)} mm` });
+    else if (f.cloudPct !== null) {
+      const kind: Icon = f.cloudPct < SKY.sunUnder ? 'sun' : f.cloudPct <= SKY.cloudyOver ? 'partly' : 'cloudy';
+      const window = kind !== 'cloudy' && f.sunFrom !== null && f.sunTo !== null ? `${f.sunFrom}–${f.sunTo}` : null;
+      const word = { sun: 'sunny', partly: 'some cloud', cloudy: 'cloudy' }[kind as 'sun' | 'partly' | 'cloudy'];
+      chips.push({ mark: icon(kind, 24), value: window ?? `${f.cloudPct}%`, word, said: `${word}${window ? `, sunniest ${window}` : `, ${f.cloudPct}% cloud`}` });
+    }
+    if (f.windKmh !== null) {
+      const gusty = f.gustKmh !== null && f.gustKmh >= WIND.gustFrom;
+      const kind: Icon = gusty ? 'gust' : f.windKmh < WIND.calmUnder ? 'calm' : f.windKmh <= WIND.strongOver ? 'breeze' : 'strong';
+      const value = gusty ? f.gustKmh! : f.windKmh;
+      chips.push({ mark: icon(kind, 24), value: String(value), word: gusty ? 'gusts km/h' : 'km/h', said: gusty ? `gusts ${value} km/h` : `wind ${value} km/h` });
+    }
+    if (f.tempMinC !== null && f.tempMaxC !== null) {
+      const kind: Icon = f.tempMinC < TEMP.coldUnder ? 'cold' : f.tempMaxC > TEMP.thawOver ? 'thaw' : 'temp';
+      chips.push({ mark: icon(kind, 24), value: deg(f.tempMinC), word: `to ${deg(f.tempMaxC)}`, said: `${Math.round(f.tempMinC)} to ${Math.round(f.tempMaxC)} °C` });
+    }
+  }
+  if (snow) {
+    // A loaded crust first: an avalanche warning sign (#177 review), never hidden behind the fresh snow.
+    if (snow.newSnowOnCrust) chips.push({ mark: icon('loaded', 24), value: `${snow.freshCm}`, word: 'cm on a crust', said: `${snow.freshCm} cm of new snow on a crust: poor bonding` });
+    else if (snow.freshCm > 0) chips.push({ mark: icon(snow.quality === 'light' ? 'light' : 'fresh', 24), value: `${snow.freshCm}`, word: 'cm fresh', said: `${snow.freshCm} cm fresh${snow.quality ? `, ${snow.quality}` : ''}` });
+    else if (snow.crust || snow.rainOnSnow) chips.push({ mark: icon('crust', 24), value: '', word: 'crust', said: 'a crust on top' });
+  }
+  if (driveHours !== undefined) chips.push({ mark: icon('car', 24), value: hm(driveHours), word: 'drive', said: `${hm(driveHours).replace(':', ' h ')} min drive` });
+  return chips;
+}
+
+/**
+ * A score's chips from the view: its spot's facts that day, the snow of the side it's for (`Score.side`;
+ * a score without one reads `flat`, then any side), the user's drive. Empty facts (a run before #176): only
+ * the avalanche chip, and the reasons carry the rest.
+ */
+export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours'>): Chip[] {
+  const f = v.facts?.[s.spotId]?.[s.date];
+  const snow = f ? (f.snow[s.side ?? 'flat'] ?? Object.values(f.snow)[0]) : undefined;
+  return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId]);
+}
+
+/** Chips as a row: closed, icons and numbers; `words`, opened, a word under each. Spans only, so it fits a `<summary>`. */
+export const chipRow = (chips: Chip[], words = false) =>
+  `<span class="facts${words ? ' big' : ''}">${chips
+    .map((c) => `<span class="fact" role="img" aria-label="${esc(c.said)}">${c.mark}${c.value ? `<b>${esc(c.value)}</b>` : ''}${words ? `<small>${esc(c.word)}</small>` : ''}</span>`)
+    .join('')}</span>`;
+
+/** Snow bars (design round 4, 3A): a 0–`SNOW_SCALE_CM` cm scale; deeper bars stop at the top. */
+export const SNOW_SCALE_CM = 50;
+
+/** A shared stripe for plan ahead, defined once in the page and used by every striped bar. */
+export const STRIPES =
+  '<svg width="0" height="0" class="defs" aria-hidden="true"><defs><pattern id="plan" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--snow)" opacity=".25"/><rect width="2.2" height="5" fill="var(--snow)" opacity=".85"/></pattern></defs></svg>';
+
+/** A bar's fill: solid for the forecast, striped for plan ahead. */
+export const barFill = (plan: boolean) => (plan ? 'url(#plan)' : 'var(--snow)');
+
+/**
+ * Captioned bars on one cm scale, for an opened Snow card: a bar per model (forecast), or the runs' low,
+ * likely and high (plan ahead, striped). The figures are in the captions, so the drawing is hidden from
+ * screen readers.
+ */
+export function captionedBars(items: { label: string; cm: number }[], plan: boolean): string {
+  const w = 300;
+  const h = 64;
+  const slot = w / Math.max(items.length, 1);
+  const y = (cm: number) => round(h - (Math.min(cm, SNOW_SCALE_CM) / SNOW_SCALE_CM) * (h - 6));
+  const bars = items.map(({ label, cm }, k) => {
+    const x = round(slot * k + slot / 2 - 18);
+    return `<rect x="${x}" y="${y(cm)}" width="36" height="${round(h - y(cm))}" rx="4" fill="${barFill(plan)}"/><text x="${x + 18}" y="${y(cm) - 5}" text-anchor="middle" class="fig">${cm}</text><text x="${x + 18}" y="${h + 15}" text-anchor="middle">${esc(label)}</text>`;
+  });
+  return `<svg class="bars" viewBox="0 -18 ${w} ${h + 38}" aria-hidden="true">${bars.join('')}</svg>`;
+}
 
 /**
  * A score as a bar against the worth-going line, coloured by how sure it is; a near miss is hollow, up to

@@ -7,8 +7,8 @@ import type { Best } from '../core/precedence.ts';
 import { MODES, type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { esc, logo } from './html.ts';
-import { byRange, dayAxis, daysRead, rangeWords, strip, stripLabels } from './snow-screen.ts';
-import { RIDGE, WORTH_GOING_FROM, confidenceDots, gauge, icon, reasonIcon } from './visuals.ts';
+import { byRange, dayAxis, daysRead, rangeWords, strip } from './snow-screen.ts';
+import { RIDGE, WORTH_GOING_FROM, chipRow, chipsFor, confidenceDots, gauge, icon, reasonIconOf } from './visuals.ts';
 
 export { WORTH_GOING_FROM };
 
@@ -33,24 +33,24 @@ function hero(best: Best | null, v: LatestView): string {
 <p class="kicker"><span class="modeline">${icon(best.mode, 18)}Best · ${esc(MODE_TITLE[best.mode])}</span></p>
 <div class="answer"><div><h1>${esc(v.spotNames[s.spotId] ?? s.spotId)}</h1><p class="muted">${esc(dayLabel(best.date))} · ${confidenceDots(s.confidence)}</p></div>${gauge(s.score, 88)}</div>
 </article>
-${why(s)}`;
+${why(s, v)}`;
 }
 
 /** A reason with its icon; the kind is on the icon only, so it can't meet another rule (#174 review). */
-const reasonItem = (r: string) => `<li>${icon(reasonIcon(r), 18)}<span>${esc(r)}</span></li>`;
+const reasonItem = (s: Score, i: number) => `<li>${icon(reasonIconOf(s, i), 18)}<span>${esc(s.reasons[i]!)}</span></li>`;
 
 /**
- * Why the best pick, short (#174 review): the safety notes (the avalanche line) always show, the other
- * reasons and why confidence isn't high open on a tap.
+ * Why the best pick, short (design round 4): the day as a row of icons with numbers, the safety notes (the
+ * avalanche line) always in words, the other reasons and why confidence isn't high a tap away.
  */
-function why(s: Score): string {
-  const safety = s.reasons.filter((_, i) => isSafetyNote(s, i));
-  const rest = s.reasons.filter((_, i) => !isSafetyNote(s, i)).map((r) => reasonItem(r));
+function why(s: Score, v: LatestView): string {
+  const safety = s.reasons.flatMap((_, i) => (isSafetyNote(s, i) ? [`<span class="li">${icon('avalanche', 18)}<span>${esc(s.reasons[i]!)}</span></span>`] : []));
+  const rest = s.reasons.flatMap((_, i) => (isSafetyNote(s, i) ? [] : [reasonItem(s, i)]));
   if (s.confidenceWhy) rest.push(`<li class="muted">${icon('dot', 18)}<span>${esc(s.confidenceWhy)}</span></li>`);
-  const shown = safety.map((r) => `<span class="li">${icon(reasonIcon(r), 18)}<span>${esc(r)}</span></span>`).join('');
-  if (!rest.length) return `<p class="card why reasons icons">${shown}</p>`;
-  const more = `<span class="more muted">${rest.length} more reason${rest.length === 1 ? '' : 's'}<span class="chev" aria-hidden="true">›</span></span>`;
-  return `<details class="card why"><summary><span class="reasons icons">${shown}</span>${more}</summary><ul class="reasons icons">${rest.join('')}</ul></details>`;
+  const shown = `${chipRow(chipsFor(s, v))}<span class="reasons icons">${safety.join('')}</span>`;
+  if (!rest.length) return `<p class="card why">${shown}</p>`;
+  const more = `<span class="more muted">Reasons<span class="chev" aria-hidden="true">›</span></span>`;
+  return `<details class="card why"><summary>${shown}${more}</summary><ul class="reasons icons">${rest.join('')}</ul></details>`;
 }
 
 /** Each mode's best day over the days the run has: its lead pick with the highest score. */
@@ -69,7 +69,7 @@ function tiles(days: Partial<Record<Mode, DayPicks[]>>, best: Best | null, v: La
     const top = modeBest(days[m] ?? []);
     const isBest = !!top && best?.mode === m && best.date === top.day.date && best.score.spotId === top.lead.spotId;
     const body = top
-      ? `<span class="ts"><span><span class="spot">${esc(v.spotNames[top.lead.spotId] ?? top.lead.spotId)}</span><span class="day">${esc(dayLabel(top.day.date))}</span></span>${gauge(top.lead.score, 48)}</span>`
+      ? `<span class="ts"><span><span class="spot">${esc(v.spotNames[top.lead.spotId] ?? top.lead.spotId)}</span><span class="day">${esc(dayLabel(top.day.date))}</span></span>${gauge(top.lead.score, 48, v.outOfDate)}</span>`
       : '<span class="ts"><span class="day">Nothing worth going for</span></span>';
     return `<a class="tile${isBest ? ' best' : ''}" href="#${m}"><span class="tm"><span>${MODE_SHORT[m]}</span>${icon(m)}</span>${body}</a>`;
   };
@@ -81,10 +81,10 @@ function snowTeaser(v: LatestView, today: string): string {
   const ranges = byRange(v).slice(0, 3);
   if (!ranges.length) return '';
   const read = daysRead(v, today);
-  // Each range: its name, the figures on the strip above their days (#174 review), the same as words for screen readers.
-  const rows = ranges.map((r) => `<span class="trange"><b class="rname">${esc(r.range)}</b>${rangeWords(r)}${stripLabels(r, today)}${strip(r, today, read)}</span>`);
+  // Each range: its name and its strip, the figures on their bars (design round 4), the same as words for screen readers.
+  const rows = ranges.map((r) => `<span class="trange"><b class="rname">${esc(r.range)}</b>${rangeWords(r)}${strip(r, today, read)}</span>`);
   // No aria-label: on a link it would replace the name, and screen readers would skip the lines (#164 review).
-  return `<a class="card snow" href="#snow"><span class="snow-head">${icon('snow', 18)}<h2>Snow coming</h2><span class="go" aria-hidden="true">›</span></span>${dayAxis(today)}${rows.join('')}</a>`;
+  return `<a class="card snow" href="#snow"><span class="snow-head">${icon('fresh', 18)}<h2>Snow coming</h2><span class="go" aria-hidden="true">›</span></span>${dayAxis(today)}${rows.join('')}</a>`;
 }
 
 /**
@@ -92,7 +92,7 @@ function snowTeaser(v: LatestView, today: string): string {
  * day's lead score in each square, green when worth going, the best pick outlined; each square leads to
  * its mode's screen.
  */
-function weekGrid(days: Partial<Record<Mode, DayPicks[]>>, best: Best | null): string {
+function weekGrid(days: Partial<Record<Mode, DayPicks[]>>, best: Best | null, outOfDate: boolean): string {
   const dates = [...new Set(MODES.flatMap((m) => (days[m] ?? []).map((d) => d.date)))].sort().slice(0, 7);
   if (!dates.length) return '';
   const head = dates.map((d) => {
@@ -106,7 +106,8 @@ function weekGrid(days: Partial<Record<Mode, DayPicks[]>>, best: Best | null): s
       const lead = leadOf(day);
       if (!lead) return `<a class="cell" href="#${m}">–</a>`;
       const isBest = best?.mode === m && best.date === date && best.score.spotId === lead.spotId;
-      return `<a class="cell${lead.score >= WORTH_GOING_FROM ? ' worth' : ''}${isBest ? ' best' : ''}" href="#${m}">${lead.score}</a>`;
+      // An out-of-date run is never worth going (#175 review): no green.
+      return `<a class="cell${!outOfDate && lead.score >= WORTH_GOING_FROM ? ' worth' : ''}${isBest ? ' best' : ''}" href="#${m}">${lead.score}</a>`;
     });
     return `<span class="m">${icon(m, 16)}${MODE_SHORT[m]}</span>${cells.join('')}`;
   });
@@ -123,6 +124,6 @@ export function bestScreen(v: LatestView, best: Best | null, days: Partial<Recor
 ${hero(best, v)}
 ${notes}${tiles(days, best, v)}
 ${snowTeaser(v, today)}
-${weekGrid(days, best)}
+${weekGrid(days, best, v.outOfDate)}
 </div></section>`;
 }
