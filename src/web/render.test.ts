@@ -59,8 +59,12 @@ describe('renderPage', () => {
     expect(page).toMatch(/<body class="app">\s*<header class="top">[^]*<div class="screens">[^]*<\/div>\s*<footer class="bottom">[^]*<\/body>/);
     expect(page.match(/<nav class="tabs"/g)).toHaveLength(1);
     expect(page.match(/class="dots"/g)).toHaveLength(1);
-    expect(page).toContain('<a href="#best" class="t0">Best</a><a href="#more" class="t1">More</a><span class="line" aria-hidden="true"></span>');
-    expect(page.indexOf('id="best"')).toBeLessThan(page.indexOf('id="more"'));
+    expect(page).toContain(
+      '<a href="#best" class="t0">Best</a><a href="#snow" class="t1">Snow</a><a href="#more" class="t2">More</a><span class="line" aria-hidden="true"></span>',
+    );
+    expect(page.indexOf('id="best"')).toBeLessThan(page.indexOf('id="snow"'));
+    expect(page.indexOf('id="snow"')).toBeLessThan(page.indexOf('id="more"'));
+    expect(page.match(/<div class="dots" aria-hidden="true">(<span><\/span>)+/)![0].match(/<span>/g)).toHaveLength(3);
     expect(page).toContain('<p class="run">Run Mon 11:17 · 1.7 h ago</p>');
   });
 
@@ -75,14 +79,15 @@ describe('renderPage', () => {
     const page = renderPage(view(), NOW);
     expect(page).toContain('@supports (animation-timeline: scroll()) and (timeline-scope: none){');
     expect(page).toContain('.screens{scroll-timeline:--swipe x}');
-    // Two screens: the underline moves one tab width, the pill one dot (8 px and an 8 px gap).
-    expect(page).toContain('@keyframes line{from{transform:translateX(0)}to{transform:translateX(100%)}}');
-    expect(page).toContain('@keyframes pill{from{transform:translateX(0)}to{transform:translateX(16px)}}');
+    // Three screens: the underline moves two tab widths, the pill two dots (8 px and an 8 px gap each).
+    expect(page).toContain('@keyframes line{from{transform:translateX(0)}to{transform:translateX(200%)}}');
+    expect(page).toContain('@keyframes pill{from{transform:translateX(0)}to{transform:translateX(32px)}}');
     expect(page).toContain('gap:8px;width:max-content');
     expect(page).toContain('.dots span{width:8px;height:8px;border-radius:4px;');
     expect(page).toContain('.dots .pill{position:absolute;left:-5px;top:0;width:18px;height:8px;border-radius:4px;'); // centred over its dot
-    expect(page).toContain('@keyframes tab0{0%{color:var(--ink)}100%{color:var(--muted)}}');
-    expect(page).toContain('@keyframes tab1{0%{color:var(--muted)}100%{color:var(--ink)}}');
+    expect(page).toContain('@keyframes tab0{0%{color:var(--ink)}50%{color:var(--muted)}}');
+    expect(page).toContain('@keyframes tab1{0%{color:var(--muted)}50%{color:var(--ink)}100%{color:var(--muted)}}');
+    expect(page).toContain('@keyframes tab2{50%{color:var(--muted)}100%{color:var(--ink)}}');
     // The small brand: as you swipe away from Best, or as Best's big header scrolls under the bar.
     expect(page).toContain('.brand.swipe{animation:show linear both;animation-timeline:--swipe;');
     expect(page).toContain('.brand.fold{animation:show linear both;animation-timeline:--hero;');
@@ -137,10 +142,94 @@ describe('renderPage', () => {
     const planAhead = { at: '2026-11-30T10:17:00.000Z', windows: [{ range: 'Karkonosze', spotId: 'snieznik', from: '2026-12-03', until: '2026-12-04', chancePct: 86, lo: 19, hi: 45, runs: 51 }] };
     const best = screen(renderPage(view({ snow, planAhead }), NOW), 'best');
     expect(best).toContain('<li><b>Jeseníky</b> 16–24 cm · Mon–Tue</li><li><b>Karkonosze</b> 86% of 20+ cm, most runs 19–45 cm · Thu 3–Fri 4 Dec</li>');
-    expect(best).toMatch(/aria-label="Snow coming"><svg class="flake" width="28"[^>]*>.*<\/svg><div><h2>Snow coming<\/h2>/);
+    // A link to the Snow screen (#154), named by its heading and lines, no aria-label to hide them (#164 review).
+    expect(best).toMatch(/<a class="card snow" href="#snow"><svg class="flake" width="28"[^>]*>.*<\/svg><div><h2>Snow coming<\/h2>/);
     // Above the best pick, where a phone shows it without scrolling (#162).
     expect(best.indexOf('Snow coming')).toBeLessThan(best.indexOf('class="card best"'));
     expect(screen(renderPage(view(), NOW), 'best')).not.toContain('Snow coming');
+  });
+
+  describe('the Snow screen (#154)', () => {
+    const snow = [{ range: 'Jeseníky', spotId: 'praded', from: '2026-11-30', until: '2026-12-01', cm: 20, lo: 16, hi: 24, byModel: { icon_d2: 22, ecmwf_ifs: 18 } }];
+    const planAhead = {
+      at: '2026-11-30T10:17:00.000Z',
+      windows: [
+        { range: 'Karkonosze', spotId: 'snieznik', from: '2026-12-03', until: '2026-12-04', chancePct: 86, lo: 19, hi: 45, runs: 51 },
+        { range: 'Jeseníky', spotId: 'praded', from: '2026-12-10', until: '2026-12-11', chancePct: 45, lo: 8, hi: 30, runs: 51 },
+      ],
+    };
+    const page = () => screen(renderPage(view({ snow, planAhead }), NOW), 'snow');
+    const cells = (card: string) => card.match(/<span class="strip" aria-hidden="true">(.*?)<\/span>/)![1]!.match(/<i[^>]*>/g)!;
+    const cards = (v: Partial<LatestView>) => screen(renderPage(view(v), NOW), 'snow').split('<details class="card range">').slice(1);
+
+    it('has one card per range, the forecast’s snowfalls first, a range’s snowfall and window together', () => {
+      const cards = page().split('<details class="card range">').slice(1);
+      expect(cards).toHaveLength(2);
+      expect(cards[0]).toContain('<b>Jeseníky</b>');
+      expect(cards[0]).toContain('<span class="lines"><span><b>16–24 cm</b> · Mon 30 Nov–Tue 1 Dec</span><span><b>45% · 8–30 cm</b> · Thu 10–Fri 11 Dec</span></span>');
+      expect(cards[1]).toContain('<b>Karkonosze</b>');
+      expect(cards[1]).toContain('<span><b>86% · 19–45 cm</b> · Thu 3–Fri 4 Dec</span>');
+    });
+
+    it('keeps the summary to phrasing content: no list or block inside it (#164 review)', () => {
+      for (const card of cards({ snow, planAhead })) {
+        const summary = card.slice(card.indexOf('<summary>'), card.indexOf('</summary>'));
+        expect(summary).not.toMatch(/<(ul|li|div|p)[ >]/);
+      }
+    });
+
+    it('draws the days nothing was read for hollow, never as no snow (#164 review)', () => {
+      // Plan ahead read two days ago: its 15 days end two days before the strip's.
+      const old = cards({ planAhead: { ...planAhead, at: '2026-11-28T10:07:00.000Z' } }).map(cells)[0]!;
+      expect(old.slice(12)).toEqual(['<i>', '<i class="unread">', '<i class="unread">']);
+      // No plan ahead: only the forecast's days 1–3 were read.
+      const forecastOnly = cards({ snow }).map(cells)[0]!;
+      expect(forecastOnly.slice(2, 4)).toEqual(['<i>', '<i class="unread">']);
+      expect(forecastOnly.filter((c) => c === '<i class="unread">')).toHaveLength(12);
+    });
+
+    it('says the forecast’s snowfalls aren’t shown when the run is out of date, never “no big snowfall” (#164 review)', () => {
+      const old = screen(renderPage(view({ outOfDate: true, ageHours: 9.2, snow: [] }), NOW), 'snow');
+      expect(old).toContain(`<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old, so the forecast’s snowfalls aren’t shown.</p>`);
+      expect(old).toContain('The forecast’s snowfalls aren’t shown.</p>');
+      expect(old).not.toContain('No big snowfall');
+      expect(old).not.toContain('Solid: the forecast’s snowfall.');
+      // Plan ahead has its own age limit, so its cards still show; days 1–3 were read by neither, so they're hollow.
+      const windows = cards({ outOfDate: true, ageHours: 9.2, snow: [], planAhead });
+      expect(windows).toHaveLength(2);
+      for (const card of windows) expect(cells(card).slice(0, 4)).toEqual(['<i class="unread">', '<i class="unread">', '<i class="unread">', expect.not.stringContaining('unread')]);
+    });
+
+    it('draws each range’s 15 days under one day axis from today: solid for the forecast, shaded by chance for plan ahead', () => {
+      const snowScreen = page();
+      expect(snowScreen).toContain('<div class="strip axis" aria-hidden="true"><i>M<b>30</b></i><i>T<b>1</b></i>');
+      expect(snowScreen.match(/<div class="strip axis"[^]*?<\/div>/)![0].match(/<i>/g)).toHaveLength(15);
+      const [jeseniky, karkonosze] = snowScreen.split('<details class="card range">').slice(1).map(cells);
+      expect(jeseniky).toHaveLength(15);
+      expect(jeseniky!.slice(0, 3)).toEqual(['<i class="fall">', '<i class="fall">', '<i>']);
+      expect(jeseniky![10]).toBe('<i class="chance" style="--p:45%">');
+      expect(karkonosze![3]).toBe('<i class="chance" style="--p:86%">');
+      expect(karkonosze!.filter((c) => c !== '<i>')).toHaveLength(2);
+      // Light and dark: the strips use the theme's colours, never a fixed one.
+      expect(renderPage(view(), NOW)).toContain('.strip i.chance{background:color-mix(in srgb,var(--snow) var(--p),var(--line))}');
+    });
+
+    it('opens a card in place on the spot and the figures behind it, names escaped', () => {
+      const v = view({ snow, planAhead, spotNames: { praded: 'Praděd <top>', snieznik: 'Śnieżnik' } });
+      const jeseniky = screen(renderPage(v, NOW), 'snow').split('<details class="card range">')[1]!;
+      expect(jeseniky).toContain('<li>Forecast, heaviest at Praděd &lt;top&gt;: about 20 cm</li><li class="muted">ICON-D2 22 cm · ECMWF 18 cm</li>');
+      expect(jeseniky).toContain('<li>Plan ahead at Praděd &lt;top&gt;: 45% of 51 runs bring 20+ cm</li><li class="muted">Most runs 8–30 cm over the two days</li>');
+      expect(page()).toContain('ECMWF’s ensemble, read Mon 11:17');
+    });
+
+    it('says when no snow is coming, and when plan ahead isn’t there', () => {
+      expect(screen(renderPage(view({ planAhead: { at: planAhead.at, windows: [] } }), NOW), 'snow')).toContain(
+        'No big snowfall in the forecast, and no 20+ cm likely in ECMWF’s ensemble outlook.',
+      );
+      const none = screen(renderPage(view(), NOW), 'snow');
+      expect(none).toContain('No big snowfall in the forecast.</p>');
+      expect(none).toContain('Plan ahead isn’t available now');
+    });
   });
 
   it('keeps data problems and model coverage on the last screen, opening in place', () => {
