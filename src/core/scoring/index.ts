@@ -9,7 +9,7 @@ import { DEFAULT_SCORING, type ScoringSettings } from './settings.ts';
 import { scoreSplitboard } from './splitboard.ts';
 import type { Mode, Score, SpotDay } from './types.ts';
 
-export { SPREAD_WINDOW_HOURS, bestWindow, blend, daytimeHours, daytimeWeather, localise, localTime, modelWeight, snowSpreadMm, withStandIns } from './day.ts';
+export { SPREAD_WINDOW_HOURS, bestWindow, blend, daytimeHours, daytimePrecip, daytimeWeather, localise, localTime, modelWeight, snowSpreadMm, withStandIns } from './day.ts';
 export type { LocalHour } from './day.ts';
 export { DEFAULT_SCORING, withOverrides } from './settings.ts';
 export type { ScoringSettings } from './settings.ts';

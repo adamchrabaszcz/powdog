@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import forecastFixture from '../fixtures/open-meteo-forecast.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
+import { freshDensity } from '../snowpack/settings.ts';
 import {
   DEFAULT_SCORING,
   type ScoringSettings,
   bestWindow,
   blend,
   daytimeHours,
+  daytimePrecip,
   daytimeWeather,
   localTime,
   localise,
@@ -191,6 +193,28 @@ describe('bestWindow: the dog’s sunniest stretch (#42)', () => {
   it('is null without cloud data', () => {
     const none: SpotSeries = { id: 'x', times, values: { icon_d2: { cloud_cover: times.map(() => null) } } };
     expect(bestWindow(none, local, '2026-11-29', 4, DEFAULT_SCORING)).toBeNull();
+  });
+});
+
+describe('daytimePrecip: what falls in the daytime window (#176)', () => {
+  // Sun 29 Nov 2026, UTC hours 0–23; local (UTC+1) hour = UTC + 1.
+  const times = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(2026, 10, 29, i)).toISOString());
+  const local = localise(times, DEFAULT_SCORING);
+  const at = (hours: Record<number, number>) => times.map((_, i) => hours[i + 1] ?? 0);
+
+  it('sums the snow as it falls, by our density at each hour, and the rain, inside the window only', () => {
+    const s: SpotSeries = {
+      id: 'x',
+      times,
+      values: { icon_d2: { snowfall_water_equivalent: at({ 10: 1, 11: 1, 20: 5 }), rain: at({ 15: 0.5, 6: 3 }), temperature_2m: times.map(() => -8) } },
+    };
+    const cm = Math.round(((2 * 100) / freshDensity(-8)) * 10) / 10;
+    expect(daytimePrecip(s, local, '2026-11-29', DEFAULT_SCORING)).toEqual({ snowCm: cm, rainMm: 0.5 });
+  });
+
+  it('is null where no hour has a value', () => {
+    const none: SpotSeries = { id: 'x', times, values: { icon_d2: { cloud_cover: times.map(() => 50) } } };
+    expect(daytimePrecip(none, local, '2026-11-29', DEFAULT_SCORING)).toEqual({ snowCm: null, rainMm: null });
   });
 });
 

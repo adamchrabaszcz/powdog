@@ -2,6 +2,7 @@
 // Every number says where it comes from (AGENTS.md): the header names the source and what's missing.
 
 import { type Coverage, coverageLines } from '../coverage.ts';
+import type { DayFactsTable } from '../day-facts.ts';
 import { daysLabel } from '../labels.ts';
 import type { SnowWindow } from '../plan-ahead.ts';
 import { DEFAULT_SCORING, type Mode, type Ranking, type Score } from '../scoring/index.ts';
@@ -21,6 +22,8 @@ export interface PicksReport {
   homeBase: boolean;
   /** Plan ahead (#142): the likely snow windows 4–15 days out; null when the ensemble couldn't be read; absent: not asked for. */
   planAhead?: SnowWindow[] | null;
+  /** Each spot's day as numbers (#176), for the phone page's icons; `picks()` always fills it. */
+  facts?: DayFactsTable;
 }
 
 const MODE_TITLES: Record<Mode, string> = { lift: 'LIFT POWDER', splitboard: 'SPLITBOARD', dog: 'SPLITBOARD WITH THE DOG', piste: 'PISTE' };

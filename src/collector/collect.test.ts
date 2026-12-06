@@ -44,6 +44,11 @@ describe('collect', () => {
     expect(Object.keys(run.snow!.praded!)).toEqual(['2026-11-28', '2026-11-29', '2026-11-30']);
     // Shared: nobody's drive limit is in it.
     expect(JSON.stringify(run.ranking)).not.toMatch(/drive/);
+    // Each spot's day as numbers, for the phone page's icons (#176): every scored day, and through the run check.
+    expect(Object.keys(run.facts!).sort()).toEqual(['kasprowy-wierch', 'praded']);
+    expect(Object.keys(run.facts!.praded!)).toEqual(Object.keys(run.ranking.lift));
+    expect(run.facts!.praded![Object.keys(run.ranking.lift)[0]!]).toMatchObject({ cloudPct: expect.any(Number), windKmh: expect.any(Number), freshCm: expect.any(Number) });
+    expect(JSON.stringify(run.facts)).not.toMatch(/drive|home/);
   });
 
   describe('plan ahead, the ensemble once a day (#144)', () => {

@@ -1,6 +1,7 @@
 // The local picks pipeline (#36): data in, ranked picks out. The command in src/cli/ does the fetch.
 
 import type { Coverage } from '../coverage.ts';
+import { dayFacts } from '../day-facts.ts';
 import { type HomeBase, driveTable } from '../drive.ts';
 import { personalise } from '../personal.ts';
 import type { EnsembleSeries, SpotSeries } from '../open-meteo.ts';
@@ -75,6 +76,7 @@ export function picks(
     coverage: opts.coverage ?? [],
     top: opts.top,
     homeBase: home !== null,
+    facts: dayFacts(days),
     ...(opts.ensembles === undefined
       ? {}
       : { planAhead: opts.ensembles && snowWindows(opts.ensembles, Object.fromEntries(spots.map((spot) => [spot.id, spot.range])), Date.parse(opts.now), s) }),
