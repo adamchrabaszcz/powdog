@@ -90,6 +90,10 @@ describe('collect', () => {
         { range: 'Jeseníky', spotId: 'praded', from: '2026-12-04', until: '2026-12-05', chancePct: 100, lo: 60, hi: 60, runs: 51 },
         { range: 'Tatry', spotId: 'kasprowy-wierch', from: '2026-12-04', until: '2026-12-05', chancePct: 100, lo: 60, hi: 60, runs: 51 },
       ]);
+      // Every spot's days too, for the phone page's strip (#178): 30 cm each snowy day, from day 4.
+      expect(run.planAhead?.days?.praded?.['2026-12-04']).toEqual({ cm: 30, hi: 30, chancePct: 100 });
+      expect(run.planAhead?.days?.praded?.['2026-12-03']).toEqual({ cm: 0, hi: 0, chancePct: 0 });
+      expect(Object.keys(run.planAhead!.days!.praded!)[0]).toBe('2026-12-01'); // day 4 from Sat 28 Nov
       expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
     });
 

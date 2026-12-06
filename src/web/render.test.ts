@@ -312,6 +312,54 @@ describe('renderPage', () => {
       expect(detail).toMatch(/fill="url\(#plan\)"\/><text [^>]*class="fig">8<\/text><text [^>]*>low<\/text>.*class="fig">19<\/text><text [^>]*>likely<\/text>.*class="fig">30<\/text><text [^>]*>high<\/text>/);
     });
 
+    describe('snow per day, the real shape of what’s coming (#178, design round 5 B)', () => {
+      const d = (cm: number, hi: number, chancePct: number) => ({ cm, hi, chancePct });
+      const perDay = (): Partial<LatestView> => ({
+        snow,
+        planAhead: { ...planAhead, days: { praded: { '2026-12-03': d(4, 14, 45), '2026-12-04': d(0, 0, 0), '2026-12-10': d(12, 30, 78) }, snieznik: { '2026-12-03': d(9, 22, 60) } } },
+        forecastDays: { praded: { '2026-11-30': { cm: 6, lo: 4, hi: 8 }, '2026-12-01': { cm: 18, lo: 14, hi: 22 }, '2026-12-02': { cm: 0, lo: null, hi: null } } },
+      });
+      const jeseniky = () => cards(perDay())[0]!;
+      const strip = (card: string) => card.match(/<svg class="strip"[^]*?<\/svg>/)![0];
+
+      it('draws the forecast’s days as solid bars as tall as each day’s cm, the figure on top', () => {
+        const s = strip(jeseniky());
+        const solid = [...s.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="16" height="[\d.]+" rx="3" fill="var\(--snow\)"\/>/g)];
+        expect(solid.map((m) => Number(m[1]))).toEqual([2, 22]); // Mon 30 and Tue 1; Wed 2 had none
+        expect(Number(solid[1]![2])).toBeLessThan(Number(solid[0]![2])); // 18 cm taller than 6
+        expect(s).toMatch(/class="fig">6<\/text>.*class="fig">18<\/text>/);
+        expect(s).toContain('<rect x="42" y="41" width="16" height="3" rx="1.5" fill="var(--track)"/>'); // Wed 2: read, no snow
+      });
+
+      it('draws plan ahead’s days striped as tall as the likely cm, a cap to what the snowier runs bring, a dot filling with the chance', () => {
+        const s = strip(jeseniky());
+        // Thu 3: 4 cm likely, up to 14, 45% (a half-filled dot); Thu 10: 12 cm, up to 30, 78% (three quarters).
+        expect(s).toMatch(/<rect x="62" y="[\d.]+" width="16" height="[\d.]+" rx="3" class="cap"\/><rect x="62" y="[\d.]+" width="16" height="[\d.]+" rx="3" fill="url\(#plan\)"\/>/);
+        expect(s.match(/class="cap"/g)).toHaveLength(2); // Fri 4 has nothing to cap
+        expect(s.match(/<circle [^>]*fill="none" stroke="var\(--snow\)"/g)).toHaveLength(3); // a dot under each plan-ahead day
+        expect(s).toMatch(/<path d="M70 54L70 50A4 4 0 0 1 70 58Z" fill="var\(--snow\)"\/>/); // half
+        expect(s).toMatch(/class="fig">12<\/text>/);
+        expect(s).not.toContain('class="pct"'); // no pill: the dots carry the chance
+      });
+
+      it('tells screen readers each day with snow or a chance of it', () => {
+        expect(jeseniky()).toContain(
+          '<span class="sr">Mon 30: 6 cm; Tue 1: 18 cm; Thu 3: likely 4 cm, up to 14, 45% chance of 10+; Thu 10: likely 12 cm, up to 30, 78% chance of 10+</span>',
+        );
+      });
+
+      it('keeps the window bars for a run from before it, and draws the same on Best’s teaser', () => {
+        expect(strip(cards({ snow, planAhead })[0]!)).toContain('class="pct">45%</text>'); // the window's pill
+        const teaser = screen(renderPage(view(perDay()), NOW), 'best').match(/<a class="card snow"[^]*?<\/a>/)![0];
+        expect(teaser).toContain('class="cap"');
+      });
+
+      it('keeps the days in sight while the ranges scroll: the key and the axis stick under the tabs', () => {
+        expect(screen(renderPage(view(perDay()), NOW), 'snow')).toMatch(/<div class="snowhead"><p class="key muted"[^]*?<div class="strip axis"/);
+        expect(renderPage(view(), NOW)).toContain('.snowhead{position:sticky;top:0;');
+      });
+    });
+
     it('says when no snow is coming, and when plan ahead isn’t there', () => {
       expect(screen(renderPage(view({ planAhead: { at: planAhead.at, windows: [] } }), NOW), 'snow')).toContain(
         'No big snowfall in the forecast, and no 20+ cm likely in ECMWF’s ensemble outlook.',

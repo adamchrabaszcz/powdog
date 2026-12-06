@@ -81,6 +81,37 @@ describe('latestView: plan ahead (#144)', () => {
   });
 });
 
+describe('latestView: snow per day for the Snow cards’ spots (#178)', () => {
+  const ranged = [{ ...spot('near', 50.1, 15.1), range: 'Karkonosze' }, { ...spot('far', 47, 11), range: 'Alps' }];
+  const d = (cm: number, hi: number, chancePct: number) => ({ cm, hi, chancePct });
+  const withDays = {
+    ...run([score('near', 60)]),
+    snow: {
+      near: { '2026-11-28': { cm: 3, byModel: {} }, '2026-11-29': { cm: 12.4, byModel: { ecmwf_ifs: 10, icon_d2: 15 } }, '2026-11-30': { cm: 14, byModel: { ecmwf_ifs: 12 } } },
+      far: { '2026-11-29': { cm: 2, byModel: {} } },
+    },
+    planAhead: {
+      at: '2026-11-28T10:17:00.000Z',
+      windows: [{ range: 'Alps', spotId: 'far', from: '2026-12-03', until: '2026-12-04', chancePct: 60, lo: 5, hi: 40, runs: 51 }],
+      days: { near: { '2026-12-02': d(1, 6, 20) }, far: { '2026-12-03': d(12, 30, 70) }, elsewhere: { '2026-12-03': d(9, 20, 50) } },
+    },
+  };
+  const at = (h: number) => latestView(withDays, { now: hoursAfter(h), home: null, spots: ranged, top: 3 });
+
+  it('passes the forecast’s days from today, with the models’ low and high, for the snowfall’s and the window’s spots', () => {
+    expect(at(1).forecastDays).toEqual({
+      near: { '2026-11-29': { cm: 12, lo: 10, hi: 15 }, '2026-11-30': { cm: 14, lo: null, hi: null } }, // not yesterday's 28th
+      far: { '2026-11-29': { cm: 2, lo: null, hi: null } },
+    });
+  });
+
+  it('passes plan ahead’s days for those spots only, and none of the forecast’s from an out-of-date run', () => {
+    expect(at(1).planAhead!.days).toEqual({ near: { '2026-12-02': d(1, 6, 20) }, far: { '2026-12-03': d(12, 30, 70) } });
+    expect(at(9).forecastDays).toEqual({});
+    expect(at(9).planAhead!.days).toEqual({ far: { '2026-12-03': d(12, 30, 70) } }); // only the window's spot: no snowfall from an old run
+  });
+});
+
 describe('latestView: each named spot’s day as numbers (#176)', () => {
   const snow = { freshCm: 8, quality: null, surface: 'old' as const, crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false };
   const f = { cloudPct: 20, sunFrom: 9, sunTo: 13, windKmh: 10, gustKmh: 20, tempMinC: -5, tempMaxC: -1, snowingCm: 0, rainMm: 0, snow: { N: snow } };

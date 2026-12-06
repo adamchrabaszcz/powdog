@@ -6,7 +6,7 @@ import { ensembleDue } from '../core/collect-schedule.ts';
 import { historyRow } from '../core/history.ts';
 import { type Parsed, type SpotSeries, ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
 import { forecastDates, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
-import { type PlanAhead, planAheadQuery, snowWindows } from '../core/plan-ahead.ts';
+import { type PlanAhead, planAheadQuery, snowDays, snowWindows } from '../core/plan-ahead.ts';
 import { DEFAULT_SCORING, localise } from '../core/scoring/index.ts';
 import { type SnowSummary, daySnow } from '../core/snowfall.ts';
 import type { Spot } from '../core/spots.ts';
@@ -122,7 +122,8 @@ async function planAhead(openMeteo: typeof fetch, spots: Spot[], now: Date): Pro
     const parsed = parseEnsemble(await res.json(), query);
     if (parsed.series.length === 0) return failure(parsed.problems[0] ?? 'no spot has data');
     const ranges = Object.fromEntries(spots.map((s) => [s.id, s.range]));
-    return { planAhead: { at: now.toISOString(), windows: snowWindows(parsed.series, ranges, now.getTime()) }, problems: parsed.problems };
+    // The windows for the heads-up and the menu bar; every spot's days for the phone page's strip (#178).
+    return { planAhead: { at: now.toISOString(), windows: snowWindows(parsed.series, ranges, now.getTime()), days: snowDays(parsed.series, now.getTime()) }, problems: parsed.problems };
   } catch (e) {
     return failure(e instanceof Error ? e.message : String(e));
   }

@@ -176,12 +176,14 @@ export interface ScoringSettings {
    * `minChancePct`. Its last day ends at 12:00 UTC, so the last complete day is `days` − 1. Read once a
    * day (#144); shown until `maxAgeHours` old, then left out rather than shown stale. A phone heads-up
    * (#146) from `alert.fromPct`, once per snowfall, again only when it rises to `alert.againFromPct`; at most
-   * `alert.maxPerRun` a run, at ntfy `alert.priority`.
+   * `alert.maxPerRun` a run, at ntfy `alert.priority`. Per day too (#178), for the phone page's strip: each
+   * spot's likely cm, the snowier runs' cm and the chance of `dayMinCm` or more that day.
    */
   planAhead: {
     days: number;
     fromDay: number;
     minCm48h: number;
+    dayMinCm: number;
     minChancePct: number;
     maxAgeHours: number;
     alert: { fromPct: number; againFromPct: number; maxPerRun: number; priority: number };

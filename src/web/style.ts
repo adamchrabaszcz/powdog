@@ -70,6 +70,8 @@ svg .fig{font-weight:700;fill:var(--ink)}
 svg .pct{font-weight:700;fill:var(--snow)}
 svg .pill{fill:var(--snow-bg)}
 .defs{position:absolute;width:0;height:0}
+.snowhead{position:sticky;top:0;z-index:1;display:flex;flex-direction:column;gap:4px;margin:-16px -16px 0;padding:10px 16px 6px;background:var(--bg)}
+svg .cap{fill:var(--snow);opacity:.14}
 .axis{margin:0;padding:0 18px;font-size:11px;line-height:1.2;color:var(--muted);text-align:center}
 .snow .axis{padding:0}
 .axis i{height:auto;background:none;font-style:normal}
