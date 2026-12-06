@@ -3,7 +3,8 @@
 //
 // Screens side by side, swiped left and right (CSS scroll snap), in a fixed order: the menu bar's, so a
 // screen is always the same number of swipes away. Each screen carries the tab strip with itself marked
-// and the dots, so nothing needs a script to follow the swipe. This step has Best and More; Snow and one
+// and the dots, so nothing needs a script to follow the swipe. The header, tabs and footer stay in place
+// and only the cards between them scroll (#157), as in an app. This step has Best and More; Snow and one
 // screen per mode follow.
 
 import { coverageLines } from '../core/coverage.ts';
@@ -138,8 +139,8 @@ const CSS = `
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,system-ui,Roboto,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 .screens{display:flex;height:100dvh;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none}
 .screens::-webkit-scrollbar{display:none}
-.screen{flex:0 0 100%;height:100%;overflow-y:auto;scroll-snap-align:start;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-.screen>*{width:100%;max-width:480px;margin-left:auto;margin-right:auto}
+.screen{flex:0 0 100%;height:100%;overflow:hidden;scroll-snap-align:start;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.screen>*{width:100%;max-width:480px;margin-left:auto;margin-right:auto;flex:none}
 .hero{display:flex;align-items:center;justify-content:space-between;padding:20px 20px 4px}
 .hero .name{font-size:34px;font-weight:800;letter-spacing:-.02em}
 .bar{display:flex;align-items:center;gap:8px;padding:16px 16px 0}
@@ -147,7 +148,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 .tabs{display:flex;justify-content:space-around;padding:6px 16px 0;border-bottom:1px solid var(--line);font-size:13px}
 .tabs a{padding:10px 4px;color:var(--muted);text-decoration:none}
 .tabs a[aria-current]{color:var(--ink);font-weight:700;box-shadow:inset 0 -2px 0 var(--ink)}
-main{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px}
+.screen>main{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px;display:flex;flex-direction:column;gap:14px}
+.screen>main>*{flex:none}
+body>main{padding:16px}
 .card{background:var(--card);border-radius:18px;padding:18px}
 .kicker{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .conf{font-weight:600;text-transform:none;letter-spacing:0}

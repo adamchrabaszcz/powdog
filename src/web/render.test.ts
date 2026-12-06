@@ -54,6 +54,14 @@ describe('renderPage', () => {
     expect(page).toContain('-apple-system,system-ui,Roboto'); // the phone's own font, nothing to download
   });
 
+  it('keeps the header, tabs and dots in place: only the cards scroll (#157)', () => {
+    const page = renderPage(view(), NOW);
+    expect(page).toContain('.screen{flex:0 0 100%;height:100%;overflow:hidden;');
+    expect(page).toContain('.screen>main{flex:1 1 auto;min-height:0;overflow-y:auto;');
+    // Every screen is header, tabs, the scrolling cards, then the footer with the dots.
+    for (const id of ['best', 'more']) expect(screen(page, id)).toMatch(/<header[^]*<nav class="tabs"[^]*<main>[^]*<\/main>\s*<footer>[^]*class="dots"/);
+  });
+
   it('puts the screens in order, each marking itself in the tabs and the dots', () => {
     const page = renderPage(view(), NOW);
     expect(page.indexOf('id="best"')).toBeLessThan(page.indexOf('id="more"'));
