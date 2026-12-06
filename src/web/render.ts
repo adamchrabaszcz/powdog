@@ -148,7 +148,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 .tabs{display:flex;justify-content:space-around;padding:6px 16px 0;border-bottom:1px solid var(--line);font-size:13px}
 .tabs a{padding:10px 4px;color:var(--muted);text-decoration:none}
 .tabs a[aria-current]{color:var(--ink);font-weight:700;box-shadow:inset 0 -2px 0 var(--ink)}
-.screen>main{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px;display:flex;flex-direction:column;gap:14px}
+.screen>main{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;padding:16px;display:flex;flex-direction:column;gap:14px}
 .screen>main>*{flex:none}
 body>main{padding:16px}
 .card{background:var(--card);border-radius:18px;padding:18px}
