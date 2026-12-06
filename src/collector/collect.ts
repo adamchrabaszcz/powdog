@@ -2,7 +2,9 @@
 // send the shared run, signed, to the Worker. Web-standard APIs only (fetch, CompressionStream, Web
 // Crypto), no Node: on Workers Paid the Worker's scheduled() could call these as they are.
 
+import { type AvalancheTable, avalancheTable, bulletinUrl, feedsOf, parseBulletins } from '../core/avalanche.ts';
 import { ensembleDue } from '../core/collect-schedule.ts';
+import { localDate } from '../core/labels.ts';
 import { historyRow } from '../core/history.ts';
 import { type Parsed, type SpotSeries, ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
 import { forecastDates, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
@@ -28,6 +30,8 @@ export const OPEN_METEO_RETRY_MS = 30_000;
 export interface RetryOptions {
   wait?: (ms: number) => Promise<void>;
   log?: (line: string) => void;
+  /** Whose requests, at the start of each log line: Open-Meteo unless said (#188 review: the bulletins too). */
+  label?: string;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -40,18 +44,18 @@ const retryable = (status: number) => status >= 500 || status === 429;
  * or the answer is retryable (#118). Each failed try is logged. The last try's answer is returned as it
  * is, and its error thrown, so the caller fails as it did without retries.
  */
-export function retrying(fetchFn: typeof fetch, { wait = sleep, log = console.warn }: RetryOptions = {}): typeof fetch {
+export function retrying(fetchFn: typeof fetch, { wait = sleep, log = console.warn, label = 'Open-Meteo' }: RetryOptions = {}): typeof fetch {
   return (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     for (let attempt = 1; ; attempt++) {
       const last = attempt === OPEN_METEO_TRIES;
       try {
         const res = await fetchFn(input, init);
         if (last || !retryable(res.status)) return res;
-        log(`Open-Meteo: HTTP ${res.status} ${res.statusText}, try ${attempt} of ${OPEN_METEO_TRIES}; again in ${OPEN_METEO_RETRY_MS / 1000} s`);
+        log(`${label}: HTTP ${res.status} ${res.statusText}, try ${attempt} of ${OPEN_METEO_TRIES}; again in ${OPEN_METEO_RETRY_MS / 1000} s`);
       } catch (e) {
         if (last) throw e;
         const cause = e instanceof Error && e.cause instanceof Error ? `: ${e.cause.message}` : '';
-        log(`Open-Meteo: ${e instanceof Error ? e.message : String(e)}${cause}, try ${attempt} of ${OPEN_METEO_TRIES}; again in ${OPEN_METEO_RETRY_MS / 1000} s`);
+        log(`${label}: ${e instanceof Error ? e.message : String(e)}${cause}, try ${attempt} of ${OPEN_METEO_TRIES}; again in ${OPEN_METEO_RETRY_MS / 1000} s`);
       }
       await wait(OPEN_METEO_RETRY_MS);
     }
@@ -91,7 +95,9 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
   const { series, problems, coverage } = mergeSeries(main, depth);
   if (series.length === 0) throw new Error(`Open-Meteo: no spot has data${problems.length ? ` (${problems[0]})` : ''}`);
 
-  const report = picks(spots, series, { now: runAt, days: COLLECT_DAYS, top: 3, problems, coverage });
+  // Avalanche bulletins (#185): today's and tomorrow's of each feed; a day without one stays 'unknown'.
+  const bulletins = await readBulletins(retrying(fetchFn, { ...retry, label: 'avalanche bulletin' }), spots, now);
+  const report = picks(spots, series, { now: runAt, days: COLLECT_DAYS, top: 3, problems: [...problems, ...bulletins.problems], coverage, avalanche: bulletins.table });
   // The forecast part only: from the start of today, UTC.
   const from = `${runAt.slice(0, 10)}T00:00:00Z`;
   const known = new Set(spots.map((s) => s.id));
@@ -104,10 +110,47 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
     const local = localise(s.times, DEFAULT_SCORING);
     snow[s.id] = daySnow(s, forecastDates(local, runAt, COLLECT_DAYS), DEFAULT_SCORING, local);
   }
-  const run: SharedRun = { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, coverage: report.coverage, history, snow, ...(report.facts && { facts: report.facts }) };
+  const run: SharedRun = {
+    runAt,
+    ranking: report.ranked,
+    spotNames: report.spotNames,
+    problems: report.problems,
+    coverage: report.coverage,
+    history,
+    snow,
+    ...(report.facts && { facts: report.facts }),
+    avalanche: bulletins.table,
+  };
   if (!opts.ensemble && !ensembleDue(now.getTime())) return run;
   const ahead = await planAhead(openMeteo, spots, now);
   return { ...run, problems: [...run.problems, ...ahead.problems], ...(ahead.planAhead ? { planAhead: ahead.planAhead } : {}) };
+}
+
+/**
+ * The avalanche bulletins (#185, ADR 0004): today's and tomorrow's file of every feed the catalogue names,
+ * each tried again on a passing fault like the forecast. They only add to the run: a failed or missing
+ * file is a problem line (tomorrow's is often not out yet, so only today's is), and its spots stay
+ * 'unknown'. Never a guessed level.
+ */
+async function readBulletins(get: typeof fetch, spots: Spot[], now: Date): Promise<{ table: AvalancheTable; problems: string[] }> {
+  const today = localDate(now.getTime(), DEFAULT_SCORING.daytime.timeZone);
+  const tomorrow = new Date(Date.parse(`${today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const problems: string[] = [];
+  const read = await Promise.all(
+    feedsOf(spots).flatMap((feed) =>
+      [today, tomorrow].map(async (date) => {
+        try {
+          const res = await get(bulletinUrl(feed, date));
+          if (res.ok) return parseBulletins(await res.json());
+          if (date === today) problems.push(`avalanche bulletin ${feed} for ${date}: HTTP ${res.status}`);
+        } catch (e) {
+          if (date === today) problems.push(`avalanche bulletin ${feed} for ${date}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        return [];
+      }),
+    ),
+  );
+  return { table: avalancheTable(spots, read.flat(), [today, tomorrow]), problems: problems.sort() };
 }
 
 /**

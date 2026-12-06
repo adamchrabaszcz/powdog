@@ -1,5 +1,6 @@
 // The local picks pipeline (#36): data in, ranked picks out. The command in src/cli/ does the fetch.
 
+import type { AvalancheTable } from '../avalanche.ts';
 import type { Coverage } from '../coverage.ts';
 import { dayFacts } from '../day-facts.ts';
 import { type HomeBase, driveTable } from '../drive.ts';
@@ -51,6 +52,8 @@ export function picks(
     home?: HomeBase | null;
     /** The ensemble for plan ahead (#142); null when it couldn't be read; absent: not asked for. */
     ensembles?: EnsembleSeries[] | null;
+    /** The avalanche levels read from the bulletins (#185); absent: none read, every region 'unknown'. */
+    avalanche?: AvalancheTable;
   },
   s: ScoringSettings = DEFAULT_SCORING,
 ): PicksReport {
@@ -58,7 +61,8 @@ export function picks(
   const withData = spots.filter((spot) => byId.has(spot.id));
   const first = series[0];
   const dates = first ? forecastDates(localise(first.times, s), opts.now, opts.days, s) : [];
-  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s));
+  const levels = (id: string) => (opts.avalanche?.[id] ? Object.fromEntries(Object.entries(opts.avalanche[id]).map(([d, r]) => [d, r.level])) : undefined);
+  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id)));
 
   const shared = Object.fromEntries(
     MODES.map((mode) => [mode, Object.fromEntries(dates.map((date) => [date, rank(days.filter((d) => d.date === date), mode, s)]))]),

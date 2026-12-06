@@ -56,6 +56,34 @@ describe('collect', () => {
     expect(JSON.stringify(run.facts)).not.toMatch(/drive|home/);
   });
 
+  it('reads the avalanche bulletins: a level into scoring and the run, a missing feed a problem line (#185)', async () => {
+    // Praděd's Czech feed has a bulletin for Sat 28 Nov (considerable); the Polish Tatras' has none.
+    const bulletin = {
+      bulletins: [{ regions: [{ regionID: 'CZ-06' }], validTime: { startTime: '2026-11-28T07:00:00+01:00', endTime: '2026-11-29T07:00:00+01:00' }, dangerRatings: [{ mainValue: 'considerable', validTimePeriod: 'all_day' }] }],
+    };
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      if (url.includes('open-meteo')) return new Response(JSON.stringify(fixture));
+      if (url.endsWith('2026-11-28-CZ.json')) return new Response(JSON.stringify(bulletin));
+      return new Response('', { status: 404, statusText: 'Not Found' });
+    }) as unknown as typeof fetch;
+    const run = await collect(fetchFn, NOW, two, NO_WAIT);
+    // Today's and tomorrow's file of each feed.
+    expect(urls.filter((u) => u.includes('avalanche.report')).sort()).toEqual([
+      'https://static.avalanche.report/eaws_bulletins/2026-11-28/2026-11-28-CZ.json',
+      'https://static.avalanche.report/eaws_bulletins/2026-11-28/2026-11-28-PL-12.json',
+      'https://static.avalanche.report/eaws_bulletins/2026-11-29/2026-11-29-CZ.json',
+      'https://static.avalanche.report/eaws_bulletins/2026-11-29/2026-11-29-PL-12.json',
+    ]);
+    expect(run.avalanche).toEqual({ praded: { '2026-11-28': { level: 3, from: '2026-11-28T07:00:00+01:00', until: '2026-11-29T07:00:00+01:00' } } });
+    expect(Object.values(run.ranking.lift).flat().filter((s) => s.spotId === 'praded' && s.date === '2026-11-28').map((s) => s.avalancheLevel)).toEqual([3]);
+    // Today's missing feed is a problem line; tomorrow's, often not out yet, isn't.
+    expect(run.problems).toContain('avalanche bulletin PL-12 for 2026-11-28: HTTP 404');
+    expect(run.problems.join(' ')).not.toContain('2026-11-29');
+    expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
+  });
+
   describe('plan ahead, the ensemble once a day (#144)', () => {
     // An ensemble answer for the two spots: 15 days from the run's day, 51 runs; every run snows 1 mm an
     // hour at −6 °C (1.25 cm) on Fri 4 and Sat 5 Dec, days 7 and 8 from the 10:00 run on 28 Nov.
@@ -166,7 +194,8 @@ describe('collect', () => {
 
   it('gets through a connection that fails once, as at 10:07 and 16:07 UTC on 2 Dec (#118)', async () => {
     let calls = 0;
-    const flaky = (async () => {
+    const flaky = (async (url: string) => {
+      if (!url.includes('open-meteo')) return new Response('', { status: 404 }); // the avalanche feeds (#185): not this test's
       calls++;
       if (calls === 1) throw new TypeError('fetch failed', { cause: new Error('Connect Timeout Error') });
       return new Response(JSON.stringify(fixture));
@@ -230,6 +259,13 @@ describe('retrying (#118)', () => {
     const { f, lines } = run(answers(new TypeError('fetch failed', { cause: new Error('Connect Timeout Error') })).fetchFn);
     await f('x');
     expect(lines[0]).toBe('Open-Meteo: fetch failed: Connect Timeout Error, try 1 of 3; again in 30 s');
+  });
+
+  it('names whose request it is: the avalanche bulletins aren’t Open-Meteo (#188 review)', async () => {
+    const lines: string[] = [];
+    const f = retrying(answers(503).fetchFn, { wait: async () => {}, log: (l) => lines.push(l), label: 'avalanche bulletin' });
+    await f('x');
+    expect(lines[0]).toBe('avalanche bulletin: HTTP 503 Server Error, try 1 of 3; again in 30 s');
   });
 });
 

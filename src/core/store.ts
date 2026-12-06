@@ -1,6 +1,7 @@
 // Storage (#62, ADR 0010, 0012): one interface for writing and reading the shared runs, so the ingest
 // endpoint and any future cron share one write path. Plain TypeScript, no I/O; adapters live outside core.
 
+import type { AvalancheTable } from './avalanche.ts';
 import type { Coverage } from './coverage.ts';
 import type { DayFactsTable } from './day-facts.ts';
 import type { PlanAhead } from './plan-ahead.ts';
@@ -29,6 +30,8 @@ export interface SharedRun {
   planAhead?: PlanAhead;
   /** Each spot's day as numbers (#176), for the phone page's icons. Optional: runs from before it have none. */
   facts?: DayFactsTable;
+  /** The avalanche levels read from the bulletins, with their validity (#185). Optional: runs from before it have none. */
+  avalanche?: AvalancheTable;
 }
 
 /** What the Worker serves: the latest run without its history rows, which only go to D1. */

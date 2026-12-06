@@ -91,6 +91,15 @@ const isFacts = (v: unknown) =>
       ),
   );
 
+/** The avalanche levels (#185): spot → date → { level, from, until }; optional, runs before it have none. */
+const isAvalancheTable = (v: unknown) =>
+  isObject(v) &&
+  Object.values(v).every(
+    (byDate) =>
+      isObject(byDate) &&
+      Object.values(byDate).every((r) => isObject(r) && 'level' in r && isAvalancheLevel(r.level) && typeof r.from === 'string' && typeof r.until === 'string'),
+  );
+
 /** The run, or what's wrong with it: the first problem found, worded for the collector's log. */
 export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (!isObject(v)) return { problem: 'not a run' };
@@ -123,5 +132,6 @@ export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (v.coverage !== undefined && !isCoverage(v.coverage)) return { problem: 'a broken model coverage list' };
   if (v.planAhead !== undefined && !isPlanAhead(v.planAhead)) return { problem: 'a broken plan ahead' };
   if (v.facts !== undefined && !isFacts(v.facts)) return { problem: 'a broken day facts table' };
+  if (v.avalanche !== undefined && !isAvalancheTable(v.avalanche)) return { problem: 'a broken avalanche table' };
   return { run: v as unknown as SharedRun };
 }
