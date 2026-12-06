@@ -79,7 +79,8 @@ describe('renderPage', () => {
     expect(page).toContain('@keyframes line{from{transform:translateX(0)}to{transform:translateX(100%)}}');
     expect(page).toContain('@keyframes pill{from{transform:translateX(0)}to{transform:translateX(16px)}}');
     expect(page).toContain('gap:8px;width:max-content');
-    expect(page).toContain('.dots span{width:8px;height:8px;');
+    expect(page).toContain('.dots span{width:8px;height:8px;border-radius:4px;');
+    expect(page).toContain('.dots .pill{position:absolute;left:-5px;top:0;width:18px;height:8px;border-radius:4px;'); // centred over its dot
     expect(page).toContain('@keyframes tab0{0%{color:var(--ink)}100%{color:var(--muted)}}');
     expect(page).toContain('@keyframes tab1{0%{color:var(--muted)}100%{color:var(--ink)}}');
     // The small brand: as you swipe away from Best, or as Best's big header scrolls under the bar.

@@ -139,6 +139,8 @@ ${where('More')}<div class="card list">${openable('Data problems', v.problems.sl
 /** A dot in the bottom bar and the gap between two, in px: the pill moves one of each per screen. */
 const DOT = 8;
 const DOT_GAP = 8;
+/** The pill's width, centred over its dot. */
+const PILL = 18;
 
 const CSS = `
 :root{--bg:#f6f4ef;--card:#fff;--ink:#1f2329;--muted:#4a5058;--line:#e2ddd2;--accent:#a9875b;--snow:#2f6fb0;--snow-bg:#eef4fa;--low:#c0392b;--medium:#8a6500;--high:#2e7d4f;--dot:#c9c3b6;color-scheme:light dark}
@@ -190,8 +192,8 @@ details ul{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;
 .bottom{padding:8px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid var(--line)}
 .run{margin:0 0 10px;text-align:center;font-size:13px;color:var(--muted)}
 .dots{position:relative;display:flex;justify-content:center;gap:${DOT_GAP}px;width:max-content;margin:0 auto}
-.dots span{width:${DOT}px;height:${DOT}px;border-radius:4px;background:var(--dot)}
-.dots .pill{position:absolute;left:-5px;top:0;width:18px;height:8px;border-radius:4px;background:var(--ink)}
+.dots span{width:${DOT}px;height:${DOT}px;border-radius:${DOT / 2}px;background:var(--dot)}
+.dots .pill{position:absolute;left:${-(PILL - DOT) / 2}px;top:0;width:${PILL}px;height:${DOT}px;border-radius:${DOT / 2}px;background:var(--ink)}
 `;
 
 /** A swipe position as a keyframe percentage: screen `i` of `n` is at i ÷ (n − 1). */
