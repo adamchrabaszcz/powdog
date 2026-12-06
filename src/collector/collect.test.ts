@@ -106,6 +106,14 @@ describe('collect', () => {
       }
     });
 
+    it('does at any hour when a run started by hand asks for it (#180)', async () => {
+      const { fetchFn, urls } = routed();
+      const run = await collect(fetchFn, new Date('2026-11-28T22:07:00Z'), two, {}, { ensemble: true });
+      expect(urls.filter((u) => u.includes('ensemble-api'))).toHaveLength(1);
+      expect(run.planAhead?.at).toBe('2026-11-28T22:07:00.000Z');
+      expect(Object.keys(run.planAhead!.days!.praded!).length).toBeGreaterThan(0);
+    });
+
     it('keeps the windows it can make and names a spot without ensemble data (#145 review)', async () => {
       const { hourly: _gone, ...noHours } = ensemble[1]!;
       const partial = (async (url: string) =>

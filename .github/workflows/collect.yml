@@ -15,6 +15,10 @@ on:
         description: 'Test only: make the first try fail, to check the second one runs'
         type: boolean
         default: false
+      ensemble:
+        description: 'Also read plan ahead''s ensemble, whatever the hour (#180); the 10:00 UTC run always does'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,9 +46,10 @@ jobs:
         continue-on-error: true
         run: |
           if [ "$FAIL_FIRST" = true ]; then echo 'Failed on purpose (fail_first)'; exit 1; fi
-          npm run collect -- --post
+          npm run collect -- --post $([ "$ENSEMBLE" = true ] && echo --ensemble)
         env:
           FAIL_FIRST: ${{ inputs.fail_first }}
+          ENSEMBLE: ${{ inputs.ensemble }}
           INGEST_URL: https://app.powdog.workers.dev/api/ingest
           INGEST_KEY: ${{ secrets.INGEST_KEY }}
       - name: What this runner can reach
@@ -72,8 +77,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run collect -- --post
+      - run: npm run collect -- --post $([ "$ENSEMBLE" = true ] && echo --ensemble)
         env:
+          ENSEMBLE: ${{ inputs.ensemble }}
           INGEST_URL: https://app.powdog.workers.dev/api/ingest
           INGEST_KEY: ${{ secrets.INGEST_KEY }}
       - name: What this runner can reach

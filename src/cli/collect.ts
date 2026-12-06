@@ -1,6 +1,6 @@
 // `npm run collect`: one collector run (#76, ADR 0012). A dry run by default: fetches, scores and says
 // what it would send. With `--post` it signs and sends the run to INGEST_URL with INGEST_KEY (the
-// scheduled workflow). The Node-only part; the work is in src/collector, on web-standard APIs.
+// scheduled workflow); with `--ensemble` it reads plan ahead's ensemble at any hour (#180). The Node-only part; the work is in src/collector, on web-standard APIs.
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { collect, send } from '../collector/collect.ts';
@@ -10,9 +10,11 @@ import type { Catalogue } from '../core/spots.ts';
 
 const { spots } = catalogue as Catalogue;
 const post = process.argv.includes('--post');
+// `--ensemble`: read plan ahead's ensemble whatever the hour (#180), for a run started by hand.
+const ensemble = process.argv.includes('--ensemble');
 
 // Any failure throws: Node exits non-zero, the workflow run fails and nothing is sent.
-const run = await collect(fetch, new Date(), spots);
+const run = await collect(fetch, new Date(), spots, {}, { ensemble });
 const scores = Object.values(run.ranking).reduce((n, byDate) => n + Object.values(byDate).flat().length, 0);
 const size = new TextEncoder().encode(JSON.stringify(run)).byteLength;
 console.log(`run ${run.runAt}: ${run.history.length} of ${spots.length} spots, ${scores} scores, ${(size / 1024).toFixed(0)} kB`);
