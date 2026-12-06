@@ -17,6 +17,7 @@ import { modeScreen } from './mode-screen.ts';
 import { moreScreen } from './more-screen.ts';
 import { snowScreen } from './snow-screen.ts';
 import { CSS, motionCss } from './style.ts';
+import { STRIPES } from './visuals.ts';
 
 export { BRAND };
 
@@ -77,9 +78,10 @@ export function renderPage(v: LatestView, now: number): string {
 <style>${CSS}${motionCss(SCREENS)}</style>
 </head>
 <body class="app">
+${STRIPES}
 ${topBar(best?.mode ?? null)}
 <div class="screens">
-${bestScreen(v, best)}
+${bestScreen(v, best, days, today)}
 ${snowScreen(v, today)}
 ${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v)).join('\n')}
 ${moreScreen(v)}
