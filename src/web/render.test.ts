@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Mode, Score } from '../core/scoring/index.ts';
-import type { LatestView } from '../core/serve.ts';
+import { type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { renderNoRun, renderPage } from './render.ts';
 
 // The phone page (#150): made-up picks, the page read back as text.
@@ -86,7 +86,9 @@ describe('renderPage', () => {
 
   it('shows an out-of-date run as such: a warning and no best pick', () => {
     const best = screen(renderPage(view({ outOfDate: true, ageHours: 9.2 }), NOW), 'best');
-    expect(best).toContain('Out of date: the last run is over 8 h old.');
+    expect(best).toContain(`Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old.`);
+    // Readable in both themes (#152 review): white on a deep red, never on dark mode's light coral.
+    expect(renderPage(view(), NOW)).toContain('.warn{margin:0;padding:12px 14px;border-radius:12px;background:#c0392b;color:#fff');
     expect(best).toContain('<h1>No current pick</h1>');
     expect(best).not.toContain('class="score"');
   });

@@ -10,7 +10,7 @@ import { coverageLines } from '../core/coverage.ts';
 import { MODE_TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
 import { type Best, bestPick } from '../core/precedence.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score } from '../core/scoring/index.ts';
-import type { DayPicks, LatestView } from '../core/serve.ts';
+import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
 import { LOGO_SYMBOL } from './logo.ts';
 
@@ -69,7 +69,7 @@ function bestCard(best: Best, v: LatestView): string {
 /** No best pick: none worth showing, or an out-of-date run, which never has one (ADR 0012). */
 const noBestCard = (v: LatestView) =>
   `<article class="card best"><h1>${v.outOfDate ? 'No current pick' : 'Nothing to pick'}</h1><p class="muted">${
-    v.outOfDate ? 'The last run is over 8 h old: no pick is shown as the best.' : 'No spot scores for today or tomorrow.'
+    v.outOfDate ? `The last run is over ${OUT_OF_DATE_HOURS} h old: no pick is shown as the best.` : 'No spot scores for today or tomorrow.'
   }</p></article>`;
 
 /** The snow mark, in the snow colour (the menu bar's ❄, drawn so it looks the same on every phone). */
@@ -92,7 +92,7 @@ function snowTeaser(v: LatestView): string {
 
 function bestScreen(v: LatestView, best: Best | null): string {
   const notes = [
-    v.outOfDate ? '<p class="warn">Out of date: the last run is over 8 h old. No pick is the best.</p>' : '',
+    v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old. No pick is the best.</p>` : '',
     v.homeBase ? '' : '<p class="muted">No home base: the drive doesn’t count (dog and piste days).</p>',
   ].join('');
   const run = `Run ${esc(timeLabel(Date.parse(v.runAt), ZONE))} · ${v.ageHours} h ago`;
@@ -153,7 +153,7 @@ h1{margin:0;font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.01em
 .flake{color:var(--snow);flex:none}
 .snow ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .snow b{color:var(--snow);font-weight:600}
-.warn{margin:0;padding:12px 14px;border-radius:12px;background:var(--low);color:#fff;font-weight:600}
+.warn{margin:0;padding:12px 14px;border-radius:12px;background:#c0392b;color:#fff;font-weight:600}
 main>p.muted{margin:0}
 .list{padding:0;overflow:hidden}
 .row{display:block;margin:0;padding:14px 16px;min-height:48px;border-top:1px solid var(--line)}
