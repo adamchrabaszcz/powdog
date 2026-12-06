@@ -109,7 +109,8 @@ function snowTeaser(v: LatestView): string {
   ];
   if (!lines.length) return '';
   // The mark on the left, the heading and the lines beside it, as in the design.
-  return `<a class="card snow" href="#snow" aria-label="Snow coming">${SNOWFLAKE}<div><h2>Snow coming</h2><ul>${lines.join('')}</ul></div><span class="go" aria-hidden="true">›</span></a>`;
+  // No aria-label: on a link it would replace the name, and screen readers would skip the lines (#164 review).
+  return `<a class="card snow" href="#snow">${SNOWFLAKE}<div><h2>Snow coming</h2><ul>${lines.join('')}</ul></div><span class="go" aria-hidden="true">›</span></a>`;
 }
 
 /** The days the Snow screen's strips cover, today first: as far as the ensemble reads (#154). */
@@ -136,17 +137,27 @@ function byRange(v: LatestView): RangeSnow[] {
 }
 
 /**
- * A range's days as a strip, one cell per day under the screen's day axis: solid on the forecast's
- * snowfall, shaded by chance on the plan-ahead window. Hidden from screen readers: the card's text says the same.
+ * The last day anything was read for: the ensemble's last day, or without plan ahead the forecast's
+ * days 1–3. A strip's later days are drawn hollow, never as "no snow" (#164 review).
  */
-function strip(r: RangeSnow, today: string): string {
+function lastRead(v: LatestView, today: string): string {
+  const { days, fromDay } = DEFAULT_SCORING.planAhead;
+  return v.planAhead ? addDays(localDate(Date.parse(v.planAhead.at), ZONE), days - 1) : addDays(today, fromDay - 2);
+}
+
+/**
+ * A range's days as a strip, one cell per day under the screen's day axis: solid on the forecast's
+ * snowfall, shaded by chance on the plan-ahead window, hollow past `last`. Hidden from screen readers:
+ * the card's text says the same. Spans, as everything inside a `<summary>` must be.
+ */
+function strip(r: RangeSnow, today: string, last: string): string {
   const cells = Array.from({ length: STRIP_DAYS }, (_, i) => {
     const date = addDays(today, i);
     if (r.fall && between(date, r.fall)) return '<i class="fall"></i>';
     if (r.window && between(date, r.window)) return `<i class="chance" style="--p:${r.window.chancePct}%"></i>`;
-    return '<i></i>';
+    return date > last ? '<i class="unread"></i>' : '<i></i>';
   });
-  return `<div class="strip" aria-hidden="true">${cells.join('')}</div>`;
+  return `<span class="strip" aria-hidden="true">${cells.join('')}</span>`;
 }
 
 /** The day axis the strips share: each day's initial and date. */
@@ -159,24 +170,25 @@ function dayAxis(today: string): string {
 }
 
 /** A range's card: chance and amount together; tapped, it opens in place on the spot and the figures behind them. */
-function rangeCard(r: RangeSnow, v: LatestView, today: string): string {
+function rangeCard(r: RangeSnow, v: LatestView, today: string, last: string): string {
   const bar = DEFAULT_SCORING.planAhead.minCm48h;
   const name = (spotId: string) => esc(v.spotNames[spotId] ?? spotId);
   const lines: string[] = [];
   const detail: string[] = [];
   if (r.fall) {
     const f = r.fall;
-    lines.push(`<li><b>${esc(snowfallAmount(f))}</b> · ${esc(days(f))}</li>`);
+    lines.push(`<span><b>${esc(snowfallAmount(f))}</b> · ${esc(days(f))}</span>`);
     const models = Object.entries(f.byModel).map(([m, cm]) => `${esc(MODEL_LABELS[m as Model] ?? m)} ${Math.round(cm!)} cm`);
     detail.push(`<li>Forecast, heaviest at ${name(f.spotId)}: about ${Math.round(f.cm)} cm</li>`);
     if (models.length) detail.push(`<li class="muted">${models.join(' · ')}</li>`);
   }
   if (r.window) {
     const w = r.window;
-    lines.push(`<li><b>${w.chancePct}% · ${w.lo}–${w.hi} cm</b> · ${esc(days(w))}</li>`);
+    lines.push(`<span><b>${w.chancePct}% · ${w.lo}–${w.hi} cm</b> · ${esc(days(w))}</span>`);
     detail.push(`<li>Plan ahead at ${name(w.spotId)}: ${w.chancePct}% of ${w.runs} runs bring ${bar}+ cm</li>`, `<li class="muted">Most runs ${w.lo}–${w.hi} cm over the two days</li>`);
   }
-  return `<details class="card range"><summary><span class="head"><b>${esc(r.range)}</b><span class="chev" aria-hidden="true">›</span></span><ul>${lines.join('')}</ul>${strip(r, today)}</summary><ul class="detail">${detail.join('')}</ul></details>`;
+  // Only phrasing content in the summary (#164 review): the lines and the strip are spans shown as blocks.
+  return `<details class="card range"><summary><span class="head"><b>${esc(r.range)}</b><span class="chev" aria-hidden="true">›</span></span><span class="lines">${lines.join('')}</span>${strip(r, today, last)}</summary><ul class="detail">${detail.join('')}</ul></details>`;
 }
 
 /**
@@ -186,14 +198,17 @@ function rangeCard(r: RangeSnow, v: LatestView, today: string): string {
 function snowScreen(v: LatestView, today: string): string {
   const bar = DEFAULT_SCORING.planAhead.minCm48h;
   const ranges = byRange(v);
-  const cards = ranges.length
-    ? ranges.map((r) => rangeCard(r, v, today)).join('\n')
-    : `<p class="card">No big snowfall in the forecast${v.planAhead ? `, and no ${bar}+ cm likely in the next ${STRIP_DAYS} days` : ''}.</p>`;
+  const last = lastRead(v, today);
+  // An out-of-date run carries no snowfalls (serve.ts): say so, never "no big snowfall" (#164 review).
+  const forecast = v.outOfDate ? 'the forecast’s snowfalls aren’t shown' : 'no big snowfall in the forecast';
+  const warn = v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old, so the forecast’s snowfalls aren’t shown.</p>\n` : '';
+  const none = `${forecast[0]!.toUpperCase()}${forecast.slice(1)}${v.planAhead ? `, and no ${bar}+ cm likely in ECMWF’s ensemble outlook` : ''}.`;
+  const cards = ranges.length ? ranges.map((r) => rangeCard(r, v, today, last)).join('\n') : `<p class="card">${none}</p>`;
   const shaded = v.planAhead
     ? `Shaded: the chance of ${bar}+ cm over two days, from ECMWF’s ensemble, read ${esc(timeLabel(Date.parse(v.planAhead.at), ZONE))}: a coarse outlook.`
     : 'Plan ahead isn’t available now: ECMWF’s ensemble is read once a day.';
   return `<section class="screen" id="snow" aria-label="Snow"><div class="content">
-${where('Snow')}${dayAxis(today)}
+${where('Snow')}${warn}${dayAxis(today)}
 ${cards}
 <p class="note muted">Solid: the forecast’s snowfall. ${shaded}</p>
 </div></section>`;
@@ -274,13 +289,14 @@ h1{margin:0;font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.01em
 .head{display:flex;justify-content:space-between;align-items:center;font-size:16px}
 .chev{transition:transform .2s}
 .range[open] .chev{transform:rotate(90deg)}
-.range ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px;font-size:14px}
-.range ul b{color:var(--snow);font-weight:600}
+.lines,.detail{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.lines b{color:var(--snow);font-weight:600}
 .range .detail{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);gap:4px}
 .strip{display:grid;grid-template-columns:repeat(${STRIP_DAYS},1fr);gap:3px;margin-top:12px}
 .strip i{height:10px;border-radius:3px;background:var(--line)}
 .strip i.fall{background:var(--snow)}
 .strip i.chance{background:color-mix(in srgb,var(--snow) var(--p),var(--line))}
+.strip i.unread{background:none;box-shadow:inset 0 0 0 1px var(--line)}
 .axis{margin:0;padding:0 18px;font-size:11px;line-height:1.2;color:var(--muted);text-align:center}
 .axis i{height:auto;background:none;font-style:normal}
 .axis b{display:block;font-weight:400}

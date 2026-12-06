@@ -142,8 +142,8 @@ describe('renderPage', () => {
     const planAhead = { at: '2026-11-30T10:17:00.000Z', windows: [{ range: 'Karkonosze', spotId: 'snieznik', from: '2026-12-03', until: '2026-12-04', chancePct: 86, lo: 19, hi: 45, runs: 51 }] };
     const best = screen(renderPage(view({ snow, planAhead }), NOW), 'best');
     expect(best).toContain('<li><b>Jeseníky</b> 16–24 cm · Mon–Tue</li><li><b>Karkonosze</b> 86% of 20+ cm, most runs 19–45 cm · Thu 3–Fri 4 Dec</li>');
-    expect(best).toMatch(/aria-label="Snow coming"><svg class="flake" width="28"[^>]*>.*<\/svg><div><h2>Snow coming<\/h2>/);
-    expect(best).toContain('<a class="card snow" href="#snow"'); // leads to the Snow screen (#154)
+    // A link to the Snow screen (#154), named by its heading and lines, no aria-label to hide them (#164 review).
+    expect(best).toMatch(/<a class="card snow" href="#snow"><svg class="flake" width="28"[^>]*>.*<\/svg><div><h2>Snow coming<\/h2>/);
     // Above the best pick, where a phone shows it without scrolling (#162).
     expect(best.indexOf('Snow coming')).toBeLessThan(best.indexOf('class="card best"'));
     expect(screen(renderPage(view(), NOW), 'best')).not.toContain('Snow coming');
@@ -159,15 +159,42 @@ describe('renderPage', () => {
       ],
     };
     const page = () => screen(renderPage(view({ snow, planAhead }), NOW), 'snow');
-    const cells = (card: string) => card.match(/<div class="strip" aria-hidden="true">(.*?)<\/div>/)![1]!.match(/<i[^>]*>/g)!;
+    const cells = (card: string) => card.match(/<span class="strip" aria-hidden="true">(.*?)<\/span>/)![1]!.match(/<i[^>]*>/g)!;
+    const cards = (v: Partial<LatestView>) => screen(renderPage(view(v), NOW), 'snow').split('<details class="card range">').slice(1);
 
     it('has one card per range, the forecast’s snowfalls first, a range’s snowfall and window together', () => {
       const cards = page().split('<details class="card range">').slice(1);
       expect(cards).toHaveLength(2);
       expect(cards[0]).toContain('<b>Jeseníky</b>');
-      expect(cards[0]).toContain('<ul><li><b>16–24 cm</b> · Mon 30 Nov–Tue 1 Dec</li><li><b>45% · 8–30 cm</b> · Thu 10–Fri 11 Dec</li></ul>');
+      expect(cards[0]).toContain('<span class="lines"><span><b>16–24 cm</b> · Mon 30 Nov–Tue 1 Dec</span><span><b>45% · 8–30 cm</b> · Thu 10–Fri 11 Dec</span></span>');
       expect(cards[1]).toContain('<b>Karkonosze</b>');
-      expect(cards[1]).toContain('<li><b>86% · 19–45 cm</b> · Thu 3–Fri 4 Dec</li>');
+      expect(cards[1]).toContain('<span><b>86% · 19–45 cm</b> · Thu 3–Fri 4 Dec</span>');
+    });
+
+    it('keeps the summary to phrasing content: no list or block inside it (#164 review)', () => {
+      for (const card of cards({ snow, planAhead })) {
+        const summary = card.slice(card.indexOf('<summary>'), card.indexOf('</summary>'));
+        expect(summary).not.toMatch(/<(ul|li|div|p)[ >]/);
+      }
+    });
+
+    it('draws the days nothing was read for hollow, never as no snow (#164 review)', () => {
+      // Plan ahead read two days ago: its 15 days end two days before the strip's.
+      const old = cards({ planAhead: { ...planAhead, at: '2026-11-28T10:07:00.000Z' } }).map(cells)[0]!;
+      expect(old.slice(12)).toEqual(['<i>', '<i class="unread">', '<i class="unread">']);
+      // No plan ahead: only the forecast's days 1–3 were read.
+      const forecastOnly = cards({ snow }).map(cells)[0]!;
+      expect(forecastOnly.slice(2, 4)).toEqual(['<i>', '<i class="unread">']);
+      expect(forecastOnly.filter((c) => c === '<i class="unread">')).toHaveLength(12);
+    });
+
+    it('says the forecast’s snowfalls aren’t shown when the run is out of date, never “no big snowfall” (#164 review)', () => {
+      const old = screen(renderPage(view({ outOfDate: true, ageHours: 9.2, snow: [] }), NOW), 'snow');
+      expect(old).toContain(`<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old, so the forecast’s snowfalls aren’t shown.</p>`);
+      expect(old).toContain('The forecast’s snowfalls aren’t shown.</p>');
+      expect(old).not.toContain('No big snowfall');
+      // Plan ahead has its own age limit, so its cards still show.
+      expect(cards({ outOfDate: true, ageHours: 9.2, snow: [], planAhead })).toHaveLength(2);
     });
 
     it('draws each range’s 15 days under one day axis from today: solid for the forecast, shaded by chance for plan ahead', () => {
@@ -194,7 +221,7 @@ describe('renderPage', () => {
 
     it('says when no snow is coming, and when plan ahead isn’t there', () => {
       expect(screen(renderPage(view({ planAhead: { at: planAhead.at, windows: [] } }), NOW), 'snow')).toContain(
-        'No big snowfall in the forecast, and no 20+ cm likely in the next 15 days.',
+        'No big snowfall in the forecast, and no 20+ cm likely in ECMWF’s ensemble outlook.',
       );
       const none = screen(renderPage(view(), NOW), 'snow');
       expect(none).toContain('No big snowfall in the forecast.</p>');
