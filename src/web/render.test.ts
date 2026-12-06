@@ -228,7 +228,8 @@ describe('renderPage', () => {
     const cells = (card: string) => {
       const svg = card.match(/<svg class="strip"[^]*?<\/svg>/)![0];
       const out = Array<string>(15).fill('?');
-      for (const m of svg.matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="[\d.]+" rx="4" fill="([^"]+)"/g)) {
+      // Window bars (rx 4) and day bars (rx 3, #178) alike; a cap has no fill of its own.
+      for (const m of svg.matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="[\d.]+" rx="[34]" fill="([^"]+)"/g)) {
         const from = (Number(m[1]) - 2) / 20;
         for (let i = from; i < from + (Number(m[2]) + 4) / 20; i++) out[i] = m[3] === 'url(#plan)' ? 'plan' : 'snow';
       }
@@ -346,6 +347,21 @@ describe('renderPage', () => {
         expect(jeseniky()).toContain(
           '<span class="sr">Mon 30: 6 cm; Tue 1: 18 cm; Thu 3: likely 4 cm, up to 14, 45% chance of 10+; Thu 10: likely 12 cm, up to 30, 78% chance of 10+</span>',
         );
+      });
+
+      it('keeps the window when plan ahead, carried from before the deploy, has no days, though the forecast has (#179 review)', () => {
+        const carried = cards({ ...perDay(), planAhead })[0]!; // forecastDays, but plan ahead without days
+        expect(strip(carried)).toContain('fill="url(#plan)"');
+        expect(strip(carried)).toContain('class="pct">45%</text>');
+        expect(carried).toContain('45% chance of 20+ cm, 8–30 cm, Thu 10–Fri 11 Dec');
+      });
+
+      it('draws a plan-ahead day without figures hollow, never as no snow (#179 review)', () => {
+        // Jeseníky's plan-ahead days are the 3rd, 4th and 10th: from the 3rd on, every other day is unread.
+        const marks = cells(jeseniky());
+        expect(marks.slice(0, 3)).toEqual(['snow', 'snow', '·']); // Wed 2: the forecast read it, no snow
+        expect(marks.slice(5, 10)).toEqual(['○', '○', '○', '○', '○']); // 5–9 Dec: no figures
+        expect(marks[14]).toBe('○'); // day 15, never whole in the ensemble
       });
 
       it('keeps the window bars for a run from before it, and draws the same on Best’s teaser', () => {

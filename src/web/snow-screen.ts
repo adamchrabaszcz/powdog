@@ -81,12 +81,18 @@ export function stripDays(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'pl
   const fc = spots.forecast ? v.forecastDays?.[spots.forecast] : undefined;
   const pa = spots.plan ? v.planAhead?.days?.[spots.plan] : undefined;
   if (!fc && !pa) return null;
+  // A plan ahead carried from a run before #178 has no days: its window must still show (#179 review).
+  if (r.window && !v.planAhead?.days) return null;
+  // From plan ahead's first day on, a day without figures wasn't read (the ensemble's last, part day; a
+  // gap): hollow, never "no snow" (#179 review, #164 review).
+  const planFrom = pa ? Object.keys(pa).sort()[0] : undefined;
   return Array.from({ length: STRIP_DAYS }, (_, i): Day => {
     const date = addDays(today, i);
     const f = fc?.[date];
     if (f) return { kind: 'forecast', cm: f.cm };
     const p = pa?.[date];
     if (p) return { kind: 'plan', cm: p.cm, hi: p.hi, chancePct: p.chancePct };
+    if (planFrom !== undefined && date >= planFrom) return { kind: 'unread' };
     return between(date, { from: read.first, until: read.last }) ? { kind: 'read' } : { kind: 'unread' };
   });
 }
