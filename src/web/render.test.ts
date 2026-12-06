@@ -48,28 +48,47 @@ describe('renderPage', () => {
     expect(page).toMatch(/^<!doctype html>/);
     expect(page).not.toContain('<script');
     expect(page).not.toContain('<svg viewBox="0 0 100 100" role="img"'); // the logo stays in docs/brand/ only
-    expect(page.match(/<img class="logo" src="\/brand\/logo-colour.svg"/g)).toHaveLength(3); // Best's header; More's header and About line
+    expect(page.match(/<img class="logo" src="\/brand\/logo-colour.svg"/g)).toHaveLength(4); // the two small brands, Best's big header, the About line
     expect(page).toContain('<link rel="apple-touch-icon" href="/brand/app-icon-180.png">');
     expect(page).toContain('<link rel="manifest" href="/brand/manifest.webmanifest">');
     expect(page).toContain('-apple-system,system-ui,Roboto'); // the phone's own font, nothing to download
   });
 
-  it('keeps the header, tabs and dots in place: only the cards scroll (#157)', () => {
+  it('is one app frame: the top bar, the screens that slide, the bottom bar, each once (#162)', () => {
     const page = renderPage(view(), NOW);
-    expect(page).toContain('.screen{flex:0 0 100%;height:100%;overflow:hidden;');
-    // Up and down only, and only the vertical end held: a sideways swipe on the cards moves the screen (#160).
-    expect(page).toContain('.screen>main{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;');
-    expect(page).not.toContain('overscroll-behavior:contain');
-    // Every screen is header, tabs, the scrolling cards, then the footer with the dots.
-    for (const id of ['best', 'more']) expect(screen(page, id)).toMatch(/<header[^]*<nav class="tabs"[^]*<main>[^]*<\/main>\s*<footer>[^]*class="dots"/);
+    expect(page).toMatch(/<body class="app">\s*<header class="top">[^]*<div class="screens">[^]*<\/div>\s*<footer class="bottom">[^]*<\/body>/);
+    expect(page.match(/<nav class="tabs"/g)).toHaveLength(1);
+    expect(page.match(/class="dots"/g)).toHaveLength(1);
+    expect(page).toContain('<a href="#best" class="t0">Best</a><a href="#more" class="t1">More</a><span class="line" aria-hidden="true"></span>');
+    expect(page.indexOf('id="best"')).toBeLessThan(page.indexOf('id="more"'));
+    expect(page).toContain('<p class="run">Run Mon 11:17 · 1.7 h ago</p>');
   });
 
-  it('puts the screens in order, each marking itself in the tabs and the dots', () => {
+  it('slides and scrolls only the content: up and down within a screen, sideways between them (#157, #160)', () => {
     const page = renderPage(view(), NOW);
-    expect(page.indexOf('id="best"')).toBeLessThan(page.indexOf('id="more"'));
-    expect(screen(page, 'best')).toContain('<a href="#best" aria-current="page">Best</a><a href="#more">More</a>');
-    expect(screen(page, 'more')).toContain('<a href="#best">Best</a><a href="#more" aria-current="page">More</a>');
-    expect(screen(page, 'more')).toContain('aria-label="Screen 2 of 2"><span></span><span class="on"></span>');
+    expect(page).toContain('body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}');
+    expect(page).toContain('.screen{flex:0 0 100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;');
+    expect(page).not.toContain('overscroll-behavior:contain');
+  });
+
+  it('moves the tab underline and the dot pill with the swipe, and darkens the tab arrived at, with no script (#162)', () => {
+    const page = renderPage(view(), NOW);
+    expect(page).toContain('@supports (animation-timeline: scroll()){');
+    expect(page).toContain('.screens{scroll-timeline:--swipe x}');
+    // Two screens: the underline moves one tab width, the pill one dot (8 px and an 8 px gap).
+    expect(page).toContain('@keyframes line{from{transform:translateX(0)}to{transform:translateX(100%)}}');
+    expect(page).toContain('@keyframes pill{from{transform:translateX(0)}to{transform:translateX(16px)}}');
+    expect(page).toContain('@keyframes tab0{0%{color:var(--ink)}100%{color:var(--muted)}}');
+    expect(page).toContain('@keyframes tab1{0%{color:var(--muted)}100%{color:var(--ink)}}');
+    // The small brand: as you swipe away from Best, or as Best's big header scrolls under the bar.
+    expect(page).toContain('.brand.swipe{animation:show linear both;animation-timeline:--swipe;');
+    expect(page).toContain('.brand.fold{animation:show linear both;animation-timeline:--hero;');
+  });
+
+  it('still says where you are without scroll-driven animations', () => {
+    const page = renderPage(view(), NOW);
+    expect(page).toContain('@supports not (animation-timeline: scroll()){\n.tabs .line,.dots .pill{display:none}\n.where{display:block}');
+    expect(screen(page, 'more')).toContain('<h2 class="where">More</h2>');
   });
 
   it('shows the best pick first: where, when, the mode, how sure and why, its text escaped', () => {
@@ -81,7 +100,6 @@ describe('renderPage', () => {
     expect(best).toContain('<li>sunny &lt;and&gt; calm</li>');
     expect(best).toContain('<li class="muted">models say 8–32 cm</li></ul>'); // why, once: the word is in the top line
     expect(best).not.toContain('confidence low');
-    expect(best).toContain('Run Mon 11:17 · 1.7 h ago');
   });
 
   it('lets a powder pick worth going for win over a higher Piste score', () => {
@@ -117,6 +135,8 @@ describe('renderPage', () => {
     const best = screen(renderPage(view({ snow, planAhead }), NOW), 'best');
     expect(best).toContain('<li><b>Jeseníky</b> 16–24 cm · Mon–Tue</li><li><b>Karkonosze</b> 86% of 20+ cm, most runs 19–45 cm · Thu 3–Fri 4 Dec</li>');
     expect(best).toMatch(/aria-label="Snow coming"><svg class="flake" width="28"[^>]*>.*<\/svg><div><h2>Snow coming<\/h2>/);
+    // Above the best pick, where a phone shows it without scrolling (#162).
+    expect(best.indexOf('Snow coming')).toBeLessThan(best.indexOf('class="card best"'));
     expect(screen(renderPage(view(), NOW), 'best')).not.toContain('Snow coming');
   });
 
