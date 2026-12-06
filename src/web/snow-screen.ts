@@ -8,7 +8,7 @@ import { DEFAULT_SCORING } from '../core/scoring/index.ts';
 import { type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { type Snowfall, snowfallAmount } from '../core/snow-alerts.ts';
 import { ZONE, esc, where } from './html.ts';
-import { captionedStack, layerBlocks, likelyCm } from './visuals.ts';
+import { captionedStack, icon, layerBlocks, likelyCm } from './visuals.ts';
 
 /** The days the Snow screen's strips cover, today first: as far as the ensemble reads (#154). */
 export const STRIP_DAYS = DEFAULT_SCORING.planAhead.days;
@@ -77,29 +77,53 @@ export function dayAxis(today: string): string {
   return `<div class="strip axis" aria-hidden="true">${cells.join('')}</div>`;
 }
 
-/** A range's card: chance and amount together; tapped, it opens in place on the spot and the figures behind them. */
-function rangeCard(r: RangeSnow, v: LatestView, today: string, read: Read): string {
+/** A day's place on the strip, 0 for today, kept to the strip's days. */
+const dayIndex = (today: string, date: string) => Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+
+/**
+ * The figures on the strip, right above their days (#174 review): the forecast's amount over its days,
+ * plan ahead's chance over its own, so a range with both reads as two marks, not two sentences. Hidden
+ * from screen readers, which get `rangeWords`.
+ */
+export function stripLabels(r: RangeSnow, today: string): string {
+  const label = (x: { from: string; until: string }, text: string, cls: string) => {
+    const from = Math.max(dayIndex(today, x.from), 0);
+    const to = Math.min(dayIndex(today, x.until), STRIP_DAYS - 1);
+    return to < from ? '' : `<b class="${cls}" style="grid-column:${from + 1} / ${to + 2}">${text}</b>`;
+  };
+  const marks = [r.fall ? label(r.fall, esc(snowfallAmount(r.fall)), 'fall') : '', r.window ? label(r.window, `${r.window.chancePct}%`, 'chance') : ''];
+  return `<span class="strip labels" aria-hidden="true">${marks.join('')}</span>`;
+}
+
+/** What the strip and its marks show, as words for screen readers. */
+export function rangeWords(r: RangeSnow): string {
   const bar = DEFAULT_SCORING.planAhead.minCm48h;
-  const name = (spotId: string) => esc(v.spotNames[spotId] ?? spotId);
-  const lines: string[] = [];
+  const said = [
+    r.fall ? `${snowfallAmount(r.fall)}, ${days(r.fall)}` : '',
+    r.window ? `${r.window.chancePct}% chance of ${bar}+ cm, ${r.window.lo}–${r.window.hi} cm, ${days(r.window)}` : '',
+  ];
+  return `<span class="sr">${esc(said.filter(Boolean).join('; '))}</span>`;
+}
+
+/**
+ * A range's card: its name, the figures on the strip above their days; tapped, it opens in place on
+ * stacks (a stack per model, or the runs' low, likely and high) and where, with a pin (#174 review: no
+ * sentences the card already shows).
+ */
+function rangeCard(r: RangeSnow, v: LatestView, today: string, read: Read): string {
+  const at = (spotId: string) => `<p class="at muted">${icon('pin', 16)}${esc(v.spotNames[spotId] ?? spotId)}</p>`;
   const detail: string[] = [];
   if (r.fall) {
-    const f = r.fall;
-    lines.push(`<span><b>${esc(snowfallAmount(f))}</b> · ${esc(days(f))}</span>`);
-    // Opened (#174): a stack per model, so it shows whether they agree, and only what the card doesn't say
-    // already: where (#174 review).
-    const models = Object.entries(f.byModel).map(([m, cm]) => captionedStack(esc(MODEL_LABELS[m as Model] ?? m), Math.round(cm!)));
-    detail.push(models.length ? `<div class="stacks">${models.join('')}</div>` : '', `<p class="muted">Each model, at ${name(f.spotId)}</p>`);
+    const models = Object.entries(r.fall.byModel).map(([m, cm]) => captionedStack(esc(MODEL_LABELS[m as Model] ?? m), Math.round(cm!)));
+    if (models.length) detail.push(`<div class="stacks">${models.join('')}</div>`);
+    detail.push(at(r.fall.spotId));
   }
   if (r.window) {
     const w = r.window;
-    lines.push(`<span><b>${w.chancePct}% · ${w.lo}–${w.hi} cm</b> · ${esc(days(w))}</span>`);
-    // Opened: the runs' low, likely and high as stacks, pale like the strip, and what the chance counts.
-    const runs = [captionedStack('low', w.lo, true), captionedStack('likely', likelyCm(w), true), captionedStack('high', w.hi, true)];
-    detail.push(`<div class="stacks">${runs.join('')}</div>`, `<p class="muted">${w.chancePct}% of ${w.runs} runs bring ${bar}+ cm, at ${name(w.spotId)}</p>`);
+    detail.push(`<div class="stacks">${[captionedStack('low', w.lo, true), captionedStack('likely', likelyCm(w), true), captionedStack('high', w.hi, true)].join('')}</div>`, at(w.spotId));
   }
-  // Only phrasing content in the summary (#164 review): the lines and the strip are spans shown as blocks.
-  return `<details class="card range"><summary><span class="head"><b>${esc(r.range)}</b><span class="chev" aria-hidden="true">›</span></span><span class="lines">${lines.join('')}</span>${strip(r, today, read)}</summary><div class="detail">${detail.join('')}</div></details>`;
+  // Only phrasing content in the summary (#164 review): the marks and the strip are spans shown as blocks.
+  return `<details class="card range"><summary><span class="head"><b>${esc(r.range)}</b><span class="chev" aria-hidden="true">›</span></span>${rangeWords(r)}${stripLabels(r, today)}${strip(r, today, read)}</summary><div class="detail">${detail.join('')}</div></details>`;
 }
 
 /**

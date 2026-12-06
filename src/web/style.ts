@@ -45,9 +45,12 @@ h1{margin:0;font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.01em
 .snow-head{display:flex;align-items:center;gap:8px}
 .snow-head h2{flex:1;margin:0;font-size:16px}
 .snow-head .ico,.snow .rname{color:var(--snow)}
-.trange{display:block;margin-top:4px}
-.rh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px}
-.rh b{font-weight:600}
+.trange{display:block;margin-top:6px}
+.trange .rname{font-size:13px;font-weight:600}
+.strip.labels{margin-top:6px;font-size:11px;line-height:14px}
+.labels b{text-align:center;white-space:nowrap;font-weight:700;color:var(--snow)}
+.labels+.strip{margin-top:2px}
+.at{display:flex;justify-content:center;align-items:center;gap:4px;font-size:13px}
 .go,.chev{color:var(--muted);font-size:22px;line-height:1}
 .range{padding:16px 18px}
 .range summary{list-style:none;font-weight:400}
@@ -116,9 +119,9 @@ details ul{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;
 .dots span{width:${DOT}px;height:${DOT}px;border-radius:${DOT / 2}px;background:var(--dot)}
 .dots .pill{position:absolute;left:${-(PILL - DOT) / 2}px;top:0;width:${PILL}px;height:${DOT}px;border-radius:${DOT / 2}px;background:var(--ink)}
 .ico{flex:none;color:var(--muted)}
-.ico.lift,.ico.splitboard,.ico.dog,.ico.piste{color:var(--accent)}
+.ico-lift,.ico-splitboard,.ico-dog,.ico-piste{color:var(--accent)}
 .icons li,.icons .li{display:flex;align-items:center;gap:10px}
-.icons .avalanche .ico{color:var(--medium)}
+.icons .ico-avalanche{color:var(--medium)}
 .why{padding:14px 18px}
 .why summary{list-style:none;display:flex;flex-direction:column;gap:8px;font-weight:400}
 .why summary::-webkit-details-marker{display:none}

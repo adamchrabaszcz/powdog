@@ -7,9 +7,6 @@ import { type Confidence, DEFAULT_SCORING } from '../core/scoring/index.ts';
 /** Worth going for: the same bar as a pick alert and the menu bar's filled circle. */
 export const WORTH_GOING_FROM = DEFAULT_SCORING.alerts.minScore;
 
-/** How far from worth going, in words, next to a gauge. */
-export const worthLine = (score: number) => (score >= WORTH_GOING_FROM ? 'Worth going' : `${WORTH_GOING_FROM - score} short of worth going`);
-
 /** Line icons on a 20 px grid, in the text's colour: the four ways of riding, then the kinds of reason. */
 const PATHS = {
   lift: '<path d="M1 3 19 6"/><path d="M10 4.5V8"/><rect x="5" y="8" width="10" height="9" rx="2"/><path d="M5 12h10"/>',
@@ -21,13 +18,17 @@ const PATHS = {
   temp: '<path d="M8 3.5a2 2 0 0 1 4 0V11a3.6 3.6 0 1 1-4 0Z"/><path d="M10 8v5"/>',
   snow: '<path d="M10 1.5v17M2.6 5.7l14.8 8.6M2.6 14.3l14.8-8.6"/>',
   car: '<path d="M2 12l1.6-5h12.8L18 12v4H2Z"/><circle cx="5.8" cy="14" r="1"/><circle cx="14.2" cy="14" r="1"/>',
+  pin: '<path d="M10 18s-5.5-5.4-5.5-9.5a5.5 5.5 0 0 1 11 0C15.5 12.6 10 18 10 18Z"/><circle cx="10" cy="8.5" r="2"/>',
   dot: '<circle cx="10" cy="10" r="2"/>',
 };
 export type Icon = keyof typeof PATHS;
 
-/** An icon; decorative, as the words next to it say the same. */
+/**
+ * An icon; decorative, as the words next to it say the same. Its kind is prefixed (`ico-snow`), so it never
+ * meets a rule for something else of that name (a bare "snow" drew as the Snow card, #174 review).
+ */
 export const icon = (kind: Icon, size = 20) =>
-  `<svg class="ico ${kind}" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[kind]}</svg>`;
+  `<svg class="ico ico-${kind}" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[kind]}</svg>`;
 
 /**
  * A reason's icon, from its words: scoring writes plain sentences, and the icon only helps the eye find

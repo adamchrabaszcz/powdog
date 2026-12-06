@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gauge, layers, likelyCm, reasonIcon, scoreBar, worthLine } from './visuals.ts';
+import { gauge, layers, likelyCm, reasonIcon, scoreBar } from './visuals.ts';
 
 // The phone page's pictures (#174), each on its own.
 
@@ -21,11 +21,6 @@ describe('the gauge', () => {
     expect(gauge(69, 48)).toContain('role="img" aria-label="score 69 of 100"');
     // An empty score draws only the track and the 70 tick.
     expect(gauge(0, 48).match(/<circle/g)).toHaveLength(1);
-  });
-
-  it('says how far from worth going', () => {
-    expect(worthLine(70)).toBe('Worth going');
-    expect(worthLine(57)).toBe('13 short of worth going');
   });
 });
 

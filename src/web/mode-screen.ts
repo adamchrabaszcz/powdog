@@ -6,7 +6,7 @@ import type { Best } from '../core/precedence.ts';
 import { type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { ZONE, esc } from './html.ts';
-import { confidenceDots, gauge, icon, reasonIcon, scoreBar, worthLine } from './visuals.ts';
+import { confidenceDots, gauge, icon, reasonIcon, scoreBar } from './visuals.ts';
 
 /** A reason, marked not current when the run is out of date and it's a safety note (`isSafetyNote`, ADR 0012). */
 const reasonText = (s: Score, i: number, stale: string | null) =>
@@ -18,7 +18,8 @@ const reasonText = (s: Score, i: number, stale: string | null) =>
  */
 function reasonList(s: Score, stale: string | null, from = 0, icons = false): string {
   const item = (kind: ReturnType<typeof reasonIcon>, text: string, cls = '') =>
-    icons ? `<li class="${[kind, cls].filter(Boolean).join(' ')}">${icon(kind, 18)}<span>${text}</span></li>` : `<li${cls ? ` class="${cls}"` : ''}>${text}</li>`;
+    // The kind is on the icon only: as a class on the line it could meet another rule (a "snow" reason drew as the Snow card, #174 review).
+    `<li${cls ? ` class="${cls}"` : ''}>${icons ? `${icon(kind, 18)}<span>${text}</span>` : text}</li>`;
   const items = s.reasons.map((r, i) => item(reasonIcon(r), reasonText(s, i, stale))).slice(from);
   if (s.confidenceWhy) items.push(item('dot', `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, 'muted'));
   return items.length ? `<ul class="reasons${icons ? ' icons' : ''}">${items.join('')}</ul>` : '';
@@ -50,7 +51,7 @@ function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, st
   const when = `${esc(dayLabel(day.date))}${isBest ? ' <b class="chip">Best</b>' : ''}`;
   // The day's spot big, with its gauge and how sure as dots and a word (#174).
   const head = lead
-    ? `<span class="kicker"><span>${when}</span>${confidenceDots(lead.confidence)}</span><span class="headline"><span><b class="spot">${esc(v.spotNames[lead.spotId] ?? lead.spotId)}</b><span class="muted worth">${worthLine(lead.score)}</span></span>${gauge(lead.score, 72)}</span>`
+    ? `<span class="kicker"><span>${when}</span>${confidenceDots(lead.confidence)}</span><span class="headline"><span><b class="spot">${esc(v.spotNames[lead.spotId] ?? lead.spotId)}</b></span>${gauge(lead.score, 72)}</span>`
     : `<span class="kicker"><span>${when}</span></span><span class="nothing muted">Nothing worth going for</span>`;
   const body = [
     lead ? reasonList(lead, stale, 0, true) : '',

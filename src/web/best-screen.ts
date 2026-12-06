@@ -6,10 +6,9 @@ import { MODE_TITLE, dayLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
 import { MODES, type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
-import { snowfallAmount } from '../core/snow-alerts.ts';
 import { esc, logo } from './html.ts';
-import { byRange, dayAxis, daysRead, strip } from './snow-screen.ts';
-import { RIDGE, WORTH_GOING_FROM, confidenceDots, gauge, icon, reasonIcon, worthLine } from './visuals.ts';
+import { byRange, dayAxis, daysRead, rangeWords, strip, stripLabels } from './snow-screen.ts';
+import { RIDGE, WORTH_GOING_FROM, confidenceDots, gauge, icon, reasonIcon } from './visuals.ts';
 
 export { WORTH_GOING_FROM };
 
@@ -32,12 +31,13 @@ function hero(best: Best | null, v: LatestView): string {
   const s = best.score;
   return `<article class="hero card best">${RIDGE}${top}
 <p class="kicker"><span class="modeline">${icon(best.mode, 18)}Best · ${esc(MODE_TITLE[best.mode])}</span></p>
-<div class="answer"><div><h1>${esc(v.spotNames[s.spotId] ?? s.spotId)}</h1><p class="muted">${esc(dayLabel(best.date))} · ${confidenceDots(s.confidence)}</p><p class="muted">${worthLine(s.score)}</p></div>${gauge(s.score, 88)}</div>
+<div class="answer"><div><h1>${esc(v.spotNames[s.spotId] ?? s.spotId)}</h1><p class="muted">${esc(dayLabel(best.date))} · ${confidenceDots(s.confidence)}</p></div>${gauge(s.score, 88)}</div>
 </article>
 ${why(s)}`;
 }
 
-const reasonItem = (r: string, cls = '') => `<li class="${[reasonIcon(r), cls].filter(Boolean).join(' ')}">${icon(reasonIcon(r), 18)}<span>${esc(r)}</span></li>`;
+/** A reason with its icon; the kind is on the icon only, so it can't meet another rule (#174 review). */
+const reasonItem = (r: string) => `<li>${icon(reasonIcon(r), 18)}<span>${esc(r)}</span></li>`;
 
 /**
  * Why the best pick, short (#174 review): the safety notes (the avalanche line) always show, the other
@@ -46,8 +46,8 @@ const reasonItem = (r: string, cls = '') => `<li class="${[reasonIcon(r), cls].f
 function why(s: Score): string {
   const safety = s.reasons.filter((_, i) => isSafetyNote(s, i));
   const rest = s.reasons.filter((_, i) => !isSafetyNote(s, i)).map((r) => reasonItem(r));
-  if (s.confidenceWhy) rest.push(`<li class="dot muted">${icon('dot', 18)}<span>${esc(s.confidenceWhy)}</span></li>`);
-  const shown = safety.map((r) => `<span class="li ${reasonIcon(r)}">${icon(reasonIcon(r), 18)}<span>${esc(r)}</span></span>`).join('');
+  if (s.confidenceWhy) rest.push(`<li class="muted">${icon('dot', 18)}<span>${esc(s.confidenceWhy)}</span></li>`);
+  const shown = safety.map((r) => `<span class="li">${icon(reasonIcon(r), 18)}<span>${esc(r)}</span></span>`).join('');
   if (!rest.length) return `<p class="card why reasons icons">${shown}</p>`;
   const more = `<span class="more muted">${rest.length} more reason${rest.length === 1 ? '' : 's'}<span class="chev" aria-hidden="true">›</span></span>`;
   return `<details class="card why"><summary><span class="reasons icons">${shown}</span>${more}</summary><ul class="reasons icons">${rest.join('')}</ul></details>`;
@@ -81,10 +81,8 @@ function snowTeaser(v: LatestView, today: string): string {
   const ranges = byRange(v).slice(0, 3);
   if (!ranges.length) return '';
   const read = daysRead(v, today);
-  const rows = ranges.map((r) => {
-    const figures = [r.fall ? `<b>${esc(snowfallAmount(r.fall))}</b>` : '', r.window ? `${r.window.chancePct}% · ${r.window.lo}–${r.window.hi} cm` : ''].filter(Boolean).join(' · ');
-    return `<span class="trange"><span class="rh"><b class="rname">${esc(r.range)}</b><span>${figures}</span></span>${strip(r, today, read)}</span>`;
-  });
+  // Each range: its name, the figures on the strip above their days (#174 review), the same as words for screen readers.
+  const rows = ranges.map((r) => `<span class="trange"><b class="rname">${esc(r.range)}</b>${rangeWords(r)}${stripLabels(r, today)}${strip(r, today, read)}</span>`);
   // No aria-label: on a link it would replace the name, and screen readers would skip the lines (#164 review).
   return `<a class="card snow" href="#snow"><span class="snow-head">${icon('snow', 18)}<h2>Snow coming</h2><span class="go" aria-hidden="true">›</span></span>${dayAxis(today)}${rows.join('')}</a>`;
 }
@@ -112,7 +110,7 @@ function weekGrid(days: Partial<Record<Mode, DayPicks[]>>, best: Best | null): s
     });
     return `<span class="m">${icon(m, 16)}${MODE_SHORT[m]}</span>${cells.join('')}`;
   });
-  return `<section class="card week" aria-label="Which day is good for what"><h2>Which day is good for what</h2><div class="grid" style="--days:${dates.length}"><span></span>${head.join('')}${rows.join('')}</div><p class="legend">Each square: the best spot’s score that day. Green: worth going (${WORTH_GOING_FROM}+). Outlined: the best pick.</p></section>`;
+  return `<section class="card week" aria-label="Which day is good for what"><h2>Which day is good for what</h2><div class="grid" style="--days:${dates.length}"><span></span>${head.join('')}${rows.join('')}</div></section>`;
 }
 
 export function bestScreen(v: LatestView, best: Best | null, days: Partial<Record<Mode, DayPicks[]>>, today: string): string {
