@@ -70,8 +70,10 @@ async function gzipBase64(value: unknown): Promise<string> {
  * One run: the shared scores (no personal data: no home base, so no drive limit) and a lean history
  * row per spot with data. Throws when the forecast can't be fetched or no spot has data, so nothing
  * is sent and the latest good run stays. Both Open-Meteo requests are tried again on a passing fault (#118).
+ * Plan ahead's ensemble is read at its hour (`ensembleDue`), or whenever `ensemble` asks (#180: a run
+ * started by hand).
  */
-export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], retry: RetryOptions = {}): Promise<SharedRun> {
+export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], retry: RetryOptions = {}, opts: { ensemble?: boolean } = {}): Promise<SharedRun> {
   const openMeteo = retrying(fetchFn, retry);
   // One day more than scored: Open-Meteo counts its days in UTC, so the evening run (22:17 UTC) would
   // otherwise miss the last local day, and the snowfall heads-up (#84) needs the lead time.
@@ -103,7 +105,7 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
     snow[s.id] = daySnow(s, forecastDates(local, runAt, COLLECT_DAYS), DEFAULT_SCORING, local);
   }
   const run: SharedRun = { runAt, ranking: report.ranked, spotNames: report.spotNames, problems: report.problems, coverage: report.coverage, history, snow, ...(report.facts && { facts: report.facts }) };
-  if (!ensembleDue(now.getTime())) return run;
+  if (!opts.ensemble && !ensembleDue(now.getTime())) return run;
   const ahead = await planAhead(openMeteo, spots, now);
   return { ...run, problems: [...run.problems, ...ahead.problems], ...(ahead.planAhead ? { planAhead: ahead.planAhead } : {}) };
 }

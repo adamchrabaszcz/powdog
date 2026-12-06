@@ -58,7 +58,7 @@ npm run collect
 One collector run: the same forecasts and scoring as `npm run picks`, for every spot, mode and day, without anyone's home base, plus a small compressed forecast row per spot for later checks. It's a dry run: it says what it would send. With `-- --post` it signs the run and sends it to `INGEST_URL` with `INGEST_KEY`; that's what the `collect` workflow does when the Worker starts it, at 04:07, 10:07, 16:07 and 22:07 UTC (ADR 0013; GitHub's own schedule never fired here).
 
 - **When runs stop** (the Worker's GitHub token expired, the workflow turned off or failing): the Worker checks every hour and sends you one ntfy message when the latest run is over 8 hours old, once per outage. A start GitHub refused is in the Worker's logs ("collector not started").
-- **Run it now:** Actions tab → `collect` → **Run workflow**.
+- **Run it now:** Actions tab → `collect` → **Run workflow**. Tick **ensemble** to read plan ahead too (ECMWF's ensemble, days 4–15), which only the 10:07 UTC run does on its own (#180); or `gh workflow run collect.yml -f ensemble=true`. Locally: `npm run collect -- --ensemble`.
 
 ### The Worker, on your Cloudflare account
 
