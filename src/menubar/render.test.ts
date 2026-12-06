@@ -126,9 +126,9 @@ describe('renderMenu', () => {
   it('keeps the avalanche note first under each pick, the confidence in words after the reasons', () => {
     const all = lines(renderMenu(view(), 'live', NOW));
     const at = all.findIndex((l) => l.includes('◀'));
-    expect(all[at + 1]).toBe('--avalanche level not available: check the bulletin before going');
-    expect(all[at + 2]).toBe('--sunny / calm'); // a | would start SwiftBar options
-    expect(all[at + 3]).toBe('--confidence high | color=#333333,#c8c8c8');
+    expect(all[at + 1]).toBe('--avalanche level not available: check the bulletin before going | refresh=true');
+    expect(all[at + 2]).toBe('--sunny / calm | refresh=true'); // a | would start SwiftBar options
+    expect(all[at + 3]).toBe('--confidence high | color=#333333,#c8c8c8 refresh=true');
   });
 
   it('puts the day’s other picks in its submenu, each with its own reasons and confidence', () => {
@@ -136,13 +136,13 @@ describe('renderMenu', () => {
     const at = all.findIndex((l) => l.startsWith('--Praděd'));
     expect(all[at - 1]).toBe('-----');
     expect(all[at]).toBe(`--Praděd        64 ${YELLOW} | ${PICK}`);
-    expect(all[at + 1]).toBe('----avalanche level not available: check the bulletin before going');
-    expect(all[at + 3]).toBe('----confidence medium | color=#333333,#c8c8c8');
+    expect(all[at + 1]).toBe('----avalanche level not available: check the bulletin before going | refresh=true');
+    expect(all[at + 3]).toBe('----confidence medium | color=#333333,#c8c8c8 refresh=true');
   });
 
   it('says why the confidence is lower, in the submenu', () => {
     const v = view({ modes: { ...view().modes, lift: [{ date: '2026-11-30', picks: [score('praded', 55, 'lift', { confidence: 'medium', confidenceWhy: 'models say 8–32 cm' })], nearMisses: [], best: 'praded' }] } });
-    expect(renderMenu(v, 'live', NOW)).toContain('--confidence medium: models say 8–32 cm | color=#333333,#c8c8c8');
+    expect(renderMenu(v, 'live', NOW)).toContain('--confidence medium: models say 8–32 cm | color=#333333,#c8c8c8 refresh=true');
   });
 
   it('never shows an out-of-date run as current: its age in the title, a warning, no best marked, avalanche lines marked', () => {
@@ -151,8 +151,8 @@ describe('renderMenu', () => {
     expect(menu).toMatch(/Out of date/);
     expect(menu).not.toContain('◀');
     // Kept with its level, marked not current (ADR 0012); the other reasons as they were.
-    expect(menu).toContain('--avalanche level not available: check the bulletin before going (not current, run of Mon 11:17) | color=#333333,#c8c8c8');
-    expect(menu).toContain('--sunny / calm\n');
+    expect(menu).toContain('--avalanche level not available: check the bulletin before going (not current, run of Mon 11:17) | color=#333333,#c8c8c8 refresh=true');
+    expect(menu).toContain('--sunny / calm | refresh=true\n');
   });
 
   it('keeps near misses in the day’s submenu with their safety notes marked, after their failed rules', () => {
@@ -160,8 +160,8 @@ describe('renderMenu', () => {
     const v = view({ outOfDate: true, ageHours: 9, modes: { lift: [], splitboard: [], dog: [{ date: '2026-11-30', picks: [], nearMisses: [miss], best: null }], piste: [] } });
     const menu = renderMenu(v, 'live', NOW);
     expect(menu).toContain('Mon 30 Nov  nothing worth going for | font=Menlo size=13 color=#333333,#c8c8c8 refresh=true\n--– Czarna Góra (71) out');
-    expect(menu).toContain('----too far\n');
-    expect(menu).toContain('----avalanche danger 2 (not current, run of Mon 11:17) | color=#333333,#c8c8c8');
+    expect(menu).toContain('----too far | refresh=true\n');
+    expect(menu).toContain('----avalanche danger 2 (not current, run of Mon 11:17) | color=#333333,#c8c8c8 refresh=true');
   });
 
   it('drops days before today in Warsaw: never yesterday’s pick after midnight', () => {
@@ -247,9 +247,9 @@ describe('the big snowfalls coming, in the menu (#97)', () => {
     const all = lines(renderMenu(view({ snow }), 'live', NOW));
     const at = all.findIndex((l) => l.startsWith('❄'));
     expect(all.slice(at + 1, at + 5)).toEqual([
-      '--Heaviest at Czarna Góra: about 24 cm, Thu 3 Dec – Fri 4 Dec',
-      '--ECMWF: 19 cm | color=#333333,#c8c8c8 font=Menlo size=12',
-      '--ICON-D2: 31 cm | color=#333333,#c8c8c8 font=Menlo size=12',
+      '--Heaviest at Czarna Góra: about 24 cm, Thu 3 Dec – Fri 4 Dec | refresh=true',
+      '--ECMWF: 19 cm | color=#333333,#c8c8c8 font=Menlo size=12 refresh=true',
+      '--ICON-D2: 31 cm | color=#333333,#c8c8c8 font=Menlo size=12 refresh=true',
       '-----',
     ]);
     // Nothing in the fixture after Fri: the heads-up's own words for that.
@@ -266,7 +266,7 @@ describe('the big snowfalls coming, in the menu (#97)', () => {
 describe('plan ahead in the menu (#144)', () => {
   const window = { range: 'Masyw Śnieżnika', spotId: 'snieznik', from: '2026-12-10', until: '2026-12-11', chancePct: 57, lo: 5, hi: 41, runs: 51 };
   const planAhead = { at: '2026-11-30T10:17:00.000Z', windows: [window] };
-  const READ = '--ECMWF ensemble, read Mon 11:17: a coarse outlook, chances and timing | color=#333333,#c8c8c8';
+  const READ = '--ECMWF ensemble, read Mon 11:17: a coarse outlook, chances and timing | color=#333333,#c8c8c8 refresh=true';
 
   it('puts its section under the snowfall lines and above the modes: range, days, chance of 20+ cm', () => {
     const all = lines(renderMenu(view({ planAhead }), 'live', NOW));
@@ -279,7 +279,13 @@ describe('plan ahead in the menu (#144)', () => {
   it('opens on a summary: the chance at the spot with the runs counted, their range, when it was read (#148)', () => {
     const all = lines(renderMenu(view({ planAhead }), 'live', NOW));
     const at = all.indexOf('📅 Plan ahead | size=14');
-    expect(all.slice(at + 2, at + 5)).toEqual(['--At Śnieżnik: 57% of 51 runs bring 20+ cm', '--Most runs 5–41 cm over the two days', READ]);
+    expect(all.slice(at + 2, at + 5)).toEqual(['--At Śnieżnik: 57% of 51 runs bring 20+ cm | refresh=true', '--Most runs 5–41 cm over the two days | refresh=true', READ]);
+  });
+
+  it('gives every submenu line an action, so macOS never draws it disabled and faded (#148)', () => {
+    const sub = lines(renderMenu(view({ planAhead }), 'live', NOW)).filter((l) => l.startsWith('--') && !/^-+$/.test(l));
+    expect(sub.length).toBeGreaterThan(10);
+    expect(sub.filter((l) => !l.endsWith('refresh=true'))).toEqual([]);
   });
 
   it('says so when nothing is likely, and shows nothing without a fresh plan ahead or from an older Worker', () => {
@@ -302,7 +308,7 @@ describe('model coverage in the menu (#98)', () => {
     const all = lines(renderMenu(view({ coverage, problems: ['snieznik: rain from gfs_seamless has 3 of 48 hours missing'] }), 'live', NOW));
     expect(all).toContain('Data problems (1) | color=#333333,#c8c8c8 refresh=true');
     const at = all.indexOf('Model coverage | color=#333333,#c8c8c8 refresh=true');
-    expect(all[at + 1]).toBe("--ICON-D2 doesn't cover Praděd, Czarna Góra (outside its area); the other models are used there | color=#333333,#c8c8c8");
+    expect(all[at + 1]).toBe("--ICON-D2 doesn't cover Praděd, Czarna Góra (outside its area); the other models are used there | color=#333333,#c8c8c8 refresh=true");
   });
 
   it('shows no data problems item when the only gaps are known, and works with a Worker from before it', () => {

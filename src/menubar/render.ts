@@ -46,6 +46,15 @@ export const OPENS_SUBMENU = 'refresh=true';
  */
 const DETAIL = '#333333,#c8c8c8';
 
+/**
+ * A submenu line without an action is drawn disabled, faded whatever its colour (#148): every one gets
+ * the same harmless action as a submenu parent, so the details read in full. Separators stay as they are.
+ */
+const readable = (line: string) => {
+  if (!line.startsWith('--') || /^-+$/.test(line) || line.includes(OPENS_SUBMENU)) return line;
+  return line.includes(' | ') ? `${line} ${OPENS_SUBMENU}` : `${line} | ${OPENS_SUBMENU}`;
+};
+
 /** The best pick's line: bold, with an arrow at the end, so the days stay aligned on the left. */
 const BEST = { mark: ' ◀', font: 'Menlo-Bold' };
 /**
@@ -243,7 +252,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
     for (const c of coverage) lines.push(`--${clean(c)} | color=${DETAIL}`);
   }
   lines.push(`Refreshed ${WHEN.format(new Date(now))} | color=${DETAIL}`, 'Refresh | refresh=true');
-  return lines.join('\n');
+  return lines.map(readable).join('\n');
 }
 
 /** What the menu bar shows when it can't get picks: a short title, the reason in the menu. */
