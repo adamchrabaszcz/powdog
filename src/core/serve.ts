@@ -2,6 +2,7 @@
 // so the menu bar and the dashboard only show them. Plain TypeScript, no I/O.
 
 import type { Coverage } from './coverage.ts';
+import { type DayFactsTable, factsFor } from './day-facts.ts';
 import { type HomeBase, driveTable } from './drive.ts';
 import { localDate } from './labels.ts';
 import type { PlanAhead } from './plan-ahead.ts';
@@ -50,6 +51,13 @@ export interface LatestView {
   /** Whether the user has a home base, so the dog's drive limit applies (#43). */
   homeBase: boolean;
   modes: Record<Mode, DayPicks[]>;
+  /**
+   * Each named spot's day as numbers (#176), for the phone page's icons: only the spots in `modes` (picks
+   * and near misses). Empty from a run before it; absent from a Worker before it.
+   */
+  facts?: DayFactsTable;
+  /** The user's drive per spot in `facts`, hours (#176); absent without a home base. Personal, as the view is. */
+  driveHours?: Record<string, number>;
 }
 
 /** Plan ahead while it's young enough to plan with; null when there's none or it's too old. */
@@ -68,7 +76,8 @@ export function latestView(
   const ageHours = Math.round(ageMs / 360_000) / 10;
   // On the exact age: 8 h 2 min is out of date though it shows as 8.0.
   const outOfDate = ageMs > OUT_OF_DATE_HOURS * 3_600_000;
-  const ranked = opts.home ? personalise(run.ranking, { driveHours: driveTable(opts.home, opts.spots, s) }, s) : run.ranking;
+  const drive = opts.home ? driveTable(opts.home, opts.spots, s) : null;
+  const ranked = drive ? personalise(run.ranking, { driveHours: drive }, s) : run.ranking;
   const modes = Object.fromEntries(
     MODES.map((mode) => [
       mode,
@@ -78,6 +87,9 @@ export function latestView(
       }),
     ]),
   ) as Record<Mode, DayPicks[]>;
+  // The facts and the drive of the spots this view names (#176): what a card can draw, nothing more.
+  const named = new Set(MODES.flatMap((m) => modes[m].flatMap((d) => [...d.picks, ...d.nearMisses].map((x) => x.spotId))));
+  const facts = factsFor(run.facts, named);
   return {
     runAt: run.runAt,
     ageHours,
@@ -89,5 +101,7 @@ export function latestView(
     planAhead: freshPlanAhead(run.planAhead, opts.now, s),
     homeBase: opts.home !== null,
     modes,
+    facts,
+    ...(drive && { driveHours: Object.fromEntries(Object.keys(facts).flatMap((id) => (drive[id] === undefined ? [] : [[id, drive[id]]]))) }),
   };
 }

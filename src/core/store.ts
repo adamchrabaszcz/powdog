@@ -2,6 +2,7 @@
 // endpoint and any future cron share one write path. Plain TypeScript, no I/O; adapters live outside core.
 
 import type { Coverage } from './coverage.ts';
+import type { DayFactsTable } from './day-facts.ts';
 import type { PlanAhead } from './plan-ahead.ts';
 import type { Ranking } from './scoring/index.ts';
 import type { SnowSummary } from './snowfall.ts';
@@ -26,6 +27,8 @@ export interface SharedRun {
   coverage?: Coverage[];
   /** Plan ahead (#144): only the run that read the ensemble has it; the store keeps the last one for the others. */
   planAhead?: PlanAhead;
+  /** Each spot's day as numbers (#176), for the phone page's icons. Optional: runs from before it have none. */
+  facts?: DayFactsTable;
 }
 
 /** What the Worker serves: the latest run without its history rows, which only go to D1. */

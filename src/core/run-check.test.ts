@@ -101,4 +101,17 @@ describe('checkRun', () => {
     expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z', windows: [{ ...w, chancePct: '57%' }] }))).toBe('a broken plan ahead');
     expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z' }))).toBe('a broken plan ahead');
   });
+
+  it('takes a run with or without day facts (#176), but not a broken one, so a renamed field is never served', () => {
+    const snow = { freshCm: 12, quality: 'light', surface: 'powder', crust: false, newSnowOnCrust: true, rainOnSnow: false, windPacked: false };
+    const f = { cloudPct: 20, sunFrom: 10, sunTo: 14, windKmh: 22, gustKmh: null, tempMinC: -6, tempMaxC: -2, snowingCm: 0, rainMm: null, snow: { N: snow, S: { ...snow, quality: null } } };
+    const facts = (d: unknown) => (r: Record<string, any>) => (r.facts = { a: { '2026-11-30': d } });
+    expect(problem(facts(f))).toBeNull();
+    expect(problem((r) => (r.facts = {}))).toBeNull();
+    expect(problem(facts({ ...f, cloudPct: '20%' }))).toBe('a broken day facts table');
+    expect(problem(facts({ ...f, windKmh: undefined }))).toBe('a broken day facts table'); // renamed away
+    expect(problem(facts({ ...f, snow: { N: { ...snow, newSnowOnCrust: 'yes' } } }))).toBe('a broken day facts table');
+    expect(problem(facts({ ...f, snow: undefined }))).toBe('a broken day facts table');
+    expect(problem((r) => (r.facts = []))).toBe('a broken day facts table');
+  });
 });
