@@ -40,6 +40,12 @@ export function confidenceCircle(s: Pick<Score, 'confidence' | 'score'>, worthGo
  */
 export const OPENS_SUBMENU = 'refresh=true';
 
+/**
+ * Details and status lines, light and dark menus (#148): secondary, still readable. macOS `gray` sat too
+ * close to the dark menu's background.
+ */
+const DETAIL = '#4a4a4a,#c8c8c8';
+
 /** The best pick's line: bold, with an arrow at the end, so the days stay aligned on the left. */
 const BEST = { mark: ' ◀', font: 'Menlo-Bold' };
 /**
@@ -89,10 +95,10 @@ function bestPick(days: Partial<Record<Mode, DayPicks[]>>, worthGoingFrom: numbe
 function reasonLines(s: Score, stale: string | null, depth: number): string[] {
   const notesFrom = s.excluded ? s.failedRules : 0;
   const reasons = s.reasons.map((r, i) =>
-    stale && i >= notesFrom && i < notesFrom + s.notes ? `${sub(depth)}${clean(r)} (not current, ${stale}) | color=gray` : `${sub(depth)}${clean(r)}`,
+    stale && i >= notesFrom && i < notesFrom + s.notes ? `${sub(depth)}${clean(r)} (not current, ${stale}) | color=${DETAIL}` : `${sub(depth)}${clean(r)}`,
   );
   const why = s.confidenceWhy ? `: ${clean(s.confidenceWhy)}` : '';
-  return [...reasons, `${sub(depth)}confidence ${s.confidence}${why} | color=gray`];
+  return [...reasons, `${sub(depth)}confidence ${s.confidence}${why} | color=${DETAIL}`];
 }
 
 /** One pick as a line: name padded so the scores line up (Menlo), the score and its circle. */
@@ -121,7 +127,7 @@ function dayLines(
     out.push(...reasonLines(lead, stale, 1));
   } else {
     // Opens the near misses, when there are any.
-    out.push(`${label}nothing worth going for | font=Menlo size=13 color=gray ${OPENS_SUBMENU}`);
+    out.push(`${label}nothing worth going for | font=Menlo size=13 color=${DETAIL} ${OPENS_SUBMENU}`);
   }
   const others = day.picks.filter((s) => s !== lead);
   if (lead && (others.length || day.nearMisses.length)) out.push('-----');
@@ -130,7 +136,7 @@ function dayLines(
     out.push(...reasonLines(s, stale, 2));
   }
   for (const s of day.nearMisses) {
-    out.push(`--– ${names(s.spotId)} (${s.scoreIfAllowed}) out | color=gray font=Menlo size=13 ${OPENS_SUBMENU}`);
+    out.push(`--– ${names(s.spotId)} (${s.scoreIfAllowed}) out | color=${DETAIL} font=Menlo size=13 ${OPENS_SUBMENU}`);
     out.push(...reasonLines(s, stale, 2));
   }
   return out;
@@ -153,7 +159,7 @@ function snowfallLines(v: LatestView): string[] {
     const days = f.from === f.until ? dayLabel(f.from) : `${dayLabel(f.from)} – ${dayLabel(f.until)}`;
     out.push(`--Heaviest at ${clean(v.spotNames[f.spotId] ?? f.spotId)}: about ${Math.round(f.cm)} cm, ${days}`);
     for (const [model, cm] of Object.entries(f.byModel)) {
-      out.push(`--${MODEL_LABELS[model as Model] ?? model}: ${Math.round(cm!)} cm | color=gray font=Menlo size=12`);
+      out.push(`--${MODEL_LABELS[model as Model] ?? model}: ${Math.round(cm!)} cm | color=${DETAIL} font=Menlo size=12`);
     }
     out.push('-----', ...snowfallAfter(v, f).map((l) => `--${clean(l)}`));
   }
@@ -161,22 +167,26 @@ function snowfallLines(v: LatestView): string[] {
 }
 
 /**
- * Plan ahead (#144), under the snowfall lines: one line per range, likeliest first, opening on its spot,
- * the runs' range and when the ensemble was read. A grey line when nothing is likely; nothing at all
+ * Plan ahead (#144), under the snowfall lines: one line per range, likeliest first, opening on a short
+ * summary (#148): the chance at its spot with the runs counted, the runs' range, when the ensemble was read. A grey line when nothing is likely; nothing at all
  * when there's no fresh plan ahead, or from a Worker before it.
  */
 function planAheadLines(v: LatestView): string[] {
   const p = v.planAhead;
   if (!p) return [];
   const { minCm48h: bar, fromDay } = DEFAULT_SCORING.planAhead;
-  const read = `ECMWF ensemble, read ${WHEN.format(new Date(p.at))}: a coarse outlook, chances and timing | color=gray size=11`;
+  const read = `ECMWF ensemble, read ${WHEN.format(new Date(p.at))}: a coarse outlook, chances and timing | color=${DETAIL}`;
   // Named from the first day it checked (day `fromDay` from the read), so it never contradicts a ❄ line above (#145 review).
   const first = new Date(Date.parse(`${localDate(Date.parse(p.at), ZONE)}T12:00:00Z`) + (fromDay - 1) * 86_400_000).toISOString().slice(0, 10);
-  if (!p.windows.length) return ['---', `📅 Plan ahead: no ${bar}+ cm likely from ${dayLabel(first)} | color=gray ${OPENS_SUBMENU}`, `--${read}`];
+  if (!p.windows.length) return ['---', `📅 Plan ahead: no ${bar}+ cm likely from ${dayLabel(first)} | color=${DETAIL} ${OPENS_SUBMENU}`, `--${read}`];
   const out = ['---', '📅 Plan ahead | size=14'];
   for (const w of p.windows) {
     out.push(`${clean(w.range)} · ${daysLabel(w.from, w.until)} · ${w.chancePct}% of ${bar}+ cm | ${OPENS_SUBMENU}`);
-    out.push(`--At ${clean(v.spotNames[w.spotId] ?? w.spotId)}: most runs ${w.lo}–${w.hi} cm in the two days, of ${w.runs}`, `--${read}`);
+    out.push(
+      `--At ${clean(v.spotNames[w.spotId] ?? w.spotId)}: ${w.chancePct}% of ${w.runs} runs bring ${bar}+ cm`,
+      `--Most runs ${w.lo}–${w.hi} cm over the two days`,
+      `--${read}`,
+    );
   }
   return out;
 }
@@ -211,32 +221,32 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
         `${weekday(best.date)} · ${worthGoing(best.score, worthGoingFrom) ? `${names(best.score.spotId)} ` : ''}${best.score.score} ${confidenceCircle(best.score, worthGoingFrom)}`
       : 'powdog –';
   const lines = [`${title}${titleOptions(icon, !v.outOfDate && best !== null)}`, '---'];
-  lines.push(`Run ${WHEN.format(new Date(v.runAt))} (Warsaw time), ${v.ageHours} h ago · ${source} | color=gray`);
+  lines.push(`Run ${WHEN.format(new Date(v.runAt))} (Warsaw time), ${v.ageHours} h ago · ${source} | color=${DETAIL}`);
   if (v.outOfDate) lines.push('Out of date: the last run is over 8 h old. No pick is the best. | color=red');
-  if (!v.homeBase) lines.push('No home base: the drive doesn’t count (dog and piste days) | color=gray');
+  if (!v.homeBase) lines.push(`No home base: the drive doesn’t count (dog and piste days) | color=${DETAIL}`);
   lines.push(...snowfallLines(v));
   lines.push(...planAheadLines(v));
   for (const mode of modes) {
     lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);
-    if (!days[mode].length) lines.push('nothing worth going for | color=gray');
+    if (!days[mode].length) lines.push(`nothing worth going for | color=${DETAIL}`);
     for (const day of days[mode]) lines.push(...dayLines(day, mode, best, names, width, stale, worthGoingFrom));
   }
   lines.push('---');
   if (v.problems.length) {
-    lines.push(`Data problems (${v.problems.length}) | color=gray ${OPENS_SUBMENU}`);
+    lines.push(`Data problems (${v.problems.length}) | color=${DETAIL} ${OPENS_SUBMENU}`);
     for (const p of v.problems.slice(0, 40)) lines.push(`--${clean(p)}`);
   }
   // Known model gaps, apart: they're expected, not faults, so they don't count as problems (#98).
   const coverage = coverageLines(v.coverage ?? [], v.spotNames, ZONE);
   if (coverage.length) {
-    lines.push(`Model coverage | color=gray ${OPENS_SUBMENU}`);
-    for (const c of coverage) lines.push(`--${clean(c)} | color=gray`);
+    lines.push(`Model coverage | color=${DETAIL} ${OPENS_SUBMENU}`);
+    for (const c of coverage) lines.push(`--${clean(c)} | color=${DETAIL}`);
   }
-  lines.push(`Refreshed ${WHEN.format(new Date(now))} | color=gray size=11`, 'Refresh | refresh=true');
+  lines.push(`Refreshed ${WHEN.format(new Date(now))} | color=${DETAIL}`, 'Refresh | refresh=true');
   return lines.join('\n');
 }
 
 /** What the menu bar shows when it can't get picks: a short title, the reason in the menu. */
 export function renderProblem(reason: string, hint: string, icon: string | null = null): string {
-  return [`powdog ⚠${titleOptions(icon)}`, '---', clean(reason), `${clean(hint)} | color=gray`, '---', 'Refresh | refresh=true'].join('\n');
+  return [`powdog ⚠${titleOptions(icon)}`, '---', clean(reason), `${clean(hint)} | color=${DETAIL}`, '---', 'Refresh | refresh=true'].join('\n');
 }
