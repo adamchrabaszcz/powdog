@@ -112,7 +112,7 @@ describe('collect', () => {
     it('reads it at the 10:00 UTC run, and the run carries the windows and when', async () => {
       const { fetchFn, urls } = routed();
       const run = await collect(fetchFn, ten, two);
-      expect(urls.filter((u) => u.includes('ensemble-api'))).toHaveLength(1);
+      expect(urls.filter((u) => u.includes('models=ecmwf_ifs025'))).toHaveLength(1);
       expect(run.planAhead?.at).toBe('2026-11-28T10:07:00.000Z');
       expect(run.planAhead?.windows).toEqual([
         { range: 'Jeseníky', spotId: 'praded', from: '2026-12-04', until: '2026-12-05', chancePct: 100, lo: 60, hi: 60, runs: 51 },
@@ -129,7 +129,7 @@ describe('collect', () => {
       for (const at of ['2026-11-28T04:07:00Z', '2026-11-28T16:07:00Z', '2026-11-28T22:07:00Z']) {
         const { fetchFn, urls } = routed();
         const run = await collect(fetchFn, new Date(at), two);
-        expect(urls.some((u) => u.includes('ensemble-api')), at).toBe(false);
+        expect(urls.some((u) => u.includes('models=ecmwf_ifs025')), at).toBe(false);
         expect(run.planAhead, at).toBeUndefined();
       }
     });
@@ -137,7 +137,7 @@ describe('collect', () => {
     it('does at any hour when a run started by hand asks for it (#180)', async () => {
       const { fetchFn, urls } = routed();
       const run = await collect(fetchFn, new Date('2026-11-28T22:07:00Z'), two, {}, { ensemble: true });
-      expect(urls.filter((u) => u.includes('ensemble-api'))).toHaveLength(1);
+      expect(urls.filter((u) => u.includes('models=ecmwf_ifs025'))).toHaveLength(1);
       expect(run.planAhead?.at).toBe('2026-11-28T22:07:00.000Z');
       expect(Object.keys(run.planAhead!.days!.praded!).length).toBeGreaterThan(0);
     });
@@ -156,6 +156,57 @@ describe('collect', () => {
       expect(run.planAhead).toBeUndefined();
       expect(run.ranking.lift).toBeDefined();
       expect(run.problems).toContain('Open-Meteo ensemble request (plan ahead) failed: HTTP 400 Bad Gateway');
+    });
+  });
+
+  describe('the short-range ensembles, every run (#102)', () => {
+    // Answers for each model: its runs from 00:00 UTC on the run's day, snowing 0.5 mm an hour at −6 °C throughout.
+    const answer = (runs: number, days: number, at: typeof two) => {
+      const hours = Array.from({ length: days * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 28, i)).toISOString().slice(0, 16));
+      const col = (v: string) => hours.map(() => (v === 'temperature_2m' ? -6 : 0.5));
+      const hourly = Object.fromEntries([
+        ['time', hours],
+        ...['precipitation', 'temperature_2m'].flatMap((v) => [
+          [v, col(v)],
+          ...Array.from({ length: runs - 1 }, (_, m) => [`${v}_member${String(m + 1).padStart(2, '0')}`, col(v)]),
+        ]),
+      ]);
+      return at.map((s) => ({ latitude: s.lat, longitude: s.lon, elevation: s.topElevationM, hourly }));
+    };
+    const praded = two.filter((s) => s.id === 'praded');
+    const routed = (d2Status = 200) => {
+      const urls: string[] = [];
+      const fetchFn = (async (url: string) => {
+        urls.push(url);
+        if (url.includes('models=icon_d2_eps')) return new Response(JSON.stringify(d2Status === 200 ? answer(20, 2, praded) : {}), { status: d2Status, statusText: d2Status === 200 ? 'OK' : 'Bad Gateway' });
+        if (url.includes('models=icon_eu_eps')) return new Response(JSON.stringify(answer(40, 4, two)));
+        if (url.includes('avalanche.report')) return new Response('', { status: 404 });
+        return new Response(JSON.stringify(fixture));
+      }) as unknown as typeof fetch;
+      return { fetchFn, urls };
+    };
+
+    it('asks ICON-D2-EPS for the spots in its area and ICON-EU-EPS for all, and the run carries days 1–3', async () => {
+      const { fetchFn, urls } = routed();
+      const run = await collect(fetchFn, NOW, two);
+      const d2 = new URL(urls.find((u) => u.includes('models=icon_d2_eps'))!);
+      expect(d2.searchParams.get('latitude')).toBe(String(praded[0]!.lat)); // Kasprowy is outside its area
+      expect(urls.filter((u) => u.includes('models=icon_eu_eps'))).toHaveLength(1);
+      // Praděd pools 60 runs today and tomorrow, then ICON-EU-EPS's 40 alone; Kasprowy has its 40 throughout.
+      // Today from 11:00 UTC to midnight: 13 hours, 8 cm in every run, under the day's 10 cm.
+      expect(run.shortRange?.days.praded?.['2026-11-28']).toEqual({ hi: 8, chancePct: 0, runs: 60 });
+      expect(run.shortRange?.days.praded?.['2026-11-29']).toMatchObject({ runs: 60, chancePct: 100 });
+      expect(run.shortRange?.days.praded?.['2026-11-30']).toMatchObject({ runs: 40 });
+      expect(run.shortRange?.days['kasprowy-wierch']?.['2026-11-28']).toMatchObject({ runs: 40 });
+      expect(run.shortRange?.twoDays.praded?.['2026-11-28']).toEqual({ chancePct: 100, runs: 60 });
+      expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
+    });
+
+    it('goes on with the other one when a request fails, and says so', async () => {
+      const run = await collect(routed(502).fetchFn, NOW, two, NO_WAIT);
+      expect(run.problems).toContain('Open-Meteo ensemble request (ICON-D2-EPS) failed: HTTP 502 Bad Gateway');
+      expect(run.shortRange?.days.praded?.['2026-11-28']).toMatchObject({ runs: 40 });
+      expect(run.ranking.lift).toBeDefined();
     });
   });
 
@@ -195,7 +246,8 @@ describe('collect', () => {
   it('gets through a connection that fails once, as at 10:07 and 16:07 UTC on 2 Dec (#118)', async () => {
     let calls = 0;
     const flaky = (async (url: string) => {
-      if (!url.includes('open-meteo')) return new Response('', { status: 404 }); // the avalanche feeds (#185): not this test's
+      // The avalanche feeds (#185) and the short-range ensembles (#102): not this test's.
+      if (!url.includes('api.open-meteo.com/v1/forecast')) return new Response('', { status: 404 });
       calls++;
       if (calls === 1) throw new TypeError('fetch failed', { cause: new Error('Connect Timeout Error') });
       return new Response(JSON.stringify(fixture));
