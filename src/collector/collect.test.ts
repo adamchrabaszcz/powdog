@@ -76,7 +76,7 @@ describe('collect', () => {
       'https://static.avalanche.report/eaws_bulletins/2026-11-29/2026-11-29-CZ.json',
       'https://static.avalanche.report/eaws_bulletins/2026-11-29/2026-11-29-PL-12.json',
     ]);
-    expect(run.avalanche).toEqual({ praded: { '2026-11-28': { level: 3, from: '2026-11-28T07:00:00+01:00', until: '2026-11-29T07:00:00+01:00' } } });
+    expect(run.avalanche).toEqual({ praded: { '2026-11-28': { level: 3, from: '2026-11-28T07:00:00+01:00', until: '2026-11-29T07:00:00+01:00', problems: [] } } });
     expect(Object.values(run.ranking.lift).flat().filter((s) => s.spotId === 'praded' && s.date === '2026-11-28').map((s) => s.avalancheLevel)).toEqual([3]);
     // Today's missing feed is a problem line; tomorrow's, often not out yet, isn't.
     expect(run.problems).toContain('avalanche bulletin PL-12 for 2026-11-28: HTTP 404');

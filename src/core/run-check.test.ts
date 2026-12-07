@@ -113,6 +113,16 @@ describe('checkRun', () => {
     expect(problem((x) => (x.avalanche = { a: { '2026-12-06': { level: 2 } } }))).toBe('a broken avalanche table');
   });
 
+  it('takes the bulletin’s problems (#186), but not a kind or aspect it doesn’t know', () => {
+    const r = { level: 2, from: '2026-12-05T23:00:00+00:00', until: '2026-12-06T23:00:00+00:00' };
+    const p = { type: 'wind_slab', aspects: ['N', 'NE'], lower: 2000, upper: 'treeline' };
+    expect(problem((x) => (x.avalanche = { a: { '2026-12-06': { ...r, problems: [p, { ...p, type: 'new_snow', lower: null }] } } }))).toBeNull();
+    expect(problem((x) => (x.avalanche = { a: { '2026-12-06': { ...r, problems: [{ ...p, type: 'slush' }] } } }))).toBe('a broken avalanche table');
+    expect(problem((x) => (x.avalanche = { a: { '2026-12-06': { ...r, problems: [{ ...p, aspects: ['north'] }] } } }))).toBe('a broken avalanche table');
+    expect(problem((x) => (x.avalanche = { a: { '2026-12-06': { ...r, problems: [{ ...p, lower: '2000' }] } } }))).toBe('a broken avalanche table');
+    expect(problem((x) => (x.avalanche = { a: { '2026-12-06': { ...r, problems: 'none' } } }))).toBe('a broken avalanche table');
+  });
+
   it('takes a run with or without day facts (#176), but not a broken one, so a renamed field is never served', () => {
     const snow = { freshCm: 12, quality: 'light', surface: 'powder', crust: false, newSnowOnCrust: true, rainOnSnow: false, windPacked: false };
     const f = { cloudPct: 20, sunFrom: 10, sunTo: 14, windKmh: 22, gustKmh: null, tempMinC: -6, tempMaxC: -2, snowingCm: 0, rainMm: null, snow: { N: snow, S: { ...snow, quality: null } } };

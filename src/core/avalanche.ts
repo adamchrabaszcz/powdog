@@ -20,13 +20,34 @@ export interface Rating {
   treeline: boolean;
 }
 
-/** One bulletin: the micro-regions it covers, when it's valid, its ratings. */
+/** The EAWS avalanche problems a card draws (#186); "no distinct problem" and "favourable situation" aren't problems. */
+export const PROBLEM_TYPES = ['new_snow', 'wind_slab', 'persistent_weak_layers', 'wet_snow', 'gliding_snow', 'cornices'] as const;
+export type ProblemType = (typeof PROBLEM_TYPES)[number];
+
+/** The eight aspects, clockwise from north: the order a problem's aspects are kept and drawn in. */
+export const ASPECTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+export type Aspect = (typeof ASPECTS)[number];
+
+/** A height bound: metres, "treeline" (no height here), or null for none. */
+export type Bound = number | 'treeline' | null;
+
+/** One avalanche problem of a bulletin (#186): its kind, the slopes it's on and its height band. */
+export interface Problem {
+  type: ProblemType;
+  /** Clockwise from north; empty when the bulletin names none. */
+  aspects: Aspect[];
+  lower: Bound;
+  upper: Bound;
+}
+
+/** One bulletin: the micro-regions it covers, when it's valid, its ratings and problems. */
 export interface Bulletin {
   regions: string[];
   /** ISO times with a zone. */
   from: string;
   until: string;
   ratings: Rating[];
+  problems: Problem[];
 }
 
 /** A spot's level for one day, with the bulletin's validity (#186 checks it when served). */
@@ -34,6 +55,8 @@ export interface AvalancheReading {
   level: AvalancheLevel;
   from: string;
   until: string;
+  /** The bulletin's problems that reach the spot's heights, one per type (#186). Absent from a run before it. */
+  problems?: Problem[];
 }
 
 /** spot id → local date → the reading; a spot or day without a bulletin isn't there. */
@@ -73,13 +96,49 @@ export function parseBulletins(json: unknown): Bulletin[] {
         treeline: e.lowerBound === 'treeline' || e.upperBound === 'treeline',
       };
     });
-    return [{ regions, from: startTime, until: endTime, ratings }];
+    return [{ regions, from: startTime, until: endTime, ratings, problems: parseProblems(b.avalancheProblems) }];
+  });
+}
+
+const bound = (v: unknown): Bound => (v === 'treeline' ? 'treeline' : metres(v));
+
+/** A bulletin's problems; a kind it doesn't know is left out, as is an aspect, never a guess. */
+function parseProblems(v: unknown): Problem[] {
+  return (Array.isArray(v) ? v : []).flatMap((p): Problem[] => {
+    if (!isObject(p) || !(PROBLEM_TYPES as readonly unknown[]).includes(p.problemType)) return [];
+    const named = new Set(Array.isArray(p.aspects) ? p.aspects : []);
+    const e = isObject(p.elevation) ? p.elevation : {};
+    return [{ type: p.problemType as ProblemType, aspects: ASPECTS.filter((a) => named.has(a)), lower: bound(e.lowerBound), upper: bound(e.upperBound) }];
+  });
+}
+
+/** Does a band reach the spot, anywhere between its base and its top? A "treeline" bound has no height here, so it does. */
+const bandReaches = (lower: Bound, upper: Bound, spot: Spot) =>
+  lower === 'treeline' || upper === 'treeline' || ((lower === null || lower <= spot.topElevationM) && (upper === null || upper >= spot.baseElevationM));
+
+/**
+ * One bound for several (`low`: the lower bounds, else the upper): the same one kept; numbers widened, the
+ * lowest lower and the highest upper; anything else (none, or a mix with "treeline") none, the wider band.
+ */
+function merged(bounds: Bound[], low: boolean): Bound {
+  if (bounds.every((b) => b === bounds[0])) return bounds[0]!;
+  if (bounds.some((b) => typeof b !== 'number')) return null;
+  return (low ? Math.min : Math.max)(...(bounds as number[]));
+}
+
+/** The problems reaching the spot, one per type in EAWS order, their aspects and bands merged. */
+function problemsFor(spot: Spot, bulletins: Bulletin[]): Problem[] {
+  const reaching = bulletins.flatMap((b) => b.problems.filter((p) => bandReaches(p.lower, p.upper, spot)));
+  return PROBLEM_TYPES.flatMap((type): Problem[] => {
+    const of = reaching.filter((p) => p.type === type);
+    if (!of.length) return [];
+    const aspects = new Set(of.flatMap((p) => p.aspects));
+    return [{ type, aspects: ASPECTS.filter((a) => aspects.has(a)), lower: merged(of.map((p) => p.lower), true), upper: merged(of.map((p) => p.upper), false) }];
   });
 }
 
 /** Does a rating's height band reach the spot, anywhere between its base and its top? */
-const reaches = (r: Rating, spot: Spot) =>
-  r.treeline || ((r.lowerM === null || r.lowerM <= spot.topElevationM) && (r.upperM === null || r.upperM >= spot.baseElevationM));
+const reaches = (r: Rating, spot: Spot) => r.treeline || bandReaches(r.lowerM, r.upperM, spot);
 
 /**
  * A spot's reading for a local date from its feed's bulletins, or null when none covers it. A bulletin
@@ -109,13 +168,16 @@ export function readingFor(spot: Spot, bulletins: Bulletin[], date: string, s: S
   // The validity of the bulletins used: the latest start and the earliest end, so none is shown past its own.
   const from = covering.map((b) => b.from).sort((a, b) => Date.parse(b) - Date.parse(a))[0]!;
   const until = covering.map((b) => b.until).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!;
-  return { level: known.length && !unrated ? (Math.max(...known) as NonNullable<Rating['level']>) : 'unknown', from, until };
+  const level = known.length && !unrated ? (Math.max(...known) as NonNullable<Rating['level']>) : 'unknown';
+  return { level, from, until, problems: problemsFor(spot, covering) };
 }
 
-/** A named spot's bulletin for a day as served (#186): when it ends, and whether it had when the view was made. */
+/** A named spot's bulletin for a day as served (#186): when it ends, whether it had when the view was made, its problems. */
 export interface ServedBulletin {
   until: string;
   expired: boolean;
+  /** Absent from a run before #186. */
+  problems?: Problem[];
 }
 
 /** spot id → local date → its bulletin's end; a spot or day without a bulletin isn't there. */
@@ -129,7 +191,9 @@ export function servedBulletins(table: AvalancheTable | undefined, named: Set<st
   const out: ServedBulletins = {};
   for (const id of named) {
     const byDate = Object.entries(table?.[id] ?? {});
-    if (byDate.length) out[id] = Object.fromEntries(byDate.map(([date, r]) => [date, { until: r.until, expired: Date.parse(r.until) <= now }]));
+    if (byDate.length) {
+      out[id] = Object.fromEntries(byDate.map(([date, r]) => [date, { until: r.until, expired: Date.parse(r.until) <= now, ...(r.problems && { problems: r.problems }) }]));
+    }
   }
   return out;
 }

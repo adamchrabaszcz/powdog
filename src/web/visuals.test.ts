@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
 import type { Score } from '../core/scoring/index.ts';
 import { likelyCm } from './snow-screen.ts';
-import { avalancheMark, chipsFor, factChips, gauge, reasonIcon, reasonIconOf } from './visuals.ts';
+import { aspectRose, avalancheMark, bandLabel, chipsFor, factChips, gauge, problemRow, reasonIcon, reasonIconOf } from './visuals.ts';
 
 // The phone page's pictures (#174), each on its own.
 
@@ -125,5 +125,46 @@ describe('a near miss’s gauge (#175 feedback: one picture for every score)', (
     expect(g).toContain('stroke="var(--muted)" stroke-width="8"');
     expect(g).toContain('opacity=".45"');
     expect(g).not.toContain('stroke="var(--high)" stroke-width="8"');
+  });
+});
+
+describe('the bulletin’s avalanche problems (#186)', () => {
+  const s = { spotId: 'stubai', date: '2026-12-06', avalancheLevel: 2 } as Score;
+  const slab = { type: 'wind_slab' as const, aspects: ['N' as const, 'NE' as const], lower: 2000, upper: 2800 };
+  const at = (problems: unknown[], expired = false) => ({ avalanche: { stubai: { '2026-12-06': { until: '2026-12-06T16:00:00Z', expired, problems } } } }) as never;
+
+  it('fills the compass’s wedges of the problem’s slopes, north at the top', () => {
+    const fills = [...aspectRose(['N', 'E']).matchAll(/fill="([^"]+)"/g)].map((m) => m[1]);
+    expect(fills).toEqual(['currentColor', 'var(--track)', 'currentColor', 'var(--track)', 'var(--track)', 'var(--track)', 'var(--track)', 'var(--track)']);
+    // North's wedge spans the top: from the left of 12 o'clock to its right.
+    expect(aspectRose(['N'])).toContain('<path d="M12 12L8.2 2.8A10 10 0 0 1 15.8 2.8Z"');
+  });
+
+  it('puts the heights short, and nothing for every height', () => {
+    expect(bandLabel({ lower: 2000, upper: 2800 })).toBe('2000–2800 m');
+    expect(bandLabel({ lower: 2400, upper: null })).toBe('2400 m+');
+    expect(bandLabel({ lower: null, upper: 1800 })).toBe('below 1800 m');
+    expect(bandLabel({ lower: 'treeline', upper: null })).toBe('treeline+');
+    expect(bandLabel({ lower: null, upper: 'treeline' })).toBe('below treeline');
+    expect(bandLabel({ lower: 1500, upper: 'treeline' })).toBe('1500 m–treeline');
+    expect(bandLabel({ lower: null, upper: null })).toBe('');
+  });
+
+  it('draws each problem as its icon, compass and heights, said in words, with the bulletin’s day', () => {
+    const row = problemRow(s, at([slab, { type: 'wet_snow', aspects: [], lower: null, upper: null }]));
+    expect(row).toContain('aria-label="Wind slab, on north, north-east slopes, 2000–2800 m"><span class="pics"><svg class="ico ico-p-wind_slab"');
+    expect(row).toContain('<span class="pname">Wind slab</span><b>2000–2800 m</b>');
+    expect(row).toContain('aria-label="Wet snow, slopes not given, at every height"');
+    expect(row).toContain('<span class="muted when">bulletin for Sun 6 Dec</span>');
+  });
+
+  it('marks the day of a bulletin that has ended, as the level is', () => {
+    expect(problemRow(s, at([slab], true))).toContain('<span class="muted when">bulletin for Sun 6 Dec, expired</span>');
+  });
+
+  it('draws nothing without problems: none that reach the spot, no bulletin, or a run before it', () => {
+    expect(problemRow(s, at([]))).toBe('');
+    expect(problemRow(s, { avalanche: {} })).toBe('');
+    expect(problemRow(s, {})).toBe('');
   });
 });

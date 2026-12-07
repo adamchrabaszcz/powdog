@@ -7,7 +7,7 @@ import type { Best } from '../core/precedence.ts';
 import { type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { ZONE, esc } from './html.ts';
-import { type Icon, chipRow, chipsFor, confidenceDots, gauge, icon, reasonIconOf } from './visuals.ts';
+import { type Icon, chipRow, chipsFor, confidenceDots, gauge, icon, problemRow, reasonIconOf } from './visuals.ts';
 
 /**
  * A safety note's mark (`isSafetyNote`, ADR 0012): its bulletin has ended (#186), else the run is out of date;
@@ -65,6 +65,8 @@ function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, st
   const body = [
     // Opened (#175 feedback): the icons stay as they were, and the reasons below them in full, once, the
     // avalanche line first: the text is the explanation.
+    // The bulletin's problems first (#186): what the avalanche level is about, as pictures.
+    lead ? problemRow(lead, v) : '',
     lead ? reasonList(lead, noteMark(lead, v, stale), 0, true) : '',
     others.length ? `<div class="sub"><h3>Other spots</h3>${others.map((s) => otherSpot(s, v, stale)).join('')}</div>` : '',
     day.nearMisses.length ? `<div class="sub"><h3>Near misses</h3>${day.nearMisses.map((s) => nearMiss(s, v, stale)).join('')}</div>` : '',

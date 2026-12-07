@@ -2,6 +2,7 @@
 // one would replace good picks with fewer. Plain TypeScript, no I/O; whether each history row looks like
 // gzip is checked by the Worker.
 
+import { ASPECTS, PROBLEM_TYPES } from './avalanche.ts';
 import { MODES } from './scoring/index.ts';
 import type { SharedRun } from './store.ts';
 
@@ -91,13 +92,31 @@ const isFacts = (v: unknown) =>
       ),
   );
 
-/** The avalanche levels (#185): spot → date → { level, from, until }; optional, runs before it have none. */
+const isBound = (v: unknown) => v === null || v === 'treeline' || typeof v === 'number';
+/** A bulletin's problem (#186): a kind it knows, aspects among the eight, a height band. */
+const isProblem = (v: unknown) =>
+  isObject(v) &&
+  (PROBLEM_TYPES as readonly unknown[]).includes(v.type) &&
+  Array.isArray(v.aspects) &&
+  v.aspects.every((a) => (ASPECTS as readonly unknown[]).includes(a)) &&
+  isBound(v.lower) &&
+  isBound(v.upper);
+
+/** The avalanche levels (#185): spot → date → { level, from, until, problems? }; optional, runs before it have none. */
 const isAvalancheTable = (v: unknown) =>
   isObject(v) &&
   Object.values(v).every(
     (byDate) =>
       isObject(byDate) &&
-      Object.values(byDate).every((r) => isObject(r) && 'level' in r && isAvalancheLevel(r.level) && typeof r.from === 'string' && typeof r.until === 'string'),
+      Object.values(byDate).every(
+        (r) =>
+          isObject(r) &&
+          'level' in r &&
+          isAvalancheLevel(r.level) &&
+          typeof r.from === 'string' &&
+          typeof r.until === 'string' &&
+          (r.problems === undefined || (Array.isArray(r.problems) && r.problems.every(isProblem))),
+      ),
   );
 
 /** The run, or what's wrong with it: the first problem found, worded for the collector's log. */

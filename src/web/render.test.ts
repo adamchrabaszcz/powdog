@@ -477,6 +477,18 @@ describe('renderPage', () => {
       expect(screen(page, 'best')).toContain('<span>avalanche danger 2 <span class="muted">(bulletin for Mon 30 Nov, expired)</span></span>');
     });
 
+    it('shows the bulletin’s problems in the opened day card, before the reasons (#186)', () => {
+      const problems = [{ type: 'persistent_weak_layers', aspects: ['N'], lower: 2400, upper: null }];
+      const avalanche = { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, problems } } };
+      const liftScreen = screen(renderPage(modeView({ avalanche } as Partial<LatestView>), NOW), 'lift');
+      const card = liftScreen.match(/<details class="card day"><summary>.*?<\/summary>(.*?)<\/details>/)![1]!;
+      expect(card.indexOf('<div class="problems">')).toBeGreaterThan(-1);
+      expect(card.indexOf('<div class="problems">')).toBeLessThan(card.indexOf('<ul class="reasons icons">'));
+      expect(card).toContain('aria-label="Weak layer, on north slopes, 2400 m and above"');
+      // Without problems, no row.
+      expect(screen(renderPage(modeView(), NOW), 'lift')).not.toContain('class="problems"');
+    });
+
     it('marks an out-of-date run as the menu bar does: a warning, no “Best”, the safety notes not current', () => {
       const old = renderPage(modeView({ outOfDate: true, ageHours: 9.2 }), NOW);
       const liftScreen = screen(old, 'lift');
