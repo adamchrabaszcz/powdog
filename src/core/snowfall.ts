@@ -3,6 +3,7 @@
 
 import type { Model, SpotSeries } from './open-meteo.ts';
 import { withOurSplit, withSnowWater } from './picks/days.ts';
+import { localDate } from './labels.ts';
 import { DEFAULT_SCORING, type LocalHour, type ScoringSettings, blend, localise, withStandIns } from './scoring/index.ts';
 import { blendedSnowCm, modelSnowCm } from './snow-cm.ts';
 
@@ -24,10 +25,24 @@ const round = (cm: number) => Math.round(cm * 10) / 10;
  * like less snow, not less certainty. The blend has the stand-ins applied (#114), so ICON-D2 and ICON-EU
  * never both count; each model's own total is without them. Both come after our rain/snow split (#122).
  */
+/** The models' snow per hour, cm, as `daySnow` blends it: our split, the stand-ins, the one conversion. */
+const blendedHours = (series: SpotSeries, s: ScoringSettings) => blendedSnowCm(withStandIns(withOurSplit(withSnowWater(series), s), s), s);
+
+/**
+ * The models' snow today up to the hour `now` is in, cm, as `daySnow` counts today: what no ensemble run
+ * can differ on, added to each run's snow still to come so day 1 covers the whole day, as its bar does (#192 review).
+ */
+export function snowSoFarTodayCm(series: SpotSeries, now: number, s: ScoringSettings = DEFAULT_SCORING, local: LocalHour[] = localise(series.times, s)): number {
+  const today = localDate(now, s.daytime.timeZone);
+  const hour = Math.floor(now / 3_600_000) * 3_600_000;
+  const cm = blendedHours(series, s);
+  return round(local.reduce((n, h, i) => (h.date === today && Date.parse(series.times[i]!) < hour ? n + (cm[i] ?? 0) : n), 0));
+}
+
 export function daySnow(series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING, local: LocalHour[] = localise(series.times, s)): Record<string, DaySnow> {
   const water = withOurSplit(withSnowWater(series), s);
   const standIn = withStandIns(water, s);
-  const blended = blendedSnowCm(standIn, s);
+  const blended = blendedHours(series, s);
   // The temperature a model without one borrows: the same blend, stand-ins applied, as `blendedSnowCm`'s.
   const blendedC = blend(standIn, 'temperature_2m', s);
   const out: Record<string, DaySnow> = {};

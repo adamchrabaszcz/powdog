@@ -11,7 +11,7 @@ import { forecastDates, picks, picksDepthQuery, picksQuery } from '../core/picks
 import { type PlanAhead, planAheadQuery, snowDays, snowWindows } from '../core/plan-ahead.ts';
 import { DEFAULT_SCORING, localise } from '../core/scoring/index.ts';
 import { type ShortRangeRuns, pooledRuns, shortRangeQueries, shortRangeSummary } from '../core/short-range.ts';
-import { type SnowSummary, daySnow } from '../core/snowfall.ts';
+import { type SnowSummary, daySnow, snowSoFarTodayCm } from '../core/snowfall.ts';
 import type { Spot } from '../core/spots.ts';
 import type { SharedRun } from '../core/store.ts';
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
@@ -119,9 +119,12 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
   );
   // New snow per spot and forecast day, for the snowfall heads-up (#84).
   const snow: SnowSummary = {};
+  // And what has fallen today so far, for the short-range runs' day 1 (#192 review): the same count.
+  const fallenToday: Record<string, number> = {};
   for (const s of series.filter((x) => known.has(x.id))) {
     const local = localise(s.times, DEFAULT_SCORING);
     snow[s.id] = daySnow(s, forecastDates(local, runAt, COLLECT_DAYS), DEFAULT_SCORING, local);
+    fallenToday[s.id] = snowSoFarTodayCm(s, now.getTime(), DEFAULT_SCORING, local);
   }
   const run: SharedRun = {
     runAt,
@@ -133,7 +136,7 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
     snow,
     ...(report.facts && { facts: report.facts }),
     avalanche: bulletins.table,
-    ...(Object.keys(shortRange.runs).length > 0 && { shortRange: shortRangeSummary(shortRange.runs, now.getTime()) }),
+    ...(Object.keys(shortRange.runs).length > 0 && { shortRange: shortRangeSummary(shortRange.runs, now.getTime(), DEFAULT_SCORING, fallenToday) }),
   };
   if (!opts.ensemble && !ensembleDue(now.getTime())) return run;
   const ahead = await planAhead(openMeteo, spots, now);

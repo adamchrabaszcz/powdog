@@ -1,7 +1,10 @@
 // Days 1–3 from the short-range ensembles (#102, ADR 0003): ICON-D2-EPS where it covers a spot and
 // ICON-EU-EPS everywhere, read at every run, their runs pooled per spot. They give chances, the snowier
-// runs' cm and how many runs agree with the score's snow; never amounts, as their grid undercounts summit
-// snow. Plain TypeScript, no I/O.
+// runs' cm and how many runs agree with the score's snow; never the amounts shown, which stay the
+// deterministic models'. Agreement does compare the runs' cm with the models': if ICON-EU-EPS's ~13 km grid
+// undercounts summit snow, runs fall outside the band more often and confidence drops too often. The band
+// (50% or 5 cm) is wide for that reason, and #194 checks how often the runs lower confidence after a week;
+// if they're biased, the forecast check (#101) corrects their amounts. Plain TypeScript, no I/O.
 
 import { EXPECTED_GAPS } from './coverage.ts';
 import { dayAfter, localDate } from './labels.ts';
@@ -130,24 +133,32 @@ const p90 = (totals: number[]) => [...totals].sort((a, b) => a - b)[Math.round(0
 const share = (totals: number[], bar: number) => Math.round((100 * totals.filter((cm) => cm >= bar).length) / totals.length);
 
 /**
- * Days 1–3 per spot (#102): day 1 from now to midnight, days 2 and 3 whole local days; and the two days
- * from day 1 and from day 2. A day or window with fewer than `shortRange.minRuns` runs covering it is left out.
+ * Days 1–3 per spot (#102), whole local days; and the two days from day 1 and from day 2. Today's runs only
+ * start now, so the models' snow already fallen today (`fallenToday`, cm per spot, `snowSoFarTodayCm`) is
+ * added to every run: no run can differ on it, and day 1 then covers the same hours as the forecast's bar
+ * and the heads-up's amount it sits next to (#192 review). A day or window with fewer than
+ * `shortRange.minRuns` runs covering it is left out.
  */
-export function shortRangeSummary(runs: ShortRangeRuns, now: number, s: ScoringSettings = DEFAULT_SCORING): ShortRange {
+export function shortRangeSummary(runs: ShortRangeRuns, now: number, s: ScoringSettings = DEFAULT_SCORING, fallenToday: Record<string, number> = {}): ShortRange {
   const today = localDate(now, s.daytime.timeZone);
   const dates = [today, dayAfter(today), dayAfter(dayAfter(today))];
   const start = (date: string) => (date === today ? Math.floor(now / HOUR) * HOUR : midnight(date, s));
   const end = (date: string) => midnight(dayAfter(date), s);
   const out: ShortRange = { days: {}, twoDays: {} };
   for (const [spotId, spotRuns] of Object.entries(runs)) {
+    // What has fallen today, the same in every run, for the windows that start today.
+    const totalsFrom = (date: string, until: number) => {
+      const fallen = date === today ? (fallenToday[spotId] ?? 0) : 0;
+      return runTotals(spotRuns, start(date), until).map((cm) => cm + fallen);
+    };
     for (const date of dates) {
-      const totals = runTotals(spotRuns, start(date), end(date));
+      const totals = totalsFrom(date, end(date));
       if (totals.length >= s.shortRange.minRuns) {
         (out.days[spotId] ??= {})[date] = { hi: Math.round(p90(totals)), chancePct: share(totals, s.planAhead.dayMinCm), runs: totals.length };
       }
     }
     for (const date of dates.slice(0, 2)) {
-      const totals = runTotals(spotRuns, start(date), end(dayAfter(date)));
+      const totals = totalsFrom(date, end(dayAfter(date)));
       if (totals.length >= s.shortRange.minRuns) (out.twoDays[spotId] ??= {})[date] = { chancePct: share(totals, s.snowAlerts.minCm48h), runs: totals.length };
     }
   }

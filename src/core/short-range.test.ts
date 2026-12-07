@@ -93,6 +93,17 @@ describe('shortRangeSummary', () => {
     expect(twoDays.a).toEqual({ '2026-12-07': { chancePct: 50, runs: 12 }, '2026-12-08': { chancePct: 50, runs: 12 } });
   });
 
+  it('counts the snow already fallen today in every run, so day 1 covers the whole day as its bar does (#192 review)', () => {
+    // 18 cm fell overnight; every run is dry from now on.
+    const dry = { a: Array.from({ length: 12 }, () => run(0)) };
+    const { days, twoDays } = shortRangeSummary(dry, NOW, undefined, { a: 18 });
+    expect(days.a!['2026-12-07']).toEqual({ hi: 18, chancePct: 100, runs: 12 }); // not "up to 0, 0%"
+    expect(twoDays.a!['2026-12-07']).toEqual({ chancePct: 100, runs: 12 }); // the heads-up's 15+ cm, counted the same way
+    // Tomorrow and the two days from tomorrow are untouched.
+    expect(days.a!['2026-12-08']).toEqual({ hi: 0, chancePct: 0, runs: 12 });
+    expect(twoDays.a!['2026-12-08']).toEqual({ chancePct: 0, runs: 12 });
+  });
+
   it('leaves out a day too few runs cover: D2’s 48 hours alone don’t reach day 3', () => {
     const d2Only = { a: Array.from({ length: 12 }, () => run(1, 48)) };
     expect(Object.keys(shortRangeSummary(d2Only, NOW).days.a!)).toEqual(['2026-12-07', '2026-12-08']);
