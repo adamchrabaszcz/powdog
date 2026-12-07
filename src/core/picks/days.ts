@@ -19,8 +19,8 @@ import {
   withStandIns,
 } from '../scoring/index.ts';
 import { type Run, runsAgreement } from '../short-range.ts';
+import { blendedSnowCm } from '../snow-cm.ts';
 import { buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/index.ts';
-import { freshDensity } from '../snowpack/settings.ts';
 import { sideNote } from '../scoring/side.ts';
 import type { Exposure, Ground, Spot } from '../spots.ts';
 import { OPEN_METEO_SNOW_CM_PER_MM, metresToCm, snowfallCmToWaterMm } from '../units.ts';
@@ -178,10 +178,13 @@ export function weatherHours(series: SpotSeries, s: ScoringSettings = DEFAULT_SC
   const vars = ['temperature_2m', 'snowfall_water_equivalent', 'rain', 'wind_speed_10m', 'cloud_cover'] as const;
   const withWater = withSnowWater(series);
   const [temp, snow, rain, wind, cloud] = vars.map((v) => blend(withWater, v, s));
+  // The snow's depth through the one conversion (#193): each model's cm at its own temperature, blended.
+  const cm = blendedSnowCm(withWater, s);
   return series.times.map((time, i) => ({
     time,
     temperatureC: temp![i] ?? null,
     snowWaterMm: snow![i] ?? null,
+    snowCm: cm[i] ?? null,
     rainMm: rain![i] ?? null,
     windKmh: wind![i] ?? null,
     cloudPct: cloud![i] ?? null,
@@ -277,14 +280,13 @@ export function withoutIgnoredDepths(series: SpotSeries, ground: Ground, s: Scor
  * can't be read for on this ground are left out (#119).
  */
 /**
- * The models' new snow from `from` to `to` (ms), cm: each hour's blended snow water at the fresh density of
- * its temperature, as the ensemble runs are counted (#102), so the two compare like for like.
+ * The models' new snow from `from` to `to` (ms), cm: each hour's `snowCm`, the one conversion's blend of the
+ * models' own (#193), as the ensemble runs are counted with it too (#102), so the two compare like for like.
  */
 function modelsCm(hours: WeatherHour[], from: number, to: number): number {
   return hours.reduce((cm, h) => {
     const t = Date.parse(h.time);
-    if (t < from || t >= to || h.snowWaterMm === null || h.temperatureC === null) return cm;
-    return cm + (h.snowWaterMm * 100) / freshDensity(h.temperatureC);
+    return t < from || t >= to || typeof h.snowCm !== 'number' ? cm : cm + h.snowCm;
   }, 0);
 }
 

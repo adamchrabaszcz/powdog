@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../../config/spots.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
-import { type Score, type ScoringSettings, localise, DEFAULT_SCORING, scoreDay, snowSpreadMm, withStandIns } from '../scoring/index.ts';
+import { type Score, type ScoringSettings, localise, DEFAULT_SCORING, rank, scoreDay, snowSpreadMm, withStandIns } from '../scoring/index.ts';
 import type { Catalogue, Spot } from '../spots.ts';
 import {
   PICKS_MODELS,
@@ -174,6 +174,38 @@ describe('modelDepthsCm (#40)', () => {
 
     it('has no say without the runs', () => {
       expect(spotDays(praded, series, ['2026-12-04'])[0]!.runsAgree).toBeUndefined();
+    });
+  });
+
+  describe('one conversion of snow water to cm, in the snowpack too (#193)', () => {
+    // Fixed weather: four days, snow only in the 24 h before Friday 08:00 (Warsaw). Two lift spots, same ground.
+    const times = Array.from({ length: 96 }, (_, i) => new Date(Date.UTC(2026, 11, 1, i)).toISOString().replace(':00.000Z', 'Z'));
+    const snowing = (i: number) => i >= 55 && i < 79; // Thu 08:00 to Fri 08:00 local
+    const model = (mmPerHour: number, tempC: number) => ({
+      temperature_2m: times.map(() => tempC),
+      snowfall_water_equivalent: times.map((_, i) => (snowing(i) ? mmPerHour : 0)),
+      rain: times.map(() => 0),
+      wind_speed_10m: times.map(() => 10),
+      cloud_cover: times.map(() => 20),
+      snow_depth: times.map(() => 0.5),
+    });
+    const [a, b] = spots.filter((s) => s.lifts).slice(0, 2) as [Spot, Spot];
+    // A: the models disagree, ICON-D2 wet near 0 °C, ECMWF dry and cold. B: both 0.9 mm an hour at −6 °C.
+    const seriesA: SpotSeries = { id: a.id, times, values: { icon_d2: model(2, -1), ecmwf_ifs: model(0.2, -12) } };
+    const seriesB: SpotSeries = { id: b.id, times, values: { icon_d2: model(0.9, -6), ecmwf_ifs: model(0.9, -6) } };
+    const friday = (spot: Spot, series: SpotSeries) => spotDays({ ...spot, exposure: ['flat'] }, series, ['2026-12-04'])[0]!;
+
+    it('keeps each spot’s new snow between its models’ own, and so ranks the steady snow above the split one', () => {
+      const [dayA, dayB] = [friday(a, seriesA), friday(b, seriesB)];
+      // A: ICON-D2's 2 mm at −1 °C is 1.1 cm an hour, ECMWF's 0.2 mm at −12 °C 0.33; ICON-D2 counts twice: about 20 cm.
+      // Blending first (1.4 mm at the mean −6.5 °C) made it about 42 cm, more than either model gives.
+      expect(dayA.snowpack.newSnow24hCm).toBeGreaterThan(18);
+      expect(dayA.snowpack.newSnow24hCm).toBeLessThan(24);
+      // B: 0.9 mm at −6 °C in both, 27 cm either way.
+      expect(dayB.snowpack.newSnow24hCm).toBeGreaterThan(dayA.snowpack.newSnow24hCm);
+      // The ranking follows: B's steady snow first (before, A's inflated 42 cm led).
+      const ranked = rank([dayA, dayB], 'lift');
+      expect(ranked.map((s) => s.spotId)).toEqual([b.id, a.id]);
     });
   });
 

@@ -8,6 +8,11 @@ export interface WeatherHour {
   temperatureC: number | null;
   /** New snow in this hour as water, mm; the snowpack works out its depth from the density (#46). */
   snowWaterMm: number | null;
+  /**
+   * The same snow as fresh depth, cm, when the models were blended: each model's own cm at its own
+   * temperature (`blendedSnowCm`, #193). Absent: the snowpack converts the water at the hour's temperature.
+   */
+  snowCm?: number | null;
   /** Liquid rain in this hour, mm. */
   rainMm: number | null;
   windKmh: number | null;

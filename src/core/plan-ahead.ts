@@ -6,7 +6,7 @@ import { dayAfter, dayLabel, daysLabel, fitTitle, localDate } from './labels.ts'
 import type { EnsembleQuery, EnsembleSeries } from './open-meteo.ts';
 import { localTime } from './scoring/day.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './scoring/settings.ts';
-import { freshDensity } from './snowpack/settings.ts';
+import { snowCm } from './snow-cm.ts';
 import type { Spot } from './spots.ts';
 
 /**
@@ -57,9 +57,12 @@ export interface PlanAhead {
   days?: PlanAheadDays;
 }
 
-/** One ensemble hour's new snow, cm: its precipitation as snow below `split.snowBelowC`, at the fresh density; none above (#142). */
+/**
+ * One ensemble hour's new snow, cm: our split (snow below `split.snowBelowC`, none above, #142), then the one
+ * conversion (`snowCm`, #193). Plan ahead's runs and the short-range runs (#102) both count with it.
+ */
 export const ensembleSnowCm = (precipMm: number, tempC: number, s: ScoringSettings = DEFAULT_SCORING) =>
-  tempC < s.split.snowBelowC ? (precipMm * 100) / freshDensity(tempC) : 0;
+  tempC < s.split.snowBelowC ? snowCm(precipMm, tempC) : 0;
 
 /**
  * Each run's new snow per local date, cm. A date counts only when it runs from local 00:00 to 23:00 and
