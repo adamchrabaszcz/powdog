@@ -14,7 +14,7 @@ import { startCollector } from './start-collector.ts';
 import { setHome } from './users.ts';
 import { watchRuns } from './watch.ts';
 import { renderNoRun, renderPage } from '../web/render.ts';
-import { sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
+import { sendAvalancheAlerts, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
 
 export interface Env extends IdentityEnv {
   POWDOG: KVNamespace;
@@ -82,6 +82,8 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
             .latest()
             .then(async (run) => {
               if (!run) return;
+              // Safety first (#187): a rising avalanche danger goes out before any good news.
+              await sendAvalancheAlerts(env.DB, env.POWDOG, run, now(), fetchFn);
               await sendSnowAlerts(env.DB, env.POWDOG, run, now(), fetchFn);
               await sendPickAlerts(env.DB, env.POWDOG, run, now(), fetchFn);
               await sendPlanAheadAlerts(env.DB, env.POWDOG, run, now(), fetchFn);

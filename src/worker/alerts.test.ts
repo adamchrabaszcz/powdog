@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Mode, Ranking, Score } from '../core/scoring/index.ts';
 import type { LatestRun } from '../core/store.ts';
-import { planAheadSentKey, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts, sentKey, snowSentKey } from './alerts.ts';
+import { avalancheSentKey, planAheadSentKey, sendAvalancheAlerts, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts, sentKey, snowSentKey } from './alerts.ts';
 import { fakeD1, fakeKV } from './fake-cloudflare.ts';
 
 // Pick alerts after a stored run (#83): each user with a topic, once per alert, one user's failure
@@ -82,6 +82,46 @@ describe('sendPickAlerts', () => {
     await kv.put(sentKey('u1'), JSON.stringify({ 'dog:2026-11-28:old': '2026-11-28' }));
     await sendPickAlerts(d1, kv, run(), NOW, fetchFn);
     expect(Object.keys(JSON.parse(kv.data.get(sentKey('u1'))!))).toEqual(['dog:2026-12-05:czarna-gora']);
+  });
+});
+
+describe('sendAvalancheAlerts (#187)', () => {
+  // A lift pick today at a level, from a bulletin valid until 17:00 local.
+  const risky = (level: number): LatestRun => ({
+    ...run(),
+    ranking: { lift: { '2026-12-03': [{ ...score('czarna-gora', 74, 'lift'), date: '2026-12-03', avalancheLevel: level, reasons: [`avalanche danger ${level}`] }] }, splitboard: {}, dog: {}, piste: {} } as Ranking,
+    avalanche: { 'czarna-gora': { '2026-12-03': { level, from: '2026-12-02T16:00:00Z', until: '2026-12-03T16:00:00Z', problems: [] } } },
+  });
+
+  it('tells each user once per rise, remembered per spot', async () => {
+    const { d1, kv, addUser, sent, fetchFn } = setup();
+    addUser('u1', 'topic-one');
+    expect(await sendAvalancheAlerts(d1, kv, risky(3), NOW, fetchFn)).toBe(1);
+    expect(sent).toEqual([{ url: 'https://ntfy.sh/topic-one', title: '⚠ Czarna Góra: danger 3 Thu' }]);
+    expect(JSON.parse(kv.data.get(avalancheSentKey('u1'))!)).toEqual({ 'czarna-gora': 3 });
+    expect(await sendAvalancheAlerts(d1, kv, risky(3), NOW, fetchFn)).toBe(0);
+    expect(await sendAvalancheAlerts(d1, kv, risky(4), NOW, fetchFn)).toBe(1);
+    expect(JSON.parse(kv.data.get(avalancheSentKey('u1'))!)).toEqual({ 'czarna-gora': 4 });
+  });
+
+  it('writes nothing to KV when nothing changes, and forgets a spot below the bar', async () => {
+    const { d1, kv, addUser, sent, fetchFn } = setup();
+    addUser('u1', 'topic-one');
+    expect(await sendAvalancheAlerts(d1, kv, risky(2), NOW, fetchFn)).toBe(0);
+    expect(kv.data.size).toBe(0);
+    await kv.put(avalancheSentKey('u1'), JSON.stringify({ 'czarna-gora': 3 }));
+    await sendAvalancheAlerts(d1, kv, risky(2), NOW, fetchFn);
+    expect(JSON.parse(kv.data.get(avalancheSentKey('u1'))!)).toEqual({});
+    expect(sent).toEqual([]);
+  });
+
+  it('one user’s failed send doesn’t stop the others, and isn’t remembered as sent', async () => {
+    const { d1, kv, addUser, fetchFn } = setup('topic-bad');
+    addUser('u1', 'topic-bad');
+    addUser('u2', 'topic-good');
+    expect(await sendAvalancheAlerts(d1, kv, risky(3), NOW, fetchFn)).toBe(1);
+    expect(JSON.parse(kv.data.get(avalancheSentKey('u1'))!)).toEqual({}); // tried again next run
+    expect(JSON.parse(kv.data.get(avalancheSentKey('u2'))!)).toEqual({ 'czarna-gora': 3 });
   });
 });
 

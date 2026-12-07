@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-27
+- Changed: 2026-12-07, avalanche alerts (#187): when the level at a watched spot (a user's pick of today or tomorrow in any mode, or a near miss the level put out) rises to `alerts.avalancheFrom` (3) or more, a message at the pick alerts' priority, sent before them. Once per rise, remembered per user and spot in KV (`avalanche-alerts:<user>`, written only when it changes), forgotten once a valid bulletin puts the spot below the bar; an ended or unrated bulletin changes nothing, so the evening's expiry never repeats it. The signed action links wait for trips (#5)
 
 ## Context
 Alerts need to reach the phone and the Mac, and be readable on a Garmin watch that mirrors phone notifications. Native push needs an app. Buttons like "I'm going" and the evening rating must work without a login screen.

@@ -2,7 +2,7 @@
 // TypeScript, no I/O. Each run's snow is ours: precipitation is snow at or below `split.snowBelowC` at
 // the summit, in cm by our new-snow density, as the snowpack does. Counting runs gives the chance.
 
-import { dayLabel, daysLabel, fitTitle, localDate } from './labels.ts';
+import { dayAfter, dayLabel, daysLabel, fitTitle, localDate } from './labels.ts';
 import type { EnsembleQuery, EnsembleSeries } from './open-meteo.ts';
 import { localTime } from './scoring/day.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './scoring/settings.ts';
@@ -86,9 +86,6 @@ export function snowByRunAndDay(e: EnsembleSeries, s: ScoringSettings = DEFAULT_
   }
   return out;
 }
-
-/** The local date after `date` (YYYY-MM-DD). */
-const dayAfter = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 const percentile = (sorted: number[], q: number) => sorted[Math.round(q * (sorted.length - 1))]!;
 const round = (cm: number) => Math.round(cm);

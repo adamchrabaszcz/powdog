@@ -10,6 +10,9 @@ const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric',
 /** "Sat 5 Dec" for a local date (YYYY-MM-DD). */
 export const dayLabel = (date: string) => DAY.format(new Date(`${date}T12:00:00Z`));
 
+/** The local date after `date` (YYYY-MM-DD). */
+export const dayAfter = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
 /** Two days: "Sat 12–Sun 13 Dec"; the first month only when it differs ("Thu 31 Dec–Fri 1 Jan"). */
 export function daysLabel(from: string, until: string): string {
   const [a, b] = [dayLabel(from), dayLabel(until)];
