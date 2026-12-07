@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-03
+- Changed: 2026-12-07, one scale for the snow our split leaves (#193): the snowfall summary (Snow's days 1–3 bars, the snowfall heads-up, the menu bar's ❄ lines) turns snow water into cm at our fresh density by temperature, as the snowpack, scores and plan ahead already did, instead of Open-Meteo's flat 0.7 cm per mm, a wet-snow ratio that undercounted cold mountain snow by up to 2.4×. On 7 Dec's forecast the Alpine storm of 9 Dec went from 10–12 to 22–28 cm and now passes the heads-up's 15 cm in 48 h, which stays. Wind packing isn't seen, so windy summit days may read a little high; the forecast check (#101) can tune the density table
 
 ## Context
 Open-Meteo gives each model's precipitation in parts: `rain` (large-scale), `showers` (convective) and `snowfall_water_equivalent`, which add up to `precipitation`. It moves the temperature to the height we ask for, the summit, at 0.65 °C per 100 m, but keeps the model's own split, made for its grid cell, which is lower and warmer. So the summit gets the cell's rain at a summit temperature: 1,631 hours of rain below −4 °C at our spots in the 30 days to 3 Dec 2026. Any rain on snow set the rain-on-snow flag, which rules out powder: no surface read powder in 759 spot-days, though 127 had 10 cm or more new in 72 h (#122).
