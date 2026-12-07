@@ -3,6 +3,7 @@
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { pickAlerts } from '../core/alerts.ts';
+import { avalancheAlerts } from '../core/avalanche-alerts.ts';
 import { type SentSnow, snowAlerts } from '../core/snow-alerts.ts';
 import { localDate } from '../core/labels.ts';
 import { type SentWindow, planAheadAlerts } from '../core/plan-ahead.ts';
@@ -49,6 +50,38 @@ export async function sendPickAlerts(db: D1Database, kv: KVNamespace, run: Lates
     } catch (e) {
       // Never the topic or the email: both are personal.
       console.warn(`pick alerts for user ${user.id} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return sent;
+}
+
+/** KV key with the avalanche levels already told to a user, per spot (#187): `{ spot: level }`. */
+export const avalancheSentKey = (userId: string) => `avalanche-alerts:${userId}`;
+
+/**
+ * Sends each user their new avalanche alerts (#187): a watched spot's level rising to the bar, once per
+ * rise, remembered per user. Failures as for pick alerts: logged, the others go on, and what wasn't sent
+ * is tried again next run. KV is written only when what's remembered changes.
+ */
+export async function sendAvalancheAlerts(db: D1Database, kv: KVNamespace, run: LatestRun, now: number, fetchFn: typeof fetch = fetch): Promise<number> {
+  let sent = 0;
+  for (const user of await usersWithTopic(db)) {
+    try {
+      const before = (await kv.get<Record<string, number>>(avalancheSentKey(user.id), 'json')) ?? {};
+      const view = latestView(run, { now, home: user.home, spots, top: TOP_PICKS });
+      const { alerts, remember: after } = avalancheAlerts(view, before, now);
+      if (alerts.length === 0 && JSON.stringify(after) === JSON.stringify(before)) continue;
+      try {
+        for (const a of alerts) {
+          await notify(fetchFn, user.topic, { title: a.title, message: a.message, priority: DEFAULT_SCORING.alerts.priority });
+          after[a.spotId] = a.level;
+          sent++;
+        }
+      } finally {
+        await kv.put(avalancheSentKey(user.id), JSON.stringify(after));
+      }
+    } catch (e) {
+      console.warn(`avalanche alerts for user ${user.id} failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   return sent;

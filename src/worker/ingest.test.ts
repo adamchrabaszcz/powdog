@@ -157,6 +157,19 @@ describe('POST /api/ingest', () => {
     expect(alerts).toHaveLength(3);
   });
 
+  it('sends a rising avalanche danger first, before any good news (#187)', async () => {
+    const { post, alerts, addUser } = setup();
+    addUser('topic-one');
+    const base = await sharedRun(RUN_AT, 80);
+    const risky: SharedRun = {
+      ...base,
+      ranking: Object.fromEntries(Object.entries(base.ranking).map(([m, byDate]) => [m, { '2026-11-30': byDate['2026-11-30']!.map((x) => ({ ...x, avalancheLevel: 3 })) }])) as unknown as Ranking,
+      avalanche: { praded: { '2026-11-30': { level: 3, from: '2026-11-29T16:00:00Z', until: '2026-11-30T16:00:00Z', problems: [] } } },
+    };
+    expect(await post(JSON.stringify(risky))).toEqual({ status: 200, json: { result: 'stored' } });
+    expect(alerts.map((a) => a.title)).toEqual(['⚠ Praděd: danger 3 Mon', '🚡 Mon 30 Nov: Praděd 80', '🏂 Mon 30 Nov: Praděd 80', '🐕 Mon 30 Nov: Praděd 80']);
+  });
+
   it('still answers "stored" when the alert step fails: the run is in, the collector’s run doesn’t fail', async () => {
     const { post, count, alerts, sqlite } = setup();
     sqlite.exec('ALTER TABLE users RENAME TO users_gone'); // e.g. a migration not applied yet

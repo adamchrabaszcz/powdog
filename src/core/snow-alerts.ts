@@ -2,7 +2,7 @@
 // how much, how sure, and where to go after it. Plain TypeScript, no I/O: the Worker remembers what was
 // sent and sends the messages.
 
-import { MODE_ICON, dayLabel, fitTitle, localDate } from './labels.ts';
+import { MODE_ICON, dayAfter, dayLabel, fitTitle, localDate } from './labels.ts';
 import type { Model } from './open-meteo.ts';
 import { bestOf, leadingModes, wouldAlert } from './precedence.ts';
 import { DEFAULT_SCORING, POWDER_MODES, type ScoringSettings } from './scoring/index.ts';
@@ -93,7 +93,6 @@ export const snowfallAmount = (f: Pick<Snowfall, 'lo' | 'hi' | 'cm'>) =>
 
 const title = (prefix: string, range: string, f: Snowfall) => fitTitle(`${prefix} `, range, `: ${snowfallAmount(f)} ${snowfallDays(f)}`);
 /** The local date after `date` (YYYY-MM-DD). */
-const dayAfter = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /**
  * The best pick per day from the snowfall's last day on, avalanche note first. Shared by the heads-up and

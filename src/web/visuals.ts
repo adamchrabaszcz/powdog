@@ -2,7 +2,7 @@
 // row of icons with numbers, snow as bars and a score as a bar. Drawn here as inline SVG or plain elements,
 // so the page still runs no script and every phone shows the same. Plain TypeScript, no I/O.
 
-import { ASPECTS, type Aspect, type Bound, type Problem, type ProblemType, bulletinEnded, bulletinWords, expiredWords } from '../core/avalanche.ts';
+import { ASPECTS, type Aspect, PROBLEM_NAMES, bandLabel, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
 import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import type { LatestView } from '../core/serve.ts';
@@ -205,17 +205,7 @@ export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 
   return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId], levelStale(s, v));
 }
 
-/** A problem's name, short, under its icon. */
-const PROBLEM_NAMES: Record<ProblemType, string> = {
-  new_snow: 'New snow',
-  wind_slab: 'Wind slab',
-  persistent_weak_layers: 'Weak layer',
-  wet_snow: 'Wet snow',
-  gliding_snow: 'Gliding snow',
-  cornices: 'Cornices',
-};
-
-const ASPECT_WORDS: Record<Aspect, string> = { N: 'north', NE: 'north-east', E: 'east', SE: 'south-east', S: 'south', SW: 'south-west', W: 'west', NW: 'north-west' };
+export { bandLabel };
 
 /**
  * The slopes a problem is on, as a compass (#186): eight wedges clockwise from north at the top, the
@@ -233,15 +223,6 @@ export function aspectRose(aspects: readonly Aspect[], size = 22): string {
   return `<svg class="rose" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${wedges.join('')}<path d="M12 .5v3" stroke="currentColor" stroke-width="1.5"/></svg>`;
 }
 
-const boundWords = (b: Bound) => (b === 'treeline' ? 'treeline' : `${b} m`);
-/** A problem's heights, short: "2400 m+", "1600–2400 m", "below 1800 m", "treeline+"; empty at every height. */
-export function bandLabel(p: Pick<Problem, 'lower' | 'upper'>): string {
-  if (p.lower !== null && p.upper !== null) return p.lower === 'treeline' || p.upper === 'treeline' ? `${boundWords(p.lower)}–${boundWords(p.upper)}` : `${p.lower}–${p.upper} m`;
-  if (p.lower !== null) return `${boundWords(p.lower)}+`;
-  if (p.upper !== null) return `below ${boundWords(p.upper)}`;
-  return '';
-}
-
 /**
  * The bulletin's avalanche problems for a score's spot and day (#186), for an opened card: an icon each with
  * its slopes as a compass and its heights, then the bulletin's day, marked when it has ended. Empty when the
@@ -252,9 +233,7 @@ export function problemRow(s: Score, v: Pick<LatestView, 'avalanche'>): string {
   if (!problems.length) return '';
   const items = problems.map((p) => {
     const band = bandLabel(p);
-    const slopes = p.aspects.length ? `on ${p.aspects.map((a) => ASPECT_WORDS[a]).join(', ')} slopes` : 'slopes not given';
-    const said = `${PROBLEM_NAMES[p.type]}, ${slopes}${band ? `, ${band.replace('+', ' and above')}` : ', at every height'}`;
-    return `<span class="problem" role="img" aria-label="${esc(said)}"><span class="pics">${icon(`p-${p.type}`, 24)}${aspectRose(p.aspects)}</span><span class="pname">${PROBLEM_NAMES[p.type]}</span>${band ? `<b>${esc(band)}</b>` : ''}</span>`;
+    return `<span class="problem" role="img" aria-label="${esc(problemWords(p))}"><span class="pics">${icon(`p-${p.type}`, 24)}${aspectRose(p.aspects)}</span><span class="pname">${PROBLEM_NAMES[p.type]}</span>${band ? `<b>${esc(band)}</b>` : ''}</span>`;
   });
   // Ended whatever the level: an unrated bulletin's problems end with it too (#190 review).
   const when = bulletinWords(s.date, bulletinEnded(v.avalanche, s));

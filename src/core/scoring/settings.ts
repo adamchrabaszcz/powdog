@@ -161,9 +161,10 @@ export interface ScoringSettings {
   /**
    * Pick alerts (#83): a user's best pick per mode for the first `days` days, at `minScore` or more, and
    * not low confidence unless `allowLowConfidence`; at most `maxPerRun` messages from one run, at ntfy
-   * `priority` (1–5).
+   * `priority` (1–5). Avalanche alerts (#187): a watched spot's level at `avalancheFrom` or more, as many and as
+   * loud as pick alerts.
    */
-  alerts: { minScore: number; days: number; allowLowConfidence: boolean; maxPerRun: number; priority: number };
+  alerts: { minScore: number; days: number; allowLowConfidence: boolean; maxPerRun: number; priority: number; avalancheFrom: number };
   /**
    * Snowfall heads-up (#84): at least `minCm48h` of new snow in two days at some spot of a range; once per
    * snowfall, and one update when the forecast grows to `updateFactor` times what was announced; at most

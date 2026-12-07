@@ -40,6 +40,35 @@ export interface Problem {
   upper: Bound;
 }
 
+/** A problem's name, short: under its icon, and in an alert (#186, #187). */
+export const PROBLEM_NAMES: Record<ProblemType, string> = {
+  new_snow: 'New snow',
+  wind_slab: 'Wind slab',
+  persistent_weak_layers: 'Weak layer',
+  wet_snow: 'Wet snow',
+  gliding_snow: 'Gliding snow',
+  cornices: 'Cornices',
+};
+
+const ASPECT_WORDS: Record<Aspect, string> = { N: 'north', NE: 'north-east', E: 'east', SE: 'south-east', S: 'south', SW: 'south-west', W: 'west', NW: 'north-west' };
+
+const boundWords = (b: Bound) => (b === 'treeline' ? 'treeline' : `${b} m`);
+
+/** A problem's heights, short: "2400 m+", "1600–2400 m", "below 1800 m", "treeline+"; empty at every height. */
+export function bandLabel(p: Pick<Problem, 'lower' | 'upper'>): string {
+  if (p.lower !== null && p.upper !== null) return p.lower === 'treeline' || p.upper === 'treeline' ? `${boundWords(p.lower)}–${boundWords(p.upper)}` : `${p.lower}–${p.upper} m`;
+  if (p.lower !== null) return `${boundWords(p.lower)}+`;
+  if (p.upper !== null) return `below ${boundWords(p.upper)}`;
+  return '';
+}
+
+/** A problem in words: "Wind slab, on north, north-east slopes, 2000–2800 m"; the one wording for screen readers and alerts. */
+export function problemWords(p: Problem): string {
+  const band = bandLabel(p);
+  const slopes = p.aspects.length ? `on ${p.aspects.map((a) => ASPECT_WORDS[a]).join(', ')} slopes` : 'slopes not given';
+  return `${PROBLEM_NAMES[p.type]}, ${slopes}${band ? `, ${band.replace('+', ' and above')}` : ', at every height'}`;
+}
+
 /** One bulletin: the micro-regions it covers, when it's valid, its ratings and problems. */
 export interface Bulletin {
   regions: string[];
