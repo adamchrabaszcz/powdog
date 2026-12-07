@@ -18,10 +18,11 @@ describe('daySnow', () => {
         gfs_seamless: { snowfall_water_equivalent: flat(1), temperature_2m: flat(-1) }, // 24 mm a day, near 0 °C and wet: 13.3 cm
       },
     };
-    // The blend: 18 mm a day at the blended −5.5 °C. Open-Meteo's flat 0.7 cm per mm would have given 12.6.
+    // The blend: each model's own cm, then their mean, so it stays between them (#195 review). Converting the
+    // blended water at the blended −5.5 °C would have given 22.5, above both; Open-Meteo's flat 0.7 cm per mm 12.6.
     expect(daySnow(series, ['2026-12-01', '2026-12-02'])).toEqual({
-      '2026-12-01': { cm: 22.5, byModel: { ecmwf_ifs025: 20, gfs_seamless: 13.3 } },
-      '2026-12-02': { cm: 22.5, byModel: { ecmwf_ifs025: 20, gfs_seamless: 13.3 } },
+      '2026-12-01': { cm: 16.7, byModel: { ecmwf_ifs025: 20, gfs_seamless: 13.3 } },
+      '2026-12-02': { cm: 16.7, byModel: { ecmwf_ifs025: 20, gfs_seamless: 13.3 } },
     });
   });
 
@@ -29,7 +30,7 @@ describe('daySnow', () => {
     const series: SpotSeries = {
       id: 'praded',
       times,
-      values: { ecmwf_ifs025: { snowfall_water_equivalent: flat(1) }, icon_d2: { snowfall_water_equivalent: flat(2, 30) } },
+      values: { ecmwf_ifs025: { snowfall_water_equivalent: flat(1), temperature_2m: flat(-5) }, icon_d2: { snowfall_water_equivalent: flat(2, 30), temperature_2m: flat(-5, 30) } },
     };
     const out = daySnow(series, ['2026-12-01', '2026-12-02']);
     expect(Object.keys(out['2026-12-01']!.byModel)).toEqual(['ecmwf_ifs025', 'icon_d2']);

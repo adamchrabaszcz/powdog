@@ -17,6 +17,7 @@ import {
   snowSpreadMm,
   withStandIns,
 } from '../scoring/index.ts';
+import { blendedSnowCm } from '../snow-cm.ts';
 import { buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/index.ts';
 import { sideNote } from '../scoring/side.ts';
 import type { Exposure, Ground, Spot } from '../spots.ts';
@@ -175,10 +176,13 @@ export function weatherHours(series: SpotSeries, s: ScoringSettings = DEFAULT_SC
   const vars = ['temperature_2m', 'snowfall_water_equivalent', 'rain', 'wind_speed_10m', 'cloud_cover'] as const;
   const withWater = withSnowWater(series);
   const [temp, snow, rain, wind, cloud] = vars.map((v) => blend(withWater, v, s));
+  // The snow's depth through the one conversion (#193): each model's cm at its own temperature, blended.
+  const cm = blendedSnowCm(withWater, s);
   return series.times.map((time, i) => ({
     time,
     temperatureC: temp![i] ?? null,
     snowWaterMm: snow![i] ?? null,
+    snowCm: cm[i] ?? null,
     rainMm: rain![i] ?? null,
     windKmh: wind![i] ?? null,
     cloudPct: cloud![i] ?? null,
