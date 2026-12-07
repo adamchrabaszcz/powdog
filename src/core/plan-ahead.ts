@@ -57,6 +57,10 @@ export interface PlanAhead {
   days?: PlanAheadDays;
 }
 
+/** One ensemble hour's new snow, cm: its precipitation as snow below `split.snowBelowC`, at the fresh density; none above (#142). */
+export const ensembleSnowCm = (precipMm: number, tempC: number, s: ScoringSettings = DEFAULT_SCORING) =>
+  tempC < s.split.snowBelowC ? (precipMm * 100) / freshDensity(tempC) : 0;
+
 /**
  * Each run's new snow per local date, cm. A date counts only when it runs from local 00:00 to 23:00 and
  * every run has every one of its hours, so the 23- and 25-hour days when the clocks change count too.
@@ -79,8 +83,7 @@ export function snowByRunAndDay(e: EnsembleSeries, s: ScoringSettings = DEFAULT_
     if (!day.complete || day.first !== 0 || day.last !== 23 || runs === 0) continue;
     out[date] = Array.from({ length: runs }, (_, r) =>
       day.hours.reduce((cm, i) => {
-        const t = temp[r]![i]!;
-        return t < s.split.snowBelowC ? cm + (precip[r]![i]! * 100) / freshDensity(t) : cm;
+        return cm + ensembleSnowCm(precip[r]![i]!, temp[r]![i]!, s);
       }, 0),
     );
   }

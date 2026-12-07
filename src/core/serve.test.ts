@@ -135,6 +135,28 @@ describe('latestView: each named spot’s day as numbers (#176)', () => {
   });
 });
 
+describe('latestView: days 1–3 from the short-range runs (#102)', () => {
+  const day = { hi: 13, chancePct: 50, runs: 60 };
+  const two = { chancePct: 40, runs: 60 };
+  // A snowfall at "near" in run.snow makes it a Snow card's spot; "far" has runs but no card.
+  const withRuns = {
+    ...run([score('near', 60)]),
+    snow: { near: { '2026-11-29': { cm: 20, byModel: { icon_d2: 20 } }, '2026-11-30': { cm: 10, byModel: { icon_d2: 10 } } } },
+    shortRange: {
+      days: { near: { '2026-11-28': day, '2026-11-29': day }, far: { '2026-11-29': day } },
+      twoDays: { near: { '2026-11-29': two }, far: { '2026-11-29': two } },
+    },
+  } as LatestRun;
+
+  const ranged = [{ ...spot('near', 50.1, 15.1), range: 'Karkonosze' }, { ...spot('far', 47, 11), range: 'Alps' }];
+  const at = (h: number) => latestView(withRuns, { now: hoursAfter(h), home: null, spots: ranged, top: 3 });
+
+  it('passes the Snow cards’ spots from today on, and nothing from an out-of-date run', () => {
+    expect(at(1).shortRange).toEqual({ days: { near: { '2026-11-29': day } }, twoDays: { near: { '2026-11-29': two } } });
+    expect(at(9).shortRange).toEqual({ days: {}, twoDays: {} });
+  });
+});
+
 describe('latestView: a level never served past its bulletin (#186)', () => {
   // Made at 04:17 UTC; the bulletin ends at 05:00 UTC, so a view from 05:00 on marks it expired.
   const reading = { level: 2 as const, from: '2026-11-28T05:00:00+00:00', until: '2026-11-29T05:00:00+00:00' };

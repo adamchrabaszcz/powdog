@@ -261,6 +261,18 @@ describe('avalanche information is never dropped', () => {
     expect(notes(twoRules)).toEqual(['avalanche danger 2']);
   });
 
+  it('lowers a snow mode’s confidence when few short-range runs agree, and says why; Piste’s snow is the resort’s (#102)', () => {
+    const at = (runsAgree: SpotDay['runsAgree'], mode: 'lift' | 'piste' = 'lift') =>
+      scoreDay(day('a', { snowpack: powder, avalancheLevel: 2, ...(runsAgree !== undefined && { runsAgree }) }), mode);
+    const sure = at(undefined);
+    expect(at({ agree: 50, runs: 60 }).confidence).toBe(sure.confidence); // 83%: no change
+    const few = at({ agree: 20, runs: 60 });
+    expect(few.confidence).toBe('low');
+    expect(few.confidenceWhy).toContain('20 of 60 runs agree on the snow still to come');
+    expect(at({ agree: 30, runs: 60 }).confidence).not.toBe('high'); // 50%: at most medium
+    expect(at({ agree: 20, runs: 60 }, 'piste').confidenceWhy ?? '').not.toContain('runs agree');
+  });
+
   it('says which reasons come from the bulletin’s level: the note and a rule it failed, not our own warnings (#190 review)', () => {
     const level = (s: ReturnType<typeof scoreDay>) => s.reasons.filter((_, i) => isLevelReason(s, i));
     expect(level(scoreDay(day('a', { avalancheLevel: 4 }), 'dog'))).toEqual(['avalanche danger 4: too high for the dog', 'avalanche danger 4']);

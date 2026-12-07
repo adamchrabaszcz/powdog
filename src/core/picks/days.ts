@@ -14,10 +14,13 @@ import {
   daytimeWeather,
   localise,
   localTime,
+  SPREAD_WINDOW_HOURS,
   snowSpreadMm,
   withStandIns,
 } from '../scoring/index.ts';
+import { type Run, runsAgreement } from '../short-range.ts';
 import { buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/index.ts';
+import { freshDensity } from '../snowpack/settings.ts';
 import { sideNote } from '../scoring/side.ts';
 import type { Exposure, Ground, Spot } from '../spots.ts';
 import { OPEN_METEO_SNOW_CM_PER_MM, metresToCm, snowfallCmToWaterMm } from '../units.ts';
@@ -273,7 +276,36 @@ export function withoutIgnoredDepths(series: SpotSeries, ground: Ground, s: Scor
  * #114) are applied first, so every part below counts one of the two per hour, and depths a model
  * can't be read for on this ground are left out (#119).
  */
-export function spotDays(spot: Spot, raw: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING, levels?: Record<string, AvalancheLevel>): SpotDay[] {
+/**
+ * The models' new snow from `from` to `to` (ms), cm: each hour's blended snow water at the fresh density of
+ * its temperature, as the ensemble runs are counted (#102), so the two compare like for like.
+ */
+function modelsCm(hours: WeatherHour[], from: number, to: number): number {
+  return hours.reduce((cm, h) => {
+    const t = Date.parse(h.time);
+    if (t < from || t >= to || h.snowWaterMm === null || h.temperatureC === null) return cm;
+    return cm + (h.snowWaterMm * 100) / freshDensity(h.temperatureC);
+  }, 0);
+}
+
+/**
+ * How many runs agree on the snow still to fall in the score's window (`SPREAD_WINDOW_HOURS` up to the
+ * morning): only the part from now on, as what has fallen is the same in every run (#102).
+ */
+function runsAgreeAt(ensemble: { runs: Run[]; now: number }, hours: WeatherHour[], morning: number, s: ScoringSettings) {
+  const from = Math.max(morning - SPREAD_WINDOW_HOURS * 3_600_000, Math.floor(ensemble.now / 3_600_000) * 3_600_000);
+  return runsAgreement(ensemble.runs, from, morning, modelsCm(hours, from, morning), s);
+}
+
+export function spotDays(
+  spot: Spot,
+  raw: SpotSeries,
+  dates: string[],
+  s: ScoringSettings = DEFAULT_SCORING,
+  levels?: Record<string, AvalancheLevel>,
+  /** The short-range ensembles' runs at this spot and the run's time (#102); absent: none read. */
+  ensemble?: { runs: Run[]; now: number },
+): SpotDay[] {
   // Snow water first (#46) and our rain/snow split (#122), so the stand-in decides per hour on the water
   // each model really has.
   const series = withoutIgnoredDepths(withStandIns(withOurSplit(withSnowWater(raw), s), s), spot.ground, s);
@@ -306,6 +338,7 @@ export function spotDays(spot: Spot, raw: SpotSeries, dates: string[], s: Scorin
       precip: daytimePrecip(series, local, date, s),
       dogWindow: bestWindow(series, local, date, s.dog.windowHours, s),
       snowSpreadMm: snowSpreadMm(series, local, date, s),
+      ...(ensemble && { runsAgree: runsAgreeAt(ensemble, hours, Date.parse(series.times[morning]!), s) }),
       modelDepthsCm: modelDepthsCm(series, morning),
       avalancheLevel: avalancheFor(spot, date, levels),
     };

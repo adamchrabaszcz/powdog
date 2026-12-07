@@ -63,6 +63,11 @@ export interface SpotDay {
    * max − min of their snow water totals, mm. null when fewer than two models cover that window.
    */
   snowSpreadMm: number | null;
+  /**
+   * How many short-range ensemble runs agree with the models on the snow still to fall in that window
+   * (#102). Absent or null: no say (nothing left to fall, too few runs, or no ensemble read).
+   */
+  runsAgree?: { agree: number; runs: number } | null;
   /** Each model's own snow on the ground at 08:00 that morning, cm (#40); models without a value left out. A 0 counts. */
   modelDepthsCm: number[];
   /**

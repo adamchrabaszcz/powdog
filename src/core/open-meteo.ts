@@ -22,7 +22,9 @@ export type Model =
   | 'icon_d2'
   | 'icon_eu'
   | 'dmi_harmonie_arome_europe'
-  | 'knmi_harmonie_arome_europe';
+  | 'knmi_harmonie_arome_europe'
+  | 'icon_d2_eps'
+  | 'icon_eu_eps';
 /** How a model is named in what riders read. */
 export const MODEL_LABELS: Record<Model, string> = {
   ecmwf_ifs: 'ECMWF',
@@ -32,6 +34,8 @@ export const MODEL_LABELS: Record<Model, string> = {
   icon_eu: 'ICON-EU',
   dmi_harmonie_arome_europe: 'DMI HARMONIE',
   knmi_harmonie_arome_europe: 'KNMI HARMONIE',
+  icon_d2_eps: 'ICON-D2-EPS',
+  icon_eu_eps: 'ICON-EU-EPS',
 };
 
 /** Hourly variables powdog uses, in the units Open-Meteo returns. The parser passes values through unchanged. */

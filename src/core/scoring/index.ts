@@ -3,6 +3,7 @@
 
 import { scoreDog } from './dog.ts';
 import { scoreLift } from './lift.ts';
+import { runsConfidence } from '../short-range.ts';
 import { type Tally, confidenceOf, depthConfidence, isLevelRule, result, sunConfidence, worse } from './parts.ts';
 import { scorePiste } from './piste.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './settings.ts';
@@ -24,8 +25,9 @@ const byMode: Record<Mode, (d: SpotDay, s: ScoringSettings) => Tally> = {
 };
 
 /**
- * Confidence is the worse of the snowfall spread and a second check, which also says why: the depth
- * check (#40), or for Piste the models' agreement on the sun (#140), as resorts make their own snow.
+ * Confidence is the worst of the snowfall spread, a second check, which also says why: the depth check
+ * (#40), or for Piste the models' agreement on the sun (#140), as resorts make their own snow; and, for the
+ * snow modes, how many short-range ensemble runs agree on the snow still to come (#102), which says why too.
  * The side's reason (#68) comes right after the failed rules and safety notes.
  */
 export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SCORING): Score {
@@ -33,15 +35,18 @@ export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SC
     mode === 'piste'
       ? sunConfidence(d.dogWindow?.modelCloudPct ?? [], s)
       : depthConfidence(d.snowpack.depthCm, d.modelDepthsCm, s, d.trustedDepthCm ?? null, d.trustedSpreadCm ?? 0);
+  // The short-range ensembles' runs (#102), for the snow modes: Piste's snow is the resort's own.
+  const runs = mode === 'piste' ? runsConfidence(null, s) : runsConfidence(d.runsAgree, s);
   const scored = result(byMode[mode](d, s));
   const sideNote = d.side?.note;
   if (sideNote) scored.reasons.splice(scored.failedRules + scored.notes, 0, sideNote);
+  const why = [check.reason, runs.reason].filter((r): r is string => r !== null);
   return {
     spotId: d.spot.id,
     date: d.date,
     mode,
-    confidence: worse(confidenceOf(d.snowSpreadMm, s), check.confidence),
-    confidenceWhy: check.reason,
+    confidence: worse(worse(confidenceOf(d.snowSpreadMm, s), check.confidence), runs.confidence),
+    confidenceWhy: why.length ? why.join('; ') : null,
     avalancheLevel: d.avalancheLevel,
     ...(d.side && { side: d.side.exposure }),
     ...scored,

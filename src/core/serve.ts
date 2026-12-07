@@ -7,6 +7,7 @@ import { type DayFactsTable, factsFor } from './day-facts.ts';
 import { type HomeBase, driveTable } from './drive.ts';
 import { localDate } from './labels.ts';
 import type { PlanAhead } from './plan-ahead.ts';
+import type { ShortRange } from './short-range.ts';
 import { personalise } from './personal.ts';
 import { nearMisses } from './picks/report.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings } from './scoring/index.ts';
@@ -70,6 +71,12 @@ export interface LatestView {
    * never shown as current past its bulletin (`expiredWords`). Empty from a run before #185; absent from a Worker before it.
    */
   avalanche?: ServedBulletins;
+  /**
+   * Days 1–3 from the short-range ensembles (#102) for the spots of `snow` and plan ahead's windows, from
+   * today: per day the snowier runs' cm and the chance of `planAhead.dayMinCm`; per two days the chance of
+   * the heads-up's `snowAlerts.minCm48h`. None from an out-of-date run, as `snow`. Absent from a Worker before it.
+   */
+  shortRange?: ShortRange;
 }
 
 /** Plan ahead while it's young enough to plan with; null when there's none or it's too old. */
@@ -149,6 +156,7 @@ export function latestView(
     facts,
     forecastDays,
     avalanche: servedBulletins(run.avalanche, named, opts.now),
+    shortRange: outOfDate ? { days: {}, twoDays: {} } : { days: kept(run.shortRange?.days, snowSpots, today), twoDays: kept(run.shortRange?.twoDays, snowSpots, today) },
     ...(drive && { driveHours: Object.fromEntries(Object.keys(facts).flatMap((id) => (drive[id] === undefined ? [] : [[id, drive[id]]]))) }),
   };
 }
