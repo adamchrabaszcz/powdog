@@ -26,8 +26,10 @@ const round = (cm: number) => Math.round(cm * 10) / 10;
  */
 export function daySnow(series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING, local: LocalHour[] = localise(series.times, s)): Record<string, DaySnow> {
   const water = withOurSplit(withSnowWater(series), s);
-  const blended = blendedSnowCm(withStandIns(water, s), s);
-  const blendedC = blend(water, 'temperature_2m', s);
+  const standIn = withStandIns(water, s);
+  const blended = blendedSnowCm(standIn, s);
+  // The temperature a model without one borrows: the same blend, stand-ins applied, as `blendedSnowCm`'s.
+  const blendedC = blend(standIn, 'temperature_2m', s);
   const out: Record<string, DaySnow> = {};
   for (const date of dates) {
     const hours = local.flatMap((h, i) => (h.date === date ? [i] : []));

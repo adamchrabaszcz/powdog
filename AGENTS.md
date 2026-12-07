@@ -47,7 +47,7 @@ npm test
 - **Free only.** No paid service, API or plan without an ADR. Open-Meteo requests are batched (all spots per call) and every scheduled run, KV write and D1 query stays inside the free tiers.
 - **Forecasts are probabilities.** Every number shown says where it comes from and how confident it is. AI text only quotes values the code computed; it never invents conditions.
 - **Units and time are explicit:** cm, °C, km/h, metres above sea level. Store UTC, show Europe/Warsaw.
-- **Snow water becomes cm in one place:** `src/core/snow-cm.ts` (#193). Never convert with the density table, or a fixed ratio, anywhere else; `src/cli/conventions.test.ts` fails if you do.
+- **Snow water becomes cm in one place:** `src/core/snow-cm.ts` (#193). Never convert anywhere else, with the density table or a fixed ratio. `src/cli/conventions.test.ts` fails if any other file mentions the density table, or Open-Meteo's 0.7 outside turning its own snowfall back into water; a bare number it can't see, so review for it.
 - **Config and data:** the spot catalogue and scoring weights live in versioned config files; personal data (homes, favourites, trips, ratings) lives in D1, always scoped by user.
 - **Portable core:** the model, scoring and snowpack code use no Cloudflare APIs. Users, storage and notifications each sit behind one interface.
 - **Modular code (`docs/adr/0011`):** one job per module and function, tunable settings passed in with defaults, one source per shape; split a file before it keeps growing.

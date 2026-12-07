@@ -1,7 +1,7 @@
 // Snow water to fresh snow, cm: the one place it's done (#193). Everything that turns snow water into
-// depth comes here: the snowfall summary, the day icons, the snowpack, plan ahead and the short-range
-// runs. Our fresh density by temperature (#46, the snowpack's table); a guard test keeps the density table
-// out of every other file. Plain TypeScript, no I/O.
+// depth comes here: the snowfall summary, the day icons, the snowpack and plan ahead (and #192's
+// short-range runs, once merged). Our fresh density by temperature (#46, the snowpack's table); a guard
+// test keeps the density table and fixed ratios out of every other file. Plain TypeScript, no I/O.
 
 import type { Model, SpotSeries } from './open-meteo.ts';
 import { blend } from './scoring/day.ts';

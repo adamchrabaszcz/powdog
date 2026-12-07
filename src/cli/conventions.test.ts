@@ -11,7 +11,12 @@ const using = (pattern: RegExp) => sources().filter((f) => pattern.test(readFile
 describe('conventions', () => {
   it('turns snow water into cm in one place only (#193): no file but snow-cm.ts uses the density table', () => {
     // Adjust the conversion there, and every number in the app follows: the snowpack, scores, the snowfall
-    // summary, the day icons, plan ahead and the short-range runs. The table itself sits in the snowpack's settings.
-    expect(using(/freshDensity\(/)).toEqual(['core/snow-cm.ts', 'core/snowpack/settings.ts']);
+    // summary, the day icons and plan ahead (and #192's short-range runs, once merged). Any mention counts,
+    // a call or a reference. The table sits in the snowpack's settings; its index re-exports it for its tests.
+    expect(using(/\bfreshDensity\b/)).toEqual(['core/snow-cm.ts', 'core/snowpack/index.ts', 'core/snowpack/settings.ts']);
+  });
+
+  it('keeps Open-Meteo’s fixed 0.7 cm per mm to turning its own snowfall back into water, never into our depth', () => {
+    expect(using(/\bOPEN_METEO_SNOW_CM_PER_MM\b/)).toEqual(['core/picks/days.ts', 'core/units.ts']);
   });
 });
