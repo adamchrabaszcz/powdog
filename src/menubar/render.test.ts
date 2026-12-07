@@ -155,6 +155,23 @@ describe('renderMenu', () => {
     expect(menu).toContain('--sunny / calm | refresh=true\n');
   });
 
+  it('marks a level whose bulletin has ended, by the view’s flag or by its own clock (#186)', () => {
+    const leveled = { avalancheLevel: 2 as const, reasons: ['avalanche danger 2', 'sunny | calm'] };
+    const lift = [{ date: '2026-11-30', picks: [score('praded', 55, 'lift', leveled)], nearMisses: [], best: 'praded' }];
+    const at = (until: string) => view({ modes: { ...view().modes, lift }, avalanche: { praded: { '2026-11-30': { until, expired: false } } } });
+    // Served valid at 11:00, shown at 12:00: past its 11:30 end, so expired.
+    expect(renderMenu(at('2026-11-30T11:30:00Z'), 'live', NOW)).toContain('--avalanche danger 2 (bulletin for Mon 30 Nov, expired) | color=#333333,#c8c8c8 refresh=true');
+    expect(renderMenu(at('2026-11-30T16:00:00Z'), 'live', NOW)).toContain('--avalanche danger 2 | refresh=true\n');
+  });
+
+  it('marks a rule the level failed too, when its bulletin has ended (#190 review)', () => {
+    const miss: Score = { ...score('czarna', 0, 'dog'), excluded: true, scoreIfAllowed: 71, failedRules: 1, avalancheLevel: 4, reasons: ['avalanche danger 4: too high for the dog', 'avalanche danger 4'] };
+    const dog = [{ date: '2026-11-30', picks: [], nearMisses: [miss], best: null }];
+    const menu = renderMenu(view({ modes: { lift: [], splitboard: [], dog, piste: [] }, avalanche: { czarna: { '2026-11-30': { until: '2026-11-30T11:00:00Z', expired: true } } } }), 'live', NOW);
+    expect(menu).toContain('----avalanche danger 4: too high for the dog (bulletin for Mon 30 Nov, expired) | color=#333333,#c8c8c8 refresh=true');
+    expect(menu).toContain('----avalanche danger 4 (bulletin for Mon 30 Nov, expired) | color=#333333,#c8c8c8 refresh=true');
+  });
+
   it('keeps near misses in the day’s submenu with their safety notes marked, after their failed rules', () => {
     const miss: Score = { ...score('czarna', 0, 'dog'), excluded: true, scoreIfAllowed: 71, failedRules: 1, reasons: ['too far', 'avalanche danger 2'] };
     const v = view({ outOfDate: true, ageHours: 9, modes: { lift: [], splitboard: [], dog: [{ date: '2026-11-30', picks: [], nearMisses: [miss], best: null }], piste: [] } });

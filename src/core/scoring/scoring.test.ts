@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { Ground } from '../spots.ts';
-import { type SpotDay, isSafetyNote, rank, scoreDay, withOverrides } from './index.ts';
+import { type SpotDay, isLevelReason, isSafetyNote, rank, scoreDay, withOverrides } from './index.ts';
 import { exclude, note, result, tally } from './parts.ts';
 
 // Fixed days, one rule at a time (AGENTS.md: scoring changes come with a ranking test).
@@ -259,6 +259,16 @@ describe('avalanche information is never dropped', () => {
     const twoRules = scoreDay(day('a', { spot: { dogs: 'banned' }, daytime: { cloudMeanPct: 70 } as SpotDay['daytime'], avalancheLevel: 2 }), 'dog');
     expect(twoRules.failedRules).toBe(2);
     expect(notes(twoRules)).toEqual(['avalanche danger 2']);
+  });
+
+  it('says which reasons come from the bulletin’s level: the note and a rule it failed, not our own warnings (#190 review)', () => {
+    const level = (s: ReturnType<typeof scoreDay>) => s.reasons.filter((_, i) => isLevelReason(s, i));
+    expect(level(scoreDay(day('a', { avalancheLevel: 4 }), 'dog'))).toEqual(['avalanche danger 4: too high for the dog', 'avalanche danger 4']);
+    expect(level(scoreDay(day('a', { avalancheLevel: 4 }), 'splitboard'))).toEqual(['avalanche danger 4: not a touring day', 'avalanche danger 4']);
+    expect(isLevelReason({ failedRules: 1, notes: 1, reasons: ['new snow on a crust: poor bonding, avalanche warning sign', 'avalanche danger 2'] }, 0)).toBe(false);
+    // The penalties the level gives too, wherever they sit (#190 review).
+    expect(level(scoreDay(day('a', { snowpack: powder, avalancheLevel: 4 }), 'lift'))).toEqual(['avalanche danger 4', 'avalanche danger 4: stay on the pistes']);
+    expect(level(scoreDay(day('a', { snowpack: powder, avalancheLevel: 3 }), 'splitboard'))).toEqual(['avalanche danger 3', 'avalanche danger 3: choose low-angle terrain']);
   });
 });
 

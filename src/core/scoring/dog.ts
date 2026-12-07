@@ -2,7 +2,7 @@
 // little wind, not too cold, snow the dog can move in), then the best of what's left:
 // sunny, calm, a base, and two or three days after a storm. Missing data never passes a rule.
 
-import { add, avalancheNote, baseReason, exclude, fraction, groundRule, hhmm, knownLevel, missingLevelReason, note, sunniness, type Tally, tally } from './parts.ts';
+import { add, avalancheNote, baseReason, exclude, fraction, groundRule, hhmm, knownLevel, levelRule, missingLevelReason, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -19,7 +19,7 @@ export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
   if (d.spot.dogs === 'banned') exclude(t, 'dogs are not allowed here', { fact: true });
   // The drive limit (#43) is personal: it's applied per user after the shared scores (personal.ts, #61).
   const level = knownLevel(d.avalancheLevel);
-  if (level !== null && level > g.maxAvalancheLevel) exclude(t, `avalanche danger ${level}: too high for the dog`);
+  if (level !== null && level > g.maxAvalancheLevel) exclude(t, levelRule(level, 'too high for the dog'));
   if (w.cloudMeanPct === null) exclude(t, 'no cloud data: can’t confirm a sunny day');
   else if (w.cloudMeanPct > g.maxCloudPct) exclude(t, `${Math.round(w.cloudMeanPct)}% cloud${when ? ` even at its best,${when}` : ''}: not sunny enough`);
   if (w.windMaxKmh === null) exclude(t, 'no wind data: can’t confirm a calm day');

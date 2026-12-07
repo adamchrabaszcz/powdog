@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avalancheTable, bulletinUrl, feedsOf, parseBulletins, readingFor } from './avalanche.ts';
+import { type Aspect, type Bound, type Problem, avalancheTable, bulletinUrl, expiredWords, feedsOf, parseBulletins, readingFor, servedBulletins } from './avalanche.ts';
 import at07 from './fixtures/eaws-at-07-2026-12-06.json' with { type: 'json' };
 import cz from './fixtures/eaws-cz-2026-12-06.json' with { type: 'json' };
 import pl from './fixtures/eaws-pl-2026-12-06.json' with { type: 'json' };
@@ -26,7 +26,31 @@ describe('parseBulletins', () => {
         { level: 1, unrated: false, lowerM: null, upperM: 1600, treeline: false },
         { level: 2, unrated: false, lowerM: 1600, upperM: null, treeline: false },
       ],
+      problems: [{ type: 'persistent_weak_layers', aspects: ['N', 'NE', 'E', 'W', 'NW'], lower: 1600, upper: null }],
     });
+    // "Treeline" kept as such: it has no height here.
+    expect(parseBulletins(sk)[1]!.problems[0]).toMatchObject({ lower: 'treeline', upper: null });
+  });
+
+  it('reads a problem’s kind and aspects only when it knows them, never a guess (#186)', () => {
+    const json = {
+      bulletins: [
+        {
+          regions: [{ regionID: 'R' }],
+          validTime: { startTime: '2026-12-06T00:00:00Z', endTime: '2026-12-07T00:00:00Z' },
+          avalancheProblems: [
+            { problemType: 'wind_slab', aspects: ['NW', 'N', 'up'], elevation: { lowerBound: '2000', upperBound: '2800' } },
+            { problemType: 'favourable_situation' },
+            { problemType: 'snow_monster', aspects: ['N'] },
+            { problemType: 'wet_snow' },
+          ],
+        },
+      ],
+    };
+    expect(parseBulletins(json)[0]!.problems).toEqual([
+      { type: 'wind_slab', aspects: ['N', 'NW'], lower: 2000, upper: 2800 },
+      { type: 'wet_snow', aspects: [], lower: null, upper: null },
+    ]);
   });
 
   it('reads a rating without a level as none: "no rating", "no snow", missing', () => {
@@ -46,7 +70,7 @@ describe('parseBulletins', () => {
 describe('readingFor: a spot’s level on a day', () => {
   it('takes the highest rating between the spot’s base and top: the safe side', () => {
     // Jasná, 1100–2024 m: low below 1600 m, moderate above; it reaches both.
-    expect(readingFor(jasna, parseBulletins(sk), DAY)).toEqual({ level: 2, from: '2026-12-05T23:00:00+00:00', until: '2026-12-06T23:00:00+00:00' });
+    expect(readingFor(jasna, parseBulletins(sk), DAY)).toMatchObject({ level: 2, from: '2026-12-05T23:00:00+00:00', until: '2026-12-06T23:00:00+00:00' });
     // A spot wholly below 1600 m reaches only the lower band.
     expect(readingFor({ ...jasna, topElevationM: 1500 }, parseBulletins(sk), DAY)?.level).toBe(1);
   });
@@ -56,8 +80,23 @@ describe('readingFor: a spot’s level on a day', () => {
     expect(readingFor(stubai, parseBulletins(at07), DAY)?.level).toBe(2);
   });
 
+  it('keeps the problems that reach the spot, one per kind, aspects and bands merged (#186)', () => {
+    // Tyrol: a persistent weak layer above 2600 m in some micro-regions, 2400–2900 m in others: the glacier reaches both.
+    expect(readingFor(stubai, parseBulletins(at07), DAY)?.problems).toEqual([{ type: 'persistent_weak_layers', aspects: ['N', 'NE', 'E', 'W', 'NW'], lower: 2400, upper: null }]);
+    // A spot topping out at 2000 m reaches neither.
+    expect(readingFor({ ...stubai, topElevationM: 2000 }, parseBulletins(at07), DAY)?.problems).toEqual([]);
+    // Bands that can't be put together (a height and "treeline") give the wider one; kinds in EAWS order.
+    const b = (lower: Bound, aspects: Aspect[], type: Problem['type'] = 'wind_slab') => ({
+      regions: ['R'], from: '2026-12-06T00:00:00Z', until: '2026-12-07T00:00:00Z', ratings: [], problems: [{ type, aspects, lower, upper: null }],
+    });
+    expect(readingFor(spot('x', 'R', 'R', 500, 2500), [b(2000, ['N']), b('treeline', ['E']), b(null, [], 'new_snow')], DAY)?.problems).toEqual([
+      { type: 'new_snow', aspects: [], lower: null, upper: null },
+      { type: 'wind_slab', aspects: ['N', 'E'], lower: null, upper: null },
+    ]);
+  });
+
   it('is unknown, never a guess, when the bulletin has no rating', () => {
-    expect(readingFor(praded, parseBulletins(cz), DAY)).toEqual({ level: 'unknown', from: '2026-12-06T08:48:02+01:00', until: '2026-12-07T08:48:02+01:00' });
+    expect(readingFor(praded, parseBulletins(cz), DAY)).toEqual({ level: 'unknown', from: '2026-12-06T08:48:02+01:00', until: '2026-12-07T08:48:02+01:00', problems: [] });
   });
 
   it('counts a bulletin only on the day it’s valid at midday, and only for its own regions', () => {
@@ -84,7 +123,7 @@ describe('readingFor: a spot’s level on a day', () => {
   it('reads the Polish Karkonosze from the PL file, not Babia Góra or Bieszczady beside it (#30)', () => {
     // On 6 Dec 2026: Karkonosze not rated (unknown), Babia Góra low, Bieszczady no snow.
     const szrenica = spot('szrenica', 'PL', 'PL-01', 690, 1362);
-    expect(readingFor(szrenica, parseBulletins(pl), DAY)).toEqual({ level: 'unknown', from: '2026-12-05T17:15:08+01:00', until: '2026-12-06T17:15:08+01:00' });
+    expect(readingFor(szrenica, parseBulletins(pl), DAY)).toMatchObject({ level: 'unknown', from: '2026-12-05T17:15:08+01:00', until: '2026-12-06T17:15:08+01:00' });
     expect(readingFor(spot('x', 'PL', 'PL-02', 700, 1700), parseBulletins(pl), DAY)?.level).toBe(1);
   });
 
@@ -112,5 +151,40 @@ describe('the feeds and the table', () => {
     expect(Object.keys(table['jasna-chopok']!)).toEqual([DAY]);
     expect(table.praded![DAY]!.level).toBe('unknown');
     expect(table.praded!['2026-12-07']).toBeUndefined(); // the Czech bulletin ends 08:48 on the 7th: before midday
+  });
+});
+
+describe('served bulletins: a level never shown past its bulletin (#186)', () => {
+  // The Tyrol bulletin for the 6th ends at 17:00 local, 16:00 UTC: between the 10:17 and 16:17 UTC runs.
+  const table = avalancheTable([stubai, praded], parseBulletins(at07), [DAY]);
+  const until = table['stubai-glacier']![DAY]!.until;
+  const at = (iso: string) => Date.parse(iso);
+  const score = { spotId: 'stubai-glacier', date: DAY, avalancheLevel: 2 } as const;
+
+  it('keeps each named spot’s end per day, whether it has passed, and its problems', () => {
+    expect(until).toBe('2026-12-06T16:00:00+00:00');
+    const problems = table['stubai-glacier']![DAY]!.problems;
+    expect(servedBulletins(table, new Set(['stubai-glacier', 'nowhere']), at('2026-12-06T15:59:00Z'))).toEqual({ 'stubai-glacier': { [DAY]: { until, expired: false, problems } } });
+    // A run before #186 has no problems: none passed on, not an empty list.
+    const before = { x: { [DAY]: { level: 2 as const, from: '', until } } };
+    expect(servedBulletins(before, new Set(['x']), 0)).toEqual({ x: { [DAY]: { until, expired: false } } });
+    expect(servedBulletins(table, new Set(['stubai-glacier']), Date.parse(until))['stubai-glacier']![DAY]!.expired).toBe(true);
+    expect(servedBulletins(undefined, new Set(['stubai-glacier']), 0)).toEqual({}); // a run before #185
+  });
+
+  it('says "expired" with the day the bulletin is for, from the flag or from a later clock', () => {
+    const valid = servedBulletins(table, new Set(['stubai-glacier']), at('2026-12-06T15:00:00Z'));
+    expect(expiredWords(valid, score)).toBeNull();
+    expect(expiredWords(valid, score, at('2026-12-06T15:30:00Z'))).toBeNull();
+    expect(expiredWords(valid, score, at('2026-12-06T16:30:00Z'))).toBe('bulletin for Sun 6 Dec, expired');
+    const ended = servedBulletins(table, new Set(['stubai-glacier']), at('2026-12-06T16:30:00Z'));
+    expect(expiredWords(ended, score)).toBe('bulletin for Sun 6 Dec, expired');
+  });
+
+  it('says nothing for a score without a level, nor for a spot or day without a bulletin', () => {
+    const ended = servedBulletins(table, new Set(['stubai-glacier']), at('2026-12-07T00:00:00Z'));
+    expect(expiredWords(ended, { ...score, avalancheLevel: 'unknown' })).toBeNull();
+    expect(expiredWords(ended, { ...score, date: '2026-12-07' })).toBeNull();
+    expect(expiredWords(ended, { ...score, spotId: 'praded' })).toBeNull();
   });
 });

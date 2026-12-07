@@ -458,6 +458,54 @@ describe('renderPage', () => {
       for (const summary of liftScreen.match(/<details class="card day"><summary>.*?<\/summary>/g)!) expect(summary).not.toMatch(/<(ul|li|div|p|h\d)[ >]/);
     });
 
+    it('marks a level whose bulletin has ended, though the run is fresh: grey, "bulletin for …, expired" (#186)', () => {
+      const leveled = { avalancheLevel: 2 as const, reasons: ['avalanche danger 2', 'sunny <and> calm'] };
+      const lift = [{ date: '2026-11-30', picks: [score('praded', 82, 'lift', leveled), score('czarna', 61, 'lift', leveled)], nearMisses: [], best: 'praded' }];
+      const avalanche = {
+        praded: { '2026-11-30': { until: '2026-11-30T11:00:00Z', expired: true } },
+        czarna: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false } },
+      };
+      const page = renderPage(view({ modes: { ...view().modes, lift }, avalanche }), NOW);
+      const liftScreen = screen(page, 'lift');
+      // The lead's level: its triangle grey and said expired, its note marked; its score as computed (ADR 0012).
+      expect(liftScreen).toContain('aria-label="avalanche danger 2, bulletin for Mon 30 Nov, expired"><svg class="ava" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 22 20.5H2Z" fill="none" stroke="var(--muted)"');
+      expect(liftScreen).toContain('<span>avalanche danger 2 <span class="muted">(bulletin for Mon 30 Nov, expired)</span></span></li>');
+      expect(liftScreen).toContain('aria-label="score 82 of 100"');
+      // The other spot's bulletin is still valid: its note as scoring put it.
+      expect(liftScreen).toContain('<ul class="reasons"><li>avalanche danger 2</li>');
+      // On Best, the same under the hero.
+      expect(screen(page, 'best')).toContain('<span>avalanche danger 2 <span class="muted">(bulletin for Mon 30 Nov, expired)</span></span>');
+    });
+
+    it('marks a near miss the level put out, in its row, when the bulletin has ended (#190 review)', () => {
+      const miss = score('czarna', 0, 'dog', {
+        excluded: true,
+        scoreIfAllowed: 71,
+        failedRules: 1,
+        avalancheLevel: 4,
+        reasons: ['avalanche danger 4: too high for the dog', 'avalanche danger 4', 'new snow on a crust: poor bonding, avalanche warning sign'],
+      });
+      const dog = [{ date: '2026-11-30', picks: [score('praded', 64, 'dog')], nearMisses: [miss], best: 'praded' }];
+      const avalanche = { czarna: { '2026-11-30': { until: '2026-11-30T11:00:00Z', expired: true } } };
+      const dogScreen = screen(renderPage(view({ modes: { ...view().modes, dog }, avalanche }), NOW), 'dog');
+      const marked = '<span class="muted">(bulletin for Mon 30 Nov, expired)</span>';
+      expect(dogScreen).toContain(`<span class="muted outwhy">out: avalanche danger 4: too high for the dog ${marked}</span>`);
+      // Our own warning isn't the bulletin's: never marked.
+      expect(dogScreen).toContain('<li>new snow on a crust: poor bonding, avalanche warning sign</li>');
+    });
+
+    it('shows the bulletin’s problems in the opened day card, before the reasons (#186)', () => {
+      const problems = [{ type: 'persistent_weak_layers', aspects: ['N'], lower: 2400, upper: null }];
+      const avalanche = { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, problems } } };
+      const liftScreen = screen(renderPage(modeView({ avalanche } as Partial<LatestView>), NOW), 'lift');
+      const card = liftScreen.match(/<details class="card day"><summary>.*?<\/summary>(.*?)<\/details>/)![1]!;
+      expect(card.indexOf('<div class="problems">')).toBeGreaterThan(-1);
+      expect(card.indexOf('<div class="problems">')).toBeLessThan(card.indexOf('<ul class="reasons icons">'));
+      expect(card).toContain('aria-label="Weak layer, on north slopes, 2400 m and above"');
+      // Without problems, no row.
+      expect(screen(renderPage(modeView(), NOW), 'lift')).not.toContain('class="problems"');
+    });
+
     it('marks an out-of-date run as the menu bar does: a warning, no “Best”, the safety notes not current', () => {
       const old = renderPage(modeView({ outOfDate: true, ageHours: 9.2 }), NOW);
       const liftScreen = screen(old, 'lift');

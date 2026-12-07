@@ -132,6 +132,12 @@ p.why,.why summary .reasons{display:flex;flex-direction:column;gap:8px;margin:0}
 .facts{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px}
 .fact{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:34px;font-size:13px}
 .fact b{font-weight:700}
+.problems{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.problems .facts{margin-top:0}
+.problem{display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:12px}
+.problem .pics{display:inline-flex;align-items:center;gap:4px}
+.problem b{font-weight:700;font-size:13px}
+.problems .when{display:block;margin-top:6px;font-size:12px}
 .ava text{font:800 10px/1 -apple-system,system-ui,Roboto,"Segoe UI",sans-serif}
 .ava .on-light{fill:#1f2329}.ava .on-dark{fill:#fff}.ava .plain{fill:currentColor}
 .dots3.low .on{background:var(--low)}.dots3.medium .on{background:var(--medium)}.dots3.high .on{background:var(--high)}

@@ -2,6 +2,7 @@
 // row of icons with numbers, snow as bars and a score as a bar. Drawn here as inline SVG or plain elements,
 // so the page still runs no script and every phone shows the same. Plain TypeScript, no I/O.
 
+import { ASPECTS, type Aspect, type Bound, type Problem, type ProblemType, bulletinEnded, bulletinWords, expiredWords } from '../core/avalanche.ts';
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
 import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import type { LatestView } from '../core/serve.ts';
@@ -51,6 +52,13 @@ const PATHS = {
   pin: '<path d="M12 21s-6.5-6.4-6.5-11a6.5 6.5 0 0 1 13 0c0 4.6-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   dot: '<circle cx="12" cy="12" r="2.2"/>',
   avalanche: '<path d="M12 2.5 22 20.5H2Z"/><path d="M12 9v5M12 17v.3"/>',
+  // The bulletin's avalanche problems (#186): our own drawings, a slope with what's on it.
+  'p-new_snow': '<path d="M2 21 22 10"/><path d="M8 3v8M4.5 5l7 4M4.5 9l7-4" stroke="var(--snow)"/>',
+  'p-wind_slab': '<path d="M2 21 22 10"/><path d="M9.5 17.2l9-4.9 1 1.8-9 4.9Z" fill="currentColor"/><path d="M2 5h8a2 2 0 1 0-2-2M2 9h6"/>',
+  'p-persistent_weak_layers': '<path d="M3 6h18M3 18h18"/><path d="M3 12h18" stroke="var(--medium)" stroke-dasharray="2 2.5"/>',
+  'p-wet_snow': '<path d="M2 21 22 10"/><path d="M8 2.5c-2.5 3.5-3.5 5-3.5 6.5a3.5 3.5 0 0 0 7 0c0-1.5-1-3-3.5-6.5Z" stroke="var(--snow)"/>',
+  'p-gliding_snow': '<path d="M2 21 22 10"/><path d="M2 17.5l8-4.4M13 11.4l9-5" stroke-width="2.4"/><path d="M10 13.1l1.5 2.2" opacity=".7"/>',
+  'p-cornices': '<path d="M3 21V9h10c4 0 7 1.5 7 4h-7"/><path d="M13 13l2 8"/>',
 };
 export type Icon = keyof typeof PATHS;
 
@@ -148,12 +156,13 @@ const hm = (hours: number) => {
 /**
  * A day's facts as chips, in the agreed order (design round 4): the avalanche level first, then the sky,
  * the wind, the temperature, the snow on the score's side, the drive. A fact the day hasn't got is left out.
+ * `stale`: why the level isn't current ("not current", or an expired bulletin, #186): drawn grey, said so.
  */
-export function factChips(level: AvalancheLevel, f: DayFacts | undefined, snow: SnowFacts | undefined, driveHours: number | undefined, stale = false): Chip[] {
+export function factChips(level: AvalancheLevel, f: DayFacts | undefined, snow: SnowFacts | undefined, driveHours: number | undefined, stale: string | null = null): Chip[] {
   const n = typeof level === 'number' ? level : null;
   // The level is in the triangle; nothing under it (#175 review: not twice).
   const chips: Chip[] = [
-    { mark: avalancheMark(level, 24, stale), value: '', said: `${n === null ? 'avalanche level not available' : `avalanche danger ${n}`}${stale ? ', not current' : ''}` },
+    { mark: avalancheMark(level, 24, stale !== null), value: '', said: `${n === null ? 'avalanche level not available' : `avalanche danger ${n}`}${stale ? `, ${stale}` : ''}` },
   ];
   if (f) {
     if ((f.snowingCm ?? 0) >= FALLS.snowFromCm) chips.push({ mark: icon('snowing', 24), value: `${Math.round(f.snowingCm!)}`, said: `snowing, ${Math.round(f.snowingCm!)} cm in the day` });
@@ -190,11 +199,71 @@ export function factChips(level: AvalancheLevel, f: DayFacts | undefined, snow: 
  * a score without one reads `flat`, then any side), the user's drive. Empty facts (a run before #176): only
  * the avalanche chip, and the reasons carry the rest.
  */
-export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours'> & { outOfDate?: boolean }): Chip[] {
+export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 'avalanche'> & { outOfDate?: boolean }): Chip[] {
   const f = v.facts?.[s.spotId]?.[s.date];
   const snow = f ? (f.snow[s.side ?? 'flat'] ?? Object.values(f.snow)[0]) : undefined;
-  return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId], v.outOfDate ?? false);
+  return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId], levelStale(s, v));
 }
+
+/** A problem's name, short, under its icon. */
+const PROBLEM_NAMES: Record<ProblemType, string> = {
+  new_snow: 'New snow',
+  wind_slab: 'Wind slab',
+  persistent_weak_layers: 'Weak layer',
+  wet_snow: 'Wet snow',
+  gliding_snow: 'Gliding snow',
+  cornices: 'Cornices',
+};
+
+const ASPECT_WORDS: Record<Aspect, string> = { N: 'north', NE: 'north-east', E: 'east', SE: 'south-east', S: 'south', SW: 'south-west', W: 'west', NW: 'north-west' };
+
+/**
+ * The slopes a problem is on, as a compass (#186): eight wedges clockwise from north at the top, the
+ * problem's filled. None named: all wedges plain, and the words say so.
+ */
+export function aspectRose(aspects: readonly Aspect[], size = 22): string {
+  const at = (deg: number, r: number) => {
+    const t = ((deg - 90) * Math.PI) / 180;
+    return `${round(12 + Math.cos(t) * r)} ${round(12 + Math.sin(t) * r)}`;
+  };
+  const wedges = ASPECTS.map((a, i) => {
+    const on = aspects.includes(a);
+    return `<path d="M12 12L${at(i * 45 - 22.5, 10)}A10 10 0 0 1 ${at(i * 45 + 22.5, 10)}Z" fill="${on ? 'currentColor' : 'var(--track)'}" stroke="var(--card)" stroke-width="1"/>`;
+  });
+  return `<svg class="rose" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${wedges.join('')}<path d="M12 .5v3" stroke="currentColor" stroke-width="1.5"/></svg>`;
+}
+
+const boundWords = (b: Bound) => (b === 'treeline' ? 'treeline' : `${b} m`);
+/** A problem's heights, short: "2400 m+", "1600–2400 m", "below 1800 m", "treeline+"; empty at every height. */
+export function bandLabel(p: Pick<Problem, 'lower' | 'upper'>): string {
+  if (p.lower !== null && p.upper !== null) return p.lower === 'treeline' || p.upper === 'treeline' ? `${boundWords(p.lower)}–${boundWords(p.upper)}` : `${p.lower}–${p.upper} m`;
+  if (p.lower !== null) return `${boundWords(p.lower)}+`;
+  if (p.upper !== null) return `below ${boundWords(p.upper)}`;
+  return '';
+}
+
+/**
+ * The bulletin's avalanche problems for a score's spot and day (#186), for an opened card: an icon each with
+ * its slopes as a compass and its heights, then the bulletin's day, marked when it has ended. Empty when the
+ * view has none (no bulletin, none that reach the spot, or a run before it).
+ */
+export function problemRow(s: Score, v: Pick<LatestView, 'avalanche'>): string {
+  const problems = v.avalanche?.[s.spotId]?.[s.date]?.problems ?? [];
+  if (!problems.length) return '';
+  const items = problems.map((p) => {
+    const band = bandLabel(p);
+    const slopes = p.aspects.length ? `on ${p.aspects.map((a) => ASPECT_WORDS[a]).join(', ')} slopes` : 'slopes not given';
+    const said = `${PROBLEM_NAMES[p.type]}, ${slopes}${band ? `, ${band.replace('+', ' and above')}` : ', at every height'}`;
+    return `<span class="problem" role="img" aria-label="${esc(said)}"><span class="pics">${icon(`p-${p.type}`, 24)}${aspectRose(p.aspects)}</span><span class="pname">${PROBLEM_NAMES[p.type]}</span>${band ? `<b>${esc(band)}</b>` : ''}</span>`;
+  });
+  // Ended whatever the level: an unrated bulletin's problems end with it too (#190 review).
+  const when = bulletinWords(s.date, bulletinEnded(v.avalanche, s));
+  return `<div class="problems"><span class="facts">${items.join('')}</span><span class="muted when">${esc(when)}</span></div>`;
+}
+
+/** Why a score's avalanche level isn't current, or null: its bulletin has ended (#186), else the run is out of date. */
+const levelStale = (s: Score, v: Pick<LatestView, 'avalanche'> & { outOfDate?: boolean }): string | null =>
+  expiredWords(v.avalanche, s) ?? (v.outOfDate ? 'not current' : null);
 
 /**
  * Chips as a row: icons and numbers, the same closed and opened (#175 feedback: opened, the reasons below

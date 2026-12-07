@@ -1,6 +1,7 @@
 // What the Worker serves (#64): the latest shared run made personal for one user, as ready-made picks,
 // so the menu bar and the dashboard only show them. Plain TypeScript, no I/O.
 
+import { type ServedBulletins, servedBulletins } from './avalanche.ts';
 import type { Coverage } from './coverage.ts';
 import { type DayFactsTable, factsFor } from './day-facts.ts';
 import { type HomeBase, driveTable } from './drive.ts';
@@ -64,6 +65,11 @@ export interface LatestView {
    * from an out-of-date run, as `snow`. Absent from a Worker before it.
    */
   forecastDays?: Record<string, Record<string, { cm: number; lo: number | null; hi: number | null }>>;
+  /**
+   * The named spots' bulletins per day (#186): when each ends and whether it had when served, so a level is
+   * never shown as current past its bulletin (`expiredWords`). Empty from a run before #185; absent from a Worker before it.
+   */
+  avalanche?: ServedBulletins;
 }
 
 /** Plan ahead while it's young enough to plan with; null when there's none or it's too old. */
@@ -142,6 +148,7 @@ export function latestView(
     modes,
     facts,
     forecastDays,
+    avalanche: servedBulletins(run.avalanche, named, opts.now),
     ...(drive && { driveHours: Object.fromEntries(Object.keys(facts).flatMap((id) => (drive[id] === undefined ? [] : [[id, drive[id]]]))) }),
   };
 }
