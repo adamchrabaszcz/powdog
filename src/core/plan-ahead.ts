@@ -6,7 +6,7 @@ import { dayAfter, dayLabel, daysLabel, fitTitle, localDate } from './labels.ts'
 import type { EnsembleQuery, EnsembleSeries } from './open-meteo.ts';
 import { localTime } from './scoring/day.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './scoring/settings.ts';
-import { freshDensity } from './snowpack/settings.ts';
+import { snowCm } from './snow-cm.ts';
 import type { Spot } from './spots.ts';
 
 /**
@@ -79,8 +79,9 @@ export function snowByRunAndDay(e: EnsembleSeries, s: ScoringSettings = DEFAULT_
     if (!day.complete || day.first !== 0 || day.last !== 23 || runs === 0) continue;
     out[date] = Array.from({ length: runs }, (_, r) =>
       day.hours.reduce((cm, i) => {
+        // Our split, then the one conversion (#193).
         const t = temp[r]![i]!;
-        return t < s.split.snowBelowC ? cm + (precip[r]![i]! * 100) / freshDensity(t) : cm;
+        return t < s.split.snowBelowC ? cm + snowCm(precip[r]![i]!, t) : cm;
       }, 0),
     );
   }

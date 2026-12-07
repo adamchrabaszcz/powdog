@@ -1,7 +1,8 @@
 // The hour-by-hour pass: snow in, melt out, and the events the summary needs later
 // (when a crust formed, when it last rained on snow, when it last thawed, which values were missing).
 
-import { type SnowpackSettings, freshDensity } from './settings.ts';
+import { layerDensity } from '../snow-cm.ts';
+import type { SnowpackSettings } from './settings.ts';
 import { sunOnSlope, sunPosition, sunWarmingC } from './sun.ts';
 import type { Gaps, Layer, Slope, WeatherHour } from './types.ts';
 
@@ -42,7 +43,7 @@ function step(state: State, h: WeatherHour, i: number, s: SnowpackSettings, slop
   countGaps(state.gaps, h);
   const t = h.temperatureC;
   if (t === null) return; // skipped, never guessed
-  addSnow(state, h.snowWaterMm ?? 0, t, i, s);
+  addSnow(state, h.snowWaterMm ?? 0, t, i, s, h.snowCm);
   const rain = h.rainMm ?? 0;
   if (rain > 0 && rain >= s.rainOnSnowMinMm && totalSwe(state.layers) > 0) state.lastRainOnSnowHour = i;
   // The snow surface: the air plus what the sun adds on this slope. New snow's density stays the air's.
@@ -79,12 +80,13 @@ export function countGaps(gaps: Gaps, h: WeatherHour): void {
 }
 
 /**
- * A new layer from the hour's snow water. The water is what the model forecasts; the depth follows
- * from the fresh density (#46: reading Open-Meteo's cm as depth at our density lost half the water).
+ * A new layer from the hour's snow water. The water is what the model forecasts; the depth follows from
+ * the one conversion (`snow-cm.ts`, #193): the hour's cm when the caller blended the models' own (`cm`),
+ * else the water at this temperature. The layer's density is what that depth makes of the water.
  */
-export function addSnow(state: Pick<Walk, 'layers'>, waterMm: number, t: number, i: number, s: SnowpackSettings): void {
+export function addSnow(state: Pick<Walk, 'layers'>, waterMm: number, t: number, i: number, s: SnowpackSettings, cm?: number | null): void {
   if (waterMm <= 0) return;
-  state.layers.push({ swe: waterMm, density: freshDensity(t, s), hour: i, sunAgeHours: 0 });
+  state.layers.push({ swe: waterMm, density: layerDensity(waterMm, t, cm, s), hour: i, sunAgeHours: 0 });
 }
 
 /** Melts from the top down. */

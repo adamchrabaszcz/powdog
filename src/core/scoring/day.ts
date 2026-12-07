@@ -3,7 +3,7 @@
 // the snow the score counts. Local times are worked out once per series and reused for every day.
 
 import type { Model, SpotSeries, Variable } from '../open-meteo.ts';
-import { freshDensity } from '../snowpack/settings.ts';
+import { blendedSnowCm } from '../snow-cm.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { DaytimeWeather, DogWindow } from './types.ts';
 
@@ -131,10 +131,12 @@ export function daytimeWeather(series: SpotSeries, local: LocalHour[], date: str
  */
 export function daytimePrecip(series: SpotSeries, local: LocalHour[], date: string, s: ScoringSettings): { snowCm: number | null; rainMm: number | null } {
   const idx = daytimeHours(local, date, s);
-  const [water, rain, temp] = (['snowfall_water_equivalent', 'rain', 'temperature_2m'] as const).map((v) => blend(series, v, s));
-  const snow = idx.flatMap((i) => (typeof water![i] === 'number' && typeof temp![i] === 'number' ? [(water![i]! * 100) / freshDensity(temp![i]!)] : []));
+  const rain = blend(series, 'rain', s);
+  // The one conversion (#193): each model's cm at its own temperature, then blended.
+  const cm = blendedSnowCm(series, s);
+  const snow = idx.flatMap((i) => (typeof cm[i] === 'number' ? [cm[i]!] : []));
   const sum = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) * 10) / 10 : null);
-  return { snowCm: sum(snow), rainMm: sum(pick(rain!, idx)) };
+  return { snowCm: sum(snow), rainMm: sum(pick(rain, idx)) };
 }
 
 /**
