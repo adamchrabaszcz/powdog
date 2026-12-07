@@ -91,6 +91,17 @@ export const snowfallDays = (f: Pick<Snowfall, 'from' | 'until'>) => (f.from ===
 export const snowfallAmount = (f: Pick<Snowfall, 'lo' | 'hi' | 'cm'>) =>
   f.lo !== null && f.hi !== null && round(f.lo) !== round(f.hi) ? `${round(f.lo)}–${round(f.hi)} cm` : `about ${round(f.cm)} cm`;
 
+/**
+ * The short-range runs on a snowfall (#102): "34 of 60 runs bring 15+ cm (57%)", over the two days from its
+ * first; null without them (a run before #102, a failed read, too few runs). Shared by the heads-up and the
+ * menu bar, so both say the same.
+ */
+export function snowfallRuns(view: Pick<LatestView, 'shortRange'>, f: Pick<Snowfall, 'spotId' | 'from'>, s: ScoringSettings = DEFAULT_SCORING): string | null {
+  const two = view.shortRange?.twoDays[f.spotId]?.[f.from];
+  if (!two) return null;
+  return `${Math.round((two.chancePct * two.runs) / 100)} of ${two.runs} runs bring ${s.snowAlerts.minCm48h}+ cm (${two.chancePct}%)`;
+}
+
 const title = (prefix: string, range: string, f: Snowfall) => fitTitle(`${prefix} `, range, `: ${snowfallAmount(f)} ${snowfallDays(f)}`);
 /**
  * The best pick per day from the snowfall's last day on, avalanche note first. Shared by the heads-up and
@@ -154,6 +165,7 @@ export function snowAlerts(
     const message = [
       `${same ? 'More snow than first forecast. ' : ''}Heaviest at ${spot}: about ${round(f.cm)} cm in ${f.from === f.until ? 'a day' : '48 h'}` +
         `${f.lo !== null && f.hi !== null ? ` (models ${round(f.lo)}–${round(f.hi)} cm)` : ''}, ${dayLabel(f.from)}${f.from === f.until ? '' : `–${dayLabel(f.until)}`}.`,
+      ...[snowfallRuns(view, f, s)].flatMap((runs) => (runs ? [`${runs}.`] : [])),
       ...snowfallAfter(view, f, s),
     ].join('\n');
     out.push({

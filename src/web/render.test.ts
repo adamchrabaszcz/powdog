@@ -290,9 +290,13 @@ describe('renderPage', () => {
       const top = (card: string) => Number(card.match(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="[\d.]+" rx="4"/)![1]);
       const [j, k] = snowScreen.split('<details class="card range">').slice(1);
       expect(top(j!)).toBeGreaterThan(top(k!));
-      // The key, once: solid is the forecast, striped plan ahead.
-      expect(snowScreen.match(/<p class="key muted"/g)).toHaveLength(1);
+      // The legend, once, at the bottom (#102): each mark as the strips draw it, with a word or two.
+      expect(snowScreen.match(/<p class="legend muted"/g)).toHaveLength(1);
+      expect(snowScreen).toMatch(/<p class="legend muted"[^]*?<p class="note muted">/);
       expect(snowScreen).toMatch(/fill="url\(#plan\)"\/><\/svg>Plan ahead/);
+      expect(snowScreen).toMatch(/class="cap"\/>[^]*?<\/svg>Snowier runs/);
+      expect(snowScreen).toContain('</svg>Chance of 10+ cm</span>');
+      expect(snowScreen).not.toContain('class="key');
       // Under the cards only what they don't show (#174 review): where plan ahead comes from, and how old it is.
       expect(snowScreen).toContain('<p class="note muted">Plan ahead: ECMWF’s ensemble, read Mon 11:17.</p>');
       // Light and dark: the bars and the stripe use the theme's colours, never a fixed one.
@@ -322,6 +326,20 @@ describe('renderPage', () => {
       });
       const jeseniky = () => cards(perDay())[0]!;
       const strip = (card: string) => card.match(/<svg class="strip"[^]*?<\/svg>/)![0];
+
+      it('puts the short-range runs’ cap and chance on the forecast’s days, as plan ahead’s (#102)', () => {
+        const shortRange = { days: { praded: { '2026-12-01': { hi: 26, chancePct: 75, runs: 60 } } }, twoDays: {} };
+        const card = cards({ ...perDay(), shortRange })[0]!;
+        const s = strip(card);
+        // Tue 1: the cap up to 26 cm behind the 18 cm bar, and a dot three quarters full.
+        expect(s).toMatch(/<rect x="22" y="[\d.]+" width="16" height="[\d.]+" rx="3" class="cap"\/><rect x="22" [^>]*fill="var\(--snow\)"\/>/);
+        expect(s.match(/<circle cx="30" cy="54"/g)).toHaveLength(1);
+        expect(card).toContain('Tue 1: 18 cm, up to 26, 75% chance of 10+');
+        // Mon 30 has no runs: its bar alone, no dot.
+        expect(s).not.toMatch(/<circle cx="10" /);
+        // The note says where days 1–3's runs come from.
+        expect(screen(renderPage(view({ ...perDay(), shortRange }), NOW), 'snow')).toContain('Days 1–3: ICON’s ensembles, read every run. Plan ahead:');
+      });
 
       it('draws the forecast’s days as solid bars as tall as each day’s cm, the figure on top', () => {
         const s = strip(jeseniky());
@@ -390,8 +408,8 @@ describe('renderPage', () => {
         expect(names(screen(renderPage(view({ ...v, forecastDays: {} }), NOW), 'snow'))).toEqual(['Karkonosze', 'Jeseníky']);
       });
 
-      it('keeps the days in sight while the ranges scroll: the key and the axis stick under the tabs', () => {
-        expect(screen(renderPage(view(perDay()), NOW), 'snow')).toMatch(/<div class="snowhead"><p class="key muted"[^]*?<div class="strip axis"/);
+      it('keeps the days in sight while the ranges scroll: the axis sticks under the tabs', () => {
+        expect(screen(renderPage(view(perDay()), NOW), 'snow')).toContain('<div class="snowhead"><div class="strip axis"');
         expect(renderPage(view(), NOW)).toContain('.snowhead{position:sticky;top:0;');
       });
     });
