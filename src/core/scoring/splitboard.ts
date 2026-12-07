@@ -32,6 +32,6 @@ export function scoreSplitboard(d: SpotDay, s: ScoringSettings): Tally {
   if (p.flags.newSnowOnCrust) add(t, -c.newSnowOnCrustPenalty, 'new snow on a crust: poor bonding, avalanche warning sign');
 
   if (level === null) add(t, -c.noBulletinPenalty, `${missingLevelReason(d.avalancheLevel)}: less certain`);
-  else if (level >= c.avalanchePenaltyLevel) add(t, -c.avalanchePenalty, 'considerable danger: choose low-angle terrain');
+  else if (level >= c.avalanchePenaltyLevel) add(t, -c.avalanchePenalty, levelRule(level, 'choose low-angle terrain'));
   return t;
 }

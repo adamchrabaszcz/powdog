@@ -266,6 +266,9 @@ describe('avalanche information is never dropped', () => {
     expect(level(scoreDay(day('a', { avalancheLevel: 4 }), 'dog'))).toEqual(['avalanche danger 4: too high for the dog', 'avalanche danger 4']);
     expect(level(scoreDay(day('a', { avalancheLevel: 4 }), 'splitboard'))).toEqual(['avalanche danger 4: not a touring day', 'avalanche danger 4']);
     expect(isLevelReason({ failedRules: 1, notes: 1, reasons: ['new snow on a crust: poor bonding, avalanche warning sign', 'avalanche danger 2'] }, 0)).toBe(false);
+    // The penalties the level gives too, wherever they sit (#190 review).
+    expect(level(scoreDay(day('a', { snowpack: powder, avalancheLevel: 4 }), 'lift'))).toEqual(['avalanche danger 4', 'avalanche danger 4: stay on the pistes']);
+    expect(level(scoreDay(day('a', { snowpack: powder, avalancheLevel: 3 }), 'splitboard'))).toEqual(['avalanche danger 3', 'avalanche danger 3: choose low-angle terrain']);
   });
 });
 

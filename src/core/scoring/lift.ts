@@ -1,6 +1,6 @@
 // Lift-served powder (rule 5): fresh snow and its quality first, a base, lifts able to run.
 
-import { add, avalancheNote, baseReason, exclude, fraction, knownLevel, note, sunniness, type Tally, tally } from './parts.ts';
+import { add, avalancheNote, baseReason, exclude, fraction, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -23,7 +23,7 @@ export function scoreLift(d: SpotDay, s: ScoringSettings): Tally {
   if (gust !== null && gust > c.gustCloseKmh) add(t, -c.gustPenalty, `gusts ${Math.round(gust)} km/h: lifts may close`);
   const level = knownLevel(d.avalancheLevel);
   if (level !== null && level >= c.avalanchePenaltyFromLevel) {
-    add(t, -c.avalanchePenalty, 'high avalanche danger: stay on the pistes');
+    add(t, -c.avalanchePenalty, levelRule(level, 'stay on the pistes'));
   }
   return t;
 }

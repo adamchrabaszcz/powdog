@@ -2,9 +2,8 @@
 // row of icons with numbers, snow as bars and a score as a bar. Drawn here as inline SVG or plain elements,
 // so the page still runs no script and every phone shows the same. Plain TypeScript, no I/O.
 
-import { ASPECTS, type Aspect, type Bound, type Problem, type ProblemType, expiredWords } from '../core/avalanche.ts';
+import { ASPECTS, type Aspect, type Bound, type Problem, type ProblemType, bulletinEnded, bulletinWords, expiredWords } from '../core/avalanche.ts';
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
-import { dayLabel } from '../core/labels.ts';
 import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import type { LatestView } from '../core/serve.ts';
 import { esc } from './html.ts';
@@ -257,7 +256,8 @@ export function problemRow(s: Score, v: Pick<LatestView, 'avalanche'>): string {
     const said = `${PROBLEM_NAMES[p.type]}, ${slopes}${band ? `, ${band.replace('+', ' and above')}` : ', at every height'}`;
     return `<span class="problem" role="img" aria-label="${esc(said)}"><span class="pics">${icon(`p-${p.type}`, 24)}${aspectRose(p.aspects)}</span><span class="pname">${PROBLEM_NAMES[p.type]}</span>${band ? `<b>${esc(band)}</b>` : ''}</span>`;
   });
-  const when = expiredWords(v.avalanche, s) ?? `bulletin for ${dayLabel(s.date)}`;
+  // Ended whatever the level: an unrated bulletin's problems end with it too (#190 review).
+  const when = bulletinWords(s.date, bulletinEnded(v.avalanche, s));
   return `<div class="problems"><span class="facts">${items.join('')}</span><span class="muted when">${esc(when)}</span></div>`;
 }
 

@@ -204,10 +204,20 @@ export function servedBulletins(table: AvalancheTable | undefined, named: Set<st
  * valid one, and for a score without a level: its note already says to check the bulletin.
  */
 export function expiredWords(served: ServedBulletins | undefined, s: Pick<Score, 'spotId' | 'date' | 'avalancheLevel'>, now?: number): string | null {
-  const b = served?.[s.spotId]?.[s.date];
-  if (typeof s.avalancheLevel !== 'number' || !b || !(b.expired || (now !== undefined && Date.parse(b.until) <= now))) return null;
-  return `bulletin for ${dayLabel(s.date)}, expired`;
+  return typeof s.avalancheLevel === 'number' && bulletinEnded(served, s, now) ? bulletinWords(s.date, true) : null;
 }
+
+/**
+ * Whether the spot's bulletin for the day has ended (#186): the view's flag, or with `now`, its end checked
+ * again. Whatever the level: a bulletin's problems end with it, rated or not (#190 review).
+ */
+export function bulletinEnded(served: ServedBulletins | undefined, s: Pick<Score, 'spotId' | 'date'>, now?: number): boolean {
+  const b = served?.[s.spotId]?.[s.date];
+  return !!b && (b.expired || (now !== undefined && Date.parse(b.until) <= now));
+}
+
+/** "bulletin for Sun 6 Dec", and ", expired" once it has ended: the one wording for both. */
+export const bulletinWords = (date: string, ended: boolean) => `bulletin for ${dayLabel(date)}${ended ? ', expired' : ''}`;
 
 /** Every spot's readings for the dates, from all feeds' bulletins together. */
 export function avalancheTable(spots: Spot[], bulletins: Bulletin[], dates: string[], s: ScoringSettings = DEFAULT_SCORING): AvalancheTable {

@@ -56,12 +56,11 @@ export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SC
 export const isSafetyNote = (s: Pick<Score, 'failedRules' | 'notes'>, i: number) => i >= s.failedRules && i < s.failedRules + s.notes;
 
 /**
- * Whether reason `i` comes from the bulletin's level (#186): the safety note, or a failed rule the level broke
- * ("avalanche danger 4: too high for the dog"), so a near miss's row is marked when the bulletin has ended.
- * Not our own warnings (a loaded crust): they're current whatever the bulletin.
+ * Whether reason `i` comes from the bulletin's level (#186): the safety note, a rule the level broke
+ * ("avalanche danger 4: too high for the dog") or a penalty it gave ("avalanche danger 4: stay on the pistes"),
+ * so each is marked when the bulletin has ended. Not our own warnings (a loaded crust): they're current whatever the bulletin.
  */
-export const isLevelReason = (s: Pick<Score, 'failedRules' | 'notes' | 'reasons'>, i: number) =>
-  isSafetyNote(s, i) || (i < s.failedRules && isLevelRule(s.reasons[i]!));
+export const isLevelReason = (s: Pick<Score, 'failedRules' | 'notes' | 'reasons'>, i: number) => isSafetyNote(s, i) || isLevelRule(s.reasons[i]!);
 
 /** The ranking order: excluded spots last, then highest score first. The personal step re-ranks with it too. */
 export const byRank = (a: Score, b: Score) => Number(a.excluded) - Number(b.excluded) || b.score - a.score;

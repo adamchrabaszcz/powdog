@@ -162,6 +162,10 @@ describe('the bulletin’s avalanche problems (#186)', () => {
     expect(problemRow(s, at([slab], true))).toContain('<span class="muted when">bulletin for Sun 6 Dec, expired</span>');
   });
 
+  it('marks it ended whatever the level: an unrated bulletin’s problems end with it too (#190 review)', () => {
+    expect(problemRow({ ...s, avalancheLevel: 'unknown' }, at([slab], true))).toContain('<span class="muted when">bulletin for Sun 6 Dec, expired</span>');
+  });
+
   it('draws nothing without problems: none that reach the spot, no bulletin, or a run before it', () => {
     expect(problemRow(s, at([]))).toBe('');
     expect(problemRow(s, { avalanche: {} })).toBe('');
