@@ -291,8 +291,8 @@ describe('renderPage', () => {
       const [j, k] = snowScreen.split('<details class="card range">').slice(1);
       expect(top(j!)).toBeGreaterThan(top(k!));
       // The legend, once, at the bottom (#102): each mark as the strips draw it, with a word or two.
-      expect(snowScreen.match(/<p class="legend muted"/g)).toHaveLength(1);
-      expect(snowScreen).toMatch(/<p class="legend muted"[^]*?<p class="note muted">/);
+      expect(snowScreen.match(/<p class="snowkey muted"/g)).toHaveLength(1);
+      expect(snowScreen).toMatch(/<p class="snowkey muted"[^]*?<p class="note muted">/);
       expect(snowScreen).toMatch(/fill="url\(#plan\)"\/><\/svg>Plan ahead/);
       expect(snowScreen).toMatch(/class="cap"\/>[^]*?<\/svg>Snowier runs/);
       expect(snowScreen).toContain('</svg>Chance of 10+ cm</span>');

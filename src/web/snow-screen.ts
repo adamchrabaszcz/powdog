@@ -198,7 +198,7 @@ function windowStrip(r: RangeSnow, today: string, read: Read): string {
  * What the strips' marks mean, at the bottom of the screen (#102): each mark drawn as the strips draw it,
  * with a word or two. The cards' words for screen readers say it all already, so this is for the eye only.
  */
-export const SNOW_LEGEND = `<p class="legend muted" aria-hidden="true">${[
+export const SNOW_LEGEND = `<p class="snowkey muted" aria-hidden="true">${[
   [`<rect y="2" width="12" height="14" rx="3" fill="${barFill(false)}"/>`, 'Forecast'],
   [`<rect y="2" width="12" height="14" rx="3" fill="${barFill(true)}"/>`, 'Plan ahead'],
   [`<rect y="0" width="12" height="16" rx="3" class="cap"/><rect y="8" width="12" height="8" rx="3" fill="${barFill(false)}"/>`, 'Snowier runs'],

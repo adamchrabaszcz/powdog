@@ -48,8 +48,8 @@ h1{margin:0;font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.01em
 .trange{display:block;margin-top:6px}
 .trange .rname{font-size:13px;font-weight:600}
 .at{display:inline-flex;align-items:center;gap:3px;font-weight:400}
-.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:4px 0 0;font-size:12px}
-.legend span{display:inline-flex;align-items:center;gap:6px}
+.snowkey{display:flex;flex-wrap:wrap;gap:8px 16px;margin:4px 0 0;font-size:12px}
+.snowkey span{display:inline-flex;align-items:center;gap:6px}
 .grouphead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0 0;font-size:13px}
 .go,.chev{color:var(--muted);font-size:22px;line-height:1}
 .range{padding:16px 18px}
