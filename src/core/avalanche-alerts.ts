@@ -39,8 +39,8 @@ const higher = (a: Reading | undefined, b: Reading) => (!a || b.level > a.level 
  * New avalanche alerts from one user's view of a run, for today and tomorrow. A spot is watched when it's
  * one of the user's picks in some mode, or a near miss the level put out (the dog's spot at level 3), so a
  * rising danger never hides the spot it's about. Its level counts only from a bulletin still valid; a spot
- * is told once per rise to the bar or above, again only when it rises further, and forgotten once a valid
- * bulletin puts it below the bar (an ended or unrated one changes nothing, so the evening's expiry doesn't
+ * is told once per rise to the bar or above, again only when it rises above the level remembered, which a
+ * valid lower reading lowers; it's forgotten once a valid bulletin puts it below the bar (an ended or unrated one changes nothing, so the evening's expiry doesn't
  * repeat the alert). Nothing from an out-of-date run.
  */
 export function avalancheAlerts(view: LatestView, sent: Readonly<Record<string, number>>, now: number, s: ScoringSettings = DEFAULT_SCORING): AvalancheNews {
@@ -69,8 +69,12 @@ export function avalancheAlerts(view: LatestView, sent: Readonly<Record<string, 
     }
   }
 
-  // Below the bar on a valid bulletin: the next rise is news again.
-  for (const [spotId, r] of Object.entries(all)) if (r.level < s.alerts.avalancheFrom) delete remember[spotId];
+  // Below the bar on a valid bulletin: the next rise is news again. Lower but still at it: remembered lower,
+  // so rising back (4, then 3, then 4) is told, "up from 3" (#191 review).
+  for (const [spotId, r] of Object.entries(all)) {
+    if (r.level < s.alerts.avalancheFrom) delete remember[spotId];
+    else if (remember[spotId] !== undefined && r.level < remember[spotId]) remember[spotId] = r.level;
+  }
 
   const out: AvalancheAlert[] = [];
   for (const [spotId, { level, score }] of Object.entries(watched)) {

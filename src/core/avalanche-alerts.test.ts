@@ -90,6 +90,17 @@ describe('avalancheAlerts', () => {
     expect(up!.message.split('\n')[0]).toBe('Avalanche danger 4 (high) at Szrenica, Mon 7 Dec, up from 3.');
   });
 
+  it('tells a rise back to a level already told: 4, then 3 for days, then 4 again (#191 review)', () => {
+    const at = (level: number) => view({ lift: [day(TODAY, [score('szrenica', level, 'lift')])] });
+    const down = avalancheAlerts(at(3), { szrenica: 4 }, NOW);
+    expect(down).toEqual({ alerts: [], remember: { szrenica: 3 } });
+    const [again] = avalancheAlerts(at(4), down.remember, NOW).alerts;
+    expect(again!.message.split('\n')[0]).toBe('Avalanche danger 4 (high) at Szrenica, Mon 7 Dec, up from 3.');
+    // An ended bulletin gives no reading: the level remembered stays, so the evening's expiry tells nothing.
+    const ended = view({ lift: [day(TODAY, [score('szrenica', 3, 'lift')])] }, { avalanche: { szrenica: { [TODAY]: { ...bulletin(), expired: true } } } });
+    expect(avalancheAlerts(ended, { szrenica: 4 }, NOW).remember).toEqual({ szrenica: 4 });
+  });
+
   it('forgets a spot once a valid bulletin puts it below the bar; an ended or unrated one changes nothing', () => {
     const at = (level: Score['avalancheLevel'], over: Partial<LatestView> = {}) => view({ lift: [day(TODAY, [score('szrenica', level, 'lift')])] }, over);
     expect(avalancheAlerts(at(2), { szrenica: 3 }, NOW).remember).toEqual({});

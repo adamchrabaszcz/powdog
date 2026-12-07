@@ -92,8 +92,6 @@ export const snowfallAmount = (f: Pick<Snowfall, 'lo' | 'hi' | 'cm'>) =>
   f.lo !== null && f.hi !== null && round(f.lo) !== round(f.hi) ? `${round(f.lo)}–${round(f.hi)} cm` : `about ${round(f.cm)} cm`;
 
 const title = (prefix: string, range: string, f: Snowfall) => fitTitle(`${prefix} `, range, `: ${snowfallAmount(f)} ${snowfallDays(f)}`);
-/** The local date after `date` (YYYY-MM-DD). */
-
 /**
  * The best pick per day from the snowfall's last day on, avalanche note first. Shared by the heads-up and
  * the menu bar's snowfall line (#97), so both say the same. Piste only on a day without a powder pick

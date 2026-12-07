@@ -87,8 +87,6 @@ export function snowByRunAndDay(e: EnsembleSeries, s: ScoringSettings = DEFAULT_
   return out;
 }
 
-/** The local date after `date` (YYYY-MM-DD). */
-
 const percentile = (sorted: number[], q: number) => sorted[Math.round(q * (sorted.length - 1))]!;
 const round = (cm: number) => Math.round(cm);
 
