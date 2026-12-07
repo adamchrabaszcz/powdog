@@ -130,6 +130,11 @@ export const sunniness = (cloudPct: number | null) => (cloudPct === null ? 0.5 :
 /** The level when there is one; null for "no bulletin" and for "not available" alike. */
 export const knownLevel = (a: AvalancheLevel): number | null => (typeof a === 'number' ? a : null);
 
+/** A hard rule the bulletin's level failed: "avalanche danger 4: …", the one wording `isLevelRule` knows (#186). */
+export const levelRule = (level: number, why: string) => `avalanche danger ${level}: ${why}`;
+/** Whether a reason is a `levelRule`, so a surface can mark it when its bulletin has ended. */
+export const isLevelRule = (reason: string) => /^avalanche danger [1-5]: /.test(reason);
+
 /** The avalanche line every mode shows, whatever the score. */
 export function avalancheNote(a: AvalancheLevel): string {
   if (a === null) return 'no avalanche bulletin here: judge the snowpack yourself';

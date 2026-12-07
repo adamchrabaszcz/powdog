@@ -4,20 +4,20 @@
 import { expiredWords } from '../core/avalanche.ts';
 import { MODE_TITLE, dayLabel, timeLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
-import { type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
+import { type Mode, type Score, isLevelReason } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { ZONE, esc } from './html.ts';
 import { type Icon, chipRow, chipsFor, confidenceDots, gauge, icon, problemRow, reasonIconOf } from './visuals.ts';
 
 /**
- * A safety note's mark (`isSafetyNote`, ADR 0012): its bulletin has ended (#186), else the run is out of date;
+ * The mark of a reason from the bulletin's level (`isLevelReason`, ADR 0012): its bulletin has ended (#186), else the run is out of date;
  * null when it's current.
  */
 const noteMark = (s: Score, v: LatestView, stale: string | null) => expiredWords(v.avalanche, s) ?? (stale && `not current, ${stale}`);
 
-/** A reason, its safety note marked with why it isn't current (`noteMark`). */
+/** A reason; one from the bulletin's level (the safety note, or a rule it failed) marked with why it isn't current (`noteMark`). */
 const reasonText = (s: Score, i: number, mark: string | null) =>
-  mark && isSafetyNote(s, i) ? `${esc(s.reasons[i]!)} <span class="muted">(${esc(mark)})</span>` : esc(s.reasons[i]!);
+  mark && isLevelReason(s, i) ? `${esc(s.reasons[i]!)} <span class="muted">(${esc(mark)})</span>` : esc(s.reasons[i]!);
 
 /**
  * A score's reasons as scoring put them, the avalanche line first, marked as the menu bar marks them on an

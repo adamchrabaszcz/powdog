@@ -477,6 +477,23 @@ describe('renderPage', () => {
       expect(screen(page, 'best')).toContain('<span>avalanche danger 2 <span class="muted">(bulletin for Mon 30 Nov, expired)</span></span>');
     });
 
+    it('marks a near miss the level put out, in its row, when the bulletin has ended (#190 review)', () => {
+      const miss = score('czarna', 0, 'dog', {
+        excluded: true,
+        scoreIfAllowed: 71,
+        failedRules: 1,
+        avalancheLevel: 4,
+        reasons: ['avalanche danger 4: too high for the dog', 'avalanche danger 4', 'new snow on a crust: poor bonding, avalanche warning sign'],
+      });
+      const dog = [{ date: '2026-11-30', picks: [score('praded', 64, 'dog')], nearMisses: [miss], best: 'praded' }];
+      const avalanche = { czarna: { '2026-11-30': { until: '2026-11-30T11:00:00Z', expired: true } } };
+      const dogScreen = screen(renderPage(view({ modes: { ...view().modes, dog }, avalanche }), NOW), 'dog');
+      const marked = '<span class="muted">(bulletin for Mon 30 Nov, expired)</span>';
+      expect(dogScreen).toContain(`<span class="muted outwhy">out: avalanche danger 4: too high for the dog ${marked}</span>`);
+      // Our own warning isn't the bulletin's: never marked.
+      expect(dogScreen).toContain('<li>new snow on a crust: poor bonding, avalanche warning sign</li>');
+    });
+
     it('shows the bulletin’s problems in the opened day card, before the reasons (#186)', () => {
       const problems = [{ type: 'persistent_weak_layers', aspects: ['N'], lower: 2400, upper: null }];
       const avalanche = { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, problems } } };

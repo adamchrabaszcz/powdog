@@ -3,7 +3,7 @@
 
 import { scoreDog } from './dog.ts';
 import { scoreLift } from './lift.ts';
-import { type Tally, confidenceOf, depthConfidence, result, sunConfidence, worse } from './parts.ts';
+import { type Tally, confidenceOf, depthConfidence, isLevelRule, result, sunConfidence, worse } from './parts.ts';
 import { scorePiste } from './piste.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './settings.ts';
 import { scoreSplitboard } from './splitboard.ts';
@@ -54,6 +54,14 @@ export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SC
  * every surface that shows reasons (#165 review).
  */
 export const isSafetyNote = (s: Pick<Score, 'failedRules' | 'notes'>, i: number) => i >= s.failedRules && i < s.failedRules + s.notes;
+
+/**
+ * Whether reason `i` comes from the bulletin's level (#186): the safety note, or a failed rule the level broke
+ * ("avalanche danger 4: too high for the dog"), so a near miss's row is marked when the bulletin has ended.
+ * Not our own warnings (a loaded crust): they're current whatever the bulletin.
+ */
+export const isLevelReason = (s: Pick<Score, 'failedRules' | 'notes' | 'reasons'>, i: number) =>
+  isSafetyNote(s, i) || (i < s.failedRules && isLevelRule(s.reasons[i]!));
 
 /** The ranking order: excluded spots last, then highest score first. The personal step re-ranks with it too. */
 export const byRank = (a: Score, b: Score) => Number(a.excluded) - Number(b.excluded) || b.score - a.score;
