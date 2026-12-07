@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { avalancheTable, bulletinUrl, feedsOf, parseBulletins, readingFor } from './avalanche.ts';
 import at07 from './fixtures/eaws-at-07-2026-12-06.json' with { type: 'json' };
 import cz from './fixtures/eaws-cz-2026-12-06.json' with { type: 'json' };
+import pl from './fixtures/eaws-pl-2026-12-06.json' with { type: 'json' };
 import sk from './fixtures/eaws-sk-2026-12-06.json' with { type: 'json' };
 import type { Spot } from './spots.ts';
 
@@ -78,6 +79,13 @@ describe('readingFor: a spot’s level on a day', () => {
     expect(readingFor(spot('x', 'R', 'R', 1000, 2000), mixed({ mainValue: 'no_rating' }), DAY)?.level).toBe(1);
     // No snow up there isn't a gap: the level below stands.
     expect(readingFor(spot('x', 'R', 'R', 1800, 2900), mixed({ mainValue: 'no_snow' }), DAY)?.level).toBe(1);
+  });
+
+  it('reads the Polish Karkonosze from the PL file, not Babia Góra or Bieszczady beside it (#30)', () => {
+    // On 6 Dec 2026: Karkonosze not rated (unknown), Babia Góra low, Bieszczady no snow.
+    const szrenica = spot('szrenica', 'PL', 'PL-01', 690, 1362);
+    expect(readingFor(szrenica, parseBulletins(pl), DAY)).toEqual({ level: 'unknown', from: '2026-12-05T17:15:08+01:00', until: '2026-12-06T17:15:08+01:00' });
+    expect(readingFor(spot('x', 'PL', 'PL-02', 700, 1700), parseBulletins(pl), DAY)?.level).toBe(1);
   });
 
   it('counts a band at the treeline for every spot, its height being unknown here', () => {
