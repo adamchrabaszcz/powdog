@@ -60,6 +60,18 @@ describe('snowAlerts', () => {
     ]);
   });
 
+  it('says how many short-range runs bring the snowfall, right after the amount (#102)', () => {
+    const shortRange = { days: {}, twoDays: { czarna: { '2026-12-03': { chancePct: 57, runs: 60 } } } };
+    const [a] = snowAlerts(snow(11, 13), rangeOf, view({ shortRange }), {}, NOW).alerts;
+    expect(a!.message.split('\n').slice(0, 2)).toEqual([
+      'Heaviest at Czarna Góra: about 24 cm in 48 h (models 14–34 cm), Thu 3 Dec–Fri 4 Dec.',
+      '34 of 60 runs bring 15+ cm (57%).',
+    ]);
+    // Without the runs, or for another day, nothing is added.
+    const other = { days: {}, twoDays: { czarna: { '2026-12-04': { chancePct: 57, runs: 60 } } } };
+    expect(snowAlerts(snow(11, 13), rangeOf, view({ shortRange: other }), {}, NOW).alerts[0]!.message).not.toContain('runs bring');
+  });
+
   it('names a Piste pick after it only on a day without a powder pick that would alert (#106)', () => {
     const piste = [day('2026-12-05', [pick('praded', 95, 'piste', '2026-12-05')])];
     const after = (dogScore: number, s = DEFAULT_SCORING) => {

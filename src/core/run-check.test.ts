@@ -113,6 +113,14 @@ describe('checkRun', () => {
     expect(problem((x) => (x.avalanche = { a: { '2026-12-06': { level: 2 } } }))).toBe('a broken avalanche table');
   });
 
+  it('takes a run with or without the short-range summary (#102), but not a broken one', () => {
+    const good = { days: { a: { '2026-12-07': { hi: 13, chancePct: 50, runs: 60 } } }, twoDays: { a: { '2026-12-07': { chancePct: 40, runs: 60 } } } };
+    expect(problem((x) => (x.shortRange = good))).toBeNull();
+    expect(problem((x) => (x.shortRange = { days: {}, twoDays: {} }))).toBeNull();
+    expect(problem((x) => (x.shortRange = { ...good, days: { a: { '2026-12-07': { hi: 13, chancePct: 150, runs: 60 } } } }))).toBe('a broken short-range summary');
+    expect(problem((x) => (x.shortRange = { days: good.days }))).toBe('a broken short-range summary');
+  });
+
   it('takes the bulletin’s problems (#186), but not a kind or aspect it doesn’t know', () => {
     const r = { level: 2, from: '2026-12-05T23:00:00+00:00', until: '2026-12-06T23:00:00+00:00' };
     const p = { type: 'wind_slab', aspects: ['N', 'NE'], lower: 2000, upper: 'treeline' };

@@ -8,6 +8,7 @@ import { personalise } from '../personal.ts';
 import type { EnsembleSeries, SpotSeries } from '../open-meteo.ts';
 import { snowWindows } from '../plan-ahead.ts';
 import { DEFAULT_SCORING, MODES, type Ranking, type ScoringSettings, localise, rank } from '../scoring/index.ts';
+import type { ShortRangeRuns } from '../short-range.ts';
 import type { Spot } from '../spots.ts';
 import { forecastDates, snowWaterFallbacks, spotDays } from './days.ts';
 import type { PicksReport } from './report.ts';
@@ -54,6 +55,8 @@ export function picks(
     ensembles?: EnsembleSeries[] | null;
     /** The avalanche levels read from the bulletins (#185); absent: none read, every region 'unknown'. */
     avalanche?: AvalancheTable;
+    /** The short-range ensembles' runs per spot (#102), for confidence; absent: none read, the models' spread alone. */
+    shortRange?: ShortRangeRuns;
   },
   s: ScoringSettings = DEFAULT_SCORING,
 ): PicksReport {
@@ -62,7 +65,8 @@ export function picks(
   const first = series[0];
   const dates = first ? forecastDates(localise(first.times, s), opts.now, opts.days, s) : [];
   const levels = (id: string) => (opts.avalanche?.[id] ? Object.fromEntries(Object.entries(opts.avalanche[id]).map(([d, r]) => [d, r.level])) : undefined);
-  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id)));
+  const runs = (id: string) => (opts.shortRange?.[id] ? { runs: opts.shortRange[id], now: Date.parse(opts.now) } : undefined);
+  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id)));
 
   const shared = Object.fromEntries(
     MODES.map((mode) => [mode, Object.fromEntries(dates.map((date) => [date, rank(days.filter((d) => d.date === date), mode, s)]))]),

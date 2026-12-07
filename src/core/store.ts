@@ -6,6 +6,7 @@ import type { Coverage } from './coverage.ts';
 import type { DayFactsTable } from './day-facts.ts';
 import type { PlanAhead } from './plan-ahead.ts';
 import type { Ranking } from './scoring/index.ts';
+import type { ShortRange } from './short-range.ts';
 import type { SnowSummary } from './snowfall.ts';
 
 /** One lean forecast row for a spot (ADR 0005), gzip-compressed JSON in base64, built by the collector. */
@@ -32,6 +33,8 @@ export interface SharedRun {
   facts?: DayFactsTable;
   /** The avalanche levels read from the bulletins, with their validity (#185). Optional: runs from before it have none. */
   avalanche?: AvalancheTable;
+  /** Days 1–3 from the short-range ensembles (#102): chances and the snowier runs' cm. Optional: runs before it, or a failed read, have none. */
+  shortRange?: ShortRange;
 }
 
 /** What the Worker serves: the latest run without its history rows, which only go to D1. */

@@ -84,11 +84,18 @@ const FIGURE_FROM_CM = 5;
 /** The spots a range's per-day bars come from: the forecast's snowfall spot, plan ahead's window spot, each standing in for the other. */
 const daySpots = (r: RangeSnow) => ({ forecast: r.fall?.spotId ?? r.window?.spotId, plan: r.window?.spotId ?? r.fall?.spotId });
 
-/** A day as the strip draws it (#178): the forecast's cm, or plan ahead's likely cm, snowier runs' cm and chance. */
-type Day = { kind: 'forecast'; cm: number } | { kind: 'plan'; cm: number; hi: number; chancePct: number } | { kind: 'read' } | { kind: 'unread' };
+/**
+ * A day as the strip draws it (#178): the forecast's cm, with the short-range runs' snowier cm and chance
+ * when they were read (#102); or plan ahead's likely cm, snowier runs' cm and chance.
+ */
+type Day =
+  | { kind: 'forecast'; cm: number; runs?: { hi: number; chancePct: number } }
+  | { kind: 'plan'; cm: number; hi: number; chancePct: number }
+  | { kind: 'read' }
+  | { kind: 'unread' };
 
 /** The strip's days, today first, from the view's per-day snow; a run before #178 has none, and `strip` falls back to its windows. */
-export function stripDays(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'planAhead'>, today: string, read: Read): Day[] | null {
+export function stripDays(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'planAhead' | 'shortRange'>, today: string, read: Read): Day[] | null {
   const spots = daySpots(r);
   const fc = spots.forecast ? v.forecastDays?.[spots.forecast] : undefined;
   const pa = spots.plan ? v.planAhead?.days?.[spots.plan] : undefined;
@@ -103,7 +110,9 @@ export function stripDays(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'pl
   return Array.from({ length: STRIP_DAYS }, (_, i): Day => {
     const date = addDays(today, i);
     const f = fc?.[date];
-    if (f) return { kind: 'forecast', cm: f.cm };
+    // The same spot's short-range runs (#102): their cap and chance on the forecast's bar.
+    const sr = spots.forecast ? v.shortRange?.days[spots.forecast]?.[date] : undefined;
+    if (f) return { kind: 'forecast', cm: f.cm, ...(sr && { runs: { hi: sr.hi, chancePct: sr.chancePct } }) };
     const p = pa?.[date];
     if (p) return { kind: 'plan', cm: p.cm, hi: p.hi, chancePct: p.chancePct };
     if (planFrom !== undefined && date >= planFrom) return { kind: 'unread' };
@@ -132,7 +141,7 @@ function chanceDot(cx: number, cy: number, pct: number): string {
  * line; a day nothing was read for, hollow, never "no snow" (#164 review). Hidden from screen readers,
  * which get `rangeWords`. An SVG, which a `<summary>` may hold.
  */
-export function strip(r: RangeSnow, today: string, read: Read, v: Pick<LatestView, 'forecastDays' | 'planAhead'> = {}): string {
+export function strip(r: RangeSnow, today: string, read: Read, v: Pick<LatestView, 'forecastDays' | 'planAhead' | 'shortRange'> = {}): string {
   const w = STRIP_DAYS * DAY_W;
   const days = stripDays(r, v, today, read);
   if (!days) return windowStrip(r, today, read);
@@ -144,8 +153,13 @@ export function strip(r: RangeSnow, today: string, read: Read, v: Pick<LatestVie
     if (d.kind === 'unread') return `<rect x="${x + 0.5}" y="${BAR_H - 3.5}" width="${DAY_W - 5}" height="3" rx="1.5" fill="none" stroke="var(--line)"/>`;
     if (d.kind === 'read') return line(x);
     const figure = d.cm >= FIGURE_FROM_CM ? `<text x="${mid}" y="${y(d.cm) - 4}" text-anchor="middle" class="fig">${d.cm}</text>` : '';
-    if (d.kind === 'forecast') return d.cm >= 1 ? `<rect x="${x}" y="${y(d.cm)}" width="${DAY_W - 4}" height="${BAR_H - y(d.cm)}" rx="3" fill="${barFill(false)}"/>${figure}` : line(x);
-    const cap = d.hi >= 1 ? `<rect x="${x}" y="${y(d.hi)}" width="${DAY_W - 4}" height="${BAR_H - y(d.hi)}" rx="3" class="cap"/>` : '';
+    const capOf = (hi: number) => (hi >= 1 ? `<rect x="${x}" y="${y(hi)}" width="${DAY_W - 4}" height="${BAR_H - y(hi)}" rx="3" class="cap"/>` : '');
+    if (d.kind === 'forecast') {
+      const bar = d.cm >= 1 ? `<rect x="${x}" y="${y(d.cm)}" width="${DAY_W - 4}" height="${BAR_H - y(d.cm)}" rx="3" fill="${barFill(false)}"/>` : d.runs && d.runs.hi >= 1 ? '' : line(x);
+      // The runs' cap behind the forecast's bar and their chance under it (#102), as plan ahead's days.
+      return d.runs ? `${capOf(d.runs.hi)}${bar}${figure}${chanceDot(mid, BAR_H + 10, d.runs.chancePct)}` : `${bar}${figure}`;
+    }
+    const cap = capOf(d.hi);
     const bar = d.cm >= 1 ? `<rect x="${x}" y="${y(d.cm)}" width="${DAY_W - 4}" height="${BAR_H - y(d.cm)}" rx="3" fill="${barFill(true)}"/>` : d.hi >= 1 ? '' : line(x);
     return `${cap}${bar}${figure}${chanceDot(mid, BAR_H + 10, d.chancePct)}`;
   });
@@ -180,8 +194,18 @@ function windowStrip(r: RangeSnow, today: string, read: Read): string {
   return `<svg class="strip" viewBox="0 -${ROOM} ${w} ${BAR_H + ROOM}" aria-hidden="true">${base.join('')}${bars.join('')}</svg>`;
 }
 
-/** The key, once above the strips: solid is the forecast, striped plan ahead. */
-export const SNOW_KEY = `<p class="key muted" aria-hidden="true"><span><svg width="18" height="12"><rect width="18" height="12" rx="3" fill="${barFill(false)}"/></svg>Forecast</span><span><svg width="18" height="12"><rect width="18" height="12" rx="3" fill="${barFill(true)}"/></svg>Plan ahead</span></p>`;
+/**
+ * What the strips' marks mean, at the bottom of the screen (#102): each mark drawn as the strips draw it,
+ * with a word or two. The cards' words for screen readers say it all already, so this is for the eye only.
+ */
+export const SNOW_LEGEND = `<p class="snowkey muted" aria-hidden="true">${[
+  [`<rect y="2" width="12" height="14" rx="3" fill="${barFill(false)}"/>`, 'Forecast'],
+  [`<rect y="2" width="12" height="14" rx="3" fill="${barFill(true)}"/>`, 'Plan ahead'],
+  [`<rect y="0" width="12" height="16" rx="3" class="cap"/><rect y="8" width="12" height="8" rx="3" fill="${barFill(false)}"/>`, 'Snowier runs'],
+  [chanceDot(6, 9, 50), `Chance of ${DEFAULT_SCORING.planAhead.dayMinCm}+ cm`],
+]
+  .map(([mark, words]) => `<span><svg width="12" height="16" viewBox="0 0 12 16">${mark}</svg>${words}</span>`)
+  .join('')}</p>`;
 
 /** The day axis the strips share: each day's initial and date. */
 export function dayAxis(today: string): string {
@@ -196,12 +220,13 @@ export function dayAxis(today: string): string {
  * What the strip shows, as words for screen readers: per day with per-day snow (#178), the days with snow
  * or a chance of it; otherwise the snowfall and the window.
  */
-export function rangeWords(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'planAhead'> = {}, today = '', read?: Read): string {
+export function rangeWords(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'planAhead' | 'shortRange'> = {}, today = '', read?: Read): string {
   const perDay = today && read ? stripDays(r, v, today, read) : null;
   if (perDay) {
     const said = perDay.flatMap((d, i) => {
       const when = dayLabel(addDays(today, i)).replace(/ \w+$/, '');
-      if (d.kind === 'forecast' && d.cm >= 1) return [`${when}: ${d.cm} cm`];
+      const runs = d.kind === 'forecast' && d.runs && (d.cm >= 1 || d.runs.chancePct >= 25) ? `, up to ${d.runs.hi}, ${d.runs.chancePct}% chance of ${DEFAULT_SCORING.planAhead.dayMinCm}+` : '';
+      if (d.kind === 'forecast' && (d.cm >= 1 || runs)) return [`${when}: ${d.cm} cm${runs}`];
       if (d.kind === 'plan' && (d.cm >= 1 || d.chancePct >= 25)) return [`${when}: likely ${d.cm} cm, up to ${d.hi}, ${d.chancePct}% chance of ${DEFAULT_SCORING.planAhead.dayMinCm}+`];
       return [];
     });
@@ -250,13 +275,15 @@ export function snowScreen(v: LatestView, today: string): string {
   const warn = v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old, so the forecast’s snowfalls aren’t shown.</p>\n` : '';
   const none = `${forecast[0]!.toUpperCase()}${forecast.slice(1)}${v.planAhead ? `, and no ${bar}+ cm likely in ECMWF’s ensemble outlook` : ''}.`;
   const cards = ranges.length ? ranges.map((r) => rangeCard(r, v, today, read)).join('\n') : `<p class="card">${none}</p>`;
-  // Only what the cards don't show (#174 review): where plan ahead comes from and how old it is.
+  // Only what the cards don't show (#174 review): where the runs come from and how old plan ahead is.
+  const runs = Object.keys(v.shortRange?.days ?? {}).length ? 'Days 1–3: ICON’s ensembles, read every run. ' : '';
   const shaded = v.planAhead
-    ? `Plan ahead: ECMWF’s ensemble, read ${esc(timeLabel(Date.parse(v.planAhead.at), ZONE))}.`
-    : 'Plan ahead isn’t available now: ECMWF’s ensemble is read once a day.';
+    ? `${runs}Plan ahead: ECMWF’s ensemble, read ${esc(timeLabel(Date.parse(v.planAhead.at), ZONE))}.`
+    : `${runs}Plan ahead isn’t available now: ECMWF’s ensemble is read once a day.`;
   return `<section class="screen" id="snow" aria-label="Snow"><div class="content">
-${where('Snow')}${warn}<div class="snowhead">${SNOW_KEY}${dayAxis(today)}</div>
+${where('Snow')}${warn}<div class="snowhead">${dayAxis(today)}</div>
 ${cards}
+${ranges.length ? SNOW_LEGEND : ''}
 <p class="note muted">${shaded}</p>
 </div></section>`;
 }

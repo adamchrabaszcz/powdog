@@ -273,6 +273,14 @@ describe('the big snowfalls coming, in the menu (#97)', () => {
     expect(all[at + 5]).toMatch(/^--Too early to name spots after it/);
   });
 
+  it('says in the submenu how many short-range runs bring it, as the heads-up does (#102)', () => {
+    const shortRange = { days: {}, twoDays: { czarna: { '2026-12-03': { chancePct: 57, runs: 60 } } } };
+    const all = lines(renderMenu(view({ snow, shortRange }), 'live', NOW));
+    const at = all.findIndex((l) => l.startsWith('❄'));
+    expect(all[at]).toBe('❄ Masyw Śnieżnika   19–31 cm   Thu–Fri | color=#2f6fb0,#7fb8e8 refresh=true'); // the line stays short
+    expect(all.slice(at + 1, at + 3)).toEqual(['--Heaviest at Czarna Góra: about 24 cm, Thu 3 Dec – Fri 4 Dec | refresh=true', '--34 of 60 runs bring 15+ cm (57%) | refresh=true']);
+  });
+
   it('shows nothing when no big snowfall is coming, or the Worker is from before #97', () => {
     expect(renderMenu(view({ snow: [] }), 'live', NOW)).not.toContain('❄');
     const { snow: _none, ...old } = view();

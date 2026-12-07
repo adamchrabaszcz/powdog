@@ -58,6 +58,13 @@ export interface PlanAhead {
 }
 
 /**
+ * One ensemble hour's new snow, cm: our split (snow below `split.snowBelowC`, none above, #142), then the one
+ * conversion (`snowCm`, #193). Plan ahead's runs and the short-range runs (#102) both count with it.
+ */
+export const ensembleSnowCm = (precipMm: number, tempC: number, s: ScoringSettings = DEFAULT_SCORING) =>
+  tempC < s.split.snowBelowC ? snowCm(precipMm, tempC) : 0;
+
+/**
  * Each run's new snow per local date, cm. A date counts only when it runs from local 00:00 to 23:00 and
  * every run has every one of its hours, so the 23- and 25-hour days when the clocks change count too.
  * Snow below `split.snowBelowC`, as in our split (`withOurSplit`).
@@ -79,9 +86,7 @@ export function snowByRunAndDay(e: EnsembleSeries, s: ScoringSettings = DEFAULT_
     if (!day.complete || day.first !== 0 || day.last !== 23 || runs === 0) continue;
     out[date] = Array.from({ length: runs }, (_, r) =>
       day.hours.reduce((cm, i) => {
-        // Our split, then the one conversion (#193).
-        const t = temp[r]![i]!;
-        return t < s.split.snowBelowC ? cm + snowCm(precip[r]![i]!, t) : cm;
+        return cm + ensembleSnowCm(precip[r]![i]!, temp[r]![i]!, s);
       }, 0),
     );
   }

@@ -7,7 +7,7 @@
 import { expiredWords } from '../core/avalanche.ts';
 import { coverageLines } from '../core/coverage.ts';
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
-import { snowfallAfter, snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
+import { snowfallAfter, snowfallAmount, snowfallDays, snowfallRuns } from '../core/snow-alerts.ts';
 import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
 import { type Best, bestPick } from '../core/precedence.ts';
 import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score, isLevelReason } from '../core/scoring/index.ts';
@@ -148,6 +148,9 @@ function snowfallLines(v: LatestView): string[] {
     out.push(`❄ ${clean(f.range)}   ${snowfallAmount(f)}   ${snowfallDays(f)} | color=${SNOW_COLOUR} ${OPENS_SUBMENU}`);
     const days = f.from === f.until ? dayLabel(f.from) : `${dayLabel(f.from)} – ${dayLabel(f.until)}`;
     out.push(`--Heaviest at ${clean(v.spotNames[f.spotId] ?? f.spotId)}: about ${Math.round(f.cm)} cm, ${days}`);
+    // The short-range runs' count (#102), as the heads-up says it.
+    const runs = snowfallRuns(v, f);
+    if (runs) out.push(`--${runs}`);
     for (const [model, cm] of Object.entries(f.byModel)) {
       out.push(`--${MODEL_LABELS[model as Model] ?? model}: ${Math.round(cm!)} cm | color=${DETAIL} font=Menlo size=12`);
     }

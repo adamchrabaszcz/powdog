@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import type { SpotSeries } from './open-meteo.ts';
-import { daySnow } from './snowfall.ts';
+import { snowCm } from './snow-cm.ts';
+import { daySnow, snowSoFarTodayCm } from './snowfall.ts';
 
 // New snow per spot and local day (#84), from each model's snow water.
 
 // Two local (Warsaw) days, 24 h each: 30 Nov 23:00 UTC is 1 Dec 00:00 in Warsaw.
 const times = Array.from({ length: 48 }, (_, i) => new Date(Date.parse('2026-11-30T23:00:00Z') + i * 3_600_000).toISOString().replace(':00.000Z', 'Z'));
 const flat = (mm: number, hours = 48) => Array.from({ length: 48 }, (_, i) => (i < hours ? mm : null));
+
+describe('snowSoFarTodayCm (#192 review)', () => {
+  it('counts today’s snow up to the hour it is now, as daySnow counts it, nothing after and nothing of yesterday', () => {
+    const series: SpotSeries = { id: 'praded', times, values: { ecmwf_ifs025: { snowfall_water_equivalent: flat(1), temperature_2m: flat(-6) } } };
+    // Tue 1 Dec 05:30 local (04:30 UTC): local midnight to 05:00 is 5 hours of 1 mm at −6 °C.
+    const fiveHours = snowSoFarTodayCm(series, Date.parse('2026-12-01T04:30:00Z'));
+    expect(fiveHours).toBe(Math.round(5 * snowCm(1, -6) * 10) / 10);
+    // At local midnight nothing has fallen today yet.
+    expect(snowSoFarTodayCm(series, Date.parse('2026-11-30T23:00:00Z'))).toBe(0);
+    // In the day's last hour (23:30 local): the 23 hours before it, the same per-hour count as daySnow's 24.
+    const late = snowSoFarTodayCm(series, Date.parse('2026-12-01T22:30:00Z'));
+    expect(late).toBeCloseTo(23 * snowCm(1, -6), 0);
+    expect(late).toBeLessThan(daySnow(series, ['2026-12-01'])['2026-12-01']!.cm);
+  });
+});
 
 describe('daySnow', () => {
   it('sums each local day in cm at our fresh density, one scale with the snowpack (#193): blended and per model', () => {

@@ -189,6 +189,14 @@ export interface ScoringSettings {
     maxAgeHours: number;
     alert: { fromPct: number; againFromPct: number; maxPerRun: number; priority: number };
   };
+  /**
+   * Days 1–3 from the short-range ensembles (#102): ICON-D2-EPS for `d2Days` UTC days where it covers a
+   * spot, ICON-EU-EPS for `euDays` everywhere, their runs pooled. A run agrees with the score's snow when its
+   * snow still to fall is within `agreeWithinPct` % or `agreeWithinCm` of the models'; from `highFromPct` %
+   * of the runs agreeing, confidence stays high, below `lowBelowPct` % it's low, medium between. Fewer
+   * than `minRuns` runs covering the hours: no say.
+   */
+  shortRange: { d2Days: number; euDays: number; minRuns: number; agreeWithinPct: number; agreeWithinCm: number; highFromPct: number; lowBelowPct: number };
 }
 
 // JSON reads as plain strings: only `depthTrusted`, the stand-in targets, the ignored grounds and the

@@ -119,6 +119,18 @@ const isAvalancheTable = (v: unknown) =>
       ),
   );
 
+const isCount = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const isPct = (v: unknown) => isCount(v) && (v as number) <= 100;
+/** spot → date → a value of one shape. */
+const isTable = (v: unknown, cell: (x: Record<string, unknown>) => boolean) =>
+  isObject(v) && Object.values(v).every((byDate) => isObject(byDate) && Object.values(byDate).every((x) => isObject(x) && cell(x)));
+
+/** Days 1–3 from the short-range ensembles (#102): per spot and date, the snowier runs' cm and chances; optional. */
+const isShortRange = (v: unknown) =>
+  isObject(v) &&
+  isTable(v.days, (d) => isCount(d.hi) && isPct(d.chancePct) && isCount(d.runs)) &&
+  isTable(v.twoDays, (d) => isPct(d.chancePct) && isCount(d.runs));
+
 /** The run, or what's wrong with it: the first problem found, worded for the collector's log. */
 export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (!isObject(v)) return { problem: 'not a run' };
@@ -152,5 +164,6 @@ export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (v.planAhead !== undefined && !isPlanAhead(v.planAhead)) return { problem: 'a broken plan ahead' };
   if (v.facts !== undefined && !isFacts(v.facts)) return { problem: 'a broken day facts table' };
   if (v.avalanche !== undefined && !isAvalancheTable(v.avalanche)) return { problem: 'a broken avalanche table' };
+  if (v.shortRange !== undefined && !isShortRange(v.shortRange)) return { problem: 'a broken short-range summary' };
   return { run: v as unknown as SharedRun };
 }

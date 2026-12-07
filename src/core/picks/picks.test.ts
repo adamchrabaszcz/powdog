@@ -153,6 +153,30 @@ describe('modelDepthsCm (#40)', () => {
     expect(scoreDay(before, 'lift').confidence).toBe('high'); // the models agree, ours near their 10 cm
   });
 
+  describe('the short-range runs’ agreement (#102)', () => {
+    const times = Array.from({ length: 96 }, (_, i) => new Date(Date.UTC(2026, 11, 1, i)).toISOString().replace(':00.000Z', 'Z'));
+    const dry = { temperature_2m: times.map(() => -5), snowfall_water_equivalent: times.map(() => 0), rain: times.map(() => 0), cloud_cover: times.map(() => 20) };
+    const series = { id: 'praded', times, values: { ecmwf_ifs: dry, icon_d2: dry } };
+    const praded = spots.find((s) => s.id === 'praded')!;
+    const from = Date.UTC(2026, 11, 1);
+    // 12 runs: 10 dry like the models, 2 snowing 1 cm an hour.
+    const runs = [...Array.from({ length: 10 }, () => ({ from, cm: times.map(() => 0) })), ...Array.from({ length: 2 }, () => ({ from, cm: times.map(() => 1) }))];
+    const now = Date.UTC(2026, 11, 3, 7); // Thu 08:00 in Warsaw
+
+    it('counts only the snow still to fall up to the morning, against the models’ same hours', () => {
+      const days = spotDays(praded, series, ['2026-12-03', '2026-12-04'], undefined, undefined, { runs, now });
+      // One day per slope: the same agreement on each.
+      const thu = days.find((d) => d.date === '2026-12-03');
+      const fri = days.find((d) => d.date === '2026-12-04');
+      expect(thu!.runsAgree).toBeNull(); // Thursday's morning has passed: nothing left to fall in its window
+      expect(fri!.runsAgree).toEqual({ agree: 10, runs: 12 }); // 24 h to Friday 08:00: the two snowy runs bring 24 cm
+    });
+
+    it('has no say without the runs', () => {
+      expect(spotDays(praded, series, ['2026-12-04'])[0]!.runsAgree).toBeUndefined();
+    });
+  });
+
   describe('one conversion of snow water to cm, in the snowpack too (#193)', () => {
     // Fixed weather: four days, snow only in the 24 h before Friday 08:00 (Warsaw). Two lift spots, same ground.
     const times = Array.from({ length: 96 }, (_, i) => new Date(Date.UTC(2026, 11, 1, i)).toISOString().replace(':00.000Z', 'Z'));

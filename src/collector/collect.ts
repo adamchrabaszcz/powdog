@@ -6,11 +6,12 @@ import { type AvalancheTable, avalancheTable, bulletinUrl, feedsOf, parseBulleti
 import { ensembleDue } from '../core/collect-schedule.ts';
 import { localDate } from '../core/labels.ts';
 import { historyRow } from '../core/history.ts';
-import { type Parsed, type SpotSeries, ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
+import { MODEL_LABELS, type Parsed, type SpotSeries, ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
 import { forecastDates, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
 import { type PlanAhead, planAheadQuery, snowDays, snowWindows } from '../core/plan-ahead.ts';
 import { DEFAULT_SCORING, localise } from '../core/scoring/index.ts';
-import { type SnowSummary, daySnow } from '../core/snowfall.ts';
+import { type ShortRangeRuns, pooledRuns, shortRangeQueries, shortRangeSummary } from '../core/short-range.ts';
+import { type SnowSummary, daySnow, snowSoFarTodayCm } from '../core/snowfall.ts';
 import type { Spot } from '../core/spots.ts';
 import type { SharedRun } from '../core/store.ts';
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
@@ -95,9 +96,21 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
   const { series, problems, coverage } = mergeSeries(main, depth);
   if (series.length === 0) throw new Error(`Open-Meteo: no spot has data${problems.length ? ` (${problems[0]})` : ''}`);
 
-  // Avalanche bulletins (#185): today's and tomorrow's of each feed; a day without one stays 'unknown'.
-  const bulletins = await readBulletins(retrying(fetchFn, { ...retry, label: 'avalanche bulletin' }), spots, now);
-  const report = picks(spots, series, { now: runAt, days: COLLECT_DAYS, top: 3, problems: [...problems, ...bulletins.problems], coverage, avalanche: bulletins.table });
+  // Avalanche bulletins (#185): today's and tomorrow's of each feed; a day without one stays 'unknown'. The
+  // short-range ensembles (#102) at the same time: scoring's confidence reads them.
+  const [bulletins, shortRange] = await Promise.all([
+    readBulletins(retrying(fetchFn, { ...retry, label: 'avalanche bulletin' }), spots, now),
+    readShortRange(openMeteo, spots),
+  ]);
+  const report = picks(spots, series, {
+    now: runAt,
+    days: COLLECT_DAYS,
+    top: 3,
+    problems: [...problems, ...bulletins.problems, ...shortRange.problems],
+    coverage,
+    avalanche: bulletins.table,
+    shortRange: shortRange.runs,
+  });
   // The forecast part only: from the start of today, UTC.
   const from = `${runAt.slice(0, 10)}T00:00:00Z`;
   const known = new Set(spots.map((s) => s.id));
@@ -106,9 +119,12 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
   );
   // New snow per spot and forecast day, for the snowfall heads-up (#84).
   const snow: SnowSummary = {};
+  // And what has fallen today so far, for the short-range runs' day 1 (#192 review): the same count.
+  const fallenToday: Record<string, number> = {};
   for (const s of series.filter((x) => known.has(x.id))) {
     const local = localise(s.times, DEFAULT_SCORING);
     snow[s.id] = daySnow(s, forecastDates(local, runAt, COLLECT_DAYS), DEFAULT_SCORING, local);
+    fallenToday[s.id] = snowSoFarTodayCm(s, now.getTime(), DEFAULT_SCORING, local);
   }
   const run: SharedRun = {
     runAt,
@@ -120,6 +136,7 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
     snow,
     ...(report.facts && { facts: report.facts }),
     avalanche: bulletins.table,
+    ...(Object.keys(shortRange.runs).length > 0 && { shortRange: shortRangeSummary(shortRange.runs, now.getTime(), DEFAULT_SCORING, fallenToday) }),
   };
   if (!opts.ensemble && !ensembleDue(now.getTime())) return run;
   const ahead = await planAhead(openMeteo, spots, now);
@@ -151,6 +168,27 @@ async function readBulletins(get: typeof fetch, spots: Spot[], now: Date): Promi
     ),
   );
   return { table: avalancheTable(spots, read.flat(), [today, tomorrow]), problems: problems.sort() };
+}
+
+/**
+ * The short-range ensembles (#102, ADR 0003): ICON-D2-EPS for the spots in its area and ICON-EU-EPS for all,
+ * every run, their runs pooled per spot. They only add to the run: a failed request is a problem line, and
+ * scoring's confidence goes on with the models' spread alone (and the other request's runs, if any).
+ */
+async function readShortRange(openMeteo: typeof fetch, spots: Spot[]): Promise<{ runs: ShortRangeRuns; problems: string[] }> {
+  const read = await Promise.all(
+    shortRangeQueries(spots).map(async (query) => {
+      const failure = (why: string) => ({ series: [], problems: [`Open-Meteo ensemble request (${MODEL_LABELS[query.model]}) failed: ${why}`] });
+      try {
+        const res = await openMeteo(ensembleUrl(query));
+        if (!res.ok) return failure(`HTTP ${res.status} ${res.statusText}`);
+        return parseEnsemble(await res.json(), query);
+      } catch (e) {
+        return failure(e instanceof Error ? e.message : String(e));
+      }
+    }),
+  );
+  return { runs: pooledRuns(read.flatMap((r) => r.series)), problems: read.flatMap((r) => r.problems) };
 }
 
 /**

@@ -9,6 +9,9 @@
       "pastStartsWithinDays": 7,
       "forecastEndsHours": { "min": 30, "max": 60 }
     },
+    "icon_d2_eps": {
+      "notAt": ["pilsko", "skrzyczne", "kasprowy-wierch", "hala-gasienicowa", "jasna-chopok"]
+    },
     "icon_eu": {
       "notAt": [],
       "pastStartsWithinDays": 7
