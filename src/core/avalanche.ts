@@ -2,8 +2,8 @@
 // Plain TypeScript, no I/O: the collector fetches, this reads. A level is never guessed: a bulletin
 // without a rating, an expired one or a missing one leaves the spot 'unknown'.
 
-import { localDate } from './labels.ts';
-import type { AvalancheLevel } from './scoring/index.ts';
+import { dayLabel, localDate } from './labels.ts';
+import type { AvalancheLevel, Score } from './scoring/index.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './scoring/settings.ts';
 import type { Spot } from './spots.ts';
 
@@ -110,6 +110,39 @@ export function readingFor(spot: Spot, bulletins: Bulletin[], date: string, s: S
   const from = covering.map((b) => b.from).sort((a, b) => Date.parse(b) - Date.parse(a))[0]!;
   const until = covering.map((b) => b.until).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!;
   return { level: known.length && !unrated ? (Math.max(...known) as NonNullable<Rating['level']>) : 'unknown', from, until };
+}
+
+/** A named spot's bulletin for a day as served (#186): when it ends, and whether it had when the view was made. */
+export interface ServedBulletin {
+  until: string;
+  expired: boolean;
+}
+
+/** spot id → local date → its bulletin's end; a spot or day without a bulletin isn't there. */
+export type ServedBulletins = Record<string, Record<string, ServedBulletin>>;
+
+/**
+ * The bulletins' ends for the spots a view names, checked against `now` (ADR 0012): the Worker serves a run
+ * for hours, and most EAWS bulletins end at 17:00 local, between two runs.
+ */
+export function servedBulletins(table: AvalancheTable | undefined, named: Set<string>, now: number): ServedBulletins {
+  const out: ServedBulletins = {};
+  for (const id of named) {
+    const byDate = Object.entries(table?.[id] ?? {});
+    if (byDate.length) out[id] = Object.fromEntries(byDate.map(([date, r]) => [date, { until: r.until, expired: Date.parse(r.until) <= now }]));
+  }
+  return out;
+}
+
+/**
+ * "bulletin for Sun 6 Dec, expired" when a score's level comes from a bulletin that has ended by `now` (#186):
+ * the view's flag, or with `now`, its end checked again by whoever shows it later (the menu bar). Null for a
+ * valid one, and for a score without a level: its note already says to check the bulletin.
+ */
+export function expiredWords(served: ServedBulletins | undefined, s: Pick<Score, 'spotId' | 'date' | 'avalancheLevel'>, now?: number): string | null {
+  const b = served?.[s.spotId]?.[s.date];
+  if (typeof s.avalancheLevel !== 'number' || !b || !(b.expired || (now !== undefined && Date.parse(b.until) <= now))) return null;
+  return `bulletin for ${dayLabel(s.date)}, expired`;
 }
 
 /** Every spot's readings for the dates, from all feeds' bulletins together. */

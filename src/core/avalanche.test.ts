@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avalancheTable, bulletinUrl, feedsOf, parseBulletins, readingFor } from './avalanche.ts';
+import { avalancheTable, bulletinUrl, expiredWords, feedsOf, parseBulletins, readingFor, servedBulletins } from './avalanche.ts';
 import at07 from './fixtures/eaws-at-07-2026-12-06.json' with { type: 'json' };
 import cz from './fixtures/eaws-cz-2026-12-06.json' with { type: 'json' };
 import pl from './fixtures/eaws-pl-2026-12-06.json' with { type: 'json' };
@@ -112,5 +112,36 @@ describe('the feeds and the table', () => {
     expect(Object.keys(table['jasna-chopok']!)).toEqual([DAY]);
     expect(table.praded![DAY]!.level).toBe('unknown');
     expect(table.praded!['2026-12-07']).toBeUndefined(); // the Czech bulletin ends 08:48 on the 7th: before midday
+  });
+});
+
+describe('served bulletins: a level never shown past its bulletin (#186)', () => {
+  // The Tyrol bulletin for the 6th ends at 17:00 local, 16:00 UTC: between the 10:17 and 16:17 UTC runs.
+  const table = avalancheTable([stubai, praded], parseBulletins(at07), [DAY]);
+  const until = table['stubai-glacier']![DAY]!.until;
+  const at = (iso: string) => Date.parse(iso);
+  const score = { spotId: 'stubai-glacier', date: DAY, avalancheLevel: 2 } as const;
+
+  it('keeps each named spot’s end per day and whether it has passed', () => {
+    expect(until).toBe('2026-12-06T16:00:00+00:00');
+    expect(servedBulletins(table, new Set(['stubai-glacier', 'nowhere']), at('2026-12-06T15:59:00Z'))).toEqual({ 'stubai-glacier': { [DAY]: { until, expired: false } } });
+    expect(servedBulletins(table, new Set(['stubai-glacier']), Date.parse(until))['stubai-glacier']![DAY]!.expired).toBe(true);
+    expect(servedBulletins(undefined, new Set(['stubai-glacier']), 0)).toEqual({}); // a run before #185
+  });
+
+  it('says "expired" with the day the bulletin is for, from the flag or from a later clock', () => {
+    const valid = servedBulletins(table, new Set(['stubai-glacier']), at('2026-12-06T15:00:00Z'));
+    expect(expiredWords(valid, score)).toBeNull();
+    expect(expiredWords(valid, score, at('2026-12-06T15:30:00Z'))).toBeNull();
+    expect(expiredWords(valid, score, at('2026-12-06T16:30:00Z'))).toBe('bulletin for Sun 6 Dec, expired');
+    const ended = servedBulletins(table, new Set(['stubai-glacier']), at('2026-12-06T16:30:00Z'));
+    expect(expiredWords(ended, score)).toBe('bulletin for Sun 6 Dec, expired');
+  });
+
+  it('says nothing for a score without a level, nor for a spot or day without a bulletin', () => {
+    const ended = servedBulletins(table, new Set(['stubai-glacier']), at('2026-12-07T00:00:00Z'));
+    expect(expiredWords(ended, { ...score, avalancheLevel: 'unknown' })).toBeNull();
+    expect(expiredWords(ended, { ...score, date: '2026-12-07' })).toBeNull();
+    expect(expiredWords(ended, { ...score, spotId: 'praded' })).toBeNull();
   });
 });

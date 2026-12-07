@@ -135,6 +135,28 @@ describe('latestView: each named spot’s day as numbers (#176)', () => {
   });
 });
 
+describe('latestView: a level never served past its bulletin (#186)', () => {
+  // Made at 04:17 UTC; the bulletin ends at 05:00 UTC, so a view from 05:00 on marks it expired.
+  const reading = { level: 2 as const, from: '2026-11-28T05:00:00+00:00', until: '2026-11-29T05:00:00+00:00' };
+  const withLevels = { ...run([score('near', 60, { avalancheLevel: 2 })]), avalanche: { near: { '2026-11-29': reading }, elsewhere: { '2026-11-29': reading } } };
+
+  it('carries each named spot’s bulletin end, valid when served before it', () => {
+    const v = latestView(withLevels, { now: hoursAfter(0.5), home: null, spots, top: 3 });
+    expect(v.avalanche).toEqual({ near: { '2026-11-29': { until: reading.until, expired: false } } });
+  });
+
+  it('marks it expired when served after it, though the run is fresh and the score unchanged', () => {
+    const v = latestView(withLevels, { now: hoursAfter(1), home: null, spots, top: 3 });
+    expect(v.outOfDate).toBe(false);
+    expect(v.avalanche!.near!['2026-11-29']!.expired).toBe(true);
+    expect(v.modes.dog[0]!.picks[0]!.avalancheLevel).toBe(2); // scores stay as computed (ADR 0012)
+  });
+
+  it('is empty for a run from before #185', () => {
+    expect(view([score('near', 60)]).avalanche).toEqual({});
+  });
+});
+
 describe('latestView', () => {
   it('passes the model coverage on, apart from the problems, and an empty list for runs before it (#98)', () => {
     expect(view([score('near', 60)]).coverage).toEqual([]);

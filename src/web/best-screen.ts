@@ -2,6 +2,7 @@
 // pick on a mountain ridge, a tile per way of riding, the snow coming as layers, which day is good for
 // what. Plain TypeScript, no I/O.
 
+import { expiredWords } from '../core/avalanche.ts';
 import { MODE_TITLE, dayLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
 import { MODES, type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
@@ -44,7 +45,10 @@ const reasonItem = (s: Score, i: number) => `<li>${icon(reasonIconOf(s, i), 18)}
  * avalanche line) always in words, the other reasons and why confidence isn't high a tap away.
  */
 function why(s: Score, v: LatestView): string {
-  const safety = s.reasons.flatMap((_, i) => (isSafetyNote(s, i) ? [`<span class="li">${icon('avalanche', 18)}<span>${esc(s.reasons[i]!)}</span></span>`] : []));
+  // No best pick from an out-of-date run, so only an ended bulletin (#186) can make the level not current here.
+  const expired = expiredWords(v.avalanche, s);
+  const mark = expired ? ` <span class="muted">(${esc(expired)})</span>` : '';
+  const safety = s.reasons.flatMap((_, i) => (isSafetyNote(s, i) ? [`<span class="li">${icon('avalanche', 18)}<span>${esc(s.reasons[i]!)}${mark}</span></span>`] : []));
   // Opened, the reasons in full below the icons, the text explaining them; the avalanche line, shown already, once (#175 feedback).
   const rest = s.reasons.flatMap((_, i) => (isSafetyNote(s, i) ? [] : [reasonItem(s, i)]));
   if (s.confidenceWhy) rest.push(`<li class="muted">${icon('dot', 18)}<span>${esc(s.confidenceWhy)}</span></li>`);

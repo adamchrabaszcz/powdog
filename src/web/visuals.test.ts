@@ -57,7 +57,7 @@ describe('a day as icons (design round 4)', () => {
   });
 
   it('never draws an out-of-date run’s avalanche level as today’s: grey, unfilled, "not current" (#175 review)', () => {
-    const [chip] = factChips(3, facts(), snow(), undefined, true);
+    const [chip] = factChips(3, facts(), snow(), undefined, 'not current');
     expect(chip!.mark).not.toContain('var(--av3)');
     expect(chip!.mark).toContain('fill="none" stroke="var(--muted)"');
     expect(chip!.said).toBe('avalanche danger 3, not current');

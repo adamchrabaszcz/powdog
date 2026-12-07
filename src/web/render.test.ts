@@ -458,6 +458,25 @@ describe('renderPage', () => {
       for (const summary of liftScreen.match(/<details class="card day"><summary>.*?<\/summary>/g)!) expect(summary).not.toMatch(/<(ul|li|div|p|h\d)[ >]/);
     });
 
+    it('marks a level whose bulletin has ended, though the run is fresh: grey, "bulletin for …, expired" (#186)', () => {
+      const leveled = { avalancheLevel: 2 as const, reasons: ['avalanche danger 2', 'sunny <and> calm'] };
+      const lift = [{ date: '2026-11-30', picks: [score('praded', 82, 'lift', leveled), score('czarna', 61, 'lift', leveled)], nearMisses: [], best: 'praded' }];
+      const avalanche = {
+        praded: { '2026-11-30': { until: '2026-11-30T11:00:00Z', expired: true } },
+        czarna: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false } },
+      };
+      const page = renderPage(view({ modes: { ...view().modes, lift }, avalanche }), NOW);
+      const liftScreen = screen(page, 'lift');
+      // The lead's level: its triangle grey and said expired, its note marked; its score as computed (ADR 0012).
+      expect(liftScreen).toContain('aria-label="avalanche danger 2, bulletin for Mon 30 Nov, expired"><svg class="ava" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 22 20.5H2Z" fill="none" stroke="var(--muted)"');
+      expect(liftScreen).toContain('<span>avalanche danger 2 <span class="muted">(bulletin for Mon 30 Nov, expired)</span></span></li>');
+      expect(liftScreen).toContain('aria-label="score 82 of 100"');
+      // The other spot's bulletin is still valid: its note as scoring put it.
+      expect(liftScreen).toContain('<ul class="reasons"><li>avalanche danger 2</li>');
+      // On Best, the same under the hero.
+      expect(screen(page, 'best')).toContain('<span>avalanche danger 2 <span class="muted">(bulletin for Mon 30 Nov, expired)</span></span>');
+    });
+
     it('marks an out-of-date run as the menu bar does: a warning, no “Best”, the safety notes not current', () => {
       const old = renderPage(modeView({ outOfDate: true, ageHours: 9.2 }), NOW);
       const liftScreen = screen(old, 'lift');

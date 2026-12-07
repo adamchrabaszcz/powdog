@@ -47,6 +47,15 @@ describe('pickAlerts', () => {
     ]);
   });
 
+  it('says so when the level’s bulletin has already ended, never as today’s (#186)', () => {
+    const leveled = { ...score('czarna', 74, 'dog'), avalancheLevel: 2, reasons: ['avalanche danger 2', '24 cm new in 24 h'] };
+    const avalanche = { czarna: { '2026-12-05': { until: '2026-12-03T08:00:00Z', expired: false } } };
+    const [a] = pickAlerts(view([day('2026-12-05', [leveled])], { avalanche }), new Set(), NOW);
+    expect(a!.message.split('\n').slice(1, 3)).toEqual(['avalanche danger 2 (bulletin for Sat 5 Dec, expired)', '24 cm new in 24 h']);
+    const valid = { czarna: { '2026-12-05': { until: '2026-12-05T16:00:00Z', expired: false } } };
+    expect(pickAlerts(view([day('2026-12-05', [leveled])], { avalanche: valid }), new Set(), NOW)[0]!.message).toContain('\navalanche danger 2\n');
+  });
+
   it('alerts once: not again from the next run; a better spot that day does', () => {
     const v = view([day('2026-12-05', [score('czarna', 74, 'dog')])]);
     expect(pickAlerts(v, new Set(['dog:2026-12-05:czarna']), NOW)).toEqual([]);

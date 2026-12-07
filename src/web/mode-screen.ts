@@ -1,6 +1,7 @@
 // The phone page's mode screens (#155): a card per day, opening in place on the reasons, the day's other
 // spots and the near misses, as the menu bar's submenus do. Plain TypeScript, no I/O.
 
+import { expiredWords } from '../core/avalanche.ts';
 import { MODE_TITLE, dayLabel, timeLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
 import { type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
@@ -8,19 +9,25 @@ import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve
 import { ZONE, esc } from './html.ts';
 import { type Icon, chipRow, chipsFor, confidenceDots, gauge, icon, reasonIconOf } from './visuals.ts';
 
-/** A reason, marked not current when the run is out of date and it's a safety note (`isSafetyNote`, ADR 0012). */
-const reasonText = (s: Score, i: number, stale: string | null) =>
-  stale && isSafetyNote(s, i) ? `${esc(s.reasons[i]!)} <span class="muted">(not current, ${esc(stale)})</span>` : esc(s.reasons[i]!);
+/**
+ * A safety note's mark (`isSafetyNote`, ADR 0012): its bulletin has ended (#186), else the run is out of date;
+ * null when it's current.
+ */
+const noteMark = (s: Score, v: LatestView, stale: string | null) => expiredWords(v.avalanche, s) ?? (stale && `not current, ${stale}`);
+
+/** A reason, its safety note marked with why it isn't current (`noteMark`). */
+const reasonText = (s: Score, i: number, mark: string | null) =>
+  mark && isSafetyNote(s, i) ? `${esc(s.reasons[i]!)} <span class="muted">(${esc(mark)})</span>` : esc(s.reasons[i]!);
 
 /**
  * A score's reasons as scoring put them, the avalanche line first, marked as the menu bar marks them on an
  * out-of-date run; with `icons`, an icon each (#174). Then why confidence isn't high.
  */
-function reasonList(s: Score, stale: string | null, from = 0, icons = false): string {
+function reasonList(s: Score, mark: string | null, from = 0, icons = false): string {
   const item = (kind: Icon, text: string, cls = '') =>
     // The kind is on the icon only: as a class on the line it could meet another rule (a "snow" reason drew as the Snow card, #174 review).
     `<li${cls ? ` class="${cls}"` : ''}>${icons ? `${icon(kind, 18)}<span>${text}</span>` : text}</li>`;
-  const items = s.reasons.flatMap((_, i) => (i < from ? [] : [item(reasonIconOf(s, i), reasonText(s, i, stale))]));
+  const items = s.reasons.flatMap((_, i) => (i < from ? [] : [item(reasonIconOf(s, i), reasonText(s, i, mark))]));
   if (s.confidenceWhy) items.push(item('dot', `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, 'muted'));
   return items.length ? `<ul class="reasons${icons ? ' icons' : ''}">${items.join('')}</ul>` : '';
 }
@@ -28,16 +35,17 @@ function reasonList(s: Score, stale: string | null, from = 0, icons = false): st
 
 /** One of the day's other spots: its name, how sure, and the same gauge as every score (#175 feedback); it opens on its reasons. */
 const otherSpot = (s: Score, v: LatestView, stale: string | null) =>
-  `<details class="row scored"><summary><span class="sname">${esc(v.spotNames[s.spotId] ?? s.spotId)} ${confidenceDots(s.confidence)}</span>${gauge(s.score, 40, stale !== null)}</summary>${reasonList(s, stale)}</details>`;
+  `<details class="row scored"><summary><span class="sname">${esc(v.spotNames[s.spotId] ?? s.spotId)} ${confidenceDots(s.confidence)}</span>${gauge(s.score, 40, stale !== null)}</summary>${reasonList(s, noteMark(s, v, stale))}</details>`;
 
 /**
  * A near miss: a pale gauge to the score it would have had (#175 feedback; none when a fact put it out) and
  * the rules that did, the rest of its reasons inside.
  */
 function nearMiss(s: Score, v: LatestView, stale: string | null): string {
-  const why = s.reasons.slice(0, s.failedRules).map((_, i) => reasonText(s, i, stale)).join(' · ');
+  const mark = noteMark(s, v, stale);
+  const why = s.reasons.slice(0, s.failedRules).map((_, i) => reasonText(s, i, mark)).join(' · ');
   const g = s.scoreIfAllowed === null ? '' : gauge(s.scoreIfAllowed, 40, stale !== null, true);
-  return `<details class="row scored out"><summary><span class="sname">${esc(v.spotNames[s.spotId] ?? s.spotId)}<span class="muted outwhy">out: ${why}</span></span>${g}</summary>${reasonList(s, stale, s.failedRules)}</details>`;
+  return `<details class="row scored out"><summary><span class="sname">${esc(v.spotNames[s.spotId] ?? s.spotId)}<span class="muted outwhy">out: ${why}</span></span>${g}</summary>${reasonList(s, mark, s.failedRules)}</details>`;
 }
 
 /**
@@ -57,7 +65,7 @@ function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, st
   const body = [
     // Opened (#175 feedback): the icons stay as they were, and the reasons below them in full, once, the
     // avalanche line first: the text is the explanation.
-    lead ? reasonList(lead, stale, 0, true) : '',
+    lead ? reasonList(lead, noteMark(lead, v, stale), 0, true) : '',
     others.length ? `<div class="sub"><h3>Other spots</h3>${others.map((s) => otherSpot(s, v, stale)).join('')}</div>` : '',
     day.nearMisses.length ? `<div class="sub"><h3>Near misses</h3>${day.nearMisses.map((s) => nearMiss(s, v, stale)).join('')}</div>` : '',
   ].join('');

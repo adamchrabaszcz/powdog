@@ -4,6 +4,7 @@
 // The menu is short on purpose: per mode one line per day with that day's best pick; everything else
 // (reasons, the other picks, near misses) sits in that line's submenu. SwiftBar nests with "--" per level.
 
+import { expiredWords } from '../core/avalanche.ts';
 import { coverageLines } from '../core/coverage.ts';
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
 import { snowfallAfter, snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
@@ -68,19 +69,22 @@ const highlight = (text: string) => `${BEST_COLOUR}${text.replace(/\x1b\[39m/g, 
 /** SwiftBar reads `|` as the start of a line's options. */
 const clean = (s: string) => s.replace(/\|/g, '/');
 const sub = (depth: number) => '--'.repeat(depth);
+/** Why a score's safety notes aren't current, or null. */
+type MarkOf = (s: Score) => string | null;
 const today = (now: number) => localDate(now, ZONE);
 /** "Sat" from "Sat 5 Dec". */
 const weekday = (date: string) => dayLabel(date).split(' ')[0]!;
 
 
 /**
- * A score's reasons at `depth`, the avalanche line first as scoring put it; when the run is out of date,
- * the safety notes say so and when they're from (`isSafetyNote`; ADR 0012: kept, marked not current).
+ * A score's reasons at `depth`, the avalanche line first as scoring put it; when it isn't current, the
+ * safety notes say why (`markOf`; `isSafetyNote`; ADR 0012: kept, marked not current).
  * Then the confidence in words, and why when it isn't high.
  */
-function reasonLines(s: Score, stale: string | null, depth: number): string[] {
+function reasonLines(s: Score, markOf: MarkOf, depth: number): string[] {
+  const mark = markOf(s);
   const reasons = s.reasons.map((r, i) =>
-    stale && isSafetyNote(s, i) ? `${sub(depth)}${clean(r)} (not current, ${stale}) | color=${DETAIL}` : `${sub(depth)}${clean(r)}`,
+    mark && isSafetyNote(s, i) ? `${sub(depth)}${clean(r)} (${mark}) | color=${DETAIL}` : `${sub(depth)}${clean(r)}`,
   );
   const why = s.confidenceWhy ? `: ${clean(s.confidenceWhy)}` : '';
   return [...reasons, `${sub(depth)}confidence ${s.confidence}${why} | color=${DETAIL}`];
@@ -99,7 +103,7 @@ function dayLines(
   best: Best | null,
   names: (id: string) => string,
   width: number,
-  stale: string | null,
+  markOf: MarkOf,
   worthGoingFrom: number,
 ): string[] {
   const label = `${dayLabel(day.date).padEnd(10)}  `;
@@ -109,7 +113,7 @@ function dayLines(
     const isBest = best !== null && best.mode === mode && best.date === day.date && best.score.spotId === lead.spotId;
     const text = `${label}${pickText(names(lead.spotId), width, lead, worthGoingFrom)}`;
     out.push(isBest ? `${highlight(`${text}${BEST.mark}`)} | ${pickOptions(BEST.font)}` : `${text} | ${pickOptions()}`);
-    out.push(...reasonLines(lead, stale, 1));
+    out.push(...reasonLines(lead, markOf, 1));
   } else {
     // Opens the near misses, when there are any.
     out.push(`${label}nothing worth going for | font=Menlo size=13 color=${DETAIL} ${OPENS_SUBMENU}`);
@@ -118,11 +122,11 @@ function dayLines(
   if (lead && (others.length || day.nearMisses.length)) out.push('-----');
   for (const s of others) {
     out.push(`--${pickText(names(s.spotId), width, s, worthGoingFrom)} | ${pickOptions()}`);
-    out.push(...reasonLines(s, stale, 2));
+    out.push(...reasonLines(s, markOf, 2));
   }
   for (const s of day.nearMisses) {
     out.push(`--– ${names(s.spotId)} (${s.scoreIfAllowed}) out | color=${DETAIL} font=Menlo size=13 ${OPENS_SUBMENU}`);
-    out.push(...reasonLines(s, stale, 2));
+    out.push(...reasonLines(s, markOf, 2));
   }
   return out;
 }
@@ -195,7 +199,9 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   const days = Object.fromEntries(modes.map((m) => [m, v.modes[m].filter((d) => d.date >= from)])) as Record<Mode, DayPicks[]>;
   // An out-of-date run has no best pick (ADR 0012), whatever the view says.
   const best = v.outOfDate ? null : bestPick(days, worthGoingFrom);
-  const stale = v.outOfDate ? `run of ${WHEN.format(new Date(v.runAt))}` : null;
+  const stale = v.outOfDate ? `not current, run of ${WHEN.format(new Date(v.runAt))}` : null;
+  // An ended bulletin first (#186), checked against this clock too: the menu bar shows a view for a while.
+  const markOf: MarkOf = (s) => expiredWords(v.avalanche, s, now) ?? stale;
   const names = (id: string) => clean(v.spotNames[id] ?? id);
   const width = Math.max(0, ...modes.flatMap((m) => days[m].flatMap((d) => d.picks.map((s) => [...names(s.spotId)].length))));
   const title = v.outOfDate
@@ -214,7 +220,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   for (const mode of modes) {
     lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);
     if (!days[mode].length) lines.push(`nothing worth going for | color=${DETAIL}`);
-    for (const day of days[mode]) lines.push(...dayLines(day, mode, best, names, width, stale, worthGoingFrom));
+    for (const day of days[mode]) lines.push(...dayLines(day, mode, best, names, width, markOf, worthGoingFrom));
   }
   lines.push('---');
   if (v.problems.length) {
