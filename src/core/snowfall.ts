@@ -18,13 +18,6 @@ export type SnowSummary = Record<string, Record<string, DaySnow>>;
 
 const round = (cm: number) => Math.round(cm * 10) / 10;
 
-/**
- * New snow per local day for `dates`, cm, through the one conversion (`snow-cm.ts`, #193): each model at
- * its own temperature, and the blend of those, so the blend stays between the models' own figures. A model
- * counts for a day only when it has every hour of it (ICON-D2 stops early): a half-covered day would look
- * like less snow, not less certainty. The blend has the stand-ins applied (#114), so ICON-D2 and ICON-EU
- * never both count; each model's own total is without them. Both come after our rain/snow split (#122).
- */
 /** The models' snow per hour, cm, as `daySnow` blends it: our split, the stand-ins, the one conversion. */
 const blendedHours = (series: SpotSeries, s: ScoringSettings) => blendedSnowCm(withStandIns(withOurSplit(withSnowWater(series), s), s), s);
 
@@ -39,10 +32,18 @@ export function snowSoFarTodayCm(series: SpotSeries, now: number, s: ScoringSett
   return round(local.reduce((n, h, i) => (h.date === today && Date.parse(series.times[i]!) < hour ? n + (cm[i] ?? 0) : n), 0));
 }
 
+/**
+ * New snow per local day for `dates`, cm, through the one conversion (`snow-cm.ts`, #193): each model at
+ * its own temperature, and the blend of those, so the blend stays between the models' own figures. A model
+ * counts for a day only when it has every hour of it (ICON-D2 stops early): a half-covered day would look
+ * like less snow, not less certainty. The blend has the stand-ins applied (#114), so ICON-D2 and ICON-EU
+ * never both count; each model's own total is without them. Both come after our rain/snow split (#122).
+ */
 export function daySnow(series: SpotSeries, dates: string[], s: ScoringSettings = DEFAULT_SCORING, local: LocalHour[] = localise(series.times, s)): Record<string, DaySnow> {
   const water = withOurSplit(withSnowWater(series), s);
   const standIn = withStandIns(water, s);
-  const blended = blendedHours(series, s);
+  // One pass: the same split and stand-ins as `blendedHours`, already built here for the per-model totals.
+  const blended = blendedSnowCm(standIn, s);
   // The temperature a model without one borrows: the same blend, stand-ins applied, as `blendedSnowCm`'s.
   const blendedC = blend(standIn, 'temperature_2m', s);
   const out: Record<string, DaySnow> = {};
