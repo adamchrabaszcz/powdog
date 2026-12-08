@@ -33,8 +33,6 @@ body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 body>main{padding:16px}
 .card{background:var(--card);border-radius:18px;padding:18px}
 .kicker{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-.conf{font-weight:600;text-transform:none;letter-spacing:0}
-.conf.low{color:var(--low)}.conf.medium{color:var(--medium)}.conf.high{color:var(--high)}
 .headline{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:12px}
 h1{margin:0;font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.01em}
 .score{font-size:56px;line-height:1;font-weight:800;color:var(--accent)}
