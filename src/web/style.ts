@@ -11,8 +11,8 @@ const DOT_GAP = 8;
 const PILL = 18;
 
 export const CSS = `
-:root{--bg:#f6f4ef;--card:#fff;--ink:#1f2329;--muted:#4a5058;--line:#e2ddd2;--accent:#a9875b;--snow:#2f6fb0;--snow-bg:#eef4fa;--low:#c0392b;--medium:#8a6500;--high:#2e7d4f;--dot:#c9c3b6;--track:#ebe6db;--ridge:#dfe8f1;--cap:#fff;--sun:#d99a1c;--cold:#2f6fb0;--warm:#c0612b;--av1:#3d9a50;--av2:#e8c51a;--av3:#e8851a;--av4:#d13a2a;--av5:#7a1c1c;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#15181c;--card:#1f2329;--ink:#eef0f2;--muted:#c8ccd2;--line:#343a42;--accent:#dcc08f;--snow:#7fb8e8;--snow-bg:#1b2836;--low:#ff7b6b;--medium:#f0c05a;--high:#6fd09a;--dot:#4a5058;--track:#2b3138;--ridge:#25313d;--cap:#3a4757;--sun:#f2c14e;--cold:#7fb8e8;--warm:#f08a5a}}
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1f2329;--muted:#4a5058;--line:#e2ddd2;--accent:#a9875b;--snow:#2f6fb0;--snow-bg:#eef4fa;--low:#c0392b;--medium:#8a6500;--high:#00a36c;--dot:#c9c3b6;--track:#ebe6db;--ridge:#dfe8f1;--cap:#fff;--sun:#d99a1c;--cold:#2f6fb0;--warm:#c0612b;--av1:#3d9a50;--av2:#e8c51a;--av3:#e8851a;--av4:#d13a2a;--av5:#7a1c1c;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#15181c;--card:#1f2329;--ink:#eef0f2;--muted:#c8ccd2;--line:#343a42;--accent:#dcc08f;--snow:#7fb8e8;--snow-bg:#1b2836;--low:#ff7b6b;--medium:#f0c05a;--high:#3fe0a0;--dot:#4a5058;--track:#2b3138;--ridge:#25313d;--cap:#3a4757;--sun:#f2c14e;--cold:#7fb8e8;--warm:#f08a5a}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,system-ui,Roboto,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
@@ -33,8 +33,6 @@ body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 body>main{padding:16px}
 .card{background:var(--card);border-radius:18px;padding:18px}
 .kicker{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-.conf{font-weight:600;text-transform:none;letter-spacing:0}
-.conf.low{color:var(--low)}.conf.medium{color:var(--medium)}.conf.high{color:var(--high)}
 .headline{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:12px}
 h1{margin:0;font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.01em}
 .score{font-size:56px;line-height:1;font-weight:800;color:var(--accent)}
