@@ -1,6 +1,7 @@
 // From real data to what scoring reads: one SpotDay per spot and date (#36).
 // Plain TypeScript: no fetch, no clock (the caller passes `now`), no Cloudflare (ADR 0010, 0011).
 
+import { dayAfter } from '../labels.ts';
 import type { ForecastQuery, Model, SpotSeries, Variable } from '../open-meteo.ts';
 import {
   type AvalancheLevel,
@@ -252,11 +253,23 @@ export function hoursSinceSnowfall(snowWaterMm: (number | null)[], morning: numb
   return null;
 }
 
-/** The local dates to score: today and the next days, as far as the series reaches 08:00. */
-export function forecastDates(local: LocalHour[], nowIso: string, count: number, s: ScoringSettings = DEFAULT_SCORING): string[] {
-  const today = localTime(nowIso, s.daytime.timeZone).date;
+/**
+ * The local dates to score: `from` (a local date, YYYY-MM-DD; absent: today) and the next days, as far as
+ * the series reaches 08:00.
+ */
+export function forecastDates(local: LocalHour[], nowIso: string, count: number, s: ScoringSettings = DEFAULT_SCORING, from?: string): string[] {
+  const first = from ?? localTime(nowIso, s.daytime.timeZone).date;
   const dates = [...new Set(local.filter((h) => h.hour === s.daytime.fromHour).map((h) => h.date))];
-  return dates.filter((d) => d >= today).slice(0, count);
+  return dates.filter((d) => d >= first).slice(0, count);
+}
+
+/**
+ * The first local date a run made at `nowIso` scores: today until the daytime window ends, then tomorrow.
+ * After `s.daytime.toHour` today can't be ridden, so the run scores from tomorrow (#198).
+ */
+export function firstScoredDate(nowIso: string, s: ScoringSettings = DEFAULT_SCORING): string {
+  const { date, hour } = localTime(nowIso, s.daytime.timeZone);
+  return hour < s.daytime.toHour ? date : dayAfter(date);
 }
 
 /**
