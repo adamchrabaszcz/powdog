@@ -7,7 +7,7 @@ import { ensembleDue } from '../core/collect-schedule.ts';
 import { localDate } from '../core/labels.ts';
 import { historyRow } from '../core/history.ts';
 import { MODEL_LABELS, type Parsed, type SpotSeries, ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
-import { forecastDates, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
+import { firstScoredDate, forecastDates, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
 import { type PlanAhead, planAheadQuery, snowDays, snowWindows } from '../core/plan-ahead.ts';
 import { DEFAULT_SCORING, localise } from '../core/scoring/index.ts';
 import { type ShortRangeRuns, pooledRuns, shortRangeQueries, shortRangeSummary } from '../core/short-range.ts';
@@ -106,6 +106,8 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
     now: runAt,
     days: COLLECT_DAYS,
     top: 3,
+    // #198: the rule lives here; today's snow still goes into `snow` below.
+    from: firstScoredDate(runAt),
     problems: [...problems, ...bulletins.problems, ...shortRange.problems],
     coverage,
     avalanche: bulletins.table,

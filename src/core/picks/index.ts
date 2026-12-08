@@ -19,6 +19,7 @@ export {
   PICKS_PAST_DAYS,
   PICKS_VARIABLES,
   avalancheFor,
+  firstScoredDate,
   forecastDates,
   hoursSinceSnowfall,
   liftedDepth,
@@ -48,6 +49,8 @@ export function picks(
     now: string;
     days: number;
     top: number;
+    /** The first local date to score (YYYY-MM-DD); absent: today, as `npm run picks` uses it. */
+    from?: string;
     problems: string[];
     coverage?: Coverage[];
     home?: HomeBase | null;
@@ -63,7 +66,7 @@ export function picks(
   const byId = new Map(series.map((x) => [x.id, x]));
   const withData = spots.filter((spot) => byId.has(spot.id));
   const first = series[0];
-  const dates = first ? forecastDates(localise(first.times, s), opts.now, opts.days, s) : [];
+  const dates = first ? forecastDates(localise(first.times, s), opts.now, opts.days, s, opts.from) : [];
   const levels = (id: string) => (opts.avalanche?.[id] ? Object.fromEntries(Object.entries(opts.avalanche[id]).map(([d, r]) => [d, r.level])) : undefined);
   const runs = (id: string) => (opts.shortRange?.[id] ? { runs: opts.shortRange[id], now: Date.parse(opts.now) } : undefined);
   const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id)));

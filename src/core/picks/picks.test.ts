@@ -9,6 +9,7 @@ import {
   PICKS_PAST_DAYS,
   PICKS_VARIABLES,
   avalancheFor,
+  firstScoredDate,
   forecastDates,
   formatPicks,
   nearMisses,
@@ -298,6 +299,37 @@ describe('liftedDepth (#55)', () => {
     expect(liftedDepth(at([null, null, null, null], [0.4, 0.4, 0.4, 0.4]), 3, oursAt)).toEqual({ cm: 9.5, source: null });
     const none = { ...DEFAULT_SCORING, depth: { ...DEFAULT_SCORING.depth, liftFrom: {} } };
     expect(liftedDepth(at([0.26, 0.26, 0.26, 0.26]), 3, oursAt, none)).toEqual({ cm: 9.5, source: null });
+  });
+});
+
+describe('firstScoredDate (#198)', () => {
+  it('is today until the daytime window ends at 16:00 local, then tomorrow', () => {
+    expect(firstScoredDate('2026-12-08T14:59:00Z')).toBe('2026-12-08');
+    expect(firstScoredDate('2026-12-08T15:00:00Z')).toBe('2026-12-09');
+  });
+  it('follows the clock change in Warsaw, not the machine: 16:00 is 14:00 UTC after 29 Mar 2026', () => {
+    expect(firstScoredDate('2026-03-28T14:59:00Z')).toBe('2026-03-28');
+    expect(firstScoredDate('2026-03-29T13:59:00Z')).toBe('2026-03-29');
+    expect(firstScoredDate('2026-03-29T14:00:00Z')).toBe('2026-03-30');
+  });
+  it('goes over a month end', () => {
+    expect(firstScoredDate('2026-12-31T22:07:00Z')).toBe('2027-01-01');
+  });
+});
+
+describe('forecastDates from a date (#198)', () => {
+  const praded = series.find((s) => s.id === 'praded')!;
+  const local = localise(praded.times, DEFAULT_SCORING);
+  it('starts at `from` instead of today, and still stops at what the series reaches', () => {
+    expect(forecastDates(local, NOW, 3, DEFAULT_SCORING, '2026-11-29')).toEqual(['2026-11-29', '2026-11-30']);
+    expect(forecastDates(local, NOW, 1, DEFAULT_SCORING, '2026-11-29')).toEqual(['2026-11-29']);
+  });
+  it('is today without it', () => {
+    expect(forecastDates(local, NOW, 3)).toEqual(['2026-11-28', '2026-11-29', '2026-11-30']);
+  });
+  it('gives picks no today when told to start tomorrow', () => {
+    const report = picks(two, series, { now: NOW, days: 3, top: 3, from: '2026-11-29', problems, coverage });
+    expect(Object.keys(report.ranked.lift)).toEqual(['2026-11-29', '2026-11-30']);
   });
 });
 

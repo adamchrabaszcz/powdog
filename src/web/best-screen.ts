@@ -26,7 +26,7 @@ export const leadOf = (day: DayPicks): Score | undefined => day.picks.find((s) =
 function hero(best: Best | null, v: LatestView): string {
   const top = `<div class="hero-top">${logo(56)}<span class="name">powdog</span></div>`;
   if (!best) {
-    const why = v.outOfDate ? `The last run is over ${OUT_OF_DATE_HOURS} h old: no pick is shown as the best.` : 'No spot scores for today or tomorrow.';
+    const why = v.outOfDate ? `The last run is over ${OUT_OF_DATE_HOURS} h old: no pick is shown as the best.` : 'No spot scores for the next two days.';
     return `<article class="hero">${RIDGE}${top}<div class="answer"><div><h1>${v.outOfDate ? 'No current pick' : 'Nothing to pick'}</h1><p class="muted">${why}</p></div></div></article>`;
   }
   const s = best.score;

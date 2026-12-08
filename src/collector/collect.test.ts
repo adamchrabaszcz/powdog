@@ -220,6 +220,15 @@ describe('collect', () => {
     expect(new URL(urls[0]!).searchParams.get('forecast_days')).toBe('4');
   });
 
+  it('scores from tomorrow in a run at or after 16:00 local, keeping today’s snow (#198)', async () => {
+    const evening = await collect(answering(200, fixture), new Date('2026-11-28T16:07:00Z'), two);
+    expect(Object.keys(evening.ranking.lift)).toEqual(['2026-11-29', '2026-11-30']);
+    // Today's snow stays on the Snow strip: it is tomorrow's base.
+    expect(Object.keys(evening.snow!.praded!)).toEqual(['2026-11-28', '2026-11-29', '2026-11-30']);
+    const morning = await collect(answering(200, fixture), new Date('2026-11-28T10:07:00Z'), two);
+    expect(Object.keys(morning.ranking.lift)).toEqual(['2026-11-28', '2026-11-29', '2026-11-30']);
+  });
+
   it('adds KNMI’s snow depth from its own request, and goes on without it when that fails (#119)', async () => {
     // KNMI's answer: the fixture's hours, 30 cm throughout; one model, so its key has no suffix.
     const knmi = fixture.map(({ hourly, hourly_units: _units, ...loc }) => ({ ...loc, hourly: { time: hourly.time, snow_depth: hourly.time.map(() => 0.3) } }));
