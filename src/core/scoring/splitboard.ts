@@ -1,7 +1,7 @@
 // Splitboard touring (rule 6): deep light snow, sun, little ridge wind, a sound snowpack;
 // avalanche danger weighs heavily.
 
-import { add, avalancheNote, baseReason, exclude, fraction, groundRule, knownLevel, levelRule, missingLevelReason, note, sunniness, type Tally, tally } from './parts.ts';
+import { add, avalancheNote, baseReason, exclude, fraction, groundRule, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -32,8 +32,9 @@ export function scoreSplitboard(d: SpotDay, s: ScoringSettings): Tally {
   if (p.flags.newSnowOnCrust) add(t, -c.newSnowOnCrustPenalty, 'new snow on a crust: poor bonding, avalanche warning sign');
 
   if (level === null) {
-    // A bulletin not out yet isn't a missing one (#206): no penalty, the note says to check it.
-    if (!d.avalancheNotOutYet) add(t, -c.noBulletinPenalty, `${missingLevelReason(d.avalancheLevel)}: less certain`);
+    // Only a bulletin that's expected and missing costs points. Not one that isn't out yet (#206), nor a
+    // spot with no bulletin region at all (#213): the note already says to judge the snowpack yourself.
+    if (d.avalancheLevel === 'unknown' && !d.avalancheNotOutYet) add(t, -c.noBulletinPenalty, 'bulletin not loaded: less certain');
   } else if (level >= c.avalanchePenaltyLevel) add(t, -c.avalanchePenalty, levelRule(level, 'choose low-angle terrain'));
   return t;
 }

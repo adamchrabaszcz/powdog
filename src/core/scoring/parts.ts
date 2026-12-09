@@ -153,9 +153,6 @@ export function baseReason(d: SpotDay): string {
   return source ? `base ${cm} cm (${MODEL_LABELS[source]}; ours ${d.snowpack.depthCm})` : `base ${cm} cm`;
 }
 
-/** Why there's no level to go by, for the penalty reason. */
-export const missingLevelReason = (a: AvalancheLevel) => (a === null ? 'no bulletin' : 'bulletin not loaded');
-
 const GROUND_WORDS: Record<Ground, string> = { grassy: 'grassy ground', mixed: 'mixed ground', rocky: 'rocky ground', glacier: 'the glacier' };
 
 /**
