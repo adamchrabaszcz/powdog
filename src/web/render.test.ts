@@ -376,8 +376,17 @@ describe('renderPage', () => {
         expect(karkonosze).toMatch(/class="fig">12<\/text><text [^>]*>likely<\/text>/);
       });
 
-      it('keeps the card without groups when nothing reaches a storm', () => {
-        expect(opened({ storms: {} })[0]).toBe('<div class="detail"></div></details>\n');
+      it('opens a card on its plan-ahead window when no day reaches a storm, never empty (#196 review)', () => {
+        // A split ensemble: Karkonosze's window has an 86% chance of 20+ cm, but no day's median reaches 3 cm.
+        const karkonosze = opened({ storms: {} })[1]!;
+        expect(karkonosze).toMatch(
+          /^<div class="detail"><p class="grouphead"><b>Thu 3–Fri 4 total<\/b><span class="at muted"><svg class="ico ico-pin"[^>]*>.*?<\/svg>Śnieżnik<\/span><\/p><p class="groupsub muted">Plan ahead · 86% of 51 runs<\/p><svg class="bars"/,
+        );
+        expect(karkonosze).toMatch(/fill="url\(#plan\)"\/><text [^>]*class="fig">19<\/text><text [^>]*>low<\/text>.*class="fig">32<\/text><text [^>]*>likely<\/text>.*class="fig">45<\/text><text [^>]*>high<\/text>/);
+        // Its strip draws no storm line for it.
+        expect(cards({ snow, planAhead, storms: {} })[1]!.match(/<svg class="strip"[^]*?<\/svg>/)![0]).not.toContain('<line ');
+        // Neither a storm nor a window: nothing to open on.
+        expect(cards({ snow, storms: {} }).map(detailOf)[0]).toMatch(/^<div class="detail"><\/div><\/details>/);
       });
 
       it('draws a line under each storm on the strip, solid over the forecast, dashed over plan ahead, its total under it', () => {
@@ -456,7 +465,7 @@ describe('renderPage', () => {
 
       it('tells screen readers each day with snow or a chance of it', () => {
         expect(jeseniky()).toContain(
-          '<span class="sr">Mon 30: 6 cm; Tue 1: 18 cm; Thu 3: likely 4 cm, up to 14, 45% chance of 10+; Thu 10: likely 12 cm, up to 30, 78% chance of 10+</span>',
+          '<span class="sr">Mon 30: 6 cm; Tue 1: 18 cm; Thu 3: likely 4 cm, up to 14, 45% chance of 10+; Thu 10: likely 12 cm, up to 30, 78% chance of 10+; Thu 10–Fri 11: about 19 cm (plan ahead’s likely)</span>',
         );
       });
 

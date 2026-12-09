@@ -242,6 +242,19 @@ export function dayAxis(today: string): string {
  * A storm in words (#196): "Wed 9–Tue 15: about 71 cm (models 70–80 with plan ahead's likely)", the models'
  * figures being the stacked bars'.
  */
+/**
+ * The storms an opened card shows (#196): the range's own, or, when none reaches the bars but plan ahead has
+ * a window (a split ensemble: a good chance of 20+ cm, every day's median low), the window as one, so the
+ * card never opens empty (#196 review). The strip draws no line for it.
+ */
+function cardStorms(r: RangeSnow, v: Pick<LatestView, 'storms'>): Storm[] {
+  const own = v.storms?.[r.range] ?? [];
+  if (own.length || !r.window) return own;
+  const w = r.window;
+  const plan = { from: w.from, until: w.until, lo: w.lo, likely: likelyCm(w), hi: w.hi, chancePct: w.chancePct, runs: w.runs };
+  return [{ from: w.from, until: w.until, models: {}, forecastCm: 0, plan, totalCm: plan.likely, stillSnowing: false, spots: { plan: w.spotId } }];
+}
+
 function stormWords(st: Storm): string {
   const bars = Object.values(st.models).map((cm) => cm! + (st.plan?.likely ?? 0));
   const [lo, hi] = [Math.min(...bars), Math.max(...bars)];
@@ -264,7 +277,7 @@ export function rangeWords(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'p
       if (d.kind === 'plan' && (d.cm >= 1 || d.chancePct >= 25)) return [`${when}: likely ${d.cm} cm, up to ${d.hi}, ${d.chancePct}% chance of ${DEFAULT_SCORING.planAhead.dayMinCm}+`];
       return [];
     });
-    said.push(...(v.storms?.[r.range] ?? []).map(stormWords));
+    said.push(...cardStorms(r, v).map(stormWords));
     return `<span class="sr">${esc(said.length ? said.join('; ') : 'no snow in sight')}</span>`;
   }
   const bar = DEFAULT_SCORING.planAhead.minCm48h;
@@ -308,7 +321,7 @@ function stormGroup(st: Storm, v: LatestView, scaleCm: number): string {
  * with its spot pinned, its bars on one scale for the card so the storms compare.
  */
 function rangeCard(r: RangeSnow, v: LatestView, today: string, read: Read): string {
-  const storms = v.storms?.[r.range] ?? [];
+  const storms = cardStorms(r, v);
   const scaleCm = Math.max(SNOW_SCALE_CM, ...storms.flatMap((st) => stormBars(st).map((b) => b.cm + b.top)));
   const detail = storms.map((st) => stormGroup(st, v, scaleCm));
   // Only phrasing content in the summary (#164 review): the words for screen readers and the strip's SVG.
