@@ -178,7 +178,7 @@
       "topElevationM": 1425,
       "baseElevationM": 800,
       "lifts": false,
-      "avalanche": null,
+      "avalanche": { "feed": "CZ", "region": "CZ-06" },
       "dogs": "leash",
       "ground": "grassy",
       "exposure": ["N"],
@@ -308,12 +308,12 @@
       "lifts": true,
       "pisteKm": 62.5,
       "liftCount": 24,
-      "avalanche": { "feed": "AT-05", "region": "AT-05" },
+      "avalanche": { "feed": "AT-05", "region": "AT-05-10" },
       "dogs": "unknown",
       "ground": "glacier",
       "exposure": ["E"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams", "pisteKm", "liftCount"]
+      "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "stubai-glacier",
@@ -327,12 +327,12 @@
       "lifts": true,
       "pisteKm": 65,
       "liftCount": 26,
-      "avalanche": { "feed": "AT-07", "region": "AT-07" },
+      "avalanche": { "feed": "AT-07", "region": "AT-07-22" },
       "dogs": "unknown",
       "ground": "glacier",
       "exposure": ["NE"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams", "pisteKm", "liftCount"]
+      "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "hintertux",
@@ -346,12 +346,12 @@
       "lifts": true,
       "pisteKm": 62,
       "liftCount": 21,
-      "avalanche": { "feed": "AT-07", "region": "AT-07" },
+      "avalanche": { "feed": "AT-07", "region": "AT-07-23-02" },
       "dogs": "unknown",
       "ground": "glacier",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["avalanche", "dogs", "webcams", "pisteKm", "liftCount"]
+      "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     }
   ]
 }

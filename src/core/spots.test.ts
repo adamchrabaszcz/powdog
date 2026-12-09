@@ -21,9 +21,19 @@ describe('config/spots.json', () => {
 
   it('marks spots without a bulletin as null, never as a guessed region', () => {
     const noBulletin = catalogue.spots.filter((s) => s.avalanche === null).map((s) => s.id);
-    // ADR 0004: Śnieżnik and the Beskids have no bulletin. The Czech one covers Krkonoše and Jeseníky
-    // only, not Orlické hory.
-    expect(noBulletin).toEqual(expect.arrayContaining(['destne', 'czarna-gora', 'snieznik', 'pilsko', 'skrzyczne']));
+    // ADR 0004: Śnieżnik reads the Czech Jeseníky bulletin (CZ-06; the region's border runs through the
+    // summit, #31); Destné (Orlické hory), Czarna Góra and the Beskids have none.
+    expect(noBulletin).toEqual(expect.arrayContaining(['destne', 'czarna-gora', 'pilsko', 'skrzyczne']));
+    expect(noBulletin).not.toContain('snieznik');
+  });
+
+  it('gives the Alpine spots and Śnieżnik their exact micro-region (#31)', () => {
+    // Placed on the EAWS region map (regions.avalanches.org); each reads only the bulletin naming it.
+    const avalanche = (id: string) => catalogue.spots.find((s) => s.id === id)!.avalanche;
+    expect(avalanche('kitzsteinhorn')).toEqual({ feed: 'AT-05', region: 'AT-05-10' });
+    expect(avalanche('stubai-glacier')).toEqual({ feed: 'AT-07', region: 'AT-07-22' });
+    expect(avalanche('hintertux')).toEqual({ feed: 'AT-07', region: 'AT-07-23-02' });
+    expect(avalanche('snieznik')).toEqual({ feed: 'CZ', region: 'CZ-06' });
   });
 
   it('reads the Polish Karkonosze from their own bulletin, never the Czech one across the ridge (#30)', () => {

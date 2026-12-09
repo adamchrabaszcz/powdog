@@ -11,7 +11,7 @@ import type { Spot } from './spots.ts';
 const spot = (id: string, feed: string, region: string, baseElevationM: number, topElevationM: number) =>
   ({ id, avalanche: { feed, region }, baseElevationM, topElevationM }) as Spot;
 const jasna = spot('jasna-chopok', 'SK', 'SK-05', 1100, 2024);
-const stubai = spot('stubai-glacier', 'AT-07', 'AT-07', 1750, 3210);
+const stubai = spot('stubai-glacier', 'AT-07', 'AT-07-22', 1750, 3210);
 const praded = spot('praded', 'CZ', 'CZ-06', 800, 1491);
 const DAY = '2026-12-06';
 
@@ -75,14 +75,21 @@ describe('readingFor: a spot’s level on a day', () => {
     expect(readingFor({ ...jasna, topElevationM: 1500 }, parseBulletins(sk), DAY)?.level).toBe(1);
   });
 
-  it('takes the highest of the micro-regions inside the spot’s region, until #31 maps spots to them', () => {
-    // Tyrol: low in most, moderate above 2400 or 2600 m in some; the Stubai glacier reaches 3210 m.
-    expect(readingFor(stubai, parseBulletins(at07), DAY)?.level).toBe(2);
+  it('reads only the bulletin naming the spot’s own micro-region, not the others in its feed (#31)', () => {
+    // Tyrol: AT-07-22 (Stubai Alps Central) is low below 2600 m, moderate above; another bulletin is moderate from 2400 m.
+    const reading = readingFor(stubai, parseBulletins(at07), DAY);
+    expect(reading?.level).toBe(2);
+    // Its own bulletin's weak layer above 2600 m, not the other's 2400–2900 m band merged in.
+    expect(reading?.problems).toEqual([{ type: 'persistent_weak_layers', aspects: ['N', 'NE', 'E', 'W', 'NW'], lower: 2600, upper: null }]);
+    // A spot whose region is the whole feed is named by no bulletin: no reading, not every micro-region inside it.
+    expect(readingFor({ ...stubai, avalanche: { feed: 'AT-07', region: 'AT-07' } }, parseBulletins(at07), DAY)).toBeNull();
+    // A spot reaching only the lower band reads low from its own bulletin, the 2400 m band not counting.
+    expect(readingFor({ ...stubai, topElevationM: 2500 }, parseBulletins(at07), DAY)?.level).toBe(1);
   });
 
   it('keeps the problems that reach the spot, one per kind, aspects and bands merged (#186)', () => {
-    // Tyrol: a persistent weak layer above 2600 m in some micro-regions, 2400–2900 m in others: the glacier reaches both.
-    expect(readingFor(stubai, parseBulletins(at07), DAY)?.problems).toEqual([{ type: 'persistent_weak_layers', aspects: ['N', 'NE', 'E', 'W', 'NW'], lower: 2400, upper: null }]);
+    // Stubai Alps Central: a persistent weak layer above 2600 m; the glacier reaches 3210 m.
+    expect(readingFor(stubai, parseBulletins(at07), DAY)?.problems).toEqual([{ type: 'persistent_weak_layers', aspects: ['N', 'NE', 'E', 'W', 'NW'], lower: 2600, upper: null }]);
     // A spot topping out at 2000 m reaches neither.
     expect(readingFor({ ...stubai, topElevationM: 2000 }, parseBulletins(at07), DAY)?.problems).toEqual([]);
     // Bands that can't be put together (a height and "treeline") give the wider one; kinds in EAWS order.

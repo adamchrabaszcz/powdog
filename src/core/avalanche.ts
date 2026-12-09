@@ -180,8 +180,8 @@ const reaches = (r: Rating, spot: Spot) => r.treeline || bandReaches(r.lowerM, r
 
 /**
  * A spot's reading for a local date from its feed's bulletins, or null when none covers it. A bulletin
- * counts when it names the spot's region or a micro-region inside it ("AT-07" takes "AT-07-02-02"; #31 maps
- * spots to micro-regions) and is valid at midday of that date. Of the ratings that reach the spot's heights,
+ * counts when it names the spot's region (its exact micro-region, from the catalogue; #31) and is valid at
+ * midday of that date. Of the ratings that reach the spot's heights,
  * the highest level: the safe side (#185). Any of them not rated, or none with a level: 'unknown', never a
  * guess, nor a level lower than the service gave (#188 review); a band of no snow doesn't count.
  */
@@ -197,7 +197,7 @@ export function readingFor(spot: Spot, bulletins: Bulletin[], date: string, s: S
     return Date.parse(`${date}T11:00:00Z`);
   })();
   const covering = bulletins.filter(
-    (b) => b.regions.some((r) => r === region || r.startsWith(`${region}-`)) && Date.parse(b.from) <= midday && midday < Date.parse(b.until),
+    (b) => b.regions.includes(region) && Date.parse(b.from) <= midday && midday < Date.parse(b.until),
   );
   if (!covering.length) return null;
   const reaching = covering.flatMap((b) => b.ratings.filter((r) => reaches(r, spot)));
