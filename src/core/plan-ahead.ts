@@ -68,9 +68,10 @@ export interface PlanAhead {
 /**
  * One ensemble hour's new snow, cm: our split (snow below `split.snowBelowC`, none above, #142), then the one
  * conversion (`snowCm`, #193). Plan ahead's runs and the short-range runs (#102) both count with it.
+ * The ensemble now and then reports a little below 0 mm: that counts as none (#210).
  */
 export const ensembleSnowCm = (precipMm: number, tempC: number, s: ScoringSettings = DEFAULT_SCORING) =>
-  tempC < s.split.snowBelowC ? snowCm(precipMm, tempC) : 0;
+  tempC < s.split.snowBelowC ? snowCm(Math.max(0, precipMm), tempC) : 0;
 
 /**
  * Each run's new snow per local date, cm. A date counts only when it runs from local 00:00 to 23:00 and
