@@ -284,7 +284,7 @@ describe('the big snowfalls coming, in the menu (#97)', () => {
     const all = lines(renderMenu(view({ snow }), 'live', NOW));
     const at = all.findIndex((l) => l.startsWith('❄'));
     expect(all.slice(at + 1, at + 5)).toEqual([
-      '--Heaviest at Czarna Góra: about 24 cm, Thu 3 Dec – Fri 4 Dec | refresh=true',
+      '--Heaviest at Czarna Góra: about 24 cm over Thu 3–Fri 4 (models 19–31 cm). | refresh=true',
       '--ECMWF: 19 cm | color=#333333,#c8c8c8 font=Menlo size=12 refresh=true',
       '--ICON-D2: 31 cm | color=#333333,#c8c8c8 font=Menlo size=12 refresh=true',
       '-----',
@@ -298,7 +298,22 @@ describe('the big snowfalls coming, in the menu (#97)', () => {
     const all = lines(renderMenu(view({ snow, shortRange }), 'live', NOW));
     const at = all.findIndex((l) => l.startsWith('❄'));
     expect(all[at]).toBe('❄ Masyw Śnieżnika   19–31 cm   Thu–Fri | color=#2f6fb0,#7fb8e8 refresh=true'); // the line stays short
-    expect(all.slice(at + 1, at + 3)).toEqual(['--Heaviest at Czarna Góra: about 24 cm, Thu 3 Dec – Fri 4 Dec | refresh=true', '--34 of 60 runs bring 15+ cm (57%) | refresh=true']);
+    expect(all.slice(at + 1, at + 3)).toEqual(['--Heaviest at Czarna Góra: about 24 cm over Thu 3–Fri 4 (models 19–31 cm). | refresh=true', '--34 of 60 runs bring 15+ cm (57%) | refresh=true']);
+  });
+
+  it('words the forecast’s whole storm as the heads-up does: its models, its days, still snowing, and after it from its end (#196)', () => {
+    const storm = { from: '2026-12-02', until: '2026-12-04', cm: 48, lo: 47, hi: 57, byModel: { ecmwf_ifs: 47, icon_d2: 57 }, stillSnowing: true };
+    // A pick on Fri 4 is inside the storm, so "After it" starts there, at its last day.
+    const modes = { ...view().modes, dog: [{ date: '2026-12-04', picks: [score('czarna', 80, 'dog', { date: '2026-12-04' })], nearMisses: [], best: 'czarna' }] };
+    const all = lines(renderMenu(view({ snow: [{ ...snow[0]!, storm }], modes }), 'live', NOW));
+    const at = all.findIndex((l) => l.startsWith('❄'));
+    expect(all.slice(at, at + 4)).toEqual([
+      '❄ Masyw Śnieżnika   47–57 cm   Wed–Fri+ | color=#2f6fb0,#7fb8e8 refresh=true',
+      '--Heaviest at Czarna Góra: about 48 cm over Wed 2–Fri 4, still snowing on Fri (models 47–57 cm). | refresh=true',
+      '--ECMWF: 47 cm | color=#333333,#c8c8c8 font=Menlo size=12 refresh=true',
+      '--ICON-D2: 57 cm | color=#333333,#c8c8c8 font=Menlo size=12 refresh=true',
+    ]);
+    expect(all[at + 6]).toMatch(/^--Fri 4 Dec: 🐕 Czarna Góra 80/);
   });
 
   it('shows nothing when no big snowfall is coming, or the Worker is from before #97', () => {

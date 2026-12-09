@@ -7,7 +7,7 @@
 import { expiredWords } from '../core/avalanche.ts';
 import { coverageLines } from '../core/coverage.ts';
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
-import { snowfallAfter, snowfallAmount, snowfallDays, snowfallRuns } from '../core/snow-alerts.ts';
+import { snowfallAfter, snowfallAmount, snowfallHeaviest, snowfallRuns, snowfallStorm, stormWhen } from '../core/snow-alerts.ts';
 import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
 import { type Best, bestPick } from '../core/precedence.ts';
 import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score, isLevelReason } from '../core/scoring/index.ts';
@@ -137,24 +137,25 @@ const SNOW_COLOUR = '#2f6fb0,#7fb8e8';
 
 /**
  * The big snowfalls coming (#97), one line per range above the modes: where, how much (the models'
- * range), when. Its submenu: the snowiest spot, each model's figure, and the best pick per day after
- * it, worded as the heads-up words them. Nothing when none is coming, or from a Worker before #97.
+ * range), when, over the forecast's whole storm (#196). Its submenu: the snowiest spot, each model's
+ * figure, and the best pick per day after it, worded as the heads-up words them. Nothing when none is
+ * coming, or from a Worker before #97.
  */
 function snowfallLines(v: LatestView): string[] {
   const snow = v.snow ?? [];
   if (!snow.length) return [];
   const out = ['---'];
   for (const f of snow) {
-    out.push(`❄ ${clean(f.range)}   ${snowfallAmount(f)}   ${snowfallDays(f)} | color=${SNOW_COLOUR} ${OPENS_SUBMENU}`);
-    const days = f.from === f.until ? dayLabel(f.from) : `${dayLabel(f.from)} – ${dayLabel(f.until)}`;
-    out.push(`--Heaviest at ${clean(v.spotNames[f.spotId] ?? f.spotId)}: about ${Math.round(f.cm)} cm, ${days}`);
+    const st = snowfallStorm(f);
+    out.push(`❄ ${clean(f.range)}   ${snowfallAmount(st)}   ${stormWhen(st)} | color=${SNOW_COLOUR} ${OPENS_SUBMENU}`);
+    out.push(`--${clean(snowfallHeaviest(f, v.spotNames[f.spotId] ?? f.spotId))}`);
     // The short-range runs' count (#102), as the heads-up says it.
     const runs = snowfallRuns(v, f);
     if (runs) out.push(`--${runs}`);
-    for (const [model, cm] of Object.entries(f.byModel)) {
+    for (const [model, cm] of Object.entries(st.byModel)) {
       out.push(`--${MODEL_LABELS[model as Model] ?? model}: ${Math.round(cm!)} cm | color=${DETAIL} font=Menlo size=12`);
     }
-    out.push('-----', ...snowfallAfter(v, f).map((l) => `--${clean(l)}`));
+    out.push('-----', ...snowfallAfter(v, st).map((l) => `--${clean(l)}`));
   }
   return out;
 }
