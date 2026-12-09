@@ -50,7 +50,7 @@ export interface LatestView {
    * `planAhead.maxAgeHours`, then left out; windows already over are dropped. Absent from a Worker before it.
    */
   planAhead?: PlanAhead | null;
-  /** Whether the user has a home base, so the dog's drive limit applies (#43). */
+  /** Whether the user has a home base, so the drive counts (split, dog and Piste). */
   homeBase: boolean;
   modes: Record<Mode, DayPicks[]>;
   /**

@@ -26,6 +26,7 @@ const ranked = (scores: Score[], mode: Mode = 'dog') =>
   ({ lift: {}, splitboard: {}, dog: {}, [mode]: { '2026-11-29': scores } }) as Ranking;
 const dogDay = (r: Ranking) => r.dog['2026-11-29']!;
 const pisteDay = (r: Ranking) => r.piste['2026-11-29']!;
+const splitDay = (r: Ranking) => r.splitboard['2026-11-29']!;
 
 describe('personalise: the dog’s drive limit (#43, #61)', () => {
   it('excludes a spot beyond 2.5 h for this user, saying it is an estimate, and keeps it as a possible near miss', () => {
@@ -78,11 +79,9 @@ describe('personalise: the dog’s drive limit (#43, #61)', () => {
     expect(s!.reasons).toEqual(['fact one', 'fact two', 'about 3 h drive: too far for a dog day', '70% cloud: not sunny enough', avalanche]);
   });
 
-  it('leaves the powder modes alone', () => {
-    for (const mode of ['lift', 'splitboard'] as const) {
-      const r = personalise(ranked([score('far', { mode })], mode), { driveHours: { far: 6 } });
-      expect(r[mode]['2026-11-29']![0], mode).toEqual(score('far', { mode }));
-    }
+  it('leaves lift days alone', () => {
+    const r = personalise(ranked([score('far', { mode: 'lift' })], 'lift'), { driveHours: { far: 6 } });
+    expect(r.lift['2026-11-29']![0]).toEqual(score('far', { mode: 'lift' }));
   });
 
   it('gives each user their own view of one shared ranking', () => {
@@ -136,5 +135,36 @@ describe('personalise: a Piste day is a day trip (#136)', () => {
 
   it('uses the Piste limits, not the dog’s', () => {
     expect(one(piste('a'), 3).excluded).toBe(false); // out for a dog day at 3 h
+  });
+});
+
+describe('personalise: a closer tour comes first (#203)', () => {
+  const split = (spotId: string, over: Partial<Score> = {}) =>
+    score(spotId, { mode: 'splitboard', reasons: [avalanche, '30 cm new in 72 h', 'sunny 10:00–14:00'], ...over });
+  const one = (s: Score, hours: number) => splitDay(personalise(ranked([s], 'splitboard'), { driveHours: { [s.spotId]: hours } }))[0]!;
+
+  it('costs nothing up to 3 h, and nothing without a home base', () => {
+    expect(one(split('near'), 3)).toEqual(split('near'));
+    expect(splitDay(personalise(ranked([split('near')], 'splitboard'), { driveHours: {} }))[0]).toEqual(split('near'));
+  });
+
+  it('takes 10 points for each hour beyond, saying so right after the safety notes', () => {
+    const s = one(split('tatry'), 6);
+    expect(s).toMatchObject({ score: 40, excluded: false });
+    expect(s.reasons).toEqual([avalanche, 'about 6 h drive: a long way for a tour', '30 cm new in 72 h', 'sunny 10:00–14:00']);
+  });
+
+  it('never leaves a tour out, however far: at worst it scores 0', () => {
+    expect(one(split('alps'), 12)).toMatchObject({ score: 0, excluded: false, scoreIfAllowed: null, failedRules: 0 });
+  });
+
+  it('lowers what a day out for a rule could have had, and says why', () => {
+    const out = split('far', { score: 0, excluded: true, scoreIfAllowed: 60, failedRules: 1, reasons: ['avalanche danger 4: too high to tour', avalanche] });
+    expect(one(out, 5)).toEqual({ ...out, scoreIfAllowed: 40, reasons: ['avalanche danger 4: too high to tour', avalanche, 'about 5 h drive: a long way for a tour'] });
+  });
+
+  it('ranks again after the penalty: of two spots with the same snow, the near one first', () => {
+    const r = personalise(ranked([split('far', { score: 60 }), split('near', { score: 60 })], 'splitboard'), { driveHours: { far: 6, near: 2 } });
+    expect(splitDay(r).map((x) => [x.spotId, x.score])).toEqual([['near', 60], ['far', 30]]);
   });
 });
