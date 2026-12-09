@@ -218,7 +218,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   const lines = [`${title}${titleOptions(icon, !v.outOfDate && best !== null)}`, '---'];
   lines.push(`Run ${WHEN.format(new Date(v.runAt))} (Warsaw time), ${v.ageHours} h ago · ${source} | color=${DETAIL}`);
   if (v.outOfDate) lines.push('Out of date: the last run is over 8 h old. No pick is the best. | color=red');
-  if (!v.homeBase) lines.push(`No home base: the drive doesn’t count (dog and piste days) | color=${DETAIL}`);
+  if (!v.homeBase) lines.push(`No home base: the drive doesn’t count (split, dog and piste days) | color=${DETAIL}`);
   lines.push(...snowfallLines(v));
   lines.push(...planAheadLines(v));
   for (const mode of modes) {

@@ -36,7 +36,9 @@
     "avalanchePenaltyLevel": 3,
     "avalanchePenalty": 20,
     "avalancheExcludeFromLevel": 4,
-    "noBulletinPenalty": 10
+    "noBulletinPenalty": 10,
+    "freeDriveHours": 3,
+    "drivePenaltyPerHour": 10
   },
   "dog": {
     "gates": {

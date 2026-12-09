@@ -70,6 +70,13 @@ export interface ScoringSettings {
     avalanchePenalty: number;
     avalancheExcludeFromLevel: number;
     noBulletinPenalty: number;
+    /**
+     * A long drive lowers a tour (#203), applied per user by the personal step: up to `freeDriveHours`
+     * from the home base costs nothing, each hour beyond costs `drivePenaltyPerHour` points. No limit: a
+     * far tour is never out, it only comes after the closer ones.
+     */
+    freeDriveHours: number;
+    drivePenaltyPerHour: number;
   };
   dog: {
     gates: {

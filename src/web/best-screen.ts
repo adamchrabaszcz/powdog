@@ -122,7 +122,7 @@ function weekGrid(days: Partial<Record<Mode, DayPicks[]>>, best: Best | null, ou
 export function bestScreen(v: LatestView, best: Best | null, days: Partial<Record<Mode, DayPicks[]>>, today: string): string {
   const notes = [
     v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old. No pick is the best.</p>` : '',
-    v.homeBase ? '' : '<p class="muted">No home base: the drive doesn’t count (dog and piste days).</p>',
+    v.homeBase ? '' : '<p class="muted">No home base: the drive doesn’t count (split, dog and piste days).</p>',
   ].join('');
   // At a glance first, then the details (#174): the answer, each way of riding, the snow, the week.
   return `<section class="screen" id="best" aria-label="Best"><div class="content">

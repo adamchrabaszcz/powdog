@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Mode, Score } from '../core/scoring/index.ts';
+import { personalise } from '../core/personal.ts';
+import type { Mode, Ranking, Score } from '../core/scoring/index.ts';
 import type { LatestView } from '../core/serve.ts';
 import { DEFAULT_SCORING } from '../core/scoring/index.ts';
 import { WORTH_GOING_FROM, confidenceCircle, renderMenu, renderProblem } from './render.ts';
@@ -216,6 +217,25 @@ describe('renderMenu', () => {
       expect(arrowed(m)).toHaveLength(1);
       expect(m.split('⛷ Piste')[1]).toContain('◀');
     });
+
+    describe('after the user’s drive to a tour (#203)', () => {
+      // An 85 split day for everyone, made personal: 75 at 4 h from home, 60 at 5.5 h.
+      const splitAfter = (hours: number) => {
+        const shared = { lift: {}, splitboard: { '2026-11-30': [score('snieznik', 85, 'splitboard')] }, dog: {}, piste: {} } as Ranking;
+        const [pick] = personalise(shared, { driveHours: { snieznik: hours } }).splitboard['2026-11-30']!;
+        return [{ date: '2026-11-30', picks: [pick!], nearMisses: [], best: 'snieznik' }];
+      };
+      const pisteAt74 = [{ date: '2026-11-30', picks: [score('praded', 74, 'piste')], nearMisses: [], best: 'praded' }];
+      const withSplit = (hours: number) => renderMenu(view({ modes: { ...view().modes, splitboard: splitAfter(hours), piste: pisteAt74 } }), 'live', NOW);
+
+      it('keeps a near tour still worth going, 75, ahead of a 74 Piste day', () => {
+        expect(lines(withSplit(4))[0]).toMatch(/^Mon · Śnieżnik 75 /);
+      });
+
+      it('lets a 74 Piste day lead when the drive takes the tour under the bar, to 60', () => {
+        expect(lines(withSplit(5.5))[0]).toMatch(/^Mon · Praděd 74 /);
+      });
+    });
   });
 
   it('leaves the Piste section out when the Worker doesn’t serve it yet', () => {
@@ -225,8 +245,8 @@ describe('renderMenu', () => {
     expect(menu).toContain('🐕 Splitboard with the dog');
   });
 
-  it('says when the drive doesn’t count, for dog and piste days (#137)', () => {
-    expect(renderMenu(view({ homeBase: false }), 'live', NOW)).toContain('No home base: the drive doesn’t count (dog and piste days) | color=#333333,#c8c8c8');
+  it('says when the drive doesn’t count, for split, dog and piste days (#137, #203)', () => {
+    expect(renderMenu(view({ homeBase: false }), 'live', NOW)).toContain('No home base: the drive doesn’t count (split, dog and piste days) | color=#333333,#c8c8c8');
     expect(renderMenu(view(), 'live', NOW)).not.toContain('No home base');
   });
 });
