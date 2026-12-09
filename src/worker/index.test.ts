@@ -19,8 +19,15 @@ beforeAll(async () => {
 
 const setup = (now = NOW) => {
   const { d1, sqlite } = fakeD1();
-  const env: Env = { POWDOG: fakeKV(), DB: d1, ACCESS_TEAM_DOMAIN: CFG.teamDomain, ACCESS_AUD: CFG.aud };
-  const w = worker({ now: () => now, keys: () => team.keyFor });
+  const kv = fakeKV();
+  const env: Env = { POWDOG: kv, DB: d1, ACCESS_TEAM_DOMAIN: CFG.teamDomain, ACCESS_AUD: CFG.aud };
+  /** The topics ntfy was sent to (the test message, #172); nothing leaves the test. */
+  const sent: string[] = [];
+  const fetchFn = (async (_url: string, init: RequestInit) => {
+    sent.push((JSON.parse(init.body as string) as { topic: string }).topic);
+    return new Response('{}');
+  }) as unknown as typeof fetch;
+  const w = worker({ now: () => now, keys: () => team.keyFor, fetch: fetchFn });
   /** A write sends the page's own Origin and JSON, as the home script does (ADR 0015); null leaves a header out. */
   const call = async (method: string, path: string, opts: { token?: string | null; body?: unknown; origin?: string | null; type?: string | null } = {}) => {
     const token = opts.token === undefined ? await team.token(now) : opts.token;
@@ -44,7 +51,8 @@ const setup = (now = NOW) => {
       .prepare("INSERT INTO service_tokens (client_id, user_id, label, created_at) SELECT ?, id, 'menu bar', '2026-11-30T00:00:00Z' FROM users WHERE email = ?")
       .run(clientId, email);
   const serviceToken = (clientId: string) => team.token(now, { email: undefined, common_name: clientId });
-  return { call, users, store, link, serviceToken };
+  const topic = () => (sqlite.prepare('SELECT ntfy_topic FROM users').get() as { ntfy_topic: string | null } | undefined)?.ntfy_topic ?? null;
+  return { call, users, store, link, serviceToken, kv, sent, topic };
 };
 
 describe('worker', () => {
@@ -162,6 +170,71 @@ describe('worker', () => {
     const res = await call('PUT', '/api/me/home', { token: await serviceToken('menubar.access'), body: { lat: 51, lon: 17 } });
     expect(res).toMatchObject({ status: 403, json: { error: 'a service token can only read' } });
     expect(users()).toEqual([{ email: 'rider@example.com', home_lat: null, home_lon: null }]);
+  });
+
+  describe('notifications (#172)', () => {
+    const steps = ['start', 'test', 'confirm', 'off'] as const;
+
+    it('turns them on in steps: start sends a test to a new pending topic, confirm makes it the user’s; the topic in no answer', async () => {
+      const { call, store, kv, sent, topic } = setup();
+      await store();
+      const start = await call('PUT', '/api/me/notifications', { body: { step: 'start' } });
+      expect(start).toMatchObject({ status: 200, cache: 'private, no-store', json: { state: 'connecting', testSent: true } });
+      const [pending] = [...kv.data.entries()].filter(([k]) => k.startsWith('ntfy-pending:')).map(([, v]) => v);
+      expect(pending).toMatch(/^powdog-[a-z0-9]{24}$/);
+      expect(sent).toEqual([pending]);
+      expect(topic()).toBeNull();
+      const answers = [start.text];
+      // The page shows it while connecting, the user's own page only.
+      expect((await call('GET', '/')).text).toContain(`<code>${pending}</code>`);
+      for (const step of ['test', 'confirm', 'test', 'off'] as const) {
+        const res = await call('PUT', '/api/me/notifications', { body: { step } });
+        expect(res.status).toBe(200);
+        answers.push(res.text);
+        if (step === 'confirm') expect(topic()).toBe(pending);
+      }
+      expect(topic()).toBeNull();
+      for (const text of answers) expect(text).not.toContain(pending!);
+      expect(answers.map((a) => JSON.parse(a).state)).toEqual(['connecting', 'connecting', 'on', 'on', 'off']);
+    });
+
+    it('never puts the topic in /api/latest.json, for a user who is on', async () => {
+      const { call, store, link, serviceToken, kv } = setup();
+      await store();
+      await call('PUT', '/api/me/notifications', { body: { step: 'start' } });
+      const pending = [...kv.data.values()].find((v) => v.startsWith('powdog-'))!;
+      await call('PUT', '/api/me/notifications', { body: { step: 'confirm' } });
+      expect((await call('GET', '/')).text).toContain(`<code>${pending}</code>`);
+      expect((await call('GET', '/api/latest.json')).text).not.toContain(pending);
+      link('menubar.access');
+      const menuBar = await call('GET', '/api/latest.json', { token: await serviceToken('menubar.access') });
+      expect(menuBar.status).toBe(200);
+      expect(menuBar.text).not.toContain(pending);
+    });
+
+    it('answers 409 for a test or confirm with nothing on or pending, and 400 for any other step', async () => {
+      const { call, topic } = setup();
+      for (const step of ['test', 'confirm']) expect((await call('PUT', '/api/me/notifications', { body: { step } })).status).toBe(409);
+      for (const body of [{ step: 'on' }, { step: '' }, {}, 'start', null]) {
+        expect(await call('PUT', '/api/me/notifications', { body })).toMatchObject({ status: 400, json: { error: 'send {"step": "start" | "test" | "confirm" | "off"}' } });
+      }
+      expect(topic()).toBeNull();
+    });
+
+    it('takes a step only from the person’s browser, on the page itself, as JSON (ADR 0015)', async () => {
+      const { call, link, serviceToken, kv, sent } = setup();
+      await call('GET', '/api/latest.json'); // creates the owner
+      link('menubar.access');
+      for (const step of steps) {
+        const body = { step };
+        expect(await call('PUT', '/api/me/notifications', { body, token: await serviceToken('menubar.access') })).toMatchObject({ status: 403, json: { error: 'a service token can only read' } });
+        expect((await call('PUT', '/api/me/notifications', { body, origin: 'https://other.example' })).status).toBe(403);
+        expect((await call('PUT', '/api/me/notifications', { body, origin: null })).status).toBe(403);
+        expect((await call('PUT', '/api/me/notifications', { body, type: 'text/plain' })).status).toBe(415);
+      }
+      expect(kv.data.size).toBe(0);
+      expect(sent).toEqual([]);
+    });
   });
 });
 

@@ -1,6 +1,7 @@
 // The phone page (#150, ADR 0002): one user's view of the latest run as one HTML page, built by the Worker.
 // Plain TypeScript, no I/O; no framework, no build step. One small script, pinned by its hash, saves the
-// home base from the phone's location (home-script.ts, ADR 0015); the page reads fully without it.
+// home base from the phone's location and sends the notification steps (home-script.ts, ADR 0015); the
+// page reads fully without it.
 //
 // Screens side by side, swiped left and right (CSS scroll snap), in a fixed order: the menu bar's, so a
 // screen is always the same number of swipes away. One frame around them, as in an app (#162): the top
@@ -16,7 +17,7 @@ import { WORTH_GOING_FROM, bestScreen } from './best-screen.ts';
 import { HOME_SCRIPT } from './home-script.ts';
 import { BRAND, type Screen, ZONE, esc, logo } from './html.ts';
 import { modeScreen } from './mode-screen.ts';
-import { moreScreen } from './more-screen.ts';
+import { type NotificationsView, moreScreen } from './more-screen.ts';
 import { snowScreen } from './snow-screen.ts';
 import { CSS, motionCss } from './style.ts';
 import { STRIPES } from './visuals.ts';
@@ -56,9 +57,10 @@ function bottomBar(v: LatestView): string {
 
 /**
  * The whole page for one user's view. Days before today (Warsaw) are left out, as in the menu bar, so the
- * best pick is never yesterday's.
+ * best pick is never yesterday's. Their notifications come apart from the view (#172), so the topic stays
+ * on this page and out of `/api/latest.json`.
  */
-export function renderPage(v: LatestView, now: number): string {
+export function renderPage(v: LatestView, now: number, notifications: NotificationsView = { state: 'off' }): string {
   const today = localDate(now, ZONE);
   const days = Object.fromEntries(MODES.filter((m) => v.modes[m] !== undefined).map((m) => [m, v.modes[m].filter((d) => d.date >= today)])) as Partial<
     Record<Mode, DayPicks[]>
@@ -86,7 +88,7 @@ ${topBar(best?.mode ?? null)}
 ${bestScreen(v, best, days, today)}
 ${snowScreen(v, today)}
 ${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v)).join('\n')}
-${moreScreen(v)}
+${moreScreen(v, notifications)}
 </div>
 ${bottomBar(v)}
 <script>${HOME_SCRIPT}</script>

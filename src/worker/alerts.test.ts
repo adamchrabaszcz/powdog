@@ -3,6 +3,7 @@ import type { Mode, Ranking, Score } from '../core/scoring/index.ts';
 import type { LatestRun } from '../core/store.ts';
 import { avalancheSentKey, planAheadSentKey, sendAvalancheAlerts, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts, sentKey, snowSentKey } from './alerts.ts';
 import { fakeD1, fakeKV } from './fake-cloudflare.ts';
+import { pendingKey } from './notifications.ts';
 
 // Pick alerts after a stored run (#83): each user with a topic, once per alert, one user's failure
 // not stopping the others. Topics are made up.
@@ -157,6 +158,19 @@ describe('sendSnowAlerts', () => {
     expect(await sendSnowAlerts(d1, kv, run(), NOW, fetchFn)).toBe(0);
     expect(sent).toEqual([]);
     expect(kv.data.size).toBe(0);
+  });
+});
+
+describe('a user still connecting the ntfy app (#172)', () => {
+  it('gets no pick or snowfall alert: their topic waits in KV, not on their user, until they confirm', async () => {
+    const { d1, kv, addUser, sent, fetchFn } = setup();
+    addUser('u1', null);
+    await kv.put(pendingKey('u1'), 'powdog-pendingtopicnotreal000', { expirationTtl: 60 });
+    addUser('u2', 'topic-two'); // confirmed: gets both
+    const snowy: LatestRun = { ...run(), snow: { 'czarna-gora': { '2026-12-03': { cm: 10, byModel: {} }, '2026-12-04': { cm: 10, byModel: {} } } } };
+    expect(await sendPickAlerts(d1, kv, snowy, NOW, fetchFn)).toBe(1);
+    expect(await sendSnowAlerts(d1, kv, snowy, NOW, fetchFn)).toBe(1);
+    expect(sent.map((s) => s.url)).toEqual(['https://ntfy.sh/topic-two', 'https://ntfy.sh/topic-two']);
   });
 });
 

@@ -54,22 +54,30 @@ export function fakeD1(): { d1: D1Database; sqlite: DatabaseSync } {
   return { d1: d1 as unknown as D1Database, sqlite };
 }
 
-export function fakeKV(opts: { failPuts?: number } = {}): KVNamespace & { data: Map<string, string> } {
+/** `ttls` keeps each key's `expirationTtl` from its last put, so a test can check it; nothing expires. */
+export function fakeKV(opts: { failPuts?: number } = {}): KVNamespace & { data: Map<string, string>; ttls: Map<string, number | undefined> } {
   const data = new Map<string, string>();
+  const ttls = new Map<string, number | undefined>();
   let failPuts = opts.failPuts ?? 0;
   const kv = {
     data,
+    ttls,
     async get(key: string, type?: string) {
       const v = data.get(key);
       return v === undefined ? null : type === 'json' ? JSON.parse(v) : v;
     },
-    async put(key: string, value: string) {
+    async put(key: string, value: string, options?: { expirationTtl?: number }) {
       if (failPuts > 0) {
         failPuts--;
         throw new Error('KV put failed');
       }
       data.set(key, value);
+      ttls.set(key, options?.expirationTtl);
+    },
+    async delete(key: string) {
+      data.delete(key);
+      ttls.delete(key);
     },
   };
-  return kv as unknown as KVNamespace & { data: Map<string, string> };
+  return kv as unknown as KVNamespace & { data: Map<string, string>; ttls: Map<string, number | undefined> };
 }
