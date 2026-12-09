@@ -7,6 +7,7 @@ import { MODE_TITLE, dayLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
 import { MODES, type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
+import { homeButton } from './home-script.ts';
 import { esc, logo } from './html.ts';
 import { byRange, dayAxis, daysRead, rangeWords, strip } from './snow-screen.ts';
 import { RIDGE, WORTH_GOING_FROM, chipRow, chipsFor, confidenceDots, gauge, icon, reasonIconOf } from './visuals.ts';
@@ -122,7 +123,9 @@ function weekGrid(days: Partial<Record<Mode, DayPicks[]>>, best: Best | null, ou
 export function bestScreen(v: LatestView, best: Best | null, days: Partial<Record<Mode, DayPicks[]>>, today: string): string {
   const notes = [
     v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old. No pick is the best.</p>` : '',
-    v.homeBase ? '' : '<p class="muted">No home base: the drive doesn’t count (split, dog and piste days).</p>',
+    v.homeBase
+      ? ''
+      : `<div class="home"><p class="muted">No home base: the drive doesn’t count (split, dog and piste days).</p>${homeButton('Set home from my location')}</div>`,
   ].join('');
   // At a glance first, then the details (#174): the answer, each way of riding, the snow, the week.
   return `<section class="screen" id="best" aria-label="Best"><div class="content">

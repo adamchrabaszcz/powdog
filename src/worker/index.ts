@@ -1,5 +1,5 @@
 // The Worker (#64, ADR 0002, 0012): serves each signed-in user their picks from the latest shared run, as
-// JSON and as the phone page (#150), lets them set their home base, takes the collector's signed runs (#75), starts the collector (#87) and
+// JSON and as the phone page (#150), lets them set their home base from that page (#170, ADR 0015), takes the collector's signed runs (#75), starts the collector (#87) and
 // watches for missed runs (#77).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
@@ -13,6 +13,7 @@ import { cloudflareStore } from './store.ts';
 import { startCollector } from './start-collector.ts';
 import { setHome } from './users.ts';
 import { watchRuns } from './watch.ts';
+import { HOME_SCRIPT_HASH } from '../web/home-script.ts';
 import { renderNoRun, renderPage } from '../web/render.ts';
 import { sendAvalancheAlerts, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
 
@@ -40,9 +41,10 @@ const reply = (status: number, body: unknown) =>
   });
 
 /**
- * The phone page (#150): personal like the JSON, so never cached. The page has no script: the policy
- * lets in its own inline styles, and images and the manifest from its own address only (the brand files,
- * #156); no one may frame it.
+ * The phone page (#150): personal like the JSON, so never cached. The policy lets in one script, the
+ * home script by its hash, sending only to its own address (ADR 0015), and the page's own inline styles,
+ * images and the manifest from its own address only (the brand files, #156); no form posts, no one may
+ * frame it. Only the page itself may ask for the phone's location.
  */
 const page = (status: number, html: string) =>
   new Response(html, {
@@ -50,11 +52,25 @@ const page = (status: number, html: string) =>
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'private, no-store',
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'content-security-policy': `default-src 'none'; script-src ${HOME_SCRIPT_HASH}; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      'permissions-policy': 'geolocation=(self)',
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
     },
   });
+
+/**
+ * A write to the user's own settings comes from the page itself, as JSON (ADR 0015): its Origin must be
+ * this Worker's own (a missing one too is refused) and its media type `application/json`. With no CORS
+ * answer, another site's request fails its preflight; this check is the gate if one gets here anyway.
+ * The refusal names the problem, never a value.
+ */
+export function sameOriginJson(request: Request): { status: number; error: string } | null {
+  if (request.headers.get('origin') !== new URL(request.url).origin) return { status: 403, error: 'send changes from the page itself (Origin)' };
+  const mediaType = (request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+  if (mediaType !== 'application/json') return { status: 415, error: 'send changes as application/json' };
+  return null;
+}
 
 /** The Worker, with its clock, Access keys and outgoing fetch (ntfy) passed in so tests can fake them. */
 export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch } = {}) {
@@ -101,6 +117,10 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       // A service token only reads, on every route present and future: changing anything needs the
       // person's own sign-in.
       if (caller.via !== 'browser' && request.method !== 'GET') return reply(403, { error: 'a service token can only read' });
+      if (request.method !== 'GET' && pathname.startsWith('/api/me/')) {
+        const refused = sameOriginJson(request);
+        if (refused) return reply(refused.status, { error: refused.error });
+      }
 
       if (route === 'PUT /api/me/home') {
         const home = parseHomeBase(await request.json().catch(() => null));

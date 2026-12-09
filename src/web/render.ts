@@ -1,10 +1,11 @@
 // The phone page (#150, ADR 0002): one user's view of the latest run as one HTML page, built by the Worker.
-// Plain TypeScript, no I/O; no framework, no build step, no script in the page.
+// Plain TypeScript, no I/O; no framework, no build step. One small script, pinned by its hash, saves the
+// home base from the phone's location (home-script.ts, ADR 0015); the page reads fully without it.
 //
 // Screens side by side, swiped left and right (CSS scroll snap), in a fixed order: the menu bar's, so a
 // screen is always the same number of swipes away. One frame around them, as in an app (#162): the top
 // bar with the tabs and the bottom bar with the dots stay, only the content slides and scrolls, and the
-// markers follow the finger through scroll-driven animations, so still no script. Best, Snow, a screen per
+// markers follow the finger through scroll-driven animations, with no script. Best, Snow, a screen per
 // mode, More; each screen in its own file, the look in style.ts (#166).
 
 import { localDate, timeLabel } from '../core/labels.ts';
@@ -12,6 +13,7 @@ import { bestPick } from '../core/precedence.ts';
 import { MODES, type Mode } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
 import { WORTH_GOING_FROM, bestScreen } from './best-screen.ts';
+import { HOME_SCRIPT } from './home-script.ts';
 import { BRAND, type Screen, ZONE, esc, logo } from './html.ts';
 import { modeScreen } from './mode-screen.ts';
 import { moreScreen } from './more-screen.ts';
@@ -87,12 +89,13 @@ ${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v)).join('\n')}
 ${moreScreen(v)}
 </div>
 ${bottomBar(v)}
+<script>${HOME_SCRIPT}</script>
 </body>
 </html>
 `;
 }
 
-/** The page when no run is stored yet: the frame's look, one line. */
+/** The page when no run is stored yet: the frame's look, one line, no script. */
 export function renderNoRun(): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>powdog</title><style>${CSS}</style></head><body><main><p class="card">No run stored yet: the first collector run fills this page.</p></main></body></html>
 `;

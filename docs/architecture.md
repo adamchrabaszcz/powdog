@@ -21,7 +21,7 @@ Worker /api/ingest ─► store(): checks the signature, keeps only a newer run,
                              └─ AI digest, once or twice a day (Workers AI)
 Worker: scheduled() ─► hourly: at 04, 10, 16 and 22 UTC starts the collector; alerts the owner when the latest run is over 8 h old
 Worker: fetch()   ─► /api/latest.json: shared result + the user's personal step, flagged out of date after 8 h (behind Cloudflare Access)
-                  ─► /: the phone page, the same view as HTML the Worker builds, no script (#150, behind Cloudflare Access)
+                  ─► /: the phone page, the same view as HTML the Worker builds, one hash-pinned script for saving settings (#150, ADR 0015, behind Cloudflare Access)
                     D1: users, home base, favourites, trips, ratings
 Static assets     ─► /brand/…: docs/brand/ as plain files, the logo, app icons and web app manifest (#156; public, an Access Bypass)
                     later, parts of the dashboard that need a script, like the fronts map (#8; behind Cloudflare Access)
@@ -44,7 +44,7 @@ One short line per folder here; each part's modules are described in its own fil
 | `src/core/` | The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010). [core.md](architecture/core.md) |
 | `src/core/picks/` | The local pipeline: real data → per-spot days → scores → the text report. [core.md](architecture/core.md#srccorepicks) |
 | `menubar/`, `src/menubar/` | The SwiftBar plugin and its text. [menubar.md](architecture/menubar.md) |
-| `src/web/` | The phone page (#150, ADR 0002), no I/O and no script. [web.md](architecture/web.md) |
+| `src/web/` | The phone page (#150, ADR 0002), no I/O; one hash-pinned script for saving settings (ADR 0015). [web.md](architecture/web.md) |
 | `src/cli/` | Command-line entry points (`npm run picks`, `npm run collect`). [collector.md](architecture/collector.md#srccli) |
 | `src/collector/` | The collector (ADR 0012): fetches, scores, signs and posts a run. [collector.md](architecture/collector.md) |
 | `src/worker/` | The Cloudflare Worker (ADR 0002, 0012). [worker.md](architecture/worker.md) |

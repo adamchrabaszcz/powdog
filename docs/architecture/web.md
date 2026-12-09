@@ -1,6 +1,6 @@
 # `src/web/`
 
-The phone page (#150, ADR 0002), no I/O and no script, one file per part (#166). Back to [the architecture](../architecture.md).
+The phone page (#150, ADR 0002), no I/O, one file per part (#166); one hash-pinned script for saving settings (ADR 0015), the page reads fully without it. Back to [the architecture](../architecture.md).
 
 ## Files
 
@@ -8,6 +8,7 @@ The phone page (#150, ADR 0002), no I/O and no script, one file per part (#166).
 - `best-screen.ts`, `snow-screen.ts`, `mode-screen.ts` and `more-screen.ts` are the screens.
 - `style.ts` is the CSS and `motionCss`.
 - `html.ts` is what they share (escaping, `BRAND`, the logo).
+- `home-script.ts` is the page's one script (#170), its CSP hash and the button it listens to: it asks the phone for its location, rounds it to about 1 km and sends it to `PUT /api/me/home`, then reloads; it never shows or logs the place.
 - `visuals.ts` is the pictures (#174): line icons, the avalanche level in its colour, the score gauge, confidence dots, a day's facts as icon chips from the view's `facts` (`chipsFor`, the score's side), snow bars, score bars, the ridge; inline SVG and plain elements, no script.
 
 ## The page
@@ -32,7 +33,7 @@ The phone page (#150, ADR 0002), no I/O and no script, one file per part (#166).
   - Under each of the view's `storms` a line, solid over the forecast's days and dashed over plan ahead's, with its total (#196).
   - Opened, a group per storm: each model's bar with plan ahead's likely stacked on top (`stackedBars` in `visuals.ts`), or a plan-ahead storm's low, likely and high, on one scale per card.
 - **A screen per mode** (#155): a card per day with its lead spot, opening on the reasons, the day's other spots and the near misses, as the menu bar's submenus; the best pick's mode tab marked; short tabs so seven fit.
-- **More**: data problems, model coverage.
+- **More**: whether a home base is set (never where) with a button to update it, data problems, model coverage. Best has the button too while no home base is set.
 
 ## Brand
 
