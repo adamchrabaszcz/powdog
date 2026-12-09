@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
+- Changed: 2026-12-09, the script may also copy a value shown on the page to the clipboard, for the ntfy topic on an iPhone, whose ntfy app doesn't open `ntfy://` links (#172)
 
 ## Context
 Everything but the home base is one config for everyone (`config/scoring.json`), and the home base is set by hand with `PUT /api/me/home` from the browser console. Testers need their own home base, drive limits and notifications, set from the phone page. The page has had no script (#150).

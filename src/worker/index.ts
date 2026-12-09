@@ -1,5 +1,6 @@
 // The Worker (#64, ADR 0002, 0012): serves each signed-in user their picks from the latest shared run, as
-// JSON and as the phone page (#150), lets them set their home base from that page (#170, ADR 0015), takes the collector's signed runs (#75), starts the collector (#87) and
+// JSON and as the phone page (#150), lets them set their home base and turn their notifications on from that
+// page (#170, #172, ADR 0015), takes the collector's signed runs (#75), starts the collector (#87) and
 // watches for missed runs (#77).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
@@ -9,6 +10,7 @@ import type { Catalogue } from '../core/spots.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
 import { type IdentityEnv, identity } from './identity.ts';
 import { ingest } from './ingest.ts';
+import { notificationStep, notificationsOf, parseStep } from './notifications.ts';
 import { cloudflareStore } from './store.ts';
 import { startCollector } from './start-collector.ts';
 import { setHome } from './users.ts';
@@ -29,7 +31,7 @@ export interface Env extends IdentityEnv {
   GITHUB_DISPATCH_TOKEN?: string;
 }
 
-const ROUTES = ['GET /', 'GET /api/latest.json', 'PUT /api/me/home', 'POST /api/ingest'];
+const ROUTES = ['GET /', 'GET /api/latest.json', 'PUT /api/me/home', 'PUT /api/me/notifications', 'POST /api/ingest'];
 
 const { spots } = catalogue as Catalogue;
 
@@ -128,10 +130,19 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
         return reply(200, { home: await setHome(env.DB, user.id, home) });
       }
 
+      if (route === 'PUT /api/me/notifications') {
+        const step = parseStep(await request.json().catch(() => null));
+        if (!step) return reply(400, { error: 'send {"step": "start" | "test" | "confirm" | "off"}' });
+        const { status, body } = await notificationStep(env.DB, env.POWDOG, user.id, step, fetchFn);
+        return reply(status, body);
+      }
+
       const run = await cloudflareStore(env.DB, env.POWDOG).latest();
       if (route === 'GET /') {
         if (!run) return page(503, renderNoRun());
-        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }), now()));
+        // The notifications go to the page only, apart from the view: the topic never reaches the JSON.
+        const notifications = await notificationsOf(env.DB, env.POWDOG, user.id);
+        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }), now(), notifications));
       }
       if (!run) return reply(503, { error: 'no run stored yet' });
       return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }));

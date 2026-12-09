@@ -51,6 +51,23 @@ export async function usersWithTopic(db: D1Database): Promise<(User & { topic: s
   return results.map((r) => ({ ...toUser(r), topic: r.ntfy_topic }));
 }
 
+const TOPIC_OF = 'SELECT ntfy_topic FROM users WHERE id = ?1';
+const SET_TOPIC = 'UPDATE users SET ntfy_topic = ?2 WHERE id = ?1';
+
+/**
+ * The user's confirmed ntfy topic, or null (#172). Kept apart from `User`, which goes into views: the topic
+ * works like a password.
+ */
+export async function topicOf(db: D1Database, userId: string): Promise<string | null> {
+  const row = await db.prepare(TOPIC_OF).bind(userId).first<{ ntfy_topic: string | null }>();
+  return row?.ntfy_topic ?? null;
+}
+
+/** Sets the user's topic, so the alerts reach it; null turns them off (#172). */
+export async function setTopic(db: D1Database, userId: string, topic: string | null): Promise<void> {
+  await db.prepare(SET_TOPIC).bind(userId, topic).run();
+}
+
 /** Rounded to 2 decimals, about 1 km: close enough for a drive estimate, no closer (ADR 0009). */
 export const roundHome = ({ lat, lon }: HomeBase): HomeBase => ({ lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 });
 

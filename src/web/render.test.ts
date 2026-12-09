@@ -213,6 +213,59 @@ describe('renderPage', () => {
     expect(set.match(/<div class="row home">.*?<\/div>/)![0]).not.toMatch(/\d/);
   });
 
+  describe('notifications on More (#172)', () => {
+    const TOPIC = 'powdog-abcdefghijklmnopqrstu123';
+    const more = (n?: Parameters<typeof renderPage>[2]) => screen(renderPage(view(), NOW, n), 'more');
+    const button = (step: string, label: string) =>
+      `<span class="act"><button type="button" data-notify="${step}">${label}</button><span class="muted" data-notify-status role="status"></span></span>`;
+
+    it('off: says so, with a button to turn them on, and no topic', () => {
+      for (const page of [more(), more({ state: 'off' })]) {
+        expect(page).toContain(`<div class="row notify"><span>Notifications: off</span>${button('start', 'Turn on')}</div>`);
+        expect(page).not.toContain('<code>');
+        expect(page).not.toContain('ntfy://');
+        expect(page).not.toContain('data-notify="test"');
+      }
+    });
+
+    it('connecting: the steps, open, then Send test message, I got it and Cancel', () => {
+      const page = more({ state: 'connecting', topic: TOPIC });
+      expect(page).toContain('<span>Notifications: connecting</span>');
+      const list = page.match(/<ol class="steps">[^]*?<\/ol>/)![0];
+      expect(list).not.toContain('<details');
+      expect(list).toContain(
+        '<li>Install ntfy: <a href="https://apps.apple.com/app/ntfy/id1625396347">App Store</a> · <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy">Google Play</a></li>',
+      );
+      expect(list).toContain(`<li>Android: <a href="ntfy://ntfy.sh/${TOPIC}?display=powdog">Subscribe in ntfy</a>.`);
+      expect(list).toContain(
+        `iPhone: <span class="copy"><code>${TOPIC}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span> then in ntfy tap +, paste, Subscribe</li>`,
+      );
+      expect(list).toContain('<li>Allow notifications when the app asks</li>');
+      expect(list).toContain(`<li><span class="acts">${button('test', 'Send test message')}${button('confirm', 'I got it')}${button('off', 'Cancel')}</span></li></ol>`);
+      expect(page).not.toContain('data-notify="start"');
+    });
+
+    it('on: Send test message and Turn off, the same steps behind “Connect another phone”', () => {
+      const page = more({ state: 'on', topic: TOPIC });
+      expect(page).toContain(`<div class="row notify"><span>Notifications: on</span><span class="acts">${button('test', 'Send test message')}${button('off', 'Turn off')}</span></div>`);
+      expect(page).toMatch(/<details class="row"><summary>Connect another phone<\/summary><ol class="steps">[^]*?<code>powdog-abcdefghijklmnopqrstu123<\/code>[^]*?<\/ol><\/details>/);
+      expect(page).not.toContain('data-notify="confirm"');
+    });
+
+    it('escapes the topic, in the code and the link: the owner’s was typed in by hand', () => {
+      const page = more({ state: 'on', topic: 'my "topic" <b>&' });
+      expect(page).toContain('<code>my &quot;topic&quot; &lt;b&gt;&amp;</code>');
+      expect(page).toContain('<a href="ntfy://ntfy.sh/my%20%22topic%22%20%3Cb%3E%26?display=powdog">');
+      expect(page).not.toContain('<b>&');
+    });
+
+    it('keeps the page’s rules: the one script, no inline handler', () => {
+      const page = renderPage(view(), NOW, { state: 'connecting', topic: TOPIC });
+      expect(page.match(/<script/g)).toHaveLength(1);
+      expect(page).not.toMatch(/ on[a-z]+=/);
+    });
+  });
+
   it('sums up the snow coming as layered strips, the top three ranges, leading to Snow (#174)', () => {
     const snow = [{ range: 'Jeseníky', spotId: 'praded', from: '2026-11-30', until: '2026-12-01', cm: 20, lo: 16, hi: 24, byModel: {} }];
     const windows = ['Karkonosze', 'Krkonoše', 'Tatry'].map((range, i) => ({ range, spotId: 'snieznik', from: '2026-12-03', until: '2026-12-04', chancePct: 86 - i, lo: 19, hi: 45, runs: 51 }));

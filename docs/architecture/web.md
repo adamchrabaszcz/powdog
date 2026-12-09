@@ -8,7 +8,7 @@ The phone page (#150, ADR 0002), no I/O, one file per part (#166); one hash-pinn
 - `best-screen.ts`, `snow-screen.ts`, `mode-screen.ts` and `more-screen.ts` are the screens.
 - `style.ts` is the CSS and `motionCss`.
 - `html.ts` is what they share (escaping, `BRAND`, the logo).
-- `home-script.ts` is the page's one script (#170), its CSP hash and the button it listens to: it asks the phone for its location, rounds it to about 1 km and sends it to `PUT /api/me/home`, then reloads; it never shows or logs the place.
+- `home-script.ts` is the page's one script (#170), its CSP hash and the buttons it listens to: it asks the phone for its location, rounds it to about 1 km and sends it to `PUT /api/me/home`, then reloads; it never shows or logs the place. A notification button (`data-notify`, #172) sends its step to `PUT /api/me/notifications` and reloads, or for a test says whether it was sent; Copy (`data-copy`) puts the topic from the `<code>` beside it on the clipboard.
 - `visuals.ts` is the pictures (#174): line icons, the avalanche level in its colour, the score gauge, confidence dots, a day's facts as icon chips from the view's `facts` (`chipsFor`, the score's side), snow bars, score bars, the ridge; inline SVG and plain elements, no script.
 
 ## The page
@@ -33,7 +33,7 @@ The phone page (#150, ADR 0002), no I/O, one file per part (#166); one hash-pinn
   - Under each of the view's `storms` a line, solid over the forecast's days and dashed over plan ahead's, with its total (#196).
   - Opened, a group per storm: each model's bar with plan ahead's likely stacked on top (`stackedBars` in `visuals.ts`), or a plan-ahead storm's low, likely and high, on one scale per card.
 - **A screen per mode** (#155): a card per day with its lead spot, opening on the reasons, the day's other spots and the near misses, as the menu bar's submenus; the best pick's mode tab marked; short tabs so seven fit.
-- **More**: whether a home base is set (never where) with a button to update it, data problems, model coverage. Best has the button too while no home base is set.
+- **More**: whether a home base is set (never where) with a button to update it; notifications (#172), given to `renderPage` apart from the view: off with Turn on, connecting with the steps to connect the ntfy app open (the store links, Android's `ntfy://` subscribe link, the topic to copy for an iPhone) and Send test message, I got it, Cancel, or on with Send test message, Turn off and the steps behind "Connect another phone"; data problems, model coverage. Best has the button too while no home base is set.
 
 ## Brand
 
