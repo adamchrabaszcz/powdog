@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-27
+- Changed: 2026-12-09, how personal settings are stored, checked and changed from the phone page (home base from the phone's location, drive limits, modes, notifications): [0015](0015-settings-per-user.md) (#169)
 
 ## Context
 It starts as one person's tool, but friends should be able to use it with their own home base and favourites, and a public "best spots around me" page is planned. Retrofitting users into a single-user data model is a big refactor.
