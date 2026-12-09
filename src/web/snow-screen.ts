@@ -239,10 +239,6 @@ export function dayAxis(today: string): string {
 }
 
 /**
- * A storm in words (#196): "Wed 9–Tue 15: about 71 cm (models 70–80 with plan ahead's likely)", the models'
- * figures being the stacked bars'.
- */
-/**
  * The storms an opened card shows (#196): the range's own, or, when none reaches the bars but plan ahead has
  * a window (a split ensemble: a good chance of 20+ cm, every day's median low), the window as one, so the
  * card never opens empty (#196 review). The strip draws no line for it.
@@ -255,6 +251,10 @@ function cardStorms(r: RangeSnow, v: Pick<LatestView, 'storms'>): Storm[] {
   return [{ from: w.from, until: w.until, models: {}, forecastCm: 0, plan, totalCm: plan.likely, stillSnowing: false, spots: { plan: w.spotId } }];
 }
 
+/**
+ * A storm in words (#196): "Wed 9–Tue 15: about 71 cm (models 70–80 with plan ahead's likely)", the models'
+ * figures being the stacked bars'.
+ */
 function stormWords(st: Storm): string {
   const bars = Object.values(st.models).map((cm) => cm! + (st.plan?.likely ?? 0));
   const [lo, hi] = [Math.min(...bars), Math.max(...bars)];
