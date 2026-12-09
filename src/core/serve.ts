@@ -14,6 +14,7 @@ import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings } f
 import { type Snowfall, upcomingSnowfalls } from './snow-alerts.ts';
 import type { Spot } from './spots.ts';
 import type { LatestRun } from './store.ts';
+import { type Storm, daySpots, snowRanges, storms } from './storms.ts';
 
 /** A run older than this is out of date (ADR 0012): shown with its age, and no pick is the best. */
 export const OUT_OF_DATE_HOURS = 8;
@@ -77,6 +78,12 @@ export interface LatestView {
    * the heads-up's `snowAlerts.minCm48h`. None from an out-of-date run, as `snow`. Absent from a Worker before it.
    */
   shortRange?: ShortRange;
+  /**
+   * Each Snow card's storms (#196), per range, from today over the strip's days: built here from the run's
+   * snow and plan ahead's days and runs (the runs themselves stay out of the view). A range without one is
+   * left out. Absent from a Worker before it.
+   */
+  storms?: Record<string, Storm[]>;
 }
 
 /** Plan ahead while it's young enough to plan with; null when there's none or it's too old. */
@@ -84,6 +91,32 @@ function freshPlanAhead(p: PlanAhead | undefined, now: number, s: ScoringSetting
   if (!p || now - Date.parse(p.at) > s.planAhead.maxAgeHours * 3_600_000) return null;
   const today = localDate(now, s.daytime.timeZone);
   return { ...p, windows: p.windows.filter((w) => w.until >= today) };
+}
+
+const withoutRuns = ({ runs: _, ...rest }: PlanAhead): PlanAhead => rest;
+
+/**
+ * Each Snow card's storms (#196): per range, over the strip's days from today, from the same spots its strip
+ * draws (`daySpots`); the forecast's days only from a run that isn't out of date, as `forecastDays`.
+ */
+function rangeStorms(run: LatestRun, snow: Snowfall[], fresh: PlanAhead | null, outOfDate: boolean, today: string, s: ScoringSettings): Record<string, Storm[]> {
+  const until = new Date(Date.parse(`${today}T12:00:00Z`) + (s.planAhead.days - 1) * 86_400_000).toISOString().slice(0, 10);
+  return Object.fromEntries(
+    snowRanges(snow, fresh?.windows).flatMap((r) => {
+      const spots = daySpots(r);
+      const found = storms(
+        {
+          forecast: outOfDate || !spots.forecast ? undefined : run.snow?.[spots.forecast],
+          plan: fresh && spots.plan ? { days: fresh.days?.[spots.plan], runs: fresh.runs?.[spots.plan] } : undefined,
+          spots,
+          from: today,
+          until,
+        },
+        s,
+      );
+      return found.length ? [[r.range, found]] : [];
+    }),
+  );
 }
 
 /** A table spot → date → value kept to the spots named and the dates from `from`. */
@@ -124,7 +157,9 @@ export function latestView(
   const fresh = freshPlanAhead(run.planAhead, opts.now, s);
   const snowSpots = new Set([...snow.map((f) => f.spotId), ...(fresh?.windows ?? []).map((w) => w.spotId)]);
   const today = localDate(opts.now, s.daytime.timeZone);
-  const planAhead = fresh && fresh.days ? { ...fresh, days: kept(fresh.days, snowSpots, today) } : fresh;
+  // The runs per day only feed the storms below: the view stays lean (#196).
+  const lean = fresh && withoutRuns(fresh);
+  const planAhead = lean && lean.days ? { ...lean, days: kept(lean.days, snowSpots, today) } : lean;
   const forecastDays = outOfDate
     ? {}
     : kept(
@@ -157,6 +192,7 @@ export function latestView(
     forecastDays,
     avalanche: servedBulletins(run.avalanche, named, opts.now),
     shortRange: outOfDate ? { days: {}, twoDays: {} } : { days: kept(run.shortRange?.days, snowSpots, today), twoDays: kept(run.shortRange?.twoDays, snowSpots, today) },
+    storms: rangeStorms(run, snow, fresh, outOfDate, today, s),
     ...(drive && { driveHours: Object.fromEntries(Object.keys(facts).flatMap((id) => (drive[id] === undefined ? [] : [[id, drive[id]]]))) }),
   };
 }

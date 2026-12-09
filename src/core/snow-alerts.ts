@@ -8,6 +8,7 @@ import { bestOf, leadingModes, wouldAlert } from './precedence.ts';
 import { DEFAULT_SCORING, POWDER_MODES, type ScoringSettings } from './scoring/index.ts';
 import type { LatestView } from './serve.ts';
 import type { SnowSummary } from './snowfall.ts';
+import { type ForecastStorm, forecastStorm, stormDays } from './storms.ts';
 
 /** What was announced per range: the amount, the snowfall's last day, and whether an update went out. */
 export interface SentSnow {
@@ -41,6 +42,11 @@ export interface Snowfall {
   lo: number | null;
   hi: number | null;
   byModel: Partial<Record<Model, number>>;
+  /**
+   * The forecast's whole storm around these two days (#196), which the heads-up and the menu bar word;
+   * absent from a Worker before it, which words the two days.
+   */
+  storm?: ForecastStorm;
 }
 
 function snowiest(range: string, spotId: string, byDate: SnowSummary[string], from: string): Snowfall | null {
@@ -71,8 +77,9 @@ function snowiest(range: string, spotId: string, byDate: SnowSummary[string], fr
 
 /**
  * The big snowfalls coming, one per range at most, the snowiest first (#97): per range its snowiest
- * spot's snowiest two days from today on, at `snowAlerts.minCm48h` or more. The heads-up (#84) and the
- * menu bar both use this, so they always agree on what's coming.
+ * spot's snowiest two days from today on, at `snowAlerts.minCm48h` or more, with the forecast's whole
+ * storm around them at that spot (#196). The heads-up (#84) and the menu bar both use this, so they
+ * always agree on what's coming.
  */
 export function upcomingSnowfalls(snow: SnowSummary, rangeOf: Record<string, string>, now: number, s: ScoringSettings = DEFAULT_SCORING): Snowfall[] {
   const from = localDate(now, s.daytime.timeZone);
@@ -82,7 +89,14 @@ export function upcomingSnowfalls(snow: SnowSummary, rangeOf: Record<string, str
     const f = range ? snowiest(range, spotId, byDate, from) : null;
     if (range && f && (!byRange.has(range) || f.cm > byRange.get(range)!.cm)) byRange.set(range, f);
   }
-  return [...byRange.values()].filter((f) => f.cm >= s.snowAlerts.minCm48h).sort((a, b) => b.cm - a.cm);
+  return [...byRange.values()]
+    .filter((f) => f.cm >= s.snowAlerts.minCm48h)
+    .sort((a, b) => b.cm - a.cm)
+    .map((f) => {
+      // From today on, as the snowfall: a day that has passed is never part of what's coming.
+      const storm = forecastStorm(Object.fromEntries(Object.entries(snow[f.spotId]!).filter(([d]) => d >= from)), f, s);
+      return storm ? { ...f, storm } : f;
+    });
 }
 
 /** "Thu–Fri", or "Thu" for one day. */
@@ -90,6 +104,24 @@ export const snowfallDays = (f: Pick<Snowfall, 'from' | 'until'>) => (f.from ===
 /** "20–30 cm" from the models, or "about 24 cm" when fewer than two models cover it. */
 export const snowfallAmount = (f: Pick<Snowfall, 'lo' | 'hi' | 'cm'>) =>
   f.lo !== null && f.hi !== null && round(f.lo) !== round(f.hi) ? `${round(f.lo)}–${round(f.hi)} cm` : `about ${round(f.cm)} cm`;
+
+/** The storm a snowfall's words cover (#196): the forecast's whole storm, or its two days from a Worker before it. */
+export const snowfallStorm = (f: Snowfall): ForecastStorm =>
+  f.storm ?? { from: f.from, until: f.until, cm: f.cm, lo: f.lo, hi: f.hi, byModel: f.byModel, stillSnowing: false };
+
+/** A storm's days, short: "Wed–Fri", with "+" when it reaches the forecast's last day (#196). */
+export const stormWhen = (st: ForecastStorm) => `${snowfallDays(st)}${st.stillSnowing ? '+' : ''}`;
+
+/**
+ * The storm's first line (#196), shared by the heads-up and the menu bar: "Heaviest at Szrenica: about 48 cm
+ * over Wed 9–Fri 11, still snowing on Fri (models 47–57 cm)."
+ */
+export function snowfallHeaviest(f: Snowfall, spot: string): string {
+  const st = snowfallStorm(f);
+  const still = st.stillSnowing ? `, still snowing on ${weekday(st.until)}` : '';
+  const models = st.lo !== null && st.hi !== null ? ` (models ${round(st.lo)}–${round(st.hi)} cm)` : '';
+  return `Heaviest at ${spot}: about ${round(st.cm)} cm over ${stormDays(st)}${still}${models}.`;
+}
 
 /**
  * The short-range runs on a snowfall (#102): "34 of 60 runs bring 15+ cm (57%)", over the two days from its
@@ -102,7 +134,11 @@ export function snowfallRuns(view: Pick<LatestView, 'shortRange'>, f: Pick<Snowf
   return `${Math.round((two.chancePct * two.runs) / 100)} of ${two.runs} runs bring ${s.snowAlerts.minCm48h}+ cm (${two.chancePct}%)`;
 }
 
-const title = (prefix: string, range: string, f: Snowfall) => fitTitle(`${prefix} `, range, `: ${snowfallAmount(f)} ${snowfallDays(f)}`);
+/** "❄️ Karkonosze: 47–57 cm Wed–Fri+": the whole storm (#196). */
+const title = (prefix: string, range: string, f: Snowfall) => {
+  const st = snowfallStorm(f);
+  return fitTitle(`${prefix} `, range, `: ${snowfallAmount(st)} ${stormWhen(st)}`);
+};
 /**
  * The best pick per day from the snowfall's last day on, avalanche note first. Shared by the heads-up and
  * the menu bar's snowfall line (#97), so both say the same. Piste only on a day without a powder pick
@@ -162,11 +198,11 @@ export function snowAlerts(
       continue;
     }
     const spot = view.spotNames[f.spotId] ?? f.spotId;
+    // The words cover the whole storm (#196); the runs' line stays on the 48 h, "After it" from the storm's end.
     const message = [
-      `${same ? 'More snow than first forecast. ' : ''}Heaviest at ${spot}: about ${round(f.cm)} cm in ${f.from === f.until ? 'a day' : '48 h'}` +
-        `${f.lo !== null && f.hi !== null ? ` (models ${round(f.lo)}–${round(f.hi)} cm)` : ''}, ${dayLabel(f.from)}${f.from === f.until ? '' : `–${dayLabel(f.until)}`}.`,
+      `${same ? 'More snow than first forecast. ' : ''}${snowfallHeaviest(f, spot)}`,
       ...[snowfallRuns(view, f, s)].flatMap((runs) => (runs ? [`${runs}.`] : [])),
-      ...snowfallAfter(view, f, s),
+      ...snowfallAfter(view, snowfallStorm(f), s),
     ].join('\n');
     out.push({
       range,

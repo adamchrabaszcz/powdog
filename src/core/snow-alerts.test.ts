@@ -52,9 +52,10 @@ describe('snowAlerts', () => {
   it('tells a range about a big snowfall: how much, the models’ range, when, then the best pick after it', () => {
     const [a, ...rest] = snowAlerts(snow(11, 13), rangeOf, view(), {}, NOW).alerts;
     expect(rest).toEqual([]); // Jeseníky's 5 cm is below the bar
-    expect(a).toMatchObject({ range: 'Masyw Śnieżnika', title: '❄️ Masyw Śnieżnika: 14–34 cm Thu–Fri', sent: { cm: 24, until: '2026-12-04', updated: false } });
+    // Fri is the forecast's last day: still snowing then, so "+" (#196).
+    expect(a).toMatchObject({ range: 'Masyw Śnieżnika', title: '❄️ Masyw Śnieżnika: 14–34 cm Thu–Fri+', sent: { cm: 24, until: '2026-12-04', updated: false } });
     expect(a!.message.split('\n')).toEqual([
-      'Heaviest at Czarna Góra: about 24 cm in 48 h (models 14–34 cm), Thu 3 Dec–Fri 4 Dec.',
+      'Heaviest at Czarna Góra: about 24 cm over Thu 3–Fri 4, still snowing on Fri (models 14–34 cm).',
       'After it:',
       'Sat 5 Dec: 🐕 Czarna Góra 74 · high (avalanche level not available: check the bulletin before going)',
     ]);
@@ -64,12 +65,50 @@ describe('snowAlerts', () => {
     const shortRange = { days: {}, twoDays: { czarna: { '2026-12-03': { chancePct: 57, runs: 60 } } } };
     const [a] = snowAlerts(snow(11, 13), rangeOf, view({ shortRange }), {}, NOW).alerts;
     expect(a!.message.split('\n').slice(0, 2)).toEqual([
-      'Heaviest at Czarna Góra: about 24 cm in 48 h (models 14–34 cm), Thu 3 Dec–Fri 4 Dec.',
+      'Heaviest at Czarna Góra: about 24 cm over Thu 3–Fri 4, still snowing on Fri (models 14–34 cm).',
       '34 of 60 runs bring 15+ cm (57%).',
     ]);
     // Without the runs, or for another day, nothing is added.
     const other = { days: {}, twoDays: { czarna: { '2026-12-04': { chancePct: 57, runs: 60 } } } };
     expect(snowAlerts(snow(11, 13), rangeOf, view({ shortRange: other }), {}, NOW).alerts[0]!.message).not.toContain('runs bring');
+  });
+
+  describe('the whole storm’s words (#196)', () => {
+    // Thu 3–Sat 5 at 1+ cm, the 48 h that trigger it Thu–Fri; Sun 6 dry, the forecast's last day.
+    const storm = (sun = true): SnowSummary => ({
+      czarna: {
+        '2026-12-03': { cm: 20, byModel: { ecmwf_ifs025: 18, icon_d2: 22 } },
+        '2026-12-04': { cm: 20, byModel: { ecmwf_ifs025: 19, icon_d2: 23 } },
+        '2026-12-05': { cm: 8, byModel: { ecmwf_ifs025: 10, icon_d2: 12 } },
+        ...(sun && { '2026-12-06': { cm: 0, byModel: { ecmwf_ifs025: 0, icon_d2: 0 } } }),
+      },
+    });
+    // A pick on Fri 4, inside the storm: "After it" starts at the storm's end, Sat 5, not the 48 h's.
+    const modes = { ...view().modes, dog: [day('2026-12-04', [pick('praded', 80, 'dog', '2026-12-04')]), ...view().modes.dog] };
+
+    it('tells the storm’s total, days and models, the trigger and what’s remembered still the 48 h', () => {
+      const [a] = snowAlerts(storm(), rangeOf, view({ modes }), {}, NOW).alerts;
+      expect(a).toMatchObject({ title: '❄️ Masyw Śnieżnika: 47–57 cm Thu–Sat', sent: { cm: 40, until: '2026-12-04', updated: false } });
+      expect(a!.message.split('\n')).toEqual([
+        'Heaviest at Czarna Góra: about 48 cm over Thu 3–Sat 5 (models 47–57 cm).',
+        'After it:',
+        'Sat 5 Dec: 🐕 Czarna Góra 74 · high (avalanche level not available: check the bulletin before going)',
+      ]);
+    });
+
+    it('says it’s still snowing when the storm reaches the forecast’s last day', () => {
+      const [a] = snowAlerts(storm(false), rangeOf, view({ modes }), {}, NOW).alerts;
+      expect(a!.title).toBe('❄️ Masyw Śnieżnika: 47–57 cm Thu–Sat+');
+      expect(a!.message.split('\n')[0]).toBe('Heaviest at Czarna Góra: about 48 cm over Thu 3–Sat 5, still snowing on Sat (models 47–57 cm).');
+    });
+
+    it('keeps "More:" and once per snowfall on the 48 h', () => {
+      const told = { 'Masyw Śnieżnika': { cm: 24, until: '2026-12-04', updated: false } };
+      const [more] = snowAlerts(storm(), rangeOf, view({ modes }), told, NOW).alerts; // 40 cm ≥ 24 × 1.5
+      expect(more!.title).toBe('❄️ More: Masyw Śnieżn…: 47–57 cm Thu–Sat');
+      expect(more!.message).toMatch(/^More snow than first forecast\. Heaviest at Czarna Góra: about 48 cm over Thu 3–Sat 5/);
+      expect(snowAlerts(storm(), rangeOf, view({ modes }), { 'Masyw Śnieżnika': { cm: 30, until: '2026-12-04', updated: false } }, NOW).alerts).toEqual([]);
+    });
   });
 
   it('names a Piste pick after it only on a day without a powder pick that would alert (#106)', () => {
@@ -96,7 +135,7 @@ describe('snowAlerts', () => {
     expect(snowAlerts(snow(12, 14), rangeOf, view(), told, NOW)).toEqual({ alerts: [], remember: told }); // 26 cm: same snowfall
     const [update] = snowAlerts(snow(18, 20), rangeOf, view(), told, NOW).alerts; // 38 cm ≥ 24 × 1.5
     // The models' 48 h: 13 + 15 and 23 + 25; the range name is cut to keep the title within 40 characters.
-    expect(update).toMatchObject({ title: '❄️ More: Masyw Śnieżn…: 28–48 cm Thu–Fri', sent: { cm: 38, updated: true } });
+    expect(update).toMatchObject({ title: '❄️ More: Masyw Śnież…: 28–48 cm Thu–Fri+', sent: { cm: 38, updated: true } });
     expect([...update!.title].length).toBeLessThanOrEqual(40);
     expect(update!.message).toMatch(/^More snow than first forecast\./);
     expect(snowAlerts(snow(30, 30), rangeOf, view(), { 'Masyw Śnieżnika': update!.sent }, NOW).alerts).toEqual([]);
@@ -112,7 +151,7 @@ describe('snowAlerts', () => {
   it('says “about” when fewer than two models cover it, and that it’s too early for picks when none are after it', () => {
     const one: SnowSummary = { czarna: { '2026-12-03': { cm: 9, byModel: { gfs_seamless: 9 } }, '2026-12-04': { cm: 9, byModel: {} } } };
     const [a] = snowAlerts(one, rangeOf, view({ modes: { lift: [], splitboard: [], dog: [], piste: [] } }), {}, NOW).alerts;
-    expect(a!.title).toBe('❄️ Masyw Śnieżnika: about 18 cm Thu–Fri');
+    expect(a!.title).toBe('❄️ Masyw Śnieżnika: about 18 cm Thu–Fri+');
     expect(a!.message).toMatch(/Too early to name spots after it/);
   });
 
@@ -157,6 +196,20 @@ describe('upcomingSnowfalls (#97)', () => {
   it('leaves out ranges below the bar and days before today', () => {
     expect(upcomingSnowfalls(snow(4, 5), rangeOf, NOW)).toEqual([]);
     expect(upcomingSnowfalls(snow(11, 13), rangeOf, Date.parse('2026-12-05T09:00:00Z'))).toEqual([]);
+  });
+
+  it('carries the forecast’s whole storm around the 48 h, from today on (#196)', () => {
+    const long: SnowSummary = {
+      czarna: {
+        '2026-12-02': { cm: 30, byModel: {} }, // yesterday: never part of it
+        '2026-12-03': { cm: 5, byModel: { ecmwf_ifs025: 4, icon_d2: 6 } },
+        '2026-12-04': { cm: 12, byModel: { ecmwf_ifs025: 10, icon_d2: 14 } },
+        '2026-12-05': { cm: 9, byModel: { ecmwf_ifs025: 8 } },
+      },
+    };
+    const [f] = upcomingSnowfalls(long, rangeOf, NOW);
+    expect(f).toMatchObject({ from: '2026-12-04', until: '2026-12-05', cm: 21 });
+    expect(f!.storm).toEqual({ from: '2026-12-03', until: '2026-12-05', cm: 26, lo: null, hi: null, byModel: { ecmwf_ifs025: 22 }, stillSnowing: true });
   });
 
   it('is what the heads-up tells: the same range and amount', () => {

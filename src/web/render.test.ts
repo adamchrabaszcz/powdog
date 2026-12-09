@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Mode, Score } from '../core/scoring/index.ts';
 import { type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
+import type { Storm } from '../core/storms.ts';
 import { BRAND, renderNoRun, renderPage } from './render.ts';
 
 // The phone page (#150): made-up picks, the page read back as text.
@@ -303,18 +304,133 @@ describe('renderPage', () => {
       expect(renderPage(view(), NOW)).toMatch(/<pattern id="plan"[^]*?fill="var\(--snow\)"/);
     });
 
-    it('opens a card in place on the spot and the figures behind it, names escaped', () => {
-      const v = view({ snow, planAhead, spotNames: { praded: 'Praděd <top>', snieznik: 'Śnieżnik' } });
-      const jeseniky = screen(renderPage(v, NOW), 'snow').split('<details class="card range">')[1]!;
-      // Two labelled groups (design round 4), each with its spot pinned, escaped: which is the forecast and which plan ahead.
-      const detail = jeseniky.slice(jeseniky.indexOf('<div class="detail">'));
-      expect(detail).toMatch(/^<div class="detail"><p class="grouphead"><b>Forecast · each model<\/b><span class="at muted"><svg class="ico ico-pin"[^>]*>.*?<\/svg>Praděd &lt;top&gt;<\/span><\/p><svg class="bars"/);
-      // A bar per model, solid, its figure on top and its name under it.
-      expect(detail).toMatch(/fill="var\(--snow\)"\/><text [^>]*class="fig">22<\/text><text [^>]*>ICON-D2<\/text>/);
-      expect(detail).toMatch(/class="fig">18<\/text><text [^>]*>ECMWF<\/text>/);
-      // The runs' low, likely and high, striped like the strip.
-      expect(detail).toContain('<p class="grouphead"><b>Plan ahead · 45% of 51 runs</b>');
-      expect(detail).toMatch(/fill="url\(#plan\)"\/><text [^>]*class="fig">8<\/text><text [^>]*>low<\/text>.*class="fig">19<\/text><text [^>]*>likely<\/text>.*class="fig">30<\/text><text [^>]*>high<\/text>/);
+    describe('each whole storm (#196)', () => {
+      // Jeseníky: a storm from the forecast (Mon 30–Tue 1) into plan ahead (Wed 2–Thu 3), then one only in plan
+      // ahead (Thu 10–Fri 11). Karkonosze: one in plan ahead carried from before the runs, the days' medians only.
+      const crossing: Storm = {
+        from: '2026-11-30',
+        until: '2026-12-03',
+        forecastUntil: '2026-12-01',
+        models: { icon_d2: 22, ecmwf_ifs: 18 },
+        forecastCm: 20,
+        plan: { from: '2026-12-02', until: '2026-12-03', lo: 2, likely: 6, hi: 15, chancePct: 10, runs: 51 },
+        totalCm: 26,
+        stillSnowing: false,
+        spots: { forecast: 'praded', plan: 'praded' },
+      };
+      const later: Storm = {
+        from: '2026-12-10',
+        until: '2026-12-11',
+        models: {},
+        forecastCm: 0,
+        plan: { from: '2026-12-10', until: '2026-12-11', lo: 20, likely: 45, hi: 70, chancePct: 27, runs: 51 },
+        totalCm: 45,
+        stillSnowing: false,
+        spots: { plan: 'praded' },
+      };
+      const medians: Storm = { from: '2026-12-03', until: '2026-12-04', models: {}, forecastCm: 0, plan: { from: '2026-12-03', until: '2026-12-04', likely: 12 }, totalCm: 12, stillSnowing: false, spots: { plan: 'snieznik' } };
+      const storms = { Jeseníky: [crossing, later], Karkonosze: [medians] };
+      const detailOf = (card: string) => card.slice(card.indexOf('<div class="detail">'));
+      const opened = (v: Partial<LatestView> = {}) => cards({ snow, planAhead, storms, spotNames: { praded: 'Praděd <top>', snieznik: 'Śnieżnik' }, ...v }).map(detailOf);
+
+      it('opens a card in place on a group per storm, headed by its days and total, its spot pinned and escaped', () => {
+        const [jeseniky] = opened();
+        expect(jeseniky).toMatch(
+          /^<div class="detail"><p class="grouphead"><b>Mon 30 Nov–Thu 3 total<\/b><span class="at muted"><svg class="ico ico-pin"[^>]*>.*?<\/svg>Praděd &lt;top&gt;<\/span><\/p><p class="groupsub muted">Each model Mon–Tue \+ likely Wed–Thu on top<\/p><svg class="bars"/,
+        );
+        expect(jeseniky).toContain('<p class="grouphead"><b>Thu 10–Fri 11 total</b>');
+        // The old groups are gone.
+        expect(jeseniky).not.toContain('Forecast · each model');
+        expect(jeseniky).not.toContain('Plan ahead · 45%');
+        // A crossing storm's two spots both pinned when they differ.
+        const two = opened({ storms: { Jeseníky: [{ ...crossing, spots: { forecast: 'praded', plan: 'snieznik' } }] } })[0]!;
+        expect(two).toMatch(/<\/svg>Praděd &lt;top&gt; · Śnieżnik<\/span>/);
+      });
+
+      it('stacks plan ahead’s likely on each model’s bar, striped, square where they meet, the figure the whole bar’s', () => {
+        const [jeseniky] = opened();
+        const group = jeseniky!.slice(0, jeseniky!.indexOf('Thu 10–Fri 11'));
+        const bar = group.match(
+          /<path d="M([\d.]+) ([\d.]+)H[\d.]+V[\d.]+A4 4 [^"]*Z" fill="var\(--snow\)"\/><path d="M[\d.]+ [\d.]+A[\d.]+ [\d.]+ 0 0 1 [\d.]+ ([\d.]+)H[^"]*V([\d.]+)H[\d.]+Z" fill="url\(#plan\)"\/><text [^>]*class="fig">28<\/text><text [^>]*>ICON-D2<\/text>/,
+        )!;
+        // The solid part's top is square (no arc before its first line) and meets the striped part's square bottom.
+        expect(bar[4]).toBe(bar[2]);
+        // One scale for the card, up to its biggest bar (Thu 10–Fri 11's high, 70 cm): 28 cm stands 23 of 58 high.
+        expect(Number(bar[3])).toBeCloseTo(64 - (28 / 70) * 58, 1);
+        expect(group).toMatch(/class="fig">24<\/text><text [^>]*>ECMWF<\/text>/);
+        // A storm only in the forecast: plain bars, rounded as before.
+        const alone = opened({ storms: { Jeseníky: [{ ...crossing, until: '2026-12-01', stillSnowing: true }].map(({ plan: _, ...x }) => x) } })[0]!;
+        expect(alone).toContain('<p class="groupsub muted">Each model Mon–Tue, still snowing</p>');
+        expect(alone).toMatch(/<rect [^>]*rx="4" fill="var\(--snow\)"\/><text [^>]*class="fig">22<\/text>/);
+        expect(alone).not.toMatch(/<path [^>]*fill="(var\(--snow\)|url\(#plan\))"/);
+      });
+
+      it('shows a storm only in plan ahead as the runs’ low, likely and high, and as the days’ medians without the runs', () => {
+        const [jeseniky, karkonosze] = opened();
+        const later = jeseniky!.slice(jeseniky!.indexOf('Thu 10–Fri 11'));
+        expect(later).toContain('<p class="groupsub muted">Plan ahead · 27% of 51 runs</p>');
+        expect(later).toMatch(/fill="url\(#plan\)"\/><text [^>]*class="fig">20<\/text><text [^>]*>low<\/text>.*class="fig">45<\/text><text [^>]*>likely<\/text>.*class="fig">70<\/text><text [^>]*>high<\/text>/);
+        expect(karkonosze).toContain('<b>Thu 3–Fri 4 total</b><span class="at muted"><svg class="ico ico-pin"');
+        expect(karkonosze).toContain('Śnieżnik</span></p><p class="groupsub muted">Plan ahead · likely, from the days’ medians</p>');
+        expect(karkonosze!.match(/class="fig">/g)).toHaveLength(1);
+        expect(karkonosze).toMatch(/class="fig">12<\/text><text [^>]*>likely<\/text>/);
+      });
+
+      it('opens a card on its plan-ahead window when no day reaches a storm, never empty (#196 review)', () => {
+        // A split ensemble: Karkonosze's window has an 86% chance of 20+ cm, but no day's median reaches 3 cm.
+        const karkonosze = opened({ storms: {} })[1]!;
+        expect(karkonosze).toMatch(
+          /^<div class="detail"><p class="grouphead"><b>Thu 3–Fri 4 total<\/b><span class="at muted"><svg class="ico ico-pin"[^>]*>.*?<\/svg>Śnieżnik<\/span><\/p><p class="groupsub muted">Plan ahead · 86% of 51 runs<\/p><svg class="bars"/,
+        );
+        expect(karkonosze).toMatch(/fill="url\(#plan\)"\/><text [^>]*class="fig">19<\/text><text [^>]*>low<\/text>.*class="fig">32<\/text><text [^>]*>likely<\/text>.*class="fig">45<\/text><text [^>]*>high<\/text>/);
+        // Its strip draws no storm line for it.
+        expect(cards({ snow, planAhead, storms: {} })[1]!.match(/<svg class="strip"[^]*?<\/svg>/)![0]).not.toContain('<line ');
+        // A window that a storm covers is that storm's group, not one more.
+        expect(opened()[1]!.match(/<p class="grouphead">/g)).toHaveLength(1);
+        // Neither a storm nor a window: nothing to open on.
+        expect(cards({ snow, storms: {} }).map(detailOf)[0]).toMatch(/^<div class="detail"><\/div><\/details>/);
+      });
+
+      it('adds the plan-ahead window as its own group, in date order, when no storm covers its days (#196 review)', () => {
+        // Jeseníky: a storm in the forecast, Mon 30–Tue 1; plan ahead's window Sat 5–Sun 6, no storm there.
+        const forecastOnly: Storm = { ...crossing, until: '2026-12-01', totalCm: 20 };
+        delete forecastOnly.plan;
+        const window = { range: 'Jeseníky', spotId: 'praded', from: '2026-12-05', until: '2026-12-06', chancePct: 45, lo: 8, hi: 30, runs: 51 };
+        const [jeseniky] = opened({ planAhead: { at: planAhead.at, windows: [window] }, storms: { Jeseníky: [forecastOnly] } });
+        expect([...jeseniky!.matchAll(/<p class="grouphead"><b>([^<]+)<\/b>/g)].map((m) => m[1])).toEqual(['Mon 30 Nov–Tue 1 total', 'Sat 5–Sun 6 total']);
+        const second = jeseniky!.slice(jeseniky!.indexOf('Sat 5–Sun 6 total'));
+        expect(second).toMatch(/^Sat 5–Sun 6 total<\/b><span class="at muted"><svg class="ico ico-pin"[^>]*>.*?<\/svg>Praděd &lt;top&gt;<\/span><\/p><p class="groupsub muted">Plan ahead · 45% of 51 runs<\/p><svg class="bars"/);
+        expect(second).toMatch(/fill="url\(#plan\)"\/><text [^>]*class="fig">8<\/text><text [^>]*>low<\/text>.*class="fig">19<\/text><text [^>]*>likely<\/text>.*class="fig">30<\/text><text [^>]*>high<\/text>/);
+      });
+
+      it('draws a line under each storm on the strip, solid over the forecast, dashed over plan ahead, its total under it', () => {
+        const d = (cm: number, hi: number, chancePct: number) => ({ cm, hi, chancePct });
+        const v: Partial<LatestView> = {
+          snow,
+          storms,
+          planAhead: { ...planAhead, days: { praded: { '2026-12-02': d(4, 14, 45), '2026-12-03': d(4, 10, 40), '2026-12-10': d(20, 30, 78), '2026-12-11': d(25, 40, 80) } } },
+          forecastDays: { praded: { '2026-11-30': { cm: 6, lo: 4, hi: 8 }, '2026-12-01': { cm: 14, lo: 10, hi: 18 }, '2026-12-02': { cm: 0, lo: null, hi: null } } },
+        };
+        const s = cards(v)[0]!.match(/<svg class="strip"[^]*?<\/svg>/)![0];
+        expect(s).toContain('viewBox="0 -28 300 110"'); // room for the lines under the dots
+        expect(s).toContain(
+          '<line x1="3.5" y1="64" x2="40" y2="64" stroke="var(--snow)" stroke-width="3" stroke-linecap="round"/><line x1="40" y1="64" x2="78" y2="64" stroke="var(--snow)" stroke-width="3" stroke-dasharray="4 3"/><text x="40" y="78" text-anchor="middle" class="fig">≈26 cm</text>',
+        );
+        // Two days: the figure alone, so it fits.
+        expect(s).toContain('<line x1="202" y1="64" x2="238" y2="64" stroke="var(--snow)" stroke-width="3" stroke-dasharray="4 3"/><text x="220" y="78" text-anchor="middle" class="fig">≈45</text>');
+        // And in words: each storm after its days.
+        expect(cards(v)[0]).toContain('Mon 30 Nov–Thu 3: about 26 cm (models 24–28 with plan ahead’s likely); Thu 10–Fri 11: about 45 cm (plan ahead’s likely)</span>');
+        // Best's teaser draws the same strip.
+        expect(screen(renderPage(view(v), NOW), 'best')).toContain('class="fig">≈26 cm</text>');
+        // No storm, no room for one.
+        expect(cards({ ...v, storms: {} })[0]).toContain('viewBox="0 -28 300 88"');
+      });
+
+      it('says what a storm’s line is in the legend', () => {
+        expect(screen(renderPage(view({ snow, planAhead, storms }), NOW), 'snow')).toMatch(
+          /<svg width="24" height="16" viewBox="0 0 24 16"><line [^>]*stroke-linecap="round"\/><line [^>]*stroke-dasharray="4 3"\/><\/svg>A storm: opened, each total covers it<\/span>/,
+        );
+      });
     });
 
     describe('snow per day, the real shape of what’s coming (#178, design round 5 B)', () => {
@@ -363,7 +479,7 @@ describe('renderPage', () => {
 
       it('tells screen readers each day with snow or a chance of it', () => {
         expect(jeseniky()).toContain(
-          '<span class="sr">Mon 30: 6 cm; Tue 1: 18 cm; Thu 3: likely 4 cm, up to 14, 45% chance of 10+; Thu 10: likely 12 cm, up to 30, 78% chance of 10+</span>',
+          '<span class="sr">Mon 30: 6 cm; Tue 1: 18 cm; Thu 3: likely 4 cm, up to 14, 45% chance of 10+; Thu 10: likely 12 cm, up to 30, 78% chance of 10+; Thu 10–Fri 11: about 19 cm (plan ahead’s likely)</span>',
         );
       });
 

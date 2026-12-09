@@ -277,14 +277,48 @@ export const barFill = (plan: boolean) => (plan ? 'url(#plan)' : 'var(--snow)');
  * likely and high (plan ahead, striped). The figures are in the captions, so the drawing is hidden from
  * screen readers.
  */
-export function captionedBars(items: { label: string; cm: number }[], plan: boolean): string {
-  const w = 300;
-  const h = 64;
-  const slot = w / Math.max(items.length, 1);
-  const y = (cm: number) => round(h - (Math.min(cm, SNOW_SCALE_CM) / SNOW_SCALE_CM) * (h - 6));
+export function captionedBars(items: { label: string; cm: number }[], plan: boolean, scaleCm = SNOW_SCALE_CM): string {
+  const { w, h, slot, y } = barsFrame(items.length, scaleCm);
   const bars = items.map(({ label, cm }, k) => {
     const x = round(slot * k + slot / 2 - 18);
-    return `<rect x="${x}" y="${y(cm)}" width="36" height="${round(h - y(cm))}" rx="4" fill="${barFill(plan)}"/><text x="${x + 18}" y="${y(cm) - 5}" text-anchor="middle" class="fig">${cm}</text><text x="${x + 18}" y="${h + 15}" text-anchor="middle">${esc(label)}</text>`;
+    return `<rect x="${x}" y="${y(cm)}" width="36" height="${round(h - y(cm))}" rx="4" fill="${barFill(plan)}"/>${barCaption(x, y(cm), h, cm, label)}`;
+  });
+  return `<svg class="bars" viewBox="0 -18 ${w} ${h + 38}" aria-hidden="true">${bars.join('')}</svg>`;
+}
+
+/** The captioned bars' frame: the drawing's size, a slot per bar, and a cm's height on a 0–`scaleCm` scale (deeper bars stop at the top). */
+function barsFrame(count: number, scaleCm: number) {
+  const w = 300;
+  const h = 64;
+  return { w, h, slot: w / Math.max(count, 1), y: (cm: number) => round(h - (Math.min(cm, scaleCm) / scaleCm) * (h - 6)) };
+}
+
+/** A bar's figure on top and its name under it. */
+const barCaption = (x: number, top: number, h: number, cm: number, label: string) =>
+  `<text x="${x + 18}" y="${round(top - 5)}" text-anchor="middle" class="fig">${cm}</text><text x="${x + 18}" y="${h + 15}" text-anchor="middle">${esc(label)}</text>`;
+
+/** A bar as a path, rounded `top` and `bottom` (a radius each, 0 for square), so two parts can meet square. */
+function barPath(x: number, y: number, w: number, h: number, top: number, bottom: number): string {
+  const [rt, rb] = [Math.min(top, h / 2, w / 2), Math.min(bottom, h / 2, w / 2)].map(round) as [number, number];
+  const arc = (r: number, ex: number, ey: number) => (r ? `A${r} ${r} 0 0 1 ${round(ex)} ${round(ey)}` : '');
+  return (
+    `M${x} ${round(y + rt)}${arc(rt, x + rt, y)}H${round(x + w - rt)}${arc(rt, x + w, y + rt)}` +
+    `V${round(y + h - rb)}${arc(rb, x + w - rb, y + h)}H${round(x + rb)}${arc(rb, x, y + h - rb)}Z`
+  );
+}
+
+/**
+ * Stacked captioned bars for a storm (#196): each model's forecast total solid, plan ahead's likely cm on top
+ * striped; rounded only at the outer ends, square where they meet. The figure on top is the whole bar's.
+ */
+export function stackedBars(items: { label: string; cm: number; top: number }[], scaleCm = SNOW_SCALE_CM): string {
+  const { w, h, slot, y } = barsFrame(items.length, scaleCm);
+  const bars = items.map(({ label, cm, top }, k) => {
+    const x = round(slot * k + slot / 2 - 18);
+    const [join, total] = [y(cm), y(cm + top)];
+    const solid = h > join ? `<path d="${barPath(x, join, 36, round(h - join), join > total ? 0 : 4, 4)}" fill="${barFill(false)}"/>` : '';
+    const striped = join > total ? `<path d="${barPath(x, total, 36, round(join - total), 4, h > join ? 0 : 4)}" fill="${barFill(true)}"/>` : '';
+    return `${solid}${striped}${barCaption(x, total, h, cm + top, label)}`;
   });
   return `<svg class="bars" viewBox="0 -18 ${w} ${h + 38}" aria-hidden="true">${bars.join('')}</svg>`;
 }

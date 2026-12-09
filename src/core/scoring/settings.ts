@@ -179,6 +179,13 @@ export interface ScoringSettings {
    */
   snowAlerts: { minCm48h: number; updateFactor: number; maxPerRun: number };
   /**
+   * A storm (#196): days in a row on a Snow card's strip, each a forecast day with `forecastDayMinCm` or
+   * more (the models blended) or a plan-ahead day whose runs' median is `planDayMinCm` or more; a day below,
+   * or without figures, ends it. Plan ahead's bar is higher: at 1 cm most ranges had an 11-day "storm".
+   * The heads-up's words cover the forecast's storm around its 48 h, by `forecastDayMinCm`.
+   */
+  snowStorm: { forecastDayMinCm: number; planDayMinCm: number };
+  /**
    * Plan ahead (#6, #142): the ECMWF ensemble for `days` days; from day `fromDay` (today is 1), per range
    * the two days in a row with the best chance, across its runs, of `minCm48h` or more; shown from
    * `minChancePct`. Its last day ends at 12:00 UTC, so the last complete day is `days` − 1. Read once a

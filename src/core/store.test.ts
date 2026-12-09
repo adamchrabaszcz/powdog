@@ -73,4 +73,9 @@ describe('withCarriedPlanAhead', () => {
     expect(withCarriedPlanAhead(latest(), latest())).not.toHaveProperty('planAhead');
     expect(withCarriedPlanAhead(latest(), null)).not.toHaveProperty('planAhead');
   });
+
+  it('carries its runs per day with the rest, for the storms (#196)', () => {
+    const withRuns = { ...p, runs: { praded: { '2026-12-03': [0, 4, 9] } } };
+    expect(withCarriedPlanAhead(latest(), latest({ planAhead: withRuns })).planAhead!.runs).toEqual(withRuns.runs);
+  });
 });

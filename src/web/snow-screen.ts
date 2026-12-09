@@ -3,12 +3,12 @@
 
 import { dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
-import type { SnowWindow } from '../core/plan-ahead.ts';
 import { DEFAULT_SCORING } from '../core/scoring/index.ts';
 import { type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
-import { type Snowfall, snowfallAmount } from '../core/snow-alerts.ts';
+import { snowfallAmount, snowfallDays } from '../core/snow-alerts.ts';
+import { type RangeSnow, type Storm, daySpots, snowRanges, stormDays } from '../core/storms.ts';
 import { ZONE, esc, where } from './html.ts';
-import { SNOW_SCALE_CM, barFill, captionedBars, icon } from './visuals.ts';
+import { SNOW_SCALE_CM, barFill, captionedBars, icon, stackedBars } from './visuals.ts';
 
 /** The days the Snow screen's strips cover, today first: as far as the ensemble reads (#154). */
 export const STRIP_DAYS = DEFAULT_SCORING.planAhead.days;
@@ -18,13 +18,6 @@ const NARROW_DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'narrow', timeZon
 const between = (date: string, x: { from: string; until: string }) => date >= x.from && date <= x.until;
 const days = (x: { from: string; until: string }) => (x.from === x.until ? dayLabel(x.from) : daysLabel(x.from, x.until));
 
-/** One range on the Snow screen: its snowfall in the forecast, its likeliest plan-ahead window, or both. */
-export interface RangeSnow {
-  range: string;
-  fall?: Snowfall;
-  window?: SnowWindow;
-}
-
 /**
  * One card per range, what comes soonest and most first (#183): the forecast's snow in days 1–3 (#178's
  * per-day figures), then plan ahead's chance; so Best's teaser, the first three, never misses the snow
@@ -32,10 +25,7 @@ export interface RangeSnow {
  * snow first), then the windows by chance.
  */
 export function byRange(v: Pick<LatestView, 'snow' | 'planAhead' | 'forecastDays'>): RangeSnow[] {
-  const out = new Map<string, RangeSnow>();
-  for (const fall of v.snow ?? []) out.set(fall.range, { range: fall.range, fall });
-  for (const window of v.planAhead?.windows ?? []) out.set(window.range, { ...(out.get(window.range) ?? { range: window.range }), window });
-  const ranges = [...out.values()];
+  const ranges = snowRanges(v.snow, v.planAhead?.windows);
   if (!v.forecastDays || Object.keys(v.forecastDays).length === 0) return ranges;
   const soon = (r: RangeSnow) => {
     const spot = r.fall?.spotId ?? r.window?.spotId;
@@ -80,9 +70,6 @@ const DOTS = 16;
 export const DAY_SCALE_CM = 30;
 /** A day's figure is written over its bar from this many cm, so a dusting doesn't crowd the strip. */
 const FIGURE_FROM_CM = 5;
-
-/** The spots a range's per-day bars come from: the forecast's snowfall spot, plan ahead's window spot, each standing in for the other. */
-const daySpots = (r: RangeSnow) => ({ forecast: r.fall?.spotId ?? r.window?.spotId, plan: r.window?.spotId ?? r.fall?.spotId });
 
 /**
  * A day as the strip draws it (#178): the forecast's cm, with the short-range runs' snowier cm and chance
@@ -138,10 +125,11 @@ function chanceDot(cx: number, cy: number, pct: number): string {
  * solid bar as tall as that day's cm; plan ahead a striped bar as tall as its likely cm, a light cap up to
  * what the snowier runs bring, and under it a dot that fills with the day's chance. Without per-day snow
  * (a run before #178), each snowfall one bar across its days (design round 4). A day without snow is a thin
- * line; a day nothing was read for, hollow, never "no snow" (#164 review). Hidden from screen readers,
- * which get `rangeWords`. An SVG, which a `<summary>` may hold.
+ * line; a day nothing was read for, hollow, never "no snow" (#164 review). Under each storm (#196) a line
+ * across its days and its total. Hidden from screen readers, which get `rangeWords`. An SVG, which a
+ * `<summary>` may hold.
  */
-export function strip(r: RangeSnow, today: string, read: Read, v: Pick<LatestView, 'forecastDays' | 'planAhead' | 'shortRange'> = {}): string {
+export function strip(r: RangeSnow, today: string, read: Read, v: Pick<LatestView, 'forecastDays' | 'planAhead' | 'shortRange' | 'storms'> = {}): string {
   const w = STRIP_DAYS * DAY_W;
   const days = stripDays(r, v, today, read);
   if (!days) return windowStrip(r, today, read);
@@ -163,7 +151,33 @@ export function strip(r: RangeSnow, today: string, read: Read, v: Pick<LatestVie
     const bar = d.cm >= 1 ? `<rect x="${x}" y="${y(d.cm)}" width="${DAY_W - 4}" height="${BAR_H - y(d.cm)}" rx="3" fill="${barFill(true)}"/>` : d.hi >= 1 ? '' : line(x);
     return `${cap}${bar}${figure}${chanceDot(mid, BAR_H + 10, d.chancePct)}`;
   });
-  return `<svg class="strip" viewBox="0 -${ROOM} ${w} ${BAR_H + ROOM + DOTS}" aria-hidden="true">${drawn.join('')}</svg>`;
+  const storms = (v.storms?.[r.range] ?? []).map((st) => stormLine(st, today));
+  return `<svg class="strip" viewBox="0 -${ROOM} ${w} ${BAR_H + ROOM + DOTS + (storms.length ? STORM_ROW : 0)}" aria-hidden="true">${drawn.join('')}${storms.join('')}</svg>`;
+}
+
+/** Room under the chance dots for the storms' lines and totals (#196). */
+const STORM_ROW = 22;
+/** A storm's line, under the dots. */
+const STORM_Y = BAR_H + DOTS + 4;
+/** A storm's line is drawn this thick. */
+const STORM_STROKE = 3;
+
+/**
+ * A storm under the strip (#196): a line across its days, solid over the forecast's, dashed over plan
+ * ahead's, and its total centred under it: "≈71 cm" for three days or more, "≈8" when shorter.
+ */
+function stormLine(st: Storm, today: string): string {
+  const start = dayIndex(today, st.from) * DAY_W + 2;
+  const end = (dayIndex(today, st.until) + 1) * DAY_W - 2;
+  const cap = STORM_STROKE / 2;
+  // The forecast's part ends at its last day's edge, where plan ahead's dashes start; alone, it ends with its cap.
+  const join = st.forecastUntil ? (st.plan ? (dayIndex(today, st.forecastUntil) + 1) * DAY_W : end - cap) : start;
+  const line = (x1: number, x2: number, how: string) =>
+    `<line x1="${x1}" y1="${STORM_Y}" x2="${x2}" y2="${STORM_Y}" stroke="var(--snow)" stroke-width="${STORM_STROKE}" ${how}/>`;
+  const solid = st.forecastUntil ? line(start + cap, join, 'stroke-linecap="round"') : '';
+  const dashed = st.plan ? line(join, end, 'stroke-dasharray="4 3"') : '';
+  const long = dayIndex(today, st.until) - dayIndex(today, st.from) >= 2;
+  return `${solid}${dashed}<text x="${(start + end) / 2}" y="${STORM_Y + 14}" text-anchor="middle" class="fig">≈${st.totalCm}${long ? ' cm' : ''}</text>`;
 }
 
 /** The strip before #178: each snowfall one bar across its two-day window (design round 4, 3A). */
@@ -198,13 +212,21 @@ function windowStrip(r: RangeSnow, today: string, read: Read): string {
  * What the strips' marks mean, at the bottom of the screen (#102): each mark drawn as the strips draw it,
  * with a word or two. The cards' words for screen readers say it all already, so this is for the eye only.
  */
-export const SNOW_LEGEND = `<p class="snowkey muted" aria-hidden="true">${[
-  [`<rect y="2" width="12" height="14" rx="3" fill="${barFill(false)}"/>`, 'Forecast'],
-  [`<rect y="2" width="12" height="14" rx="3" fill="${barFill(true)}"/>`, 'Plan ahead'],
-  [`<rect y="0" width="12" height="16" rx="3" class="cap"/><rect y="8" width="12" height="8" rx="3" fill="${barFill(false)}"/>`, 'Snowier runs'],
-  [chanceDot(6, 9, 50), `Chance of ${DEFAULT_SCORING.planAhead.dayMinCm}+ cm`],
-]
-  .map(([mark, words]) => `<span><svg width="12" height="16" viewBox="0 0 12 16">${mark}</svg>${words}</span>`)
+export const SNOW_LEGEND = `<p class="snowkey muted" aria-hidden="true">${(
+  [
+    [`<rect y="2" width="12" height="14" rx="3" fill="${barFill(false)}"/>`, 'Forecast'],
+    [`<rect y="2" width="12" height="14" rx="3" fill="${barFill(true)}"/>`, 'Plan ahead'],
+    [`<rect y="0" width="12" height="16" rx="3" class="cap"/><rect y="8" width="12" height="8" rx="3" fill="${barFill(false)}"/>`, 'Snowier runs'],
+    [chanceDot(6, 9, 50), `Chance of ${DEFAULT_SCORING.planAhead.dayMinCm}+ cm`],
+    // A storm's line (#196): solid, then dashed, as under the strips.
+    [
+      `<line x1="1.5" y1="9" x2="11" y2="9" stroke="var(--snow)" stroke-width="${STORM_STROKE}" stroke-linecap="round"/><line x1="11" y1="9" x2="24" y2="9" stroke="var(--snow)" stroke-width="${STORM_STROKE}" stroke-dasharray="4 3"/>`,
+      'A storm: opened, each total covers it',
+      24,
+    ],
+  ] as [string, string, number?][]
+)
+  .map(([mark, words, w = 12]) => `<span><svg width="${w}" height="16" viewBox="0 0 ${w} 16">${mark}</svg>${words}</span>`)
   .join('')}</p>`;
 
 /** The day axis the strips share: each day's initial and date. */
@@ -217,10 +239,36 @@ export function dayAxis(today: string): string {
 }
 
 /**
- * What the strip shows, as words for screen readers: per day with per-day snow (#178), the days with snow
- * or a chance of it; otherwise the snowfall and the window.
+ * The storms an opened card shows (#196): the range's own, and plan ahead's window as one more when no storm
+ * covers any of its days (a split ensemble: a good chance of 20+ cm, every day's median low), so the window
+ * is never left out, and a card never opens empty (#196 review); in date order. The strip draws no line for it.
  */
-export function rangeWords(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'planAhead' | 'shortRange'> = {}, today = '', read?: Read): string {
+function cardStorms(r: RangeSnow, v: Pick<LatestView, 'storms'>): Storm[] {
+  const own = v.storms?.[r.range] ?? [];
+  const w = r.window;
+  if (!w || own.some((st) => st.from <= w.until && st.until >= w.from)) return own;
+  const plan = { from: w.from, until: w.until, lo: w.lo, likely: likelyCm(w), hi: w.hi, chancePct: w.chancePct, runs: w.runs };
+  const window: Storm = { from: w.from, until: w.until, models: {}, forecastCm: 0, plan, totalCm: plan.likely, stillSnowing: false, spots: { plan: w.spotId } };
+  return [...own, window].sort((a, b) => a.from.localeCompare(b.from));
+}
+
+/**
+ * A storm in words (#196): "Wed 9–Tue 15: about 71 cm (models 70–80 with plan ahead's likely)", the models'
+ * figures being the stacked bars'.
+ */
+function stormWords(st: Storm): string {
+  const bars = Object.values(st.models).map((cm) => cm! + (st.plan?.likely ?? 0));
+  const [lo, hi] = [Math.min(...bars), Math.max(...bars)];
+  const forecast = !st.forecastUntil ? '' : bars.length > 1 ? `models ${lo === hi ? lo : `${lo}–${hi}`}` : 'forecast';
+  const how = st.plan ? (forecast ? `${forecast} with plan ahead’s likely` : 'plan ahead’s likely') : forecast;
+  return `${stormDays(st)}: about ${st.totalCm} cm (${how}${st.stillSnowing ? ', still snowing' : ''})`;
+}
+
+/**
+ * What the strip shows, as words for screen readers: per day with per-day snow (#178), the days with snow
+ * or a chance of it, then each storm (#196); otherwise the snowfall and the window.
+ */
+export function rangeWords(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'planAhead' | 'shortRange' | 'storms'> = {}, today = '', read?: Read): string {
   const perDay = today && read ? stripDays(r, v, today, read) : null;
   if (perDay) {
     const said = perDay.flatMap((d, i) => {
@@ -230,6 +278,7 @@ export function rangeWords(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'p
       if (d.kind === 'plan' && (d.cm >= 1 || d.chancePct >= 25)) return [`${when}: likely ${d.cm} cm, up to ${d.hi}, ${d.chancePct}% chance of ${DEFAULT_SCORING.planAhead.dayMinCm}+`];
       return [];
     });
+    said.push(...cardStorms(r, v).map(stormWords));
     return `<span class="sr">${esc(said.length ? said.join('; ') : 'no snow in sight')}</span>`;
   }
   const bar = DEFAULT_SCORING.planAhead.minCm48h;
@@ -240,24 +289,42 @@ export function rangeWords(r: RangeSnow, v: Pick<LatestView, 'forecastDays' | 'p
   return `<span class="sr">${esc(said.filter(Boolean).join('; '))}</span>`;
 }
 
+/** A storm's bars (#196): each model's with plan ahead's likely on top, or, only in plan ahead, the runs' low, likely and high. */
+function stormBars(st: Storm): { label: string; cm: number; top: number }[] {
+  if (st.forecastUntil) return Object.entries(st.models).map(([m, cm]) => ({ label: MODEL_LABELS[m as Model] ?? m, cm: cm!, top: st.plan?.likely ?? 0 }));
+  const p = st.plan!;
+  return p.lo !== undefined && p.hi !== undefined
+    ? [{ label: 'low', cm: p.lo, top: 0 }, { label: 'likely', cm: p.likely, top: 0 }, { label: 'high', cm: p.hi, top: 0 }]
+    : [{ label: 'likely', cm: p.likely, top: 0 }];
+}
+
 /**
- * A range's card: its name and its strip; tapped, it opens in place on two labelled groups (design round
- * 4): the forecast, a bar per model, and plan ahead, the runs' low, likely and high, striped; each with
- * its spot pinned, so it's clear which is which.
+ * A storm's group in an opened card (#196, design round A): headed by its days and "total" with its spot
+ * pinned (both when it crosses from one to another), a line saying what the bars add up, then the bars on
+ * the card's one scale.
+ */
+function stormGroup(st: Storm, v: LatestView, scaleCm: number): string {
+  const spots = [...new Set([st.spots.forecast, st.spots.plan].filter((x): x is string => x !== undefined))];
+  const at = spots.map((id) => esc(v.spotNames[id] ?? id)).join(' · ');
+  const p = st.plan;
+  const sub = st.forecastUntil
+    ? `Each model ${snowfallDays({ from: st.from, until: st.forecastUntil })}${p ? ` + likely ${snowfallDays(p)} on top` : ''}${st.stillSnowing ? ', still snowing' : ''}`
+    : p!.chancePct !== undefined
+      ? `Plan ahead · ${p!.chancePct}% of ${p!.runs} runs`
+      : 'Plan ahead · likely, from the days’ medians';
+  const bars = stormBars(st);
+  const chart = !bars.length ? '' : st.forecastUntil && p ? stackedBars(bars, scaleCm) : captionedBars(bars, !st.forecastUntil, scaleCm);
+  return `<p class="grouphead"><b>${esc(stormDays(st))} total</b><span class="at muted">${icon('pin', 14)}${at}</span></p><p class="groupsub muted">${esc(sub)}</p>${chart}`;
+}
+
+/**
+ * A range's card: its name and its strip; tapped, it opens in place on a group per storm (#196), each
+ * with its spot pinned, its bars on one scale for the card so the storms compare.
  */
 function rangeCard(r: RangeSnow, v: LatestView, today: string, read: Read): string {
-  const group = (title: string, spotId: string, chart: string) =>
-    `<p class="grouphead"><b>${title}</b><span class="at muted">${icon('pin', 14)}${esc(v.spotNames[spotId] ?? spotId)}</span></p>${chart}`;
-  const detail: string[] = [];
-  if (r.fall) {
-    const models = Object.entries(r.fall.byModel).map(([m, cm]) => ({ label: MODEL_LABELS[m as Model] ?? m, cm: Math.round(cm!) }));
-    detail.push(group('Forecast · each model', r.fall.spotId, models.length ? captionedBars(models, false) : ''));
-  }
-  if (r.window) {
-    const w = r.window;
-    const runs = [{ label: 'low', cm: w.lo }, { label: 'likely', cm: likelyCm(w) }, { label: 'high', cm: w.hi }];
-    detail.push(group(`Plan ahead · ${w.chancePct}% of ${w.runs} runs`, w.spotId, captionedBars(runs, true)));
-  }
+  const storms = cardStorms(r, v);
+  const scaleCm = Math.max(SNOW_SCALE_CM, ...storms.flatMap((st) => stormBars(st).map((b) => b.cm + b.top)));
+  const detail = storms.map((st) => stormGroup(st, v, scaleCm));
   // Only phrasing content in the summary (#164 review): the words for screen readers and the strip's SVG.
   return `<details class="card range"><summary><span class="head"><b>${esc(r.range)}</b><span class="chev" aria-hidden="true">›</span></span>${rangeWords(r, v, today, read)}${strip(r, today, read, v)}</summary><div class="detail">${detail.join('')}</div></details>`;
 }

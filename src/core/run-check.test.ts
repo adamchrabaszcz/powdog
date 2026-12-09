@@ -104,6 +104,11 @@ describe('checkRun', () => {
     const days = { praded: { '2026-12-10': { cm: 4, hi: 18, chancePct: 35 } } };
     expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z', windows: [w], days }))).toBeNull();
     expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z', windows: [w], days: { praded: { '2026-12-10': { cm: 4, chancePct: 35 } } } }))).toBe('a broken plan ahead');
+    // Its runs per day (#196): optional, but whole when there.
+    const runs = { praded: { '2026-12-10': [0, 3, 12] } };
+    expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z', windows: [w], days, runs }))).toBeNull();
+    expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z', windows: [w], days, runs: { praded: { '2026-12-10': [0, '3'] } } }))).toBe('a broken plan ahead');
+    expect(problem((r) => (r.planAhead = { at: '2026-12-05T10:07:00.000Z', windows: [w], days, runs: { praded: { '2026-12-10': 12 } } }))).toBe('a broken plan ahead');
   });
 
   it('takes a run with or without avalanche levels (#185), but not a broken one', () => {

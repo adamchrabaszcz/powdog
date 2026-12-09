@@ -135,7 +135,7 @@ describe('sendSnowAlerts', () => {
     const { d1, kv, addUser, sent, fetchFn } = setup();
     addUser('u1', 'topic-one');
     expect(await sendSnowAlerts(d1, kv, snowy(10), NOW, fetchFn)).toBe(1);
-    expect(sent).toEqual([{ url: 'https://ntfy.sh/topic-one', title: '❄️ Masyw Śnieżnika: about 20 cm Thu–Fri' }]);
+    expect(sent).toEqual([{ url: 'https://ntfy.sh/topic-one', title: '❄️ Masyw Śnieżnika: about 20 cm Thu–Fri+' }]);
     expect(JSON.parse(kv.data.get(snowSentKey('u1'))!)).toEqual({ 'Masyw Śnieżnika': { cm: 20, until: '2026-12-04', updated: false } });
     expect(await sendSnowAlerts(d1, kv, snowy(11), NOW, fetchFn)).toBe(0);
   });

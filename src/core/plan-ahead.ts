@@ -50,11 +50,19 @@ export interface DaySnow {
 /** spot id → local date → that day's snow, from day `planAhead.fromDay` on. */
 export type PlanAheadDays = Record<string, Record<string, DaySnow>>;
 
-/** What a run carries (#144): the windows and when the ensemble was read, ISO UTC; per day too (#178), optional: runs before it have none. */
+/** spot id → local date → each run's cm that day, rounded (#196): the same spots and days as `PlanAheadDays`. */
+export type PlanAheadRuns = Record<string, Record<string, number[]>>;
+
+/**
+ * What a run carries (#144): the windows and when the ensemble was read, ISO UTC; per day too (#178), and
+ * each run's cm per day (#196), so a storm's low and high can be summed over its days. Both optional: runs
+ * before them have none.
+ */
 export interface PlanAhead {
   at: string;
   windows: SnowWindow[];
   days?: PlanAheadDays;
+  runs?: PlanAheadRuns;
 }
 
 /**
@@ -93,7 +101,8 @@ export function snowByRunAndDay(e: EnsembleSeries, s: ScoringSettings = DEFAULT_
   return out;
 }
 
-const percentile = (sorted: number[], q: number) => sorted[Math.round(q * (sorted.length - 1))]!;
+/** The `q` quantile (0–1) of sorted values, the nearest one: plan ahead's and the storms' (#196) low, likely and high. */
+export const percentile = (sorted: number[], q: number) => sorted[Math.round(q * (sorted.length - 1))]!;
 const round = (cm: number) => Math.round(cm);
 
 /**
@@ -136,6 +145,22 @@ export function snowDays(ensembles: EnsembleSeries[], now: number, s: ScoringSet
         hi: round(percentile(sorted, 0.9)),
         chancePct: Math.round((100 * runs.filter((cm) => cm >= s.planAhead.dayMinCm).length) / runs.length),
       };
+    }
+  }
+  return out;
+}
+
+/**
+ * Every spot's runs per day (#196), the same days as `snowDays`: each run's cm, rounded, so a storm over
+ * several days can be summed run by run (its low, likely and high, its chance) when it's served.
+ */
+export function snowRuns(ensembles: EnsembleSeries[], now: number, s: ScoringSettings = DEFAULT_SCORING): PlanAheadRuns {
+  const from = firstDate(now, s);
+  const out: PlanAheadRuns = {};
+  for (const e of ensembles) {
+    for (const [date, runs] of Object.entries(snowByRunAndDay(e, s))) {
+      if (date < from || runs.length === 0) continue;
+      (out[e.id] ??= {})[date] = runs.map(round);
     }
   }
   return out;
