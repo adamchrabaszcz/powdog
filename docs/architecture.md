@@ -28,7 +28,7 @@ Static assets     ─► /brand/…: docs/brand/ as plain files, the logo, app i
 macOS             ─► a SwiftBar script that reads /api/latest.json with a read-only Access service token from the Keychain
 ```
 
-- **Shared vs personal:** conditions are computed once per spot in the shared catalogue; each user's ranking reorders them with that user's settings ([ADR 0009](adr/0009-multi-user-ready.md)).
+- **Shared vs personal:** conditions are computed once per spot in the shared catalogue; each user's ranking reorders them with that user's settings ([ADR 0009](adr/0009-multi-user-ready.md); how settings are stored and changed: [ADR 0015](adr/0015-settings-per-user.md)).
 - **Portable core:** the model, scoring and snowpack code are plain TypeScript with no Cloudflare APIs. Users (`getUser(request)`), storage and notifications (`notify(user, message)`) each sit behind one interface ([ADR 0010](adr/0010-portability-and-growth.md)).
 
 ## Layout
