@@ -83,9 +83,14 @@ describe('splitboard mode', () => {
   it('marks level 3 down, and a missing bulletin too, with a reason', () => {
     const two = scoreDay(day('a', { snowpack: powder, avalancheLevel: 2 }), 'splitboard').score;
     expect(scoreDay(day('a', { snowpack: powder, avalancheLevel: 3 }), 'splitboard').score).toBeLessThan(two);
+    const missing = scoreDay(day('a', { snowpack: powder, avalancheLevel: 'unknown' }), 'splitboard');
+    expect(missing.score).toBeLessThan(two);
+    expect(missing.reasons.join(' ')).toMatch(/bulletin not loaded: less certain/);
+    // No bulletin region at all isn't a missing bulletin: the note, no penalty (#213).
     const none = scoreDay(day('a', { snowpack: powder, avalancheLevel: null }), 'splitboard');
-    expect(none.score).toBeLessThan(two);
-    expect(none.reasons.join(' ')).toMatch(/no avalanche bulletin/);
+    expect(none.score).toBe(two);
+    expect(none.reasons.join(' ')).toMatch(/no avalanche bulletin here/);
+    expect(none.reasons.join(' ')).not.toMatch(/less certain/);
   });
 });
 
@@ -202,10 +207,11 @@ describe('dog mode', () => {
     expect(ranked[0]!.spotId).toBe('two-days');
   });
 
-  it('allows a spot without a bulletin, with a caution', () => {
+  it('allows a spot without a bulletin region, with the note and no penalty (#213)', () => {
     const s = scoreDay(good('a', { avalancheLevel: null }), 'dog');
     expect(s.excluded).toBe(false);
-    expect(s.reasons.join(' ')).toMatch(/gentle terrain/);
+    expect(s.reasons.join(' ')).toMatch(/no avalanche bulletin here: judge the snowpack yourself/);
+    expect(s.reasons.join(' ')).not.toMatch(/gentle terrain/);
   });
 
   it('refuses to guess the sun: no cloud data excludes', () => {
@@ -236,12 +242,18 @@ describe('avalanche information is never dropped', () => {
     }
   });
 
-  it('treats a level it doesn’t have with the same caution as no bulletin', () => {
+  it('ranks a spot with no bulletin region above the same day whose bulletin is missing (#213)', () => {
     const settled = snowpack({ depthCm: 50, newSnow72hCm: 10 });
-    const none = scoreDay(day('a', { snowpack: settled, hoursSinceSnowfall: 60, avalancheLevel: null }), 'dog');
-    const unknown = scoreDay(day('a', { snowpack: settled, hoursSinceSnowfall: 60, avalancheLevel: 'unknown' }), 'dog');
-    expect(unknown.excluded).toBe(false);
-    expect(unknown.score).toBe(none.score);
+    const at = (id: string, avalancheLevel: SpotDay['avalancheLevel']) => day(id, { snowpack: settled, hoursSinceSnowfall: 60, avalancheLevel });
+    for (const mode of ['splitboard', 'dog'] as const) {
+      const none = scoreDay(at('none', null), mode);
+      const unknown = scoreDay(at('unknown', 'unknown'), mode);
+      expect(unknown.excluded).toBe(false);
+      expect(none.score - unknown.score).toBe(10); // noBulletinPenalty, only where a bulletin is expected
+      expect(rank([at('unknown', 'unknown'), at('none', null)], mode).map((s) => s.spotId)).toEqual(['none', 'unknown']);
+    }
+    // Lift is out of scope: the same score either way.
+    expect(scoreDay(at('none', null), 'lift').score).toBe(scoreDay(at('unknown', 'unknown'), 'lift').score);
   });
 
   it('takes no "less certain" off a day whose bulletin isn’t out yet, and says to check it (#206)', () => {

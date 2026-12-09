@@ -2,7 +2,7 @@
 // little wind, not too cold, snow the dog can move in), then the best of what's left:
 // sunny, calm, a base, and two or three days after a storm. Missing data never passes a rule.
 
-import { add, avalancheNote, baseReason, exclude, fraction, groundRule, hhmm, knownLevel, levelRule, missingLevelReason, note, sunniness, type Tally, tally } from './parts.ts';
+import { add, avalancheNote, baseReason, exclude, fraction, groundRule, hhmm, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -44,8 +44,9 @@ export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
     add(t, c.weights.daysAfterStorm * fraction(days, c.bestDaysAfterStorm.from), 'snow still settling');
   }
 
-  // A bulletin not out yet isn't a missing one (#206): no penalty, the note says to check it.
-  if (level === null && !d.avalancheNotOutYet) add(t, -c.noBulletinPenalty, `${missingLevelReason(d.avalancheLevel)}: keep to gentle terrain`);
+  // Only a bulletin that's expected and missing costs points. Not one that isn't out yet (#206), nor a spot
+  // with no bulletin region at all (#213): the note already says to judge the snowpack yourself.
+  if (d.avalancheLevel === 'unknown' && !d.avalancheNotOutYet) add(t, -c.noBulletinPenalty, 'bulletin not loaded: keep to gentle terrain');
   if (d.spot.dogs === 'unknown') add(t, 0, 'dog rules here unknown: check before going');
   if (d.spot.dogs === 'leash') add(t, 0, 'dog on a leash here');
   return t;
