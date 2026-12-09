@@ -26,6 +26,14 @@ describe('config/spots.json', () => {
     expect(noBulletin).toEqual(expect.arrayContaining(['destne', 'czarna-gora', 'snieznik', 'pilsko', 'skrzyczne']));
   });
 
+  it('gives the Alpine spots their exact micro-region (#31)', () => {
+    // Placed on the EAWS region map (regions.avalanches.org); each reads only the bulletin naming it.
+    const avalanche = (id: string) => catalogue.spots.find((s) => s.id === id)!.avalanche;
+    expect(avalanche('kitzsteinhorn')).toEqual({ feed: 'AT-05', region: 'AT-05-10' });
+    expect(avalanche('stubai-glacier')).toEqual({ feed: 'AT-07', region: 'AT-07-22' });
+    expect(avalanche('hintertux')).toEqual({ feed: 'AT-07', region: 'AT-07-23-02' });
+  });
+
   it('reads the Polish Karkonosze from their own bulletin, never the Czech one across the ridge (#30)', () => {
     // GOPR Karkonosze's bulletin is in the EAWS feed as PL-01 (the PL file): no scraping.
     for (const id of ['szrenica', 'sniezka-lomniczka']) {

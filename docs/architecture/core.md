@@ -50,7 +50,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 ## Avalanche
 
 - `avalanche.ts` reads the EAWS bulletins (#185, ADR 0004: CAAML v6, `parseBulletins`) into each spot's level per day.
-  - `readingFor`: its region or the micro-regions inside it, valid at that day's midday, the highest rating between its base and top, 'unknown' without a rating; and the bulletin's avalanche problems that reach those heights, one per kind, aspects and bands merged (#186).
+  - `readingFor`: the bulletin naming its exact micro-region (#31), valid at that day's midday, the highest rating between its base and top, 'unknown' without a rating; and the bulletin's avalanche problems that reach those heights, one per kind, aspects and bands merged (#186).
   - The collector fetches them each run (today's and tomorrow's file per feed) and passes them to scoring (`picks(…, { avalanche })`) and the run's optional `avalanche`.
   - A day after the run's own without a reading (tomorrow only when today's was read, as a failed fetch looks the same) is still 'unknown', but its bulletin isn't out yet (`bulletinNotOutYet`, #206).
   - For such a day: no "less certain" penalty in split and dog, and the note says so, which the phone page's chip follows (`isNotOutYetNote`).
