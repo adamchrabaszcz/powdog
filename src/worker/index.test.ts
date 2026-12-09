@@ -3,11 +3,13 @@ import { run } from '../core/store.fixture.ts';
 import type { LatestView } from '../core/serve.ts';
 import { CFG, testTeam } from './access-fixture.ts';
 import { fakeD1, fakeKV } from './fake-cloudflare.ts';
+import { HOME_SCRIPT, HOME_SCRIPT_HASH } from '../web/home-script.ts';
 import { type Env, worker } from './index.ts';
 import { cloudflareStore } from './store.ts';
 
 // The Worker's routes (#64) on a fake env: the real migration SQL, a made-up Access team.
 
+const ORIGIN = 'https://powdog.example';
 const RUN_AT = '2026-11-29T04:17:00.000Z';
 const NOW = Date.parse(RUN_AT) + 3_600_000;
 let team: Awaited<ReturnType<typeof testTeam>>;
@@ -19,11 +21,17 @@ const setup = (now = NOW) => {
   const { d1, sqlite } = fakeD1();
   const env: Env = { POWDOG: fakeKV(), DB: d1, ACCESS_TEAM_DOMAIN: CFG.teamDomain, ACCESS_AUD: CFG.aud };
   const w = worker({ now: () => now, keys: () => team.keyFor });
-  const call = async (method: string, path: string, opts: { token?: string | null; body?: unknown } = {}) => {
+  /** A write sends the page's own Origin and JSON, as the home script does (ADR 0015); null leaves a header out. */
+  const call = async (method: string, path: string, opts: { token?: string | null; body?: unknown; origin?: string | null; type?: string | null } = {}) => {
     const token = opts.token === undefined ? await team.token(now) : opts.token;
     const headers: Record<string, string> = token ? { 'Cf-Access-Jwt-Assertion': token } : {};
+    const write = method !== 'GET';
+    const origin = opts.origin === undefined ? (write ? ORIGIN : null) : opts.origin;
+    const type = opts.type === undefined ? (write ? 'application/json' : null) : opts.type;
+    if (origin) headers['Origin'] = origin;
+    if (type) headers['Content-Type'] = type;
     const body = opts.body === undefined ? null : JSON.stringify(opts.body);
-    const res = await w.fetch(new Request(`https://powdog.example${path}`, { method, headers, body }), env);
+    const res = await w.fetch(new Request(`${ORIGIN}${path}`, { method, headers, body }), env);
     const text = await res.text();
     const json = (res.headers.get('content-type')?.startsWith('application/json') ? JSON.parse(text) : {}) as Record<string, unknown>;
     return { status: res.status, cache: res.headers.get('cache-control'), json, text, headers: res.headers };
@@ -83,7 +91,24 @@ describe('worker', () => {
     expect(users()).toEqual([{ email: 'rider@example.com', home_lat: null, home_lon: null }]);
   });
 
-  it('serves the phone page (#150) behind Access, never cached, with no script allowed', async () => {
+  it('saves only from the page itself: its own Origin, as JSON (ADR 0015)', async () => {
+    const { call, users } = setup();
+    const body = { lat: 51, lon: 17 };
+    expect(await call('PUT', '/api/me/home', { body, origin: 'https://other.example' })).toMatchObject({ status: 403, json: { error: 'send changes from the page itself (Origin)' } });
+    expect((await call('PUT', '/api/me/home', { body, origin: null })).status).toBe(403);
+    expect(await call('PUT', '/api/me/home', { body, type: 'text/plain' })).toMatchObject({ status: 415, json: { error: 'send changes as application/json' } });
+    expect((await call('PUT', '/api/me/home', { body, type: null })).status).toBe(415);
+    expect(users()).toEqual([{ email: 'rider@example.com', home_lat: null, home_lon: null }]);
+    // The media type counts, not its parameters.
+    const res = await call('PUT', '/api/me/home', { body: { lat: 51.104, lon: 17.036 }, type: 'Application/JSON; charset=utf-8' });
+    expect(res).toMatchObject({ status: 200, json: { home: { lat: 51.1, lon: 17.04 } } });
+    expect(users()).toEqual([{ email: 'rider@example.com', home_lat: 51.1, home_lon: 17.04 }]);
+    // No cross-site (CORS) answer, so another site's request fails its preflight.
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
+    expect((await call('OPTIONS', '/api/me/home', { origin: 'https://other.example' })).status).toBe(405);
+  });
+
+  it('serves the phone page (#150) behind Access, never cached, with only the home script allowed (ADR 0015)', async () => {
     const { call, store } = setup();
     expect((await call('GET', '/', { token: null })).status).toBe(403);
     const empty = await call('GET', '/');
@@ -93,9 +118,16 @@ describe('worker', () => {
     const res = await call('GET', '/');
     expect(res).toMatchObject({ status: 200, cache: 'private, no-store' });
     expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
-    // No script; images and the manifest only from its own address (the brand files, #156).
-    expect(res.headers.get('content-security-policy')).toMatch(/^default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self';/);
-    expect(res.headers.get('content-security-policy')).not.toContain('script-src');
+    // One script, by its hash, sending only home; images and the manifest only from its own address (the brand files, #156).
+    expect(res.headers.get('content-security-policy')).toBe(
+      `default-src 'none'; script-src ${HOME_SCRIPT_HASH}; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    );
+    expect(res.headers.get('permissions-policy')).toBe('geolocation=(self)');
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
+    const scripts = [...res.text.matchAll(/<script>([^]*?)<\/script>/g)];
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0]![1]).toBe(HOME_SCRIPT);
+    expect(res.text).not.toMatch(/<script[^>]/);
     expect(res.text).toMatch(/^<!doctype html>/);
     expect(res.text).toContain('Run Sun 05:17 · 1 h ago');
   });

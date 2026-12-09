@@ -4,7 +4,7 @@ The Cloudflare Worker (ADR 0002, 0012). Back to [the architecture](../architectu
 
 ## `src/worker/`
 
-- `index.ts` is the router: `GET /` is the phone page from `src/web/`, served with a policy that allows no script and loads only images and the manifest from its own address. `/brand/…` never reaches the Worker: Cloudflare serves `docs/brand/` as files first.
+- `index.ts` is the router: `GET /` is the phone page from `src/web/`, served with a policy that allows one script, the home script by its hash, sends only to its own address and loads only images and the manifest from there, and with `Permissions-Policy: geolocation=(self)` (ADR 0015). A write to `/api/me/…` must come from a person's browser sign-in, with the Worker's own `Origin` (403 otherwise, a missing one too) and as `application/json` (415 otherwise; `sameOriginJson`); there are no CORS answers. `/brand/…` never reaches the Worker: Cloudflare serves `docs/brand/` as files first.
 - `identity.ts` is `getUser(request)`, the one place that knows who is asking (ADR 0009, 0010): a person signed in through the browser, or a service token linked to them that may only read.
 - `access.ts` checks the Cloudflare Access token (Web Crypto, the team's keys cached per isolate, fetched again at most once a minute).
 - `users.ts` finds or creates the user and keeps their home base.

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Mode, Score } from '../core/scoring/index.ts';
 import { type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import type { Storm } from '../core/storms.ts';
+import { HOME_SCRIPT } from './home-script.ts';
 import { BRAND, renderNoRun, renderPage } from './render.ts';
 
 // The phone page (#150): made-up picks, the page read back as text.
@@ -44,10 +45,12 @@ const view = (over: Partial<LatestView> = {}): LatestView => ({
 const screen = (page: string, id: string) => page.slice(page.indexOf(`id="${id}"`)).split('</section>\n<section')[0]!;
 
 describe('renderPage', () => {
-  it('is one whole page with no script, linking the brand files instead of carrying a copy (#156)', () => {
+  it('is one whole page with one script, the home script exactly as hashed, at the end (ADR 0015), linking the brand files instead of carrying a copy (#156)', () => {
     const page = renderPage(view(), NOW);
     expect(page).toMatch(/^<!doctype html>/);
-    expect(page).not.toContain('<script');
+    expect(page.match(/<script/g)).toHaveLength(1);
+    expect(page).toContain(`<script>${HOME_SCRIPT}</script>\n</body>`);
+    expect(page).not.toMatch(/ on[a-z]+=/); // no inline handlers: the CSP allows none
     expect(page).not.toContain('<svg viewBox="0 0 100 100" role="img"'); // the logo stays in docs/brand/ only
     expect(page.match(/<img class="logo" src="\/brand\/logo-colour.svg"/g)).toHaveLength(4); // the two small brands, Best's big header, the About line
     expect(page).toContain('<link rel="apple-touch-icon" href="/brand/app-icon-180.png">');
@@ -189,9 +192,25 @@ describe('renderPage', () => {
     expect(best).not.toContain('class="score"');
   });
 
-  it('says when there’s no home base', () => {
-    expect(renderPage(view({ homeBase: false }), NOW)).toContain('No home base: the drive doesn’t count');
-    expect(renderPage(view(), NOW)).not.toContain('No home base');
+  it('says when there’s no home base, with a button to set it from the phone’s location (#170)', () => {
+    const without = screen(renderPage(view({ homeBase: false }), NOW), 'best');
+    expect(without).toContain(
+      '<div class="home"><p class="muted">No home base: the drive doesn’t count (split, dog and piste days).</p>' +
+        '<button type="button" data-home>Set home from my location</button><span class="muted" data-home-status role="status"></span></div>',
+    );
+    const withHome = screen(renderPage(view(), NOW), 'best');
+    expect(withHome).not.toContain('No home base');
+    expect(withHome).not.toContain('data-home');
+  });
+
+  it('says on More whether a home base is set, never where, with a button to update it (#170)', () => {
+    const set = screen(renderPage(view({ homeBase: true }), NOW), 'more');
+    expect(set).toContain(
+      '<div class="row home"><span>Home base: set</span><button type="button" data-home>Update from my location</button><span class="muted" data-home-status role="status"></span></div>',
+    );
+    expect(screen(renderPage(view({ homeBase: false }), NOW), 'more')).toContain('<span>Home base: not set</span><button type="button" data-home>Update from my location</button>');
+    // The view carries no coordinates, and the row shows none.
+    expect(set.match(/<div class="row home">.*?<\/div>/)![0]).not.toMatch(/\d/);
   });
 
   it('sums up the snow coming as layered strips, the top three ranges, leading to Snow (#174)', () => {
@@ -722,7 +741,8 @@ describe('the brand files the page links (#156)', () => {
 });
 
 describe('renderNoRun', () => {
-  it('says the page fills after the first run', () => {
+  it('says the page fills after the first run, with no script', () => {
     expect(renderNoRun()).toContain('No run stored yet');
+    expect(renderNoRun()).not.toContain('<script');
   });
 });

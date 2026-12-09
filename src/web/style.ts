@@ -104,6 +104,13 @@ svg .cap{fill:var(--snow);opacity:.14}
 .list{padding:0;overflow:hidden}
 .row{display:block;margin:0;padding:14px 16px;min-height:48px;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}
+.home{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.row.home{justify-content:space-between}
+.home p,.home [data-home-status]{flex-basis:100%;margin:0}
+button{font:inherit;font-size:14px;font-weight:600;padding:8px 14px;border:0;border-radius:10px;background:var(--snow);color:var(--card);cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+[data-home-status]{font-size:13px}
+[data-home-status]:empty{display:none}
 summary{cursor:pointer;font-weight:600}
 details ul{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .about{display:flex;align-items:center;justify-content:center;gap:8px;margin:auto 0 0;font-size:13px;color:var(--muted)}
