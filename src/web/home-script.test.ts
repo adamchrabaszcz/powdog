@@ -14,6 +14,10 @@ describe('the home script', () => {
     expect(HOME_SCRIPT).toContain('fetch("/api/me/home", {');
     expect(HOME_SCRIPT).toContain('"content-type": "application/json"');
     expect(HOME_SCRIPT).toContain('credentials: "same-origin"');
+    // Only a refusal says "not allowed"; a timeout or no position says it couldn't find you.
+    expect(HOME_SCRIPT).toContain('"Location not allowed: nothing saved."');
+    expect(HOME_SCRIPT).toContain('"Couldn\'t find your location: nothing saved."');
+    expect(HOME_SCRIPT).toContain('error.code === 1 ? NOT_ALLOWED : NO_FIX');
     expect(HOME_SCRIPT).not.toContain('console');
     expect(HOME_SCRIPT).not.toContain('innerHTML');
     // It can't end its own tag early.

@@ -6,6 +6,7 @@
 /** The script, exactly as it goes between `<script>` and `</script>`. */
 export const HOME_SCRIPT = `(() => {
   const NOT_ALLOWED = "Location not allowed: nothing saved.";
+  const NO_FIX = "Couldn't find your location: nothing saved.";
   const NOT_SAVED = "Couldn't save: sign in again and retry.";
   const round = (x) => Math.round(x * 100) / 100;
   const say = (button, text) => {
@@ -36,7 +37,7 @@ export const HOME_SCRIPT = `(() => {
       button.disabled = true;
       navigator.geolocation.getCurrentPosition(
         (position) => save(button, position.coords),
-        () => failed(button, NOT_ALLOWED),
+        (error) => failed(button, error.code === 1 ? NOT_ALLOWED : NO_FIX),
         { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 },
       );
     });
@@ -51,4 +52,4 @@ export const homeButton = (label: string) =>
   `<button type="button" data-home>${label}</button><span class="muted" data-home-status role="status"></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-b3ayG7jEkvMGCfGEb56pPc1+6ZktA0E2cLyzGorTwFI='";
+export const HOME_SCRIPT_HASH = "'sha256-Oie3G4tQCQr+/9MeE08LRarEig2NY/ArVtq7mIDOrFI='";
