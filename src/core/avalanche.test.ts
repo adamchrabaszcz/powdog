@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Aspect, type Bound, type Problem, avalancheTable, bulletinUrl, expiredWords, feedsOf, parseBulletins, readingFor, servedBulletins } from './avalanche.ts';
+import { type Aspect, type Bound, type Problem, avalancheTable, bulletinNotOutYet, bulletinUrl, expiredWords, feedsOf, parseBulletins, readingFor, servedBulletins } from './avalanche.ts';
 import at07 from './fixtures/eaws-at-07-2026-12-06.json' with { type: 'json' };
 import cz from './fixtures/eaws-cz-2026-12-06.json' with { type: 'json' };
 import pl from './fixtures/eaws-pl-2026-12-06.json' with { type: 'json' };
@@ -151,6 +151,19 @@ describe('the feeds and the table', () => {
     expect(Object.keys(table['jasna-chopok']!)).toEqual([DAY]);
     expect(table.praded![DAY]!.level).toBe('unknown');
     expect(table.praded!['2026-12-07']).toBeUndefined(); // the Czech bulletin ends 08:48 on the 7th: before midday
+  });
+
+  it('says a day after the run’s without a reading isn’t out yet; today without one is missing (#206)', () => {
+    const readings = avalancheTable([jasna], parseBulletins(sk), [DAY])['jasna-chopok'];
+    expect(bulletinNotOutYet(readings, '2026-12-07', DAY)).toBe(true);
+    expect(bulletinNotOutYet(readings, '2026-12-08', DAY)).toBe(true);
+    // No reading on any day: day 3 isn't out yet; tomorrow may be a failed fetch, as today's is missing too (#206 review).
+    expect(bulletinNotOutYet(undefined, '2026-12-08', DAY)).toBe(true);
+    expect(bulletinNotOutYet(undefined, '2026-12-07', DAY)).toBe(false);
+    expect(bulletinNotOutYet({}, '2026-12-07', DAY)).toBe(false);
+    expect(bulletinNotOutYet(readings, DAY, DAY)).toBe(false); // read
+    expect(bulletinNotOutYet(undefined, DAY, DAY)).toBe(false); // today's missing: not "later"
+    expect(bulletinNotOutYet({ '2026-12-07': { level: 'unknown' } }, '2026-12-07', DAY)).toBe(false); // read, not rated
   });
 });
 

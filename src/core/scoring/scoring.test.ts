@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { Ground } from '../spots.ts';
 import { type SpotDay, isLevelReason, isSafetyNote, rank, scoreDay, withOverrides } from './index.ts';
-import { exclude, note, result, tally } from './parts.ts';
+import { exclude, isNotOutYetNote, note, result, tally } from './parts.ts';
 
 // Fixed days, one rule at a time (AGENTS.md: scoring changes come with a ranking test).
 
@@ -242,6 +242,27 @@ describe('avalanche information is never dropped', () => {
     const unknown = scoreDay(day('a', { snowpack: settled, hoursSinceSnowfall: 60, avalancheLevel: 'unknown' }), 'dog');
     expect(unknown.excluded).toBe(false);
     expect(unknown.score).toBe(none.score);
+  });
+
+  it('takes no "less certain" off a day whose bulletin isn’t out yet, and says to check it (#206)', () => {
+    const settled = snowpack({ depthCm: 50, newSnow72hCm: 10 });
+    const at = (over: Parameters<typeof day>[1]) => day('a', { snowpack: settled, hoursSinceSnowfall: 60, avalancheLevel: 'unknown', ...over });
+    for (const mode of ['splitboard', 'dog'] as const) {
+      const missing = scoreDay(at({}), mode);
+      const later = scoreDay(at({ avalancheNotOutYet: true }), mode);
+      expect(later.score - missing.score).toBe(10);
+      expect(later.avalancheLevel).toBe('unknown');
+      expect(later.reasons[0]).toBe('avalanche level not out yet: check the bulletin before going');
+      expect(later.reasons.filter(isNotOutYetNote)).toEqual([later.reasons[0]]);
+      expect(missing.reasons.some(isNotOutYetNote)).toBe(false);
+      expect(later.reasons.join(' | ')).not.toMatch(/bulletin not loaded/);
+      // A bulletin that is missing keeps its words and its penalty.
+      expect(missing.reasons[0]).toBe('avalanche level not available: check the bulletin before going');
+      expect(missing.reasons.join(' | ')).toMatch(mode === 'dog' ? /bulletin not loaded: keep to gentle terrain/ : /bulletin not loaded: less certain/);
+    }
+    // Lift has no such penalty: only its words change.
+    expect(scoreDay(at({ avalancheNotOutYet: true }), 'lift').score).toBe(scoreDay(at({}), 'lift').score);
+    expect(scoreDay(at({ avalancheNotOutYet: true }), 'lift').reasons[0]).toBe('avalanche level not out yet: check the bulletin before going');
   });
 
   it('says so when there is no bulletin, in every mode', () => {

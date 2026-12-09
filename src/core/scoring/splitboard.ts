@@ -9,7 +9,7 @@ export function scoreSplitboard(d: SpotDay, s: ScoringSettings): Tally {
   const c = s.splitboard;
   const t = tally();
   const p = d.snowpack;
-  note(t, avalancheNote(d.avalancheLevel));
+  note(t, avalancheNote(d.avalancheLevel, d.avalancheNotOutYet));
 
   const level = knownLevel(d.avalancheLevel);
   if (level !== null && level >= c.avalancheExcludeFromLevel) {
@@ -31,7 +31,9 @@ export function scoreSplitboard(d: SpotDay, s: ScoringSettings): Tally {
   if (surfacePenalty) add(t, -surfacePenalty, `surface: ${p.surface}`);
   if (p.flags.newSnowOnCrust) add(t, -c.newSnowOnCrustPenalty, 'new snow on a crust: poor bonding, avalanche warning sign');
 
-  if (level === null) add(t, -c.noBulletinPenalty, `${missingLevelReason(d.avalancheLevel)}: less certain`);
-  else if (level >= c.avalanchePenaltyLevel) add(t, -c.avalanchePenalty, levelRule(level, 'choose low-angle terrain'));
+  if (level === null) {
+    // A bulletin not out yet isn't a missing one (#206): no penalty, the note says to check it.
+    if (!d.avalancheNotOutYet) add(t, -c.noBulletinPenalty, `${missingLevelReason(d.avalancheLevel)}: less certain`);
+  } else if (level >= c.avalanchePenaltyLevel) add(t, -c.avalanchePenalty, levelRule(level, 'choose low-angle terrain'));
   return t;
 }
