@@ -122,6 +122,9 @@ describe('collect', () => {
       expect(run.planAhead?.days?.praded?.['2026-12-04']).toEqual({ cm: 30, hi: 30, chancePct: 100 });
       expect(run.planAhead?.days?.praded?.['2026-12-03']).toEqual({ cm: 0, hi: 0, chancePct: 0 });
       expect(Object.keys(run.planAhead!.days!.praded!)[0]).toBe('2026-12-01'); // day 4 from Sat 28 Nov
+      // And each run's cm on those days, for the storms (#196).
+      expect(run.planAhead?.runs?.praded?.['2026-12-04']).toEqual(Array<number>(51).fill(30));
+      expect(Object.keys(run.planAhead!.runs!.praded!)).toEqual(Object.keys(run.planAhead!.days!.praded!));
       expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
     });
 

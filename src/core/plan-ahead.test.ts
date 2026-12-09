@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EnsembleSeries } from './open-meteo.ts';
 import { planAheadLines } from './picks/report.ts';
-import { planAheadAlerts, snowByRunAndDay, snowDays, snowWindows } from './plan-ahead.ts';
+import { planAheadAlerts, snowByRunAndDay, snowDays, snowRuns, snowWindows } from './plan-ahead.ts';
 
 // Plan ahead (#6, #142): made-up ensemble runs, 51 of them, the chance counted per range.
 
@@ -86,6 +86,18 @@ describe('snowDays: every spot’s snow per day, for the phone page’s strip (#
     // 0.3 mm an hour at −6 °C: 9 cm a day, just under the 10 cm bar.
     expect(snowDays([ensemble('praded', ['2026-12-12'], 51, 0.3)], NOW).praded!['2026-12-12']!.chancePct).toBe(0);
     expect(snowDays([ensemble('praded', ['2026-12-12'], 51, 0.4)], NOW).praded!['2026-12-12']!.chancePct).toBe(100);
+  });
+});
+
+describe('snowRuns: each run’s cm per day, for the storms (#196)', () => {
+  it('keeps every run’s cm per spot and day, as whole cm, for the same days as snowDays', () => {
+    // 0.3 mm an hour at −6 °C: 9 cm a day in 20 of 51 runs on Sat 12.
+    const e = [ensemble('praded', ['2026-12-12'], 20, 0.3), ensemble('szrenica', ['2026-12-13'], 51)];
+    const runs = snowRuns(e, NOW);
+    expect(runs.praded!['2026-12-12']).toEqual([...Array<number>(20).fill(9), ...Array<number>(31).fill(0)]);
+    expect(runs.szrenica!['2026-12-13']).toEqual(Array<number>(51).fill(30));
+    expect(Object.keys(runs.praded!)).toEqual(Object.keys(snowDays(e, NOW).praded!));
+    expect(Object.values(runs.praded!).flat().every(Number.isInteger)).toBe(true);
   });
 });
 

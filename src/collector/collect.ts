@@ -8,7 +8,7 @@ import { localDate } from '../core/labels.ts';
 import { historyRow } from '../core/history.ts';
 import { MODEL_LABELS, type Parsed, type SpotSeries, ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
 import { firstScoredDate, forecastDates, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
-import { type PlanAhead, planAheadQuery, snowDays, snowWindows } from '../core/plan-ahead.ts';
+import { type PlanAhead, planAheadQuery, snowDays, snowRuns, snowWindows } from '../core/plan-ahead.ts';
 import { DEFAULT_SCORING, localise } from '../core/scoring/index.ts';
 import { type ShortRangeRuns, pooledRuns, shortRangeQueries, shortRangeSummary } from '../core/short-range.ts';
 import { type SnowSummary, daySnow, snowSoFarTodayCm } from '../core/snowfall.ts';
@@ -207,8 +207,17 @@ async function planAhead(openMeteo: typeof fetch, spots: Spot[], now: Date): Pro
     const parsed = parseEnsemble(await res.json(), query);
     if (parsed.series.length === 0) return failure(parsed.problems[0] ?? 'no spot has data');
     const ranges = Object.fromEntries(spots.map((s) => [s.id, s.range]));
-    // The windows for the heads-up and the menu bar; every spot's days for the phone page's strip (#178).
-    return { planAhead: { at: now.toISOString(), windows: snowWindows(parsed.series, ranges, now.getTime()), days: snowDays(parsed.series, now.getTime()) }, problems: parsed.problems };
+    // The windows for the heads-up and the menu bar; every spot's days for the phone page's strip (#178),
+    // and each run's cm per day for its storms (#196).
+    return {
+      planAhead: {
+        at: now.toISOString(),
+        windows: snowWindows(parsed.series, ranges, now.getTime()),
+        days: snowDays(parsed.series, now.getTime()),
+        runs: snowRuns(parsed.series, now.getTime()),
+      },
+      problems: parsed.problems,
+    };
   } catch (e) {
     return failure(e instanceof Error ? e.message : String(e));
   }

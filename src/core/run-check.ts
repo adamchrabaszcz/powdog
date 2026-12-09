@@ -56,6 +56,10 @@ const isCoverage = (v: unknown) =>
 const isPlanAheadDays = (v: unknown) =>
   isObject(v) && Object.values(v).every((byDate) => isObject(byDate) && Object.values(byDate).every((d) => isObject(d) && ['cm', 'hi', 'chancePct'].every((k) => typeof d[k] === 'number')));
 
+/** Plan ahead's runs (#196): spot → date → each run's cm; optional, runs before it have none. */
+const isPlanAheadRuns = (v: unknown) =>
+  isObject(v) && Object.values(v).every((byDate) => isObject(byDate) && Object.values(byDate).every((runs) => Array.isArray(runs) && runs.every((cm) => isCount(cm))));
+
 /** Plan ahead (#144): optional, only the run that read the ensemble has it. */
 const isPlanAhead = (v: unknown) =>
   isObject(v) &&
@@ -68,7 +72,8 @@ const isPlanAhead = (v: unknown) =>
       ['range', 'spotId', 'from', 'until'].every((k) => typeof w[k] === 'string') &&
       ['chancePct', 'lo', 'hi', 'runs'].every((k) => typeof w[k] === 'number'),
   ) &&
-  (v.days === undefined || isPlanAheadDays(v.days));
+  (v.days === undefined || isPlanAheadDays(v.days)) &&
+  (v.runs === undefined || isPlanAheadRuns(v.runs));
 
 const isNumberOrNull = (v: unknown) => v === null || typeof v === 'number';
 const isSnowFacts = (v: unknown) =>
