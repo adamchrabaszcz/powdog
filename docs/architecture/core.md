@@ -1,0 +1,85 @@
+# `src/core/`
+
+The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010); tests sit next to the code as `*.test.ts`. Back to [the architecture](../architecture.md).
+
+## The run and serving it
+
+- `store.ts` is the storage interface (`SharedRun`, the collector-to-Worker contract) with an in-memory store for tests.
+- `run-check.ts` refuses a partial run before it's stored.
+- `serve.ts` turns the latest run into one user's picks (top spots and near misses per mode and day), out of date after 8 h. It passes a user only the spots their view names, with their drive hours.
+- `drive.ts` estimates the drive from a home base the caller passes in.
+- `personal.ts` is the personal step, applying one user's settings to the shared scores: now the drive (the dog's limit, Piste's day-trip penalty and limit, #136, and split's penalty, #203, one shared `applyDrivePenalty`).
+- `labels.ts` names modes and days the same everywhere people read them.
+- `precedence.ts` makes a powder day always win: Piste leads the menu-bar title and ◀ (`bestPick`, shared with the phone page's first screen), pick alerts and the snowfall heads-up's "After it" only where no powder pick is worth going (`alerts.minScore`), one rule for all three.
+- `collect-schedule.ts` says which UTC hours start a collector run.
+- `coverage.ts` tells a model's known gaps from real data problems, only those `config/models.json` lists, and words them once, with their spots (#98).
+- `history.ts` is the lean forecast row kept per spot and run (ADR 0005).
+
+## Snow
+
+- `snow-cm.ts` is the one place snow water becomes cm (#193):
+  - `snowCm` for one hour at its temperature;
+  - `blendedSnowCm` for the models each at its own then blended (the snowpack's hours via `weatherHours`, the day icons, the summary);
+  - `layerDensity` for the snowpack's new layers.
+  - `src/cli/conventions.test.ts` keeps the density table, and Open-Meteo's 0.7 outside turning its own snowfall back into water, out of every other file.
+- `snowfall.ts` sums new snow per spot and day through it, which the run carries.
+- `day-facts.ts` gives each spot's day as numbers (#176), in the run's optional `facts`, checked by `run-check.ts`, for the phone page's icons:
+  - cloud, the sun window, wind and gust, min and max temperature;
+  - what falls in the daytime, `daytimePrecip` in `scoring/day.ts`, once per day;
+  - fresh snow, its quality, the surface and the crust flags per side, as each score names its side in `Score.side`.
+- `snow-alerts.ts` finds the big snowfalls coming (`upcomingSnowfalls`, which `serve.ts` passes to the menu bar too, #97).
+  - It decides when a range gets a heads-up, triggered and remembered on the snowiest 48 h but worded over the forecast's whole storm around them.
+  - #196: `forecastStorm`, with `snowfallStorm`, `stormWhen` and `snowfallHeaviest` shared with the menu bar.
+- `storms.ts` (#196) finds a Snow card's storms (`storms`):
+  - days in a row on its strip at `snowStorm`'s bars, one storm from the forecast into plan ahead;
+  - each model's total and plan ahead's runs summed over its days.
+  - Built by `serve.ts` per range at serve time (`view.storms`), never stored.
+  - It also holds which spots a range's strip reads (`snowRanges`, `daySpots`), so the strip and its storms agree.
+
+## Plan ahead and the short-range runs
+
+- `plan-ahead.ts` turns ECMWF's ensemble (51 runs, 15 days, `planAheadQuery`) into snow chances per range for days 4–15, each run's snow by our split and density (#142).
+  - Shown in `npm run picks`, and read by the collector once a day (`ensembleDue`, the 10:00 UTC run), or by a run started by hand with its `ensemble` input (#180), into the run's optional `planAhead`.
+  - It carries every spot's snow per day for the phone page's strip (`snowDays`: median, 90th percentile, chance of `planAhead.dayMinCm`, #178) and each run's cm per day for the storms (`snowRuns`, `planAhead.runs`, #196; left out of the view).
+  - The store keeps the last one for runs without (`withCarriedPlanAhead`) and `serve.ts` leaves it out after `planAhead.maxAgeHours` (#144).
+  - `planAheadAlerts` there decides the phone heads-up for a likely window, only from the run that read the ensemble, once per snowfall and range (#146), sent by `src/worker/alerts.ts`.
+- `short-range.ts` (#102) reads ICON-D2-EPS (for the spots in its area) and ICON-EU-EPS at every run, before scoring, and pools their runs per spot.
+  - How many agree with the models on the snow still to fall in a score's window lowers the snow modes' confidence (`runsAgreement`, `runsConfidence`, wired in `picks/days.ts` and `scoring/index.ts`).
+  - The run carries days 1–3's snowier cm and chances (`shortRangeSummary`, `run.shortRange`), which `serve.ts` passes for the Snow cards' spots, and the Snow strip, the snowfall heads-up and the menu bar show (`snowfallRuns`).
+
+## Avalanche
+
+- `avalanche.ts` reads the EAWS bulletins (#185, ADR 0004: CAAML v6, `parseBulletins`) into each spot's level per day.
+  - `readingFor`: its region or the micro-regions inside it, valid at that day's midday, the highest rating between its base and top, 'unknown' without a rating; and the bulletin's avalanche problems that reach those heights, one per kind, aspects and bands merged (#186).
+  - The collector fetches them each run (today's and tomorrow's file per feed) and passes them to scoring (`picks(…, { avalanche })`) and the run's optional `avalanche`.
+  - A day after the run's own without a reading (tomorrow only when today's was read, as a failed fetch looks the same) is still 'unknown', but its bulletin isn't out yet (`bulletinNotOutYet`, #206).
+  - For such a day: no "less certain" penalty in split and dog, and the note says so, which the phone page's chip follows (`isNotOutYetNote`).
+  - `serve.ts` passes a user each named spot's bulletin end, whether it has passed and its problems (`servedBulletins`, #186; the phone page draws them with `problemRow` in `web/visuals.ts`).
+  - `expiredWords` marks a level past it, the same on the phone page, in the menu bar (which checks the end against its own clock too) and in alerts.
+- `avalanche-alerts.ts` decides when a watched spot's danger rises to the bar (#187), sent first by `src/worker/alerts.ts`.
+
+## Alerts
+
+- `alerts.ts` decides which picks are worth a message.
+- The snowfall heads-up is in `snow-alerts.ts`, plan ahead's in `plan-ahead.ts` and the avalanche alerts in `avalanche-alerts.ts` (above).
+
+## Scoring
+
+- Each mode scores in its own file in `scoring/`: `lift.ts`, `splitboard.ts`, `dog.ts`, and `piste.ts` (#106, for sunny groomed-run days, which reads the side's snowpack for a frozen night before a sunny day, #138). `POWDER_MODES` are the other three.
+- `withOurSplit` in `picks/days.ts` splits each model's precipitation into snow and rain at the summit by its freezing level, before anything reads them (`split`, #122, ADR 0014).
+- `withStandIns` in `scoring/day.ts` keeps ICON-EU only where ICON-D2 has no value (`standIns`, #114), so the two never count together.
+- Piste skips the depth check (resorts make their own snow) and checks the sun instead: `sunConfidence` in `scoring/parts.ts`, how far apart the models' cloud is over the sunniest stretch (`modelCloudPct` on the window from `bestWindow`, #140).
+- For the other modes the depth check in `scoring/parts.ts` trusts the models in `confidence.depthTrusted`:
+  - ICON-D2, or ICON-EU outside its area, and KNMI, whose depth comes in its own request (`picksDepthQuery`, merged per spot by `mergeSeries`, #119).
+  - Confidence is the worse of how well our snowpack agrees with their mean and how well they agree with each other; the other models can only cap it at medium (#99).
+- `withoutIgnoredDepths` leaves out a model's depth on ground it can't be read for (`depth.ignoreOn`: KNMI on glaciers).
+- `scoring/side.ts` names the side when it changes the surface (#68).
+
+## The snowpack (`snowpack/`)
+
+- Built per side a spot is ridden on (`exposure` in `config/spots.json`); ranking keeps each spot's best side.
+- `sun.ts` works out the sun on that slope from the place, the time and the cloud cover, and the walk adds its warmth to the surface.
+
+## `src/core/picks/`
+
+The local pipeline: real data → per-spot days → scores → the text report.

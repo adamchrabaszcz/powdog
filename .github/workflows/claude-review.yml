@@ -44,7 +44,8 @@ jobs:
 
             Review this pull request for bugs, security issues, edge cases and breaking changes.
             Follow AGENTS.md (its "Code review" section first), CONTRIBUTING.md,
-            docs/architecture.md and the decisions in docs/adr/. A change that goes against an
+            docs/architecture.md (and the part files it links in docs/architecture/) and the
+            decisions in docs/adr/. A change that goes against an
             accepted decision without a new record superseding it is "**should fix**".
 
             Check the pull request against the definition of done in CONTRIBUTING.md: it closes

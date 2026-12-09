@@ -18,7 +18,7 @@ This file is the rulebook for coding agents. The details are in `CONTRIBUTING.md
 - **Branch name:** `<type>/<short-topic>` from the latest `main`.
 - **Commit and pull request title:** a Conventional Commit; the type decides the release (`CONTRIBUTING.md`).
 - **Tests:** every change adds or updates a test that fails without it.
-- **Docs the change makes wrong:** update them in the same pull request.
+- **Docs the change makes wrong:** update them in the same pull request. A module's description goes in its part's file under `docs/architecture/` (one bullet per module); `docs/architecture.md` keeps one short line per folder.
 - **Working notes and plans:** in `.plan/` (ignored by git).
 
 ## Ask first
