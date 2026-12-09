@@ -178,7 +178,7 @@
       "topElevationM": 1425,
       "baseElevationM": 800,
       "lifts": false,
-      "avalanche": { "feed": "CZ", "region": "CZ-06" },
+      "avalanche": null,
       "dogs": "leash",
       "ground": "grassy",
       "exposure": ["N"],
