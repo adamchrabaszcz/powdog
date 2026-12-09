@@ -239,16 +239,17 @@ export function dayAxis(today: string): string {
 }
 
 /**
- * The storms an opened card shows (#196): the range's own, or, when none reaches the bars but plan ahead has
- * a window (a split ensemble: a good chance of 20+ cm, every day's median low), the window as one, so the
- * card never opens empty (#196 review). The strip draws no line for it.
+ * The storms an opened card shows (#196): the range's own, and plan ahead's window as one more when no storm
+ * covers any of its days (a split ensemble: a good chance of 20+ cm, every day's median low), so the window
+ * is never left out, and a card never opens empty (#196 review); in date order. The strip draws no line for it.
  */
 function cardStorms(r: RangeSnow, v: Pick<LatestView, 'storms'>): Storm[] {
   const own = v.storms?.[r.range] ?? [];
-  if (own.length || !r.window) return own;
   const w = r.window;
+  if (!w || own.some((st) => st.from <= w.until && st.until >= w.from)) return own;
   const plan = { from: w.from, until: w.until, lo: w.lo, likely: likelyCm(w), hi: w.hi, chancePct: w.chancePct, runs: w.runs };
-  return [{ from: w.from, until: w.until, models: {}, forecastCm: 0, plan, totalCm: plan.likely, stillSnowing: false, spots: { plan: w.spotId } }];
+  const window: Storm = { from: w.from, until: w.until, models: {}, forecastCm: 0, plan, totalCm: plan.likely, stillSnowing: false, spots: { plan: w.spotId } };
+  return [...own, window].sort((a, b) => a.from.localeCompare(b.from));
 }
 
 /**

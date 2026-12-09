@@ -385,8 +385,22 @@ describe('renderPage', () => {
         expect(karkonosze).toMatch(/fill="url\(#plan\)"\/><text [^>]*class="fig">19<\/text><text [^>]*>low<\/text>.*class="fig">32<\/text><text [^>]*>likely<\/text>.*class="fig">45<\/text><text [^>]*>high<\/text>/);
         // Its strip draws no storm line for it.
         expect(cards({ snow, planAhead, storms: {} })[1]!.match(/<svg class="strip"[^]*?<\/svg>/)![0]).not.toContain('<line ');
+        // A window that a storm covers is that storm's group, not one more.
+        expect(opened()[1]!.match(/<p class="grouphead">/g)).toHaveLength(1);
         // Neither a storm nor a window: nothing to open on.
         expect(cards({ snow, storms: {} }).map(detailOf)[0]).toMatch(/^<div class="detail"><\/div><\/details>/);
+      });
+
+      it('adds the plan-ahead window as its own group, in date order, when no storm covers its days (#196 review)', () => {
+        // Jeseníky: a storm in the forecast, Mon 30–Tue 1; plan ahead's window Sat 5–Sun 6, no storm there.
+        const forecastOnly: Storm = { ...crossing, until: '2026-12-01', totalCm: 20 };
+        delete forecastOnly.plan;
+        const window = { range: 'Jeseníky', spotId: 'praded', from: '2026-12-05', until: '2026-12-06', chancePct: 45, lo: 8, hi: 30, runs: 51 };
+        const [jeseniky] = opened({ planAhead: { at: planAhead.at, windows: [window] }, storms: { Jeseníky: [forecastOnly] } });
+        expect([...jeseniky!.matchAll(/<p class="grouphead"><b>([^<]+)<\/b>/g)].map((m) => m[1])).toEqual(['Mon 30 Nov–Tue 1 total', 'Sat 5–Sun 6 total']);
+        const second = jeseniky!.slice(jeseniky!.indexOf('Sat 5–Sun 6 total'));
+        expect(second).toMatch(/^Sat 5–Sun 6 total<\/b><span class="at muted"><svg class="ico ico-pin"[^>]*>.*?<\/svg>Praděd &lt;top&gt;<\/span><\/p><p class="groupsub muted">Plan ahead · 45% of 51 runs<\/p><svg class="bars"/);
+        expect(second).toMatch(/fill="url\(#plan\)"\/><text [^>]*class="fig">8<\/text><text [^>]*>low<\/text>.*class="fig">19<\/text><text [^>]*>likely<\/text>.*class="fig">30<\/text><text [^>]*>high<\/text>/);
       });
 
       it('draws a line under each storm on the strip, solid over the forecast, dashed over plan ahead, its total under it', () => {
