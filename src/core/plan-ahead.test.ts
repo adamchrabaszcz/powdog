@@ -42,6 +42,14 @@ describe('snowByRunAndDay', () => {
     expect(snowByRunAndDay(ensemble('praded', ['2026-12-12'], 51, 1, 0))['2026-12-12']![0]).toBe(0);
   });
 
+  it('counts negative precipitation as no snow, so no run’s day is below 0 (#210)', () => {
+    // The ensemble now and then reports a little below 0 mm; the Worker refuses a run below 0 cm.
+    expect(snowByRunAndDay(ensemble('praded', ['2026-12-12'], 51, -0.1))['2026-12-12']![0]).toBe(0);
+    const mixed = ensemble('praded', ['2026-12-12'], 51);
+    mixed.members.precipitation![0]![times.findIndex((_, i) => dateOf(i) === '2026-12-12')] = -1; // one hour of 24
+    expect(snowByRunAndDay(mixed)['2026-12-12']![0]).toBeCloseTo(23 * 1.25);
+  });
+
   it('counts the 23-hour day when the clocks change (#143 review)', () => {
     // Sat 27 – Mon 29 Mar 2027 in UTC; local Sun 28 Mar runs 00:00–23:00 in 23 hours.
     const spring = Array.from({ length: 72 }, (_, i) => new Date(Date.UTC(2027, 2, 27, i)).toISOString());
