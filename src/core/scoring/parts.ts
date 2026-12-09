@@ -135,10 +135,15 @@ export const levelRule = (level: number, why: string) => `avalanche danger ${lev
 /** Whether a reason is a `levelRule`, so a surface can mark it when its bulletin has ended. */
 export const isLevelRule = (reason: string) => /^avalanche danger [1-5]: /.test(reason);
 
+/** The avalanche line of a day whose bulletin isn't out yet (#206): the one wording `isNotOutYetNote` knows. */
+const NOT_OUT_YET_NOTE = 'avalanche level not out yet: check the bulletin before going';
+/** Whether a reason is the not-out-yet avalanche line, so a surface can say so from the score itself (#206 review). */
+export const isNotOutYetNote = (reason: string) => reason === NOT_OUT_YET_NOTE;
+
 /** The avalanche line every mode shows, whatever the score; `notOutYet`: the day's bulletin isn't out yet (#206). */
 export function avalancheNote(a: AvalancheLevel, notOutYet = false): string {
   if (a === null) return 'no avalanche bulletin here: judge the snowpack yourself';
-  if (a === 'unknown') return `avalanche level ${notOutYet ? 'not out yet' : 'not available'}: check the bulletin before going`;
+  if (a === 'unknown') return notOutYet ? NOT_OUT_YET_NOTE : 'avalanche level not available: check the bulletin before going';
   return `avalanche danger ${a}`;
 }
 

@@ -157,7 +157,10 @@ describe('the feeds and the table', () => {
     const readings = avalancheTable([jasna], parseBulletins(sk), [DAY])['jasna-chopok'];
     expect(bulletinNotOutYet(readings, '2026-12-07', DAY)).toBe(true);
     expect(bulletinNotOutYet(readings, '2026-12-08', DAY)).toBe(true);
-    expect(bulletinNotOutYet(undefined, '2026-12-07', DAY)).toBe(true); // no reading for the spot on any day
+    // No reading on any day: day 3 isn't out yet; tomorrow may be a failed fetch, as today's is missing too (#206 review).
+    expect(bulletinNotOutYet(undefined, '2026-12-08', DAY)).toBe(true);
+    expect(bulletinNotOutYet(undefined, '2026-12-07', DAY)).toBe(false);
+    expect(bulletinNotOutYet({}, '2026-12-07', DAY)).toBe(false);
     expect(bulletinNotOutYet(readings, DAY, DAY)).toBe(false); // read
     expect(bulletinNotOutYet(undefined, DAY, DAY)).toBe(false); // today's missing: not "later"
     expect(bulletinNotOutYet({ '2026-12-07': { level: 'unknown' } }, '2026-12-07', DAY)).toBe(false); // read, not rated

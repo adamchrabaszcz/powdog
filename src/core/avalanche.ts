@@ -2,7 +2,7 @@
 // Plain TypeScript, no I/O: the collector fetches, this reads. A level is never guessed: a bulletin
 // without a rating, an expired one or a missing one leaves the spot 'unknown'.
 
-import { dayLabel, localDate } from './labels.ts';
+import { dayAfter, dayLabel, localDate } from './labels.ts';
 import type { AvalancheLevel, Score } from './scoring/index.ts';
 import { DEFAULT_SCORING, type ScoringSettings } from './scoring/settings.ts';
 import type { Spot } from './spots.ts';
@@ -94,10 +94,11 @@ export type AvalancheTable = Record<string, Record<string, AvalancheReading>>;
 /**
  * Whether a day's bulletin simply isn't out yet (#206): no reading for a date after the run's own local date
  * (`today`), as the services publish the next day's in the afternoon. `readings` are the spot's by date, from
- * bulletins that were read; a missing one today stays a missing bulletin.
+ * bulletins that were read; a missing one today stays a missing bulletin. Tomorrow's counts only when today's
+ * was read: a failed fetch reads like an unpublished file, and today's reading shows the feed was up (#206 review).
  */
 export const bulletinNotOutYet = (readings: Record<string, unknown> | undefined, date: string, today: string): boolean =>
-  date > today && readings?.[date] === undefined;
+  date > today && readings?.[date] === undefined && (date !== dayAfter(today) || readings?.[today] !== undefined);
 
 const LEVELS: Record<string, Rating['level']> = { low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 };
 

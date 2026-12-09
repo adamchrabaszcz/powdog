@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { Ground } from '../spots.ts';
 import { type SpotDay, isLevelReason, isSafetyNote, rank, scoreDay, withOverrides } from './index.ts';
-import { exclude, note, result, tally } from './parts.ts';
+import { exclude, isNotOutYetNote, note, result, tally } from './parts.ts';
 
 // Fixed days, one rule at a time (AGENTS.md: scoring changes come with a ranking test).
 
@@ -253,6 +253,8 @@ describe('avalanche information is never dropped', () => {
       expect(later.score - missing.score).toBe(10);
       expect(later.avalancheLevel).toBe('unknown');
       expect(later.reasons[0]).toBe('avalanche level not out yet: check the bulletin before going');
+      expect(later.reasons.filter(isNotOutYetNote)).toEqual([later.reasons[0]]);
+      expect(missing.reasons.some(isNotOutYetNote)).toBe(false);
       expect(later.reasons.join(' | ')).not.toMatch(/bulletin not loaded/);
       // A bulletin that is missing keeps its words and its penalty.
       expect(missing.reasons[0]).toBe('avalanche level not available: check the bulletin before going');

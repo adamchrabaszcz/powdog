@@ -789,20 +789,26 @@ describe('picks and the report', () => {
     // No bulletins read (`npm run picks`): every region-day missing, with the penalty, as before.
     const cli = split(two);
     for (const date of [today, tomorrow, day3]) expect(at(cli, date, 'praded').reasons).toContain(missing);
-    // Praděd read for today only; Kasprowy's region read, none for it.
+    // Praděd read for today only; Kasprowy's region read, none for it on any day (its feed down).
     const read1 = split(two, { praded: read });
     expect(at(read1, today, 'praded').avalancheLevel).toBe(2);
-    for (const id of ['praded', 'kasprowy-wierch']) {
-      for (const date of [tomorrow, day3]) {
-        const s = at(read1, date, id);
-        expect(s.avalancheLevel).toBe('unknown');
-        expect(s.reasons).toContain(notOut);
-        expect(s.scoreIfAllowed! - at(cli, date, id).scoreIfAllowed!).toBe(10); // no "less certain"
-      }
+    const notOutYet = [
+      ['praded', tomorrow],
+      ['praded', day3],
+      ['kasprowy-wierch', day3],
+    ] as const;
+    for (const [id, date] of notOutYet) {
+      const s = at(read1, date, id);
+      expect(s.avalancheLevel).toBe('unknown');
+      expect(s.reasons).toContain(notOut);
+      expect(s.scoreIfAllowed! - at(cli, date, id).scoreIfAllowed!).toBe(10); // no "less certain"
     }
-    // Today without a reading: missing, with the penalty.
-    expect(at(read1, today, 'kasprowy-wierch').reasons).toContain(missing);
-    expect(at(read1, today, 'kasprowy-wierch').scoreIfAllowed).toBe(at(cli, today, 'kasprowy-wierch').scoreIfAllowed);
+    // Today without a reading, and tomorrow without today's (a failed fetch reads the same, #206 review):
+    // missing, with the penalty.
+    for (const date of [today, tomorrow]) {
+      expect(at(read1, date, 'kasprowy-wierch').reasons).toContain(missing);
+      expect(at(read1, date, 'kasprowy-wierch').scoreIfAllowed).toBe(at(cli, date, 'kasprowy-wierch').scoreIfAllowed);
+    }
     // A spot without a region: "no bulletin", whether or not bulletins were read.
     const none = split([two.find((s) => s.id === 'praded')!, regionless], { praded: read });
     expect(at(none, day3, 'kasprowy-wierch')).toEqual(at(split([regionless]), day3, 'kasprowy-wierch'));
