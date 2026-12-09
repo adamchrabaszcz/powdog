@@ -91,6 +91,14 @@ export interface AvalancheReading {
 /** spot id → local date → the reading; a spot or day without a bulletin isn't there. */
 export type AvalancheTable = Record<string, Record<string, AvalancheReading>>;
 
+/**
+ * Whether a day's bulletin simply isn't out yet (#206): no reading for a date after the run's own local date
+ * (`today`), as the services publish the next day's in the afternoon. `readings` are the spot's by date, from
+ * bulletins that were read; a missing one today stays a missing bulletin.
+ */
+export const bulletinNotOutYet = (readings: Record<string, unknown> | undefined, date: string, today: string): boolean =>
+  date > today && readings?.[date] === undefined;
+
 const LEVELS: Record<string, Rating['level']> = { low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 };
 
 /** The bulletin file of `feed` for a local date (ADR 0004). */

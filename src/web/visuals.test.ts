@@ -50,10 +50,22 @@ describe('a day as icons (design round 4)', () => {
 
   it('takes the snow of the side the score is for, and leaves out what the run doesn’t have', () => {
     const s = { spotId: 'praded', date: '2026-11-30', avalancheLevel: 3, side: 'S' } as Score;
-    const v = { facts: { praded: { '2026-11-30': facts({ snow: { N: snow({ freshCm: 30 }), S: snow({ freshCm: 4 }) } }) } }, driveHours: {} };
+    const v = { runAt: '2026-11-30T05:00:00Z', facts: { praded: { '2026-11-30': facts({ snow: { N: snow({ freshCm: 30 }), S: snow({ freshCm: 4 }) } }) } }, driveHours: {} };
     expect(said(chipsFor(s, v)).at(-1)).toBe('4 cm fresh, medium');
     // A run before #176: only the avalanche chip; the reasons carry the rest.
-    expect(said(chipsFor(s, { facts: {} }))).toEqual(['avalanche danger 3']);
+    expect(said(chipsFor(s, { runAt: '2026-11-30T05:00:00Z', facts: {} }))).toEqual(['avalanche danger 3']);
+  });
+
+  it('says a later day’s level isn’t out yet, and today’s missing one isn’t available (#206)', () => {
+    // A run at 06:00 local on the 30th, its bulletins read: one for today at Praděd.
+    const v = { runAt: '2026-11-30T05:00:00Z', facts: {}, avalanche: { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false } } } };
+    const at = (spotId: string, date: string, avalancheLevel: Score['avalancheLevel'] = 'unknown') => said(chipsFor({ spotId, date, avalancheLevel } as Score, v))[0];
+    expect(at('praded', '2026-12-01')).toBe('avalanche level not out yet');
+    expect(at('snieznik', '2026-12-02')).toBe('avalanche level not out yet'); // no bulletin for it on any day yet
+    expect(at('snieznik', '2026-11-30')).toBe('avalanche level not available');
+    expect(at('pilsko', '2026-12-01', null)).toBe('avalanche level not available'); // no region: no bulletin to wait for
+    // No bulletins read (a run before #185): as before.
+    expect(said(chipsFor({ spotId: 'praded', date: '2026-12-01', avalancheLevel: 'unknown' } as Score, { runAt: v.runAt, facts: {} }))[0]).toBe('avalanche level not available');
   });
 
   it('never draws an out-of-date run’s avalanche level as today’s: grey, unfilled, "not current" (#175 review)', () => {

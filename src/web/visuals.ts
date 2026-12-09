@@ -2,11 +2,12 @@
 // row of icons with numbers, snow as bars and a score as a bar. Drawn here as inline SVG or plain elements,
 // so the page still runs no script and every phone shows the same. Plain TypeScript, no I/O.
 
-import { ASPECTS, type Aspect, PROBLEM_NAMES, bandLabel, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
+import { ASPECTS, type Aspect, PROBLEM_NAMES, bandLabel, bulletinEnded, bulletinNotOutYet, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
+import { localDate } from '../core/labels.ts';
 import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import type { LatestView } from '../core/serve.ts';
-import { esc } from './html.ts';
+import { ZONE, esc } from './html.ts';
 
 /** Worth going for: the same bar as a pick alert and the menu bar's filled circle. */
 export const WORTH_GOING_FROM = DEFAULT_SCORING.alerts.minScore;
@@ -157,13 +158,20 @@ const hm = (hours: number) => {
  * A day's facts as chips, in the agreed order (design round 4): the avalanche level first, then the sky,
  * the wind, the temperature, the snow on the score's side, the drive. A fact the day hasn't got is left out.
  * `stale`: why the level isn't current ("not current", or an expired bulletin, #186): drawn grey, said so.
+ * `notOutYet`: the day's bulletin isn't out yet (#206), said so.
  */
-export function factChips(level: AvalancheLevel, f: DayFacts | undefined, snow: SnowFacts | undefined, driveHours: number | undefined, stale: string | null = null): Chip[] {
+export function factChips(
+  level: AvalancheLevel,
+  f: DayFacts | undefined,
+  snow: SnowFacts | undefined,
+  driveHours: number | undefined,
+  stale: string | null = null,
+  notOutYet = false,
+): Chip[] {
   const n = typeof level === 'number' ? level : null;
+  const missing = notOutYet ? 'avalanche level not out yet' : 'avalanche level not available';
   // The level is in the triangle; nothing under it (#175 review: not twice).
-  const chips: Chip[] = [
-    { mark: avalancheMark(level, 24, stale !== null), value: '', said: `${n === null ? 'avalanche level not available' : `avalanche danger ${n}`}${stale ? `, ${stale}` : ''}` },
-  ];
+  const chips: Chip[] = [{ mark: avalancheMark(level, 24, stale !== null), value: '', said: `${n === null ? missing : `avalanche danger ${n}`}${stale ? `, ${stale}` : ''}` }];
   if (f) {
     if ((f.snowingCm ?? 0) >= FALLS.snowFromCm) chips.push({ mark: icon('snowing', 24), value: `${Math.round(f.snowingCm!)}`, said: `snowing, ${Math.round(f.snowingCm!)} cm in the day` });
     else if ((f.rainMm ?? 0) >= FALLS.rainFromMm) chips.push({ mark: icon('rain', 24), value: `${Math.round(f.rainMm!)}`, said: `rain, ${Math.round(f.rainMm!)} mm` });
@@ -199,11 +207,15 @@ export function factChips(level: AvalancheLevel, f: DayFacts | undefined, snow: 
  * a score without one reads `flat`, then any side), the user's drive. Empty facts (a run before #176): only
  * the avalanche chip, and the reasons carry the rest.
  */
-export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 'avalanche'> & { outOfDate?: boolean }): Chip[] {
+export function chipsFor(s: Score, v: Pick<LatestView, 'runAt' | 'facts' | 'driveHours' | 'avalanche'> & { outOfDate?: boolean }): Chip[] {
   const f = v.facts?.[s.spotId]?.[s.date];
   const snow = f ? (f.snow[s.side ?? 'flat'] ?? Object.values(f.snow)[0]) : undefined;
-  return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId], levelStale(s, v));
+  return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId], levelStale(s, v), levelNotOutYet(s, v));
 }
+
+/** Whether a score's bulletin isn't out yet (#206): bulletins were read, its spot has a region, the day is past the run's. */
+const levelNotOutYet = (s: Score, v: Pick<LatestView, 'runAt' | 'avalanche'>): boolean =>
+  v.avalanche !== undefined && s.avalancheLevel !== null && bulletinNotOutYet(v.avalanche[s.spotId], s.date, localDate(Date.parse(v.runAt), ZONE));
 
 export { bandLabel };
 

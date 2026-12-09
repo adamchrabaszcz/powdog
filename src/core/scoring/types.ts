@@ -86,6 +86,8 @@ export interface SpotDay {
   depth: { cm: number; source: Model | null };
   /** Level 1–5, null (no bulletin for this spot) or 'unknown' (a bulletin exists, its level isn't available). */
   avalancheLevel: AvalancheLevel;
+  /** An 'unknown' level whose bulletin isn't out yet (#206, `bulletinNotOutYet`): not less certain, just later. Absent: no. */
+  avalancheNotOutYet?: boolean;
   /** The side this day is scored on (#68); the snowpack is that side's. Absent: one side, nothing to say. */
   side?: Side;
 }

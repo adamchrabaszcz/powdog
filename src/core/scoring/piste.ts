@@ -25,7 +25,7 @@ function temperatureReason(min: number, max: number, c: ScoringSettings['piste']
 export function scorePiste(d: SpotDay, s: ScoringSettings): Tally {
   const c = s.piste;
   const t = tally();
-  note(t, avalancheNote(d.avalancheLevel));
+  note(t, avalancheNote(d.avalancheLevel, d.avalancheNotOutYet));
   if (!d.spot.lifts) exclude(t, 'no lifts here', { fact: true });
 
   // Sun on the day's sunniest stretch, as for the dog (#42); the rest over the whole daytime.

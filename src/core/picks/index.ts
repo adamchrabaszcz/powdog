@@ -1,9 +1,10 @@
 // The local picks pipeline (#36): data in, ranked picks out. The command in src/cli/ does the fetch.
 
-import type { AvalancheTable } from '../avalanche.ts';
+import { type AvalancheTable, bulletinNotOutYet } from '../avalanche.ts';
 import type { Coverage } from '../coverage.ts';
 import { dayFacts } from '../day-facts.ts';
 import { type HomeBase, driveTable } from '../drive.ts';
+import { localDate } from '../labels.ts';
 import { personalise } from '../personal.ts';
 import type { EnsembleSeries, SpotSeries } from '../open-meteo.ts';
 import { snowWindows } from '../plan-ahead.ts';
@@ -69,7 +70,10 @@ export function picks(
   const dates = first ? forecastDates(localise(first.times, s), opts.now, opts.days, s, opts.from) : [];
   const levels = (id: string) => (opts.avalanche?.[id] ? Object.fromEntries(Object.entries(opts.avalanche[id]).map(([d, r]) => [d, r.level])) : undefined);
   const runs = (id: string) => (opts.shortRange?.[id] ? { runs: opts.shortRange[id], now: Date.parse(opts.now) } : undefined);
-  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id)));
+  // With bulletins read, a spot's day past the ones out yet is later, not less certain (#206).
+  const today = localDate(Date.parse(opts.now), s.daytime.timeZone);
+  const notOutYet = (spot: Spot) => (opts.avalanche && spot.avalanche ? dates.filter((d) => bulletinNotOutYet(opts.avalanche?.[spot.id], d, today)) : []);
+  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id), notOutYet(spot)));
 
   const shared = Object.fromEntries(
     MODES.map((mode) => [mode, Object.fromEntries(dates.map((date) => [date, rank(days.filter((d) => d.date === date), mode, s)]))]),

@@ -775,6 +775,40 @@ describe('picks and the report', () => {
     expect(day[date]!.find((s) => s.spotId === 'praded')!.avalancheLevel).toBe('unknown');
   });
 
+  it('takes a later day without a reading as not out yet, today’s as missing, only when bulletins were read (#206)', () => {
+    // NOW is 12:00 local on the 28th: today, tomorrow and day 3.
+    const [today, tomorrow, day3] = ['2026-11-28', '2026-11-29', '2026-11-30'];
+    // Every split day here is out on thin snow, so the penalty shows in the score it would have had.
+    const regionless = { ...two.find((s) => s.id === 'kasprowy-wierch')!, avalanche: null };
+    const read = { [today]: { level: 2 as const, from: `${today}T00:00:00Z`, until: `${today}T23:00:00Z` } };
+    const split = (list: Spot[], avalanche?: Record<string, typeof read>) => picks(list, series, { now: NOW, days: 3, top: 3, problems: [], ...(avalanche && { avalanche }) }).ranked.splitboard;
+    const at = (r: ReturnType<typeof split>, date: string, id: string) => r[date]!.find((s) => s.spotId === id)!;
+    const notOut = 'avalanche level not out yet: check the bulletin before going';
+    const missing = 'avalanche level not available: check the bulletin before going';
+
+    // No bulletins read (`npm run picks`): every region-day missing, with the penalty, as before.
+    const cli = split(two);
+    for (const date of [today, tomorrow, day3]) expect(at(cli, date, 'praded').reasons).toContain(missing);
+    // Praděd read for today only; Kasprowy's region read, none for it.
+    const read1 = split(two, { praded: read });
+    expect(at(read1, today, 'praded').avalancheLevel).toBe(2);
+    for (const id of ['praded', 'kasprowy-wierch']) {
+      for (const date of [tomorrow, day3]) {
+        const s = at(read1, date, id);
+        expect(s.avalancheLevel).toBe('unknown');
+        expect(s.reasons).toContain(notOut);
+        expect(s.scoreIfAllowed! - at(cli, date, id).scoreIfAllowed!).toBe(10); // no "less certain"
+      }
+    }
+    // Today without a reading: missing, with the penalty.
+    expect(at(read1, today, 'kasprowy-wierch').reasons).toContain(missing);
+    expect(at(read1, today, 'kasprowy-wierch').scoreIfAllowed).toBe(at(cli, today, 'kasprowy-wierch').scoreIfAllowed);
+    // A spot without a region: "no bulletin", whether or not bulletins were read.
+    const none = split([two.find((s) => s.id === 'praded')!, regionless], { praded: read });
+    expect(at(none, day3, 'kasprowy-wierch')).toEqual(at(split([regionless]), day3, 'kasprowy-wierch'));
+    expect(at(none, day3, 'kasprowy-wierch').reasons).toContain('no avalanche bulletin here: judge the snowpack yourself');
+  });
+
   it('reports a spot without data instead of skipping it silently', () => {
     const r = picks([...two, spots.find((s) => s.id === 'pilsko')!], series, { now: NOW, days: 1, top: 3, problems: [] });
     expect(r.problems).toContain('pilsko: no forecast data');
