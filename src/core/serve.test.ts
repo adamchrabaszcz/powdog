@@ -112,6 +112,49 @@ describe('latestView: snow per day for the Snow cards’ spots (#178)', () => {
   });
 });
 
+describe('latestView: each Snow card’s storms (#196)', () => {
+  const ranged = [{ ...spot('near', 50.1, 15.1), range: 'Karkonosze' }, { ...spot('far', 47, 11), range: 'Alps' }];
+  const d = (cm: number) => ({ cm, hi: cm * 2, chancePct: 50 });
+  // Near: snow on the run's day and the next, plan ahead's 1–2 Dec (read the day before) on top. Far: only plan ahead's window.
+  const stormy = {
+    ...run([score('near', 60)]),
+    snow: {
+      near: { '2026-11-28': { cm: 30, byModel: {} }, '2026-11-29': { cm: 12, byModel: { ecmwf_ifs: 10, icon_d2: 15 } }, '2026-11-30': { cm: 14, byModel: { ecmwf_ifs: 12, icon_d2: 16 } } },
+    },
+    planAhead: {
+      at: '2026-11-28T10:17:00.000Z',
+      windows: [{ range: 'Alps', spotId: 'far', from: '2026-12-03', until: '2026-12-04', chancePct: 60, lo: 5, hi: 40, runs: 51 }],
+      days: { near: { '2026-12-01': d(6), '2026-12-02': d(4) }, far: { '2026-12-03': d(12), '2026-12-04': d(9) } },
+      runs: { near: { '2026-12-01': [0, 6, 10], '2026-12-02': [0, 4, 8] }, far: { '2026-12-03': [5, 12, 20], '2026-12-04': [2, 9, 15] } },
+    },
+  };
+  const at = (h: number) => latestView(stormy, { now: hoursAfter(h), home: null, spots: ranged, top: 3 });
+
+  it('builds them from today over the strip’s spots, the forecast running into plan ahead as one storm', () => {
+    expect(at(1).storms).toEqual({
+      Karkonosze: [
+        {
+          from: '2026-11-29', // not yesterday's 28th
+          until: '2026-12-02',
+          forecastUntil: '2026-11-30',
+          models: { ecmwf_ifs: 22, icon_d2: 31 },
+          forecastCm: 26,
+          plan: { from: '2026-12-01', until: '2026-12-02', lo: 0, likely: 10, hi: 18, chancePct: 0, runs: 3 },
+          totalCm: 36,
+          stillSnowing: false,
+          spots: { forecast: 'near', plan: 'near' },
+        },
+      ],
+      Alps: [expect.objectContaining({ from: '2026-12-03', until: '2026-12-04', totalCm: 21, spots: { plan: 'far' } })],
+    });
+  });
+
+  it('keeps the runs out of the view, and the forecast’s days out of an out-of-date run’s storms', () => {
+    expect(at(1).planAhead).not.toHaveProperty('runs');
+    expect(Object.keys(at(9).storms!)).toEqual(['Alps']); // no snowfall from an old run, so no Karkonosze card
+  });
+});
+
 describe('latestView: each named spot’s day as numbers (#176)', () => {
   const snow = { freshCm: 8, quality: null, surface: 'old' as const, crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false };
   const f = { cloudPct: 20, sunFrom: 9, sunTo: 13, windKmh: 10, gustKmh: 20, tempMinC: -5, tempMaxC: -1, snowingCm: 0, rainMm: 0, snow: { N: snow } };
