@@ -1,0 +1,6 @@
+# `menubar/`, `src/menubar/`
+
+The SwiftBar plugin and its text. Back to [the architecture](../architecture.md).
+
+- `powdog.30m.ts` reads `/api/latest.json` with the token from the Keychain; no logic on the Mac (ADR 0002). Its icon comes from `docs/brand/menubar-light.png` or `-dark.png` by the macOS appearance.
+- `render.ts` is its text, no I/O: the title, one line per mode and day, the rest in submenus.

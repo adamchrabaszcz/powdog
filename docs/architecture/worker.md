@@ -1,0 +1,24 @@
+# `src/worker/`, `wrangler.jsonc`, `migrations/`
+
+The Cloudflare Worker (ADR 0002, 0012). Back to [the architecture](../architecture.md).
+
+## `src/worker/`
+
+- `index.ts` is the router: `GET /` is the phone page from `src/web/`, served with a policy that allows no script and loads only images and the manifest from its own address. `/brand/…` never reaches the Worker: Cloudflare serves `docs/brand/` as files first.
+- `identity.ts` is `getUser(request)`, the one place that knows who is asking (ADR 0009, 0010): a person signed in through the browser, or a service token linked to them that may only read.
+- `access.ts` checks the Cloudflare Access token (Web Crypto, the team's keys cached per isolate, fetched again at most once a minute).
+- `users.ts` finds or creates the user and keeps their home base.
+- `alerts.ts` sends each user with a topic their new snowfall heads-ups and pick alerts after a stored run (the rules in core `snow-alerts.ts` and `alerts.ts`, remembered per user in KV).
+- `start-collector.ts` is the hourly cron's start of the collect workflow at the collect hours, through GitHub's API (ADR 0013).
+- `watch.ts` is the hourly cron's missed-run watch (the rule in core `watch.ts`), sending through `notify.ts` (ntfy, ADR 0007).
+- `ingest.ts` takes the collector's run (outside Access: size cap, signed time, the HMAC signature from `sign.ts`, a whole run, then `store()`).
+- `store.ts` keeps runs in D1 and the latest in KV; D1 decides whether a run is newer.
+- Tests run the real migration SQL in Node's built-in SQLite behind small D1 and KV stand-ins (`fake-cloudflare.ts`), with a made-up Access team (`access-fixture.ts`).
+
+## `wrangler.jsonc`
+
+The Worker's config: KV and D1 (EU) bindings, the Access team and audience, the repository whose collector the cron starts (`COLLECT_REPO`), and the hourly cron for that and the missed-run watch; the owner fills in the ids once (README).
+
+## `migrations/`
+
+The D1 schema, applied in order by `wrangler d1 migrations apply`: runs, the lean forecast history, users and favourites; service tokens linked to users; each user's ntfy topic.

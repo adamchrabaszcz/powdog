@@ -1,0 +1,39 @@
+# `src/web/`
+
+The phone page (#150, ADR 0002), no I/O and no script, one file per part (#166). Back to [the architecture](../architecture.md).
+
+## Files
+
+- `render.ts` is the frame and `renderPage`.
+- `best-screen.ts`, `snow-screen.ts`, `mode-screen.ts` and `more-screen.ts` are the screens.
+- `style.ts` is the CSS and `motionCss`.
+- `html.ts` is what they share (escaping, `BRAND`, the logo).
+- `visuals.ts` is the pictures (#174): line icons, the avalanche level in its colour, the score gauge, confidence dots, a day's facts as icon chips from the view's `facts` (`chipsFor`, the score's side), snow bars, score bars, the ridge; inline SVG and plain elements, no script.
+
+## The page
+
+- It turns one user's view into one HTML page: screens side by side, swiped with CSS scroll snap in the menu bar's order.
+- One app frame: a top bar with the tabs and a bottom bar with the dots stay, only the content slides and scrolls (#157, #162).
+- The tab underline, the dot pill and the small brand follow the finger through CSS scroll-driven animations (`motionCss`; without them each screen names itself).
+- Best's big header scrolls up under the bar the way a phone's own apps fold a large title.
+- Details open in place (`<details>`); the phone's own font; light and dark by the phone's setting.
+
+## The screens
+
+- **Now Best**, a dashboard (#174):
+  - the best pick of the run's first two days, from tomorrow in a run from 16:00 local (#198), the same `bestPick` from core `precedence.ts` as the menu-bar title, on a ridge;
+  - a tile per mode with its best day;
+  - the snow coming as bars, a link to Snow;
+  - which day is good for what, a square per mode and day.
+- **Snow** (#154): one card per range from the run's `snow` and `planAhead`, what comes soonest and most first (#183: the forecast's days 1–3 snow, then plan ahead's chance; Best's teaser shows the first three).
+  - Each card has a strip of `planAhead.days` days under a shared, sticky day axis, an SVG bar per day (#178).
+  - The bars are solid for the forecast's days from the view's `forecastDays`, striped for plan ahead's from `planAhead.days` with a cap to the 90th percentile and a chance dot (one `#plan` pattern in the page).
+  - A run without per-day snow keeps a bar per snowfall window.
+  - Under each of the view's `storms` a line, solid over the forecast's days and dashed over plan ahead's, with its total (#196).
+  - Opened, a group per storm: each model's bar with plan ahead's likely stacked on top (`stackedBars` in `visuals.ts`), or a plan-ahead storm's low, likely and high, on one scale per card.
+- **A screen per mode** (#155): a card per day with its lead spot, opening on the reasons, the day's other spots and the near misses, as the menu bar's submenus; the best pick's mode tab marked; short tabs so seven fit.
+- **More**: data problems, model coverage.
+
+## Brand
+
+The logo, the home-screen icons and the web app manifest are linked from `/brand/` (`BRAND`), never copied into the code: they stay in `docs/brand/`, outside the MIT licence (#156).
