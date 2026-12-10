@@ -91,6 +91,20 @@ export interface AvalancheReading {
   until: string;
   /** The bulletin's problems that reach the spot's heights, one per type (#186). Absent from a run before it. */
   problems?: Problem[];
+  /**
+   * The rated bands reaching the spot when, in metres, they leave part of its base–top unrated (#231, ADR 0016):
+   * their highest level and the union of their bounds (null: open that way), whether the rest is "no rating" or
+   * not mentioned. Absent: rated at every height, nothing rated, a "treeline" band, or a run before it. For
+   * `bandWords` only: `level` and `noLevel` never read it.
+   */
+  rated?: RatedBand;
+}
+
+/** The band a bulletin rates at a spot that doesn't cover its heights (#231). */
+export interface RatedBand {
+  level: NonNullable<Rating['level']>;
+  lowerM: number | null;
+  upperM: number | null;
 }
 
 /** spot id → local date → the reading; a spot or day without a bulletin isn't there. */
@@ -212,7 +226,22 @@ export function readingFor(spot: Spot, bulletins: Bulletin[], date: string, s: S
   const from = covering.map((b) => b.from).sort((a, b) => Date.parse(b) - Date.parse(a))[0]!;
   const until = covering.map((b) => b.until).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!;
   const level = known.length && !unrated ? (Math.max(...known) as NonNullable<Rating['level']>) : 'unknown';
-  return { level, ...(known.length === 0 && { noLevel: true as const }), from, until, problems: problemsFor(spot, covering) };
+  const rated = ratedBand(reaching, spot);
+  return { level, ...(known.length === 0 && { noLevel: true as const }), from, until, problems: problemsFor(spot, covering), ...(rated && { rated }) };
+}
+
+/**
+ * The rated ratings' band when it leaves part of the spot unrated (#231, ADR 0016): the union of their bounds
+ * (a bound none gives is open) and their highest level, when it starts above the base or ends below the top.
+ * Null when it covers the spot, nothing is rated, or a band says "treeline": no height to compare with.
+ */
+function ratedBand(reaching: Rating[], spot: Spot): RatedBand | null {
+  const rated = reaching.filter((r) => r.level !== null);
+  if (!rated.length || rated.some((r) => r.treeline)) return null;
+  const lowerM = rated.some((r) => r.lowerM === null) ? null : Math.min(...rated.map((r) => r.lowerM!));
+  const upperM = rated.some((r) => r.upperM === null) ? null : Math.max(...rated.map((r) => r.upperM!));
+  const covers = (lowerM === null || lowerM <= spot.baseElevationM) && (upperM === null || upperM >= spot.topElevationM);
+  return covers ? null : { level: Math.max(...rated.map((r) => r.level!)) as RatedBand['level'], lowerM, upperM };
 }
 
 /** A named spot's bulletin for a day as served (#186): when it ends, whether it had when the view was made, its problems. */
@@ -221,6 +250,8 @@ export interface ServedBulletin {
   expired: boolean;
   /** Absent from a run before #186. */
   problems?: Problem[];
+  /** The band rated when it doesn't cover the spot's heights (#231, `AvalancheReading.rated`); absent otherwise. */
+  rated?: RatedBand;
 }
 
 /** spot id → local date → its bulletin's end; a spot or day without a bulletin isn't there. */
@@ -235,7 +266,9 @@ export function servedBulletins(table: AvalancheTable | undefined, named: Set<st
   for (const id of named) {
     const byDate = Object.entries(table?.[id] ?? {});
     if (byDate.length) {
-      out[id] = Object.fromEntries(byDate.map(([date, r]) => [date, { until: r.until, expired: Date.parse(r.until) <= now, ...(r.problems && { problems: r.problems }) }]));
+      out[id] = Object.fromEntries(
+        byDate.map(([date, r]) => [date, { until: r.until, expired: Date.parse(r.until) <= now, ...(r.problems && { problems: r.problems }), ...(r.rated && { rated: r.rated }) }]),
+      );
     }
   }
   return out;
@@ -248,6 +281,27 @@ export function servedBulletins(table: AvalancheTable | undefined, named: Set<st
  */
 export function expiredWords(served: ServedBulletins | undefined, s: Pick<Score, 'spotId' | 'date' | 'avalancheLevel'>, now?: number): string | null {
   return typeof s.avalancheLevel === 'number' && bulletinEnded(served, s, now) ? bulletinWords(s.date, true) : null;
+}
+
+/** The words a view links to the bulletins (#231): `bandWords` ends its band with them. */
+export const READ_THE_BULLETIN = 'read the bulletin';
+
+/**
+ * A bulletin that rates only part of a spot's heights (#231, ADR 0016): "1 above 1300 m, not rated below: read
+ * the bulletin", and "; ~ no snow at the base" when our base (`base`, the day's facts) reads under 1 cm, as
+ * information only. Null without a `rated` band. Next to the avalanche line, never in place of its marks.
+ */
+export function bandWords(served: ServedBulletins | undefined, s: Pick<Score, 'spotId' | 'date'>, base?: { depthCm: number }): string | null {
+  const r = served?.[s.spotId]?.[s.date]?.rated;
+  if (!r) return null;
+  const [band, rest] =
+    r.lowerM !== null && r.upperM !== null
+      ? [`${r.lowerM}–${r.upperM} m`, 'outside it']
+      : r.lowerM !== null
+        ? [`above ${r.lowerM} m`, 'below']
+        : [`below ${r.upperM} m`, 'above'];
+  const bare = base !== undefined && base.depthCm < 1 ? '; ~ no snow at the base' : '';
+  return `${r.level} ${band}, not rated ${rest}: ${READ_THE_BULLETIN}${bare}`;
 }
 
 /**

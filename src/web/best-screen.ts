@@ -12,7 +12,7 @@ import { hideWelcomeButton, homeButton } from './home-script.ts';
 import { esc, logo } from './html.ts';
 import type { NotificationsView } from './more-screen.ts';
 import { byRange, dayAxis, daysRead, rangeWords, strip } from './snow-screen.ts';
-import { RIDGE, WORTH_GOING_FROM, bulletinLink, chipRow, chipsFor, confidenceDots, gauge, icon, reasonIconOf } from './visuals.ts';
+import { RIDGE, WORTH_GOING_FROM, bulletinNote, chipRow, chipsFor, confidenceDots, gauge, icon, reasonIconOf } from './visuals.ts';
 
 export { WORTH_GOING_FROM };
 
@@ -52,7 +52,7 @@ function why(s: Score, v: LatestView): string {
   const expired = expiredWords(v.avalanche, s);
   const mark = expired ? ` <span class="muted">(${esc(expired)})</span>` : '';
   const safety = s.reasons.flatMap((_, i) =>
-    isSafetyNote(s, i) ? [`<span class="li">${icon('avalanche', 18)}<span>${esc(s.reasons[i]!)}${mark}${bulletinLink(s, i)}</span></span>`] : [],
+    isSafetyNote(s, i) ? [`<span class="li">${icon('avalanche', 18)}<span>${esc(s.reasons[i]!)}${mark}${bulletinNote(s, i, v)}</span></span>`] : [],
   );
   // Opened, the reasons in full below the icons, the text explaining them; the avalanche line, shown already, once (#175 feedback).
   const rest = s.reasons.flatMap((_, i) => (isSafetyNote(s, i) ? [] : [reasonItem(s, i)]));

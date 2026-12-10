@@ -163,6 +163,12 @@ export interface ScoringSettings {
    * as snow overshot every trusted depth).
    */
   split: { snowBelowC: number; freezingLevelMarginM: number; dropColdRain: Model[] };
+  /**
+   * The snow at a spot's base (#231, ADR 0016): the top's weather moved down, its temperature raised by
+   * `lapseRateCPer100m` °C per 100 m, then our split and snowpack at the base's height. Shown as
+   * approximate; scores don't read it.
+   */
+  base: { lapseRateCPer100m: number };
   /** The drive-time estimate until real routing (#43): straight-line km × `roadFactor` ÷ `averageKmh`. */
   drive: { roadFactor: number; averageKmh: number };
   /**

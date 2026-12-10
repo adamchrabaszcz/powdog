@@ -92,6 +92,12 @@ export interface SpotDay {
   avalancheNoLevel?: boolean;
   /** The side this day is scored on (#68); the snowpack is that side's. Absent: one side, nothing to say. */
   side?: Side;
+  /**
+   * The snow at the spot's base (#231, ADR 0016), the same on every side: its height, m; our snowpack there at
+   * 08:00, cm, from the top's weather moved down; how far down the day's new snow falls, m (absent without
+   * snowing hours). Approximate, for the views; scoring doesn't read it. Absent: no base below the top.
+   */
+  base?: { heightM: number; depthCm: number; snowFromM?: number };
 }
 
 export interface Score {

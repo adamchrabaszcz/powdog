@@ -34,6 +34,16 @@ describe('a day as icons (design round 4)', () => {
     ]);
   });
 
+  it('shows the snow at the base as approximate, after the top’s snow and before the drive, only when the run has it (#231)', () => {
+    const chips = factChips(2, facts({ base: { heightM: 690, depthCm: 3, snowFromM: 950 } }), snow(), 1.67);
+    const base = chips.at(-2)!;
+    expect(base.mark).toContain('ico-base');
+    expect(base.value).toBe('~3');
+    expect(base.said).toBe('about 3 cm at the base, 690 m, snow falls down to about 950 m');
+    expect(factChips(2, facts({ base: { heightM: 690, depthCm: 0 } }), undefined, undefined).at(-1)!.said).toBe('about 0 cm at the base, 690 m');
+    expect(factChips(2, facts(), snow(), 1.67).some((c) => c.mark.includes('ico-base'))).toBe(false);
+  });
+
   it('picks each icon from its number: sun, cloud, snowing, rain; calm, strong, gusts; cold, thaw', () => {
     const kinds = (f: DayFacts) => factChips(1, f, undefined, undefined).map((c) => c.mark.match(/ico-(\w+)/)?.[1] ?? 'ava');
     expect(kinds(facts({ cloudPct: 10, windKmh: 8, tempMinC: -14 }))).toEqual(['ava', 'sun', 'calm', 'cold']);

@@ -2,9 +2,9 @@
 // row of icons with numbers, snow as bars and a score as a bar. Drawn here as inline SVG or plain elements,
 // so the page still runs no script and every phone shows the same. Plain TypeScript, no I/O.
 
-import { ASPECTS, type Aspect, PROBLEM_NAMES, bandLabel, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
-import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
-import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isSafetyNote } from '../core/scoring/index.ts';
+import { ASPECTS, type Aspect, PROBLEM_NAMES, READ_THE_BULLETIN, bandLabel, bandWords, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
+import type { BaseFacts, DayFacts, SnowFacts } from '../core/day-facts.ts';
+import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isAvalancheLine, isSafetyNote } from '../core/scoring/index.ts';
 import { isNoLevelNote, isNotOutYetNote } from '../core/scoring/parts.ts';
 import type { LatestView } from '../core/serve.ts';
 import { esc } from './html.ts';
@@ -49,6 +49,8 @@ const PATHS = {
   light: '<path d="M18 4C9 5 5 11 6 20M18 4c-1 7-5 11-12 12M10 12l4-1" stroke="var(--snow)"/>',
   crust: '<path d="M3 15h18M3 19h18" opacity=".5"/><path d="M3 11l4 1 3-2 4 2 3-1 4 1"/><path d="M11 11l1 3-2 2" opacity=".7"/>',
   loaded: '<path d="M3 15h18M3 19h18" opacity=".5"/><path d="M3 11l4 1 3-2 4 2 3-1 4 1" stroke="var(--medium)"/><path d="M12 3v5M9.8 4.2l4.4 2.6M9.8 6.8l4.4-2.6" stroke="var(--snow)"/>',
+  // The snow at the base (#231): a hut at the mountain's foot.
+  base: '<path d="M3 16.5 10 5.5l3.5 5 2.5-3 5.5 9" opacity=".5"/><path d="M2 20.5h20"/><path d="M6 20.5V17l3-2.5 3 2.5v3.5"/>',
   car: '<path d="M5 17H3.5v-3.5l2.5-1 3-4h6.5l3.5 4 1.5.6V17H19"/><path d="M9 17h6"/><circle cx="7" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/><path d="M9.6 9.5v3M6.5 12.5h12"/>',
   pin: '<path d="M12 21s-6.5-6.4-6.5-11a6.5 6.5 0 0 1 13 0c0 4.6-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   dot: '<circle cx="12" cy="12" r="2.2"/>',
@@ -158,8 +160,18 @@ const hm = (hours: number) => {
 };
 
 /**
+ * The snow at the base as a chip (#231, ADR 0016): approximate, so "~" on the number and "about" in the words,
+ * with how far down the day's new snow falls when it snows.
+ */
+const baseChip = (b: BaseFacts): Chip => ({
+  mark: icon('base', 24),
+  value: `~${b.depthCm}`,
+  said: `about ${b.depthCm} cm at the base, ${b.heightM} m${b.snowFromM !== undefined ? `, snow falls down to about ${b.snowFromM} m` : ''}`,
+});
+
+/**
  * A day's facts as chips, in the agreed order (design round 4): the avalanche level first, then the sky,
- * the wind, the temperature, the snow on the score's side, the drive. A fact the day hasn't got is left out.
+ * the wind, the temperature, the snow on the score's side, the snow at the base (#231), the drive. A fact the day hasn't got is left out.
  * `stale`: why the level isn't current ("not current", or an expired bulletin, #186): drawn grey, said so.
  * `notOutYet`: the day's bulletin isn't out yet (#206), said so; `noLevel`: it's out but gives no level (#222), said so.
  */
@@ -202,6 +214,7 @@ export function factChips(
     else if (snow.freshCm > 0) chips.push({ mark: icon(snow.quality === 'light' ? 'light' : 'fresh', 24), value: `${snow.freshCm}`, said: `${snow.freshCm} cm fresh${snow.quality ? `, ${snow.quality}` : ''}` });
     else if (snow.crust || snow.rainOnSnow) chips.push({ mark: icon('crust', 24), value: '', said: 'a crust on top' });
   }
+  if (f?.base) chips.push(baseChip(f.base));
   if (driveHours !== undefined) chips.push({ mark: icon('car', 24), value: hm(driveHours), said: `${hm(driveHours).replace(':', ' h ')} min drive` });
   return chips;
 }
@@ -227,9 +240,19 @@ export const BULLETINS_URL = 'https://www.avalanches.org/';
  * line is the first safety note: every mode notes it before anything else. Page only: the reason stays plain text.
  */
 export const bulletinLink = (s: Score, i: number) =>
-  s.avalancheLevel === 'unknown' && isSafetyNote(s, i) && i === s.failedRules
-    ? ` <a href="${BULLETINS_URL}" target="_blank" rel="noopener">bulletins ↗</a>`
-    : '';
+  s.avalancheLevel === 'unknown' && isAvalancheLine(s, i) ? ` <a href="${BULLETINS_URL}" target="_blank" rel="noopener">bulletins ↗</a>` : '';
+
+/**
+ * What follows a score's avalanche line on the page: a bulletin that rates only part of the spot's heights in
+ * words (`bandWords`, #231), its "read the bulletin" the link, after the line's own marks; otherwise
+ * `bulletinLink` (#222). One link on the line, never two. Empty for any other reason.
+ */
+export function bulletinNote(s: Score, i: number, v: Pick<LatestView, 'avalanche' | 'facts'>): string {
+  const words = isAvalancheLine(s, i) ? bandWords(v.avalanche, s, v.facts?.[s.spotId]?.[s.date]?.base) : null;
+  if (!words) return bulletinLink(s, i);
+  const link = `<a href="${BULLETINS_URL}" target="_blank" rel="noopener">${READ_THE_BULLETIN} ↗</a>`;
+  return ` <span class="muted">(${esc(words).replace(READ_THE_BULLETIN, link)})</span>`;
+}
 
 export { bandLabel };
 

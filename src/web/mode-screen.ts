@@ -7,7 +7,7 @@ import type { Best } from '../core/precedence.ts';
 import { type Mode, type Score, isLevelReason } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { ZONE, esc } from './html.ts';
-import { type Icon, bulletinLink, chipRow, chipsFor, confidenceDots, gauge, icon, problemRow, reasonIconOf } from './visuals.ts';
+import { type Icon, bulletinNote, chipRow, chipsFor, confidenceDots, gauge, icon, problemRow, reasonIconOf } from './visuals.ts';
 
 /**
  * The mark of a reason from the bulletin's level (`isLevelReason`, ADR 0012): its bulletin has ended (#186), else the run is out of date;
@@ -17,20 +17,20 @@ const noteMark = (s: Score, v: LatestView, stale: string | null) => expiredWords
 
 /**
  * A reason; one from the bulletin's level (the safety note, or a rule it failed) marked with why it isn't current (`noteMark`);
- * the avalanche line without a level links the bulletins (`bulletinLink`, #222).
+ * the avalanche line then says a band rated on part of the spot's heights, or without a level links the bulletins (`bulletinNote`, #222, #231).
  */
-const reasonText = (s: Score, i: number, mark: string | null) =>
-  `${mark && isLevelReason(s, i) ? `${esc(s.reasons[i]!)} <span class="muted">(${esc(mark)})</span>` : esc(s.reasons[i]!)}${bulletinLink(s, i)}`;
+const reasonText = (s: Score, i: number, mark: string | null, v: LatestView) =>
+  `${mark && isLevelReason(s, i) ? `${esc(s.reasons[i]!)} <span class="muted">(${esc(mark)})</span>` : esc(s.reasons[i]!)}${bulletinNote(s, i, v)}`;
 
 /**
  * A score's reasons as scoring put them, the avalanche line first, marked as the menu bar marks them on an
  * out-of-date run, an icon each (#174). Then why confidence isn't high.
  */
-function reasonList(s: Score, mark: string | null, from = 0): string {
+function reasonList(s: Score, v: LatestView, mark: string | null, from = 0): string {
   const item = (kind: Icon, text: string, cls = '') =>
     // The kind is on the icon only: as a class on the line it could meet another rule (a "snow" reason drew as the Snow card, #174 review).
     `<li${cls ? ` class="${cls}"` : ''}>${icon(kind, 18)}<span>${text}</span></li>`;
-  const items = s.reasons.flatMap((_, i) => (i < from ? [] : [item(reasonIconOf(s, i), reasonText(s, i, mark))]));
+  const items = s.reasons.flatMap((_, i) => (i < from ? [] : [item(reasonIconOf(s, i), reasonText(s, i, mark, v))]));
   if (s.confidenceWhy) items.push(item('dot', `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, 'muted'));
   return items.length ? `<ul class="reasons icons">${items.join('')}</ul>` : '';
 }
@@ -39,7 +39,7 @@ function reasonList(s: Score, mark: string | null, from = 0): string {
  * An other spot or a near miss, opened (#225): what the lead shows, its day as icons, the bulletin's problems
  * and its reasons with an icon each, from `from`. The row's summary stays one line.
  */
-const opened = (s: Score, v: LatestView, mark: string | null, from = 0) => `${chipRow(chipsFor(s, v))}${problemRow(s, v)}${reasonList(s, mark, from)}`;
+const opened = (s: Score, v: LatestView, mark: string | null, from = 0) => `${chipRow(chipsFor(s, v))}${problemRow(s, v)}${reasonList(s, v, mark, from)}`;
 
 /** One of the day's other spots: its name, how sure, and the same gauge as every score (#175 feedback); it opens as the lead does. */
 const otherSpot = (s: Score, v: LatestView, stale: string | null) =>
@@ -51,7 +51,7 @@ const otherSpot = (s: Score, v: LatestView, stale: string | null) =>
  */
 function nearMiss(s: Score, v: LatestView, stale: string | null): string {
   const mark = noteMark(s, v, stale);
-  const why = s.reasons.slice(0, s.failedRules).map((_, i) => reasonText(s, i, mark)).join(' · ');
+  const why = s.reasons.slice(0, s.failedRules).map((_, i) => reasonText(s, i, mark, v)).join(' · ');
   const g = s.scoreIfAllowed === null ? '' : gauge(s.scoreIfAllowed, 40, stale !== null, true);
   return `<details class="row scored out"><summary><span class="sname">${esc(v.spotNames[s.spotId] ?? s.spotId)}<span class="muted outwhy">out: ${why}</span></span>${g}</summary>${opened(s, v, mark, s.failedRules)}</details>`;
 }
@@ -75,7 +75,7 @@ function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, st
     // avalanche line first: the text is the explanation.
     // The bulletin's problems first (#186): what the avalanche level is about, as pictures.
     lead ? problemRow(lead, v) : '',
-    lead ? reasonList(lead, noteMark(lead, v, stale)) : '',
+    lead ? reasonList(lead, v, noteMark(lead, v, stale)) : '',
     others.length ? `<div class="sub"><h3>Other spots</h3>${others.map((s) => otherSpot(s, v, stale)).join('')}</div>` : '',
     day.nearMisses.length ? `<div class="sub"><h3>Near misses</h3>${day.nearMisses.map((s) => nearMiss(s, v, stale)).join('')}</div>` : '',
   ].join('');

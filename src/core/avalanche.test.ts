@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Aspect, type Bound, type Problem, avalancheTable, bulletinNotOutYet, bulletinUrl, expiredWords, feedsOf, parseBulletins, readingFor, servedBulletins } from './avalanche.ts';
+import { type Aspect, type Bound, type Problem, avalancheTable, bandWords, bulletinNotOutYet, bulletinUrl, expiredWords, feedsOf, parseBulletins, readingFor, servedBulletins } from './avalanche.ts';
 import at07 from './fixtures/eaws-at-07-2026-12-06.json' with { type: 'json' };
 import cz from './fixtures/eaws-cz-2026-12-06.json' with { type: 'json' };
 import pl from './fixtures/eaws-pl-2026-12-06.json' with { type: 'json' };
@@ -162,6 +162,60 @@ describe('readingFor: a spot’s level on a day', () => {
       bulletins: [{ regions: [{ regionID: 'R' }], validTime: { startTime: '2026-12-06T00:00:00Z', endTime: '2026-12-07T00:00:00Z' }, dangerRatings: [{ mainValue: 'moderate', validTimePeriod: 'earlier' }, { mainValue: 'considerable', validTimePeriod: 'later' }] }],
     });
     expect(readingFor(spot('x', 'R', 'R', 500, 900), b, DAY)?.level).toBe(3);
+  });
+});
+
+describe('a bulletin rating only part of a spot’s heights (#231, ADR 0016)', () => {
+  const bulletin = (dangerRatings: object[]) =>
+    parseBulletins({ bulletins: [{ regions: [{ regionID: 'R' }], validTime: { startTime: '2026-12-11T00:00:00Z', endTime: '2026-12-12T00:00:00Z' }, dangerRatings }] });
+  const D = '2026-12-11';
+  // Made up after 11 Dec 2026: low above 1300 m only, on a spot from 690 to 1362 m.
+  const low = (upper?: object) => bulletin([{ mainValue: 'low', elevation: { lowerBound: '1300' } }, ...(upper ? [upper] : [])]);
+  const x = spot('x', 'R', 'R', 690, 1362);
+
+  it('keeps the rated band when the rest isn’t mentioned, its level as before (#188)', () => {
+    expect(readingFor(x, low(), D)).toMatchObject({ level: 1, rated: { level: 1, lowerM: 1300, upperM: null } });
+    expect(readingFor(x, low(), D)).not.toHaveProperty('noLevel');
+  });
+
+  it('keeps it next to a "no rating" band below, the level still unknown', () => {
+    const r = readingFor(x, low({ mainValue: 'no_rating', elevation: { upperBound: '1300' } }), D)!;
+    expect(r.level).toBe('unknown');
+    expect(r).not.toHaveProperty('noLevel');
+    expect(r.rated).toEqual({ level: 1, lowerM: 1300, upperM: null });
+  });
+
+  it('takes the highest level and the union of the bounds of several rated bands', () => {
+    const two = bulletin([
+      { mainValue: 'low', elevation: { lowerBound: '1000', upperBound: '1200' } },
+      { mainValue: 'moderate', elevation: { lowerBound: '1200', upperBound: '1300' } },
+    ]);
+    expect(readingFor(x, two, D)!.rated).toEqual({ level: 2, lowerM: 1000, upperM: 1300 });
+  });
+
+  it('has none when the rated bands cover the spot, nothing is rated, or a band says "treeline"', () => {
+    expect(readingFor({ ...x, baseElevationM: 1400, topElevationM: 2000 }, low(), D)).not.toHaveProperty('rated');
+    expect(readingFor(jasna, parseBulletins(sk), DAY)).not.toHaveProperty('rated'); // below and above 1600 m: every height
+    expect(readingFor(x, bulletin([{ mainValue: 'moderate' }]), D)).not.toHaveProperty('rated');
+    expect(readingFor(x, bulletin([{ mainValue: 'no_rating' }]), D)).not.toHaveProperty('rated');
+    expect(readingFor(x, bulletin([{ mainValue: 'considerable', elevation: { lowerBound: 'treeline' } }]), D)).not.toHaveProperty('rated');
+  });
+
+  it('carries it to the view and words it with the bulletins to read, and our base when it reads no snow', () => {
+    const table = avalancheTable([x], low(), [D]);
+    const served = servedBulletins(table, new Set(['x']), Date.parse('2026-12-11T10:00:00Z'));
+    expect(served.x![D]!.rated).toEqual({ level: 1, lowerM: 1300, upperM: null });
+    const s = { spotId: 'x', date: D };
+    expect(bandWords(served, s)).toBe('1 above 1300 m, not rated below: read the bulletin');
+    expect(bandWords(served, s, { depthCm: 0 })).toBe('1 above 1300 m, not rated below: read the bulletin; ~ no snow at the base');
+    expect(bandWords(served, s, { depthCm: 4 })).toBe('1 above 1300 m, not rated below: read the bulletin');
+    const as = (rated: object) => bandWords({ x: { [D]: { until: '', expired: false, rated: rated as never } } }, s);
+    expect(as({ level: 2, lowerM: null, upperM: 1800 })).toBe('2 below 1800 m, not rated above: read the bulletin');
+    expect(as({ level: 3, lowerM: 1000, upperM: 1300 })).toBe('3 1000–1300 m, not rated outside it: read the bulletin');
+    // Nothing without a partial band: none read, another day, or one rated at every height.
+    expect(bandWords(undefined, s)).toBeNull();
+    expect(bandWords(served, { ...s, date: '2026-12-12' })).toBeNull();
+    expect(bandWords(servedBulletins(avalancheTable([x], bulletin([{ mainValue: 'low' }]), [D]), new Set(['x']), 0), s)).toBeNull();
   });
 });
 

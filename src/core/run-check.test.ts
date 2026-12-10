@@ -148,4 +148,27 @@ describe('checkRun', () => {
     expect(problem(facts({ ...f, snow: undefined }))).toBe('a broken day facts table');
     expect(problem((r) => (r.facts = []))).toBe('a broken day facts table');
   });
+
+  it('takes day facts with or without the base (#231), but not a broken one', () => {
+    const snow = { freshCm: 0, quality: null, surface: 'none', crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false };
+    const f = { cloudPct: 20, sunFrom: 10, sunTo: 14, windKmh: 22, gustKmh: null, tempMinC: -6, tempMaxC: -2, snowingCm: 0, rainMm: null, snow: { N: snow } };
+    const facts = (d: unknown) => (r: Record<string, any>) => (r.facts = { a: { '2026-11-30': d } });
+    expect(problem(facts({ ...f, base: { heightM: 690, depthCm: 0, snowFromM: 950 } }))).toBeNull();
+    expect(problem(facts({ ...f, base: { heightM: 690, depthCm: 4 } }))).toBeNull(); // no new snow that day
+    expect(problem(facts(f))).toBeNull(); // a run from before it
+    expect(problem(facts({ ...f, base: { heightM: 690, depthCm: -1 } }))).toBe('a broken day facts table');
+    expect(problem(facts({ ...f, base: { heightM: '690 m', depthCm: 4 } }))).toBe('a broken day facts table');
+    expect(problem(facts({ ...f, base: { heightM: 690, depthCm: 4, snowFromM: null } }))).toBe('a broken day facts table');
+    expect(problem(facts({ ...f, base: 12 }))).toBe('a broken day facts table');
+  });
+
+  it('takes a band rated on part of a spot’s heights (#231), but not a broken one', () => {
+    const r = { level: 1, from: '2026-12-10T16:00:00+01:00', until: '2026-12-11T16:00:00+01:00' };
+    const at = (rated: unknown) => (x: Record<string, any>) => (x.avalanche = { a: { '2026-12-11': { ...r, rated } } });
+    expect(problem(at({ level: 1, lowerM: 1300, upperM: null }))).toBeNull();
+    expect(problem(at({ level: 3, lowerM: 1000, upperM: 1300 }))).toBeNull();
+    expect(problem(at({ level: 'unknown', lowerM: 1300, upperM: null }))).toBe('a broken avalanche table');
+    expect(problem(at({ level: 1, lowerM: '1300', upperM: null }))).toBe('a broken avalanche table');
+    expect(problem(at({ level: 1, lowerM: 1300 }))).toBe('a broken avalanche table');
+  });
 });

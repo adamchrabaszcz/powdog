@@ -27,7 +27,12 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 - `day-facts.ts` gives each spot's day as numbers (#176), in the run's optional `facts`, checked by `run-check.ts`, for the phone page's icons:
   - cloud, the sun window, wind and gust, min and max temperature;
   - what falls in the daytime, `daytimePrecip` in `scoring/day.ts`, once per day;
-  - fresh snow, its quality, the surface and the crust flags per side, as each score names its side in `Score.side`.
+  - fresh snow, its quality, the surface and the crust flags per side, as each score names its side in `Score.side`;
+  - the snow at the base (`base`, #231, optional), and `baseWords`, its one wording for the menu bar and the report.
+- `picks/base.ts` is the snow at a spot's base (#231, ADR 0016), shown as approximate, never scored:
+  - `baseSeries`, the top's series moved down: every model's temperature raised by `base.lapseRateCPer100m`, the base's height;
+  - `snowFromM`, how far down a day's new snow falls: the median freezing level of the top's snowing hours, minus the split's margin, between base and top, to 50 m.
+  - `spotDays` in `picks/days.ts` runs our split there for every model (`withOurSplit` with `dropColdRain: false`), the stand-ins and our snowpack on the flat side at 08:00, into `SpotDay.base`.
 - `snow-alerts.ts` finds the big snowfalls coming (`upcomingSnowfalls`, which `serve.ts` passes to the menu bar too, #97).
   - It decides when a range gets a heads-up, triggered and remembered on the snowiest 48 h but worded over the forecast's whole storm around them.
   - #196: `forecastStorm`, with `snowfallStorm`, `stormWhen` and `snowfallHeaviest` shared with the menu bar.
@@ -60,6 +65,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
   - The phone page links the EAWS map (`bulletinLink` in `web/visuals.ts`) on the avalanche line of any 'unknown' level; the reason itself stays plain text.
   - `serve.ts` passes a user each named spot's bulletin end, whether it has passed and its problems (`servedBulletins`, #186; the phone page draws them with `problemRow` in `web/visuals.ts`).
   - `expiredWords` marks a level past it, the same on the phone page, in the menu bar (which checks the end against its own clock too) and in alerts.
+  - A bulletin whose rated bands, in metres, leave part of the spot's base–top unrated gets the reading's `rated` (#231, ADR 0016: the highest level, the union of the bounds; never from a "treeline" band), passed to the view by `servedBulletins`; `level` and `noLevel` don't read it. `bandWords` says it next to the avalanche line, with "~ no snow at the base" when the base reads none, on the phone page and in the menu bar, alongside the marks above.
 - `avalanche-alerts.ts` decides when a watched spot's danger rises to the bar (#187), sent first by `src/worker/alerts.ts`.
 
 ## Alerts
@@ -70,7 +76,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 ## Scoring
 
 - Each mode scores in its own file in `scoring/`: `lift.ts`, `splitboard.ts`, `dog.ts`, and `piste.ts` (#106, for sunny groomed-run days, which reads the side's snowpack for a frozen night before a sunny day, #138). `POWDER_MODES` are the other three.
-- `withOurSplit` in `picks/days.ts` splits each model's precipitation into snow and rain at the summit by its freezing level, before anything reads them (`split`, #122, ADR 0014).
+- `withOurSplit` in `picks/days.ts` splits each model's precipitation into snow and rain at the summit by its freezing level, before anything reads them (`split`, #122, ADR 0014); at the base without `dropColdRain` (#231).
 - `withStandIns` in `scoring/day.ts` keeps ICON-EU only where ICON-D2 has no value (`standIns`, #114), so the two never count together.
 - Piste skips the depth check (resorts make their own snow) and checks the sun instead: `sunConfidence` in `scoring/parts.ts`, how far apart the models' cloud is over the sunniest stretch (`modelCloudPct` on the window from `bestWindow`, #140).
 - For the other modes the depth check in `scoring/parts.ts` trusts the models in `confidence.depthTrusted`:

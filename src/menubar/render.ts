@@ -4,13 +4,14 @@
 // The menu is short on purpose: per mode one line per day with that day's best pick; everything else
 // (reasons, the other picks, near misses) sits in that line's submenu. SwiftBar nests with "--" per level.
 
-import { expiredWords } from '../core/avalanche.ts';
+import { bandWords, expiredWords } from '../core/avalanche.ts';
 import { coverageLines } from '../core/coverage.ts';
+import { baseWords } from '../core/day-facts.ts';
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
 import { snowfallAfter, snowfallAmount, snowfallHeaviest, snowfallRuns, snowfallStorm, stormWhen } from '../core/snow-alerts.ts';
 import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
 import { type Best, bestPick } from '../core/precedence.ts';
-import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score, isLevelReason } from '../core/scoring/index.ts';
+import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score, isAvalancheLine, isLevelReason } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
 
 const ZONE = DEFAULT_SCORING.daytime.timeZone;
@@ -71,6 +72,15 @@ const clean = (s: string) => s.replace(/\|/g, '/');
 const sub = (depth: number) => '--'.repeat(depth);
 /** Why a score's safety notes aren't current, or null. */
 type MarkOf = (s: Score) => string | null;
+/**
+ * What the view adds to a score's lines: why its safety notes aren't current (`mark`); a bulletin rating only
+ * part of the spot's heights, on the avalanche line (`band`, #231); the snow at the base, a line of its own (`base`, #231).
+ */
+interface LineNotes {
+  mark: MarkOf;
+  band: (s: Score) => string | null;
+  base: (s: Score) => string | null;
+}
 const today = (now: number) => localDate(now, ZONE);
 /** "Sat" from "Sat 5 Dec". */
 const weekday = (date: string) => dayLabel(date).split(' ')[0]!;
@@ -78,17 +88,22 @@ const weekday = (date: string) => dayLabel(date).split(' ')[0]!;
 
 /**
  * A score's reasons at `depth`, the avalanche line first as scoring put it; when it isn't current, the
- * reasons from the bulletin's level say why (`markOf`; `isLevelReason`: the safety note, or a rule the
- * level failed; ADR 0012: kept, marked not current).
- * Then the confidence in words, and why when it isn't high.
+ * reasons from the bulletin's level say why (`notes.mark`; `isLevelReason`: the safety note, or a rule the
+ * level failed; ADR 0012: kept, marked not current). The avalanche line then says a band rated on part of
+ * the spot's heights (`notes.band`, #231), alongside the mark, never in its place.
+ * Then the confidence in words, and why when it isn't high; then the snow at the base, approximate (#231).
  */
-function reasonLines(s: Score, markOf: MarkOf, depth: number): string[] {
-  const mark = markOf(s);
-  const reasons = s.reasons.map((r, i) =>
-    mark && isLevelReason(s, i) ? `${sub(depth)}${clean(r)} (${mark}) | color=${DETAIL}` : `${sub(depth)}${clean(r)}`,
-  );
+function reasonLines(s: Score, notes: LineNotes, depth: number): string[] {
+  const mark = notes.mark(s);
+  const band = notes.band(s);
+  const reasons = s.reasons.map((r, i) => {
+    const marked = !!mark && isLevelReason(s, i);
+    const text = `${sub(depth)}${clean(r)}${marked ? ` (${mark})` : ''}${band && isAvalancheLine(s, i) ? ` (${clean(band)})` : ''}`;
+    return marked ? `${text} | color=${DETAIL}` : text;
+  });
   const why = s.confidenceWhy ? `: ${clean(s.confidenceWhy)}` : '';
-  return [...reasons, `${sub(depth)}confidence ${s.confidence}${why} | color=${DETAIL}`];
+  const base = notes.base(s);
+  return [...reasons, `${sub(depth)}confidence ${s.confidence}${why} | color=${DETAIL}`, ...(base ? [`${sub(depth)}${clean(base)} | color=${DETAIL}`] : [])];
 }
 
 /** One pick as a line: name padded so the scores line up (Menlo), the score and its circle. */
@@ -104,7 +119,7 @@ function dayLines(
   best: Best | null,
   names: (id: string) => string,
   width: number,
-  markOf: MarkOf,
+  notes: LineNotes,
   worthGoingFrom: number,
 ): string[] {
   const label = `${dayLabel(day.date).padEnd(10)}  `;
@@ -114,7 +129,7 @@ function dayLines(
     const isBest = best !== null && best.mode === mode && best.date === day.date && best.score.spotId === lead.spotId;
     const text = `${label}${pickText(names(lead.spotId), width, lead, worthGoingFrom)}`;
     out.push(isBest ? `${highlight(`${text}${BEST.mark}`)} | ${pickOptions(BEST.font)}` : `${text} | ${pickOptions()}`);
-    out.push(...reasonLines(lead, markOf, 1));
+    out.push(...reasonLines(lead, notes, 1));
   } else {
     // Opens the near misses, when there are any.
     out.push(`${label}nothing worth going for | font=Menlo size=13 color=${DETAIL} ${OPENS_SUBMENU}`);
@@ -123,11 +138,11 @@ function dayLines(
   if (lead && (others.length || day.nearMisses.length)) out.push('-----');
   for (const s of others) {
     out.push(`--${pickText(names(s.spotId), width, s, worthGoingFrom)} | ${pickOptions()}`);
-    out.push(...reasonLines(s, markOf, 2));
+    out.push(...reasonLines(s, notes, 2));
   }
   for (const s of day.nearMisses) {
     out.push(`--– ${names(s.spotId)} (${s.scoreIfAllowed}) out | color=${DETAIL} font=Menlo size=13 ${OPENS_SUBMENU}`);
-    out.push(...reasonLines(s, markOf, 2));
+    out.push(...reasonLines(s, notes, 2));
   }
   return out;
 }
@@ -207,6 +222,15 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   const stale = v.outOfDate ? `not current, run of ${WHEN.format(new Date(v.runAt))}` : null;
   // An ended bulletin first (#186), checked against this clock too: the menu bar shows a view for a while.
   const markOf: MarkOf = (s) => expiredWords(v.avalanche, s, now) ?? stale;
+  const baseOf = (s: Score) => v.facts?.[s.spotId]?.[s.date]?.base;
+  const notes: LineNotes = {
+    mark: markOf,
+    band: (s) => bandWords(v.avalanche, s, baseOf(s)),
+    base: (s) => {
+      const b = baseOf(s);
+      return b ? baseWords(b) : null;
+    },
+  };
   const names = (id: string) => clean(v.spotNames[id] ?? id);
   const width = Math.max(0, ...modes.flatMap((m) => days[m].flatMap((d) => d.picks.map((s) => [...names(s.spotId)].length))));
   const title = v.outOfDate
@@ -225,7 +249,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   for (const mode of modes) {
     lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);
     if (!days[mode].length) lines.push(`nothing worth going for | color=${DETAIL}`);
-    for (const day of days[mode]) lines.push(...dayLines(day, mode, best, names, width, markOf, worthGoingFrom));
+    for (const day of days[mode]) lines.push(...dayLines(day, mode, best, names, width, notes, worthGoingFrom));
   }
   lines.push('---');
   if (v.problems.length) {

@@ -42,7 +42,21 @@ export interface DayFacts {
    * side (a run from before #68) reads the `flat` key, where a day without a side keeps its snow.
    */
   snow: Partial<Record<Exposure, SnowFacts>>;
+  /**
+   * The snow at the spot's base (#231, ADR 0016), approximate: its height, m; our snowpack there at 08:00, cm;
+   * how far down the day's new snow falls, m. Absent: no base below the top, or a run from before it.
+   */
+  base?: BaseFacts;
 }
+
+/** The base's snow (#231): `SpotDay.base`, as the run carries it. */
+export type BaseFacts = NonNullable<SpotDay['base']>;
+
+/**
+ * The base in words, the same in the menu bar and the report (#231): "~ base 12 cm (690 m) · snow from ~950 m",
+ * the snow line only on a day with new snow. Approximate, so it says so.
+ */
+export const baseWords = (b: BaseFacts) => `~ base ${b.depthCm} cm (${b.heightM} m)${b.snowFromM !== undefined ? ` · snow from ~${b.snowFromM} m` : ''}`;
 
 /** spot id → local date → that day's facts. */
 export type DayFactsTable = Record<string, Record<string, DayFacts>>;
@@ -80,6 +94,7 @@ export function factsOf(d: SpotDay): DayFacts {
     snowingCm: d.precip?.snowCm ?? null,
     rainMm: d.precip?.rainMm ?? null,
     snow: { [sideOf(d)]: snowOf(d) },
+    ...(d.base && { base: d.base }),
   };
 }
 
