@@ -852,7 +852,7 @@ describe('renderPage', () => {
         '<li>Your notification topic, while notifications are on or connecting</li>' +
         '<li>Which alerts you were already sent, so none repeats</li>' +
         '<li>Whether you hid the welcome card</li></ul>' +
-        '<p class="muted note">Nothing about you is logged. Cloudflare Access keeps its own sign-in log.</p></details>',
+        '<p class="muted note">We never log your email, home base or topic. A failed alert logs only your account id. Cloudflare keeps its own sign-in and request logs.</p></details>',
     );
     expect(more).toContain('<span>powdog · <a href="https://github.com/adamchrabaszcz/powdog#readme">How it works</a> · <a href="/cdn-cgi/access/logout">Sign out</a></span>');
   });

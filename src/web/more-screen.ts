@@ -62,7 +62,7 @@ const STORED = [
 
 const stored = () =>
   `<details class="row"><summary>What’s stored about you</summary><ul>${STORED.map((s) => `<li>${s}</li>`).join('')}</ul>` +
-  '<p class="muted note">Nothing about you is logged. Cloudflare Access keeps its own sign-in log.</p></details>';
+  '<p class="muted note">We never log your email, home base or topic. A failed alert logs only your account id. Cloudflare keeps its own sign-in and request logs.</p></details>';
 
 /** Cloudflare Access's own sign-out: it ends the session for this app. */
 const SIGN_OUT = '/cdn-cgi/access/logout';
