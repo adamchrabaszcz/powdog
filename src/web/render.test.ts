@@ -707,7 +707,9 @@ describe('renderPage', () => {
         '<div class="sub"><h3>Near misses</h3><details class="row scored out"><summary><span class="sname">Śnieżnik<span class="muted outwhy">out: avalanche level 3: &lt;too&gt; risky</span></span>' +
           '<svg class="gauge out" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="would score 74">',
       );
-      expect(liftScreen).toContain(`</summary><ul class="reasons"><li>avalanche level 3 (considerable): check the bulletin${LINK}</li><li>deep fresh snow</li></ul></details>`);
+      // Opened, as the lead (#225): its day as icons, then its reasons with an icon each, after the rule that put it out.
+      expect(liftScreen).toContain(`<span>avalanche level 3 (considerable): check the bulletin${LINK}</span></li><li><svg class="ico ico-fresh"`);
+      expect(liftScreen).toContain('<span>deep fresh snow</span></li></ul></details>');
       // Only spans in a day's summary, as everything inside a <summary> must be.
       for (const summary of liftScreen.match(/<details class="card day"><summary>.*?<\/summary>/g)!) expect(summary).not.toMatch(/<(ul|li|div|p|h\d)[ >]/);
     });
@@ -726,7 +728,7 @@ describe('renderPage', () => {
       expect(liftScreen).toContain('<span>avalanche danger 2 <span class="muted">(bulletin for Mon 30 Nov, expired)</span></span></li>');
       expect(liftScreen).toContain('aria-label="score 82 of 100"');
       // The other spot's bulletin is still valid: its note as scoring put it.
-      expect(liftScreen).toContain('<ul class="reasons"><li>avalanche danger 2</li>');
+      expect(liftScreen).toContain('<span>avalanche danger 2</span></li>');
       // On Best, the same under the hero.
       expect(screen(page, 'best')).toContain('<span>avalanche danger 2 <span class="muted">(bulletin for Mon 30 Nov, expired)</span></span>');
     });
@@ -745,7 +747,28 @@ describe('renderPage', () => {
       const marked = '<span class="muted">(bulletin for Mon 30 Nov, expired)</span>';
       expect(dogScreen).toContain(`<span class="muted outwhy">out: avalanche danger 4: too high for the dog ${marked}</span>`);
       // Our own warning isn't the bulletin's: never marked.
-      expect(dogScreen).toContain('<li>new snow on a crust: poor bonding, avalanche warning sign</li>');
+      expect(dogScreen).toContain('<span>new snow on a crust: poor bonding, avalanche warning sign</span></li>');
+    });
+
+    it('opens an other spot and a near miss as the lead: its day as icons, its problems, its reasons with icons; closed, one line (#225)', () => {
+      const problems = [{ type: 'wind_slab', aspects: ['E'], lower: 1200, upper: null }];
+      const avalanche = {
+        czarna: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, problems } },
+        snieznik: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, problems } },
+      };
+      const liftScreen = screen(renderPage(modeView({ avalanche, driveHours: { czarna: 2.5, snieznik: 3 } } as Partial<LatestView>), NOW), 'lift');
+      const rows = [...liftScreen.matchAll(/<details class="row scored( out)?"><summary>(.*?)<\/summary>(.*?)<\/details>/g)];
+      expect(rows).toHaveLength(2);
+      for (const [, , summary, body] of rows) {
+        // Closed: name, how sure, gauge; nothing else.
+        expect(summary).not.toContain('class="facts"');
+        // Opened: chips first, then the problems, then the reasons with icons.
+        expect(body!.indexOf('<span class="facts">')).toBe(0);
+        expect(body).toMatch(/aria-label="\d h \d\d min drive"/);
+        expect(body!.indexOf('<div class="problems">')).toBeGreaterThan(0);
+        expect(body!.indexOf('<div class="problems">')).toBeLessThan(body!.indexOf('<ul class="reasons icons">'));
+        expect(body).toContain('aria-label="Wind slab, on east slopes, 1200 m and above"');
+      }
     });
 
     it('shows the bulletin’s problems in the opened day card, before the reasons (#186)', () => {
@@ -769,7 +792,9 @@ describe('renderPage', () => {
       expect(liftScreen).toContain(`<span>avalanche level not available: check the bulletin before going <span class="muted">(not current, run of Mon 11:17)</span>${LINK}</span></li>`);
       expect(liftScreen).toContain('<span>sunny &lt;and&gt; calm</span></li>');
       // A near miss's note comes after its failed rule (`isSafetyNote`, shared with the menu bar).
-      expect(liftScreen).toContain(`<li>avalanche level 3 (considerable): check the bulletin <span class="muted">(not current, run of Mon 11:17)</span>${LINK}</li><li>deep fresh snow</li>`);
+      expect(liftScreen).toContain(
+        `<span>avalanche level 3 (considerable): check the bulletin <span class="muted">(not current, run of Mon 11:17)</span>${LINK}</span></li><li><svg class="ico ico-fresh"`,
+      );
       // The avalanche icon isn't today's either (#175 review): grey and named "not current".
       expect(liftScreen).toContain('aria-label="avalanche level not available, not current"');
       // Never "go" on an old forecast (#175 review): no green gauge, tile or square anywhere.

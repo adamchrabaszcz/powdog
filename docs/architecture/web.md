@@ -33,7 +33,7 @@ The phone page (#150, ADR 0002), no I/O, one file per part (#166); one hash-pinn
   - A run without per-day snow keeps a bar per snowfall window.
   - Under each of the view's `storms` a line, solid over the forecast's days and dashed over plan ahead's, with its total (#196).
   - Opened, a group per storm: each model's bar with plan ahead's likely stacked on top (`stackedBars` in `visuals.ts`), or a plan-ahead storm's low, likely and high, on one scale per card.
-- **A screen per mode** (#155): a card per day with its lead spot, opening on the reasons, the day's other spots and the near misses, as the menu bar's submenus; the best pick's mode tab marked; short tabs so seven fit.
+- **A screen per mode** (#155): a card per day with its lead spot, opening on the reasons, the day's other spots and the near misses, as the menu bar's submenus; an other spot or near miss opens as the lead does, its chips, the bulletin's problems and its reasons with icons, its closed row one line (#225); the best pick's mode tab marked; short tabs so seven fit.
 - **More**: whether a home base is set (never where) with a button to update it; notifications (#172), given to `renderPage` apart from the view: off with Turn on, connecting with the steps to connect the ntfy app open (the store links, Android's `ntfy://` subscribe link, the topic to copy for an iPhone) and Send test message, I got it, Cancel, or on with Send test message, Turn off and the steps behind "Connect another phone"; data problems, model coverage, what's stored about you (#224, a list kept in step with what D1 and KV keep per user); the about line ends with Sign out, Access's own `/cdn-cgi/access/logout`. Best has the home button too while no home base is set.
 
 ## Brand
