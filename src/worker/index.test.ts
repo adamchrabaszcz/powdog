@@ -52,7 +52,12 @@ const setup = (now = NOW) => {
       .run(clientId, email);
   const serviceToken = (clientId: string) => team.token(now, { email: undefined, common_name: clientId });
   const topic = () => (sqlite.prepare('SELECT ntfy_topic FROM users').get() as { ntfy_topic: string | null } | undefined)?.ntfy_topic ?? null;
-  return { call, users, store, link, serviceToken, kv, sent, topic };
+  /** The settings column as stored; `set` writes it raw, as a test of what reading must survive. */
+  const settings = {
+    get: () => (sqlite.prepare('SELECT settings FROM users').get() as { settings: string | null } | undefined)?.settings ?? null,
+    set: (raw: string | null) => sqlite.prepare('UPDATE users SET settings = ?').run(raw),
+  };
+  return { call, users, store, link, serviceToken, kv, sent, topic, settings };
 };
 
 describe('worker', () => {
@@ -234,6 +239,60 @@ describe('worker', () => {
       }
       expect(kv.data.size).toBe(0);
       expect(sent).toEqual([]);
+    });
+  });
+
+  describe('settings (#224, ADR 0015)', () => {
+    it('hides the welcome card for good: saved on the user, gone from the next page', async () => {
+      const { call, store, settings } = setup();
+      await store();
+      expect((await call('GET', '/')).text).toContain('Welcome to powdog');
+      const res = await call('PUT', '/api/me/settings', { body: { welcomeHidden: true } });
+      expect(res).toMatchObject({ status: 200, cache: 'private, no-store', json: { settings: { welcomeHidden: true } } });
+      expect(settings.get()).toBe('{"welcomeHidden":true}');
+      const page = (await call('GET', '/')).text;
+      expect(page).not.toContain('Welcome to powdog');
+      expect(page).toContain('No home base');
+      // Settings stay on the page: never in the JSON view.
+      expect((await call('GET', '/api/latest.json')).text).not.toContain('welcomeHidden');
+    });
+
+    it('refuses an unknown setting, a bad value or no setting, naming the field, and changes nothing', async () => {
+      const { call, settings } = setup();
+      expect(await call('PUT', '/api/me/settings', { body: { theme: 'dark' } })).toMatchObject({ status: 400, json: { error: 'unknown setting: theme' } });
+      const bad = await call('PUT', '/api/me/settings', { body: { welcomeHidden: 'secret-value-x9' } });
+      expect(bad).toMatchObject({ status: 400, json: { error: 'invalid value for welcomeHidden' } });
+      expect(bad.text).not.toContain('secret-value-x9');
+      for (const body of [{}, 'welcomeHidden', null]) expect((await call('PUT', '/api/me/settings', { body })).status).toBe(400);
+      expect(settings.get()).toBeNull();
+    });
+
+    it('saves only from the person’s browser, on the page itself, as JSON', async () => {
+      const { call, link, serviceToken, settings } = setup();
+      await call('GET', '/api/latest.json'); // creates the owner
+      link('menubar.access');
+      const body = { welcomeHidden: true };
+      expect(await call('PUT', '/api/me/settings', { body, token: await serviceToken('menubar.access') })).toMatchObject({ status: 403, json: { error: 'a service token can only read' } });
+      expect((await call('PUT', '/api/me/settings', { body, origin: null })).status).toBe(403);
+      expect((await call('PUT', '/api/me/settings', { body, origin: 'https://other.example' })).status).toBe(403);
+      expect((await call('PUT', '/api/me/settings', { body, type: 'text/plain' })).status).toBe(415);
+      expect(settings.get()).toBeNull();
+    });
+
+    it('reads stored junk as the defaults: the page still loads, with the card', async () => {
+      const { call, store, settings } = setup();
+      await store();
+      await call('GET', '/'); // creates the owner
+      for (const raw of ['not json {', '[1,2]', '{"welcomeHidden":"yes","theme":"dark"}', 'null']) {
+        settings.set(raw);
+        const res = await call('GET', '/');
+        expect(res.status).toBe(200);
+        expect(res.text).toContain('Welcome to powdog');
+      }
+      // A good change on top of junk keeps only what passes.
+      settings.set('{"welcomeHidden":"yes","theme":"dark"}');
+      expect((await call('PUT', '/api/me/settings', { body: { welcomeHidden: true } })).json).toEqual({ settings: { welcomeHidden: true } });
+      expect(settings.get()).toBe('{"welcomeHidden":true}');
     });
   });
 });

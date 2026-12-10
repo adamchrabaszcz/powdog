@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_SCRIPT, HOME_SCRIPT_HASH } from './home-script.ts';
+import { HOME_SCRIPT, HOME_SCRIPT_HASH, hideWelcomeButton } from './home-script.ts';
 
 // The phone page's one script (#170, ADR 0015): pinned by its hash, so it can't change without it.
 
@@ -38,5 +38,16 @@ describe('the home script', () => {
     expect(HOME_SCRIPT).toContain('"Copy it by hand: press and hold the name."');
     // Only the status lines get text; the topic is read, never written into the page.
     expect(HOME_SCRIPT.match(/textContent =/g)).toHaveLength(1);
+  });
+
+  it('hides the welcome card by sending the setting as JSON to its route, then reloads (#224)', () => {
+    expect(HOME_SCRIPT).toContain('document.querySelectorAll("button[data-hide-welcome]")');
+    expect(HOME_SCRIPT).toContain('fetch("/api/me/settings", {');
+    expect(HOME_SCRIPT).toContain('body: JSON.stringify({ welcomeHidden: true }),');
+    // It answers in its own status line when the save fails.
+    expect(HOME_SCRIPT).toContain('querySelector("[data-home-status], [data-notify-status], [data-settings-status]")');
+    expect(hideWelcomeButton('Hide')).toBe(
+      '<span class="act"><button type="button" data-hide-welcome>Hide</button><span class="muted" data-settings-status role="status"></span></span>',
+    );
   });
 });

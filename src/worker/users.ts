@@ -1,6 +1,7 @@
 // Users in D1 (#64, ADR 0009): a row per person who signed in through Access, with their home base.
 
 import type { HomeBase } from '../core/drive.ts';
+import { type Settings, settingsFrom } from '../core/settings.ts';
 
 export interface User {
   id: string;
@@ -66,6 +67,28 @@ export async function topicOf(db: D1Database, userId: string): Promise<string | 
 /** Sets the user's topic, so the alerts reach it; null turns them off (#172). */
 export async function setTopic(db: D1Database, userId: string, topic: string | null): Promise<void> {
   await db.prepare(SET_TOPIC).bind(userId, topic).run();
+}
+
+const SETTINGS_OF = 'SELECT settings FROM users WHERE id = ?1';
+const SET_SETTINGS = 'UPDATE users SET settings = ?2 WHERE id = ?1';
+
+/**
+ * The user's settings (#224, ADR 0015), checked in core: stored JSON that doesn't parse or no longer passes
+ * reads as the defaults, never an error. Kept apart from `User`, like the topic; never logged.
+ */
+export async function settingsOf(db: D1Database, userId: string): Promise<Settings> {
+  const row = await db.prepare(SETTINGS_OF).bind(userId).first<{ settings: string | null }>();
+  if (!row?.settings) return {};
+  try {
+    return settingsFrom(JSON.parse(row.settings));
+  } catch {
+    return {};
+  }
+}
+
+/** Stores the user's settings, only what they changed; none stores null, all defaults. */
+export async function saveSettings(db: D1Database, userId: string, settings: Settings): Promise<void> {
+  await db.prepare(SET_SETTINGS).bind(userId, Object.keys(settings).length ? JSON.stringify(settings) : null).run();
 }
 
 /** Rounded to 2 decimals, about 1 km: close enough for a drive estimate, no closer (ADR 0009). */

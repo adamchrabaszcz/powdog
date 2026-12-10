@@ -1,5 +1,5 @@
 // The phone page's last screen (#150): the home base (#170), notifications (#172), data problems, model
-// coverage, a link to how it works. Plain TypeScript, no I/O.
+// coverage, what's stored about you, a link to how it works and Sign out (#224). Plain TypeScript, no I/O.
 
 import { coverageLines } from '../core/coverage.ts';
 import type { LatestView } from '../core/serve.ts';
@@ -51,10 +51,26 @@ function openable(title: string, items: string[], empty: string): string {
 const home = (v: LatestView) =>
   `<div class="card list"><div class="row home"><span>Home base: ${v.homeBase ? 'set' : 'not set'}</span>${homeButton('Update from my location')}</div></div>`;
 
+/** Everything kept per user (#224): users' columns in D1 and their keys in KV. A new one goes on this list. */
+const STORED = [
+  'Your email, from sign-in, and when you first signed in',
+  'Your home base, rounded to about 1 km (never shown)',
+  'Your notification topic, while notifications are on or connecting',
+  'Which alerts you were already sent, so none repeats',
+  'Whether you hid the welcome card',
+];
+
+const stored = () =>
+  `<details class="row"><summary>What’s stored about you</summary><ul>${STORED.map((s) => `<li>${s}</li>`).join('')}</ul>` +
+  '<p class="muted note">Nothing about you is logged. Cloudflare Access keeps its own sign-in log.</p></details>';
+
+/** Cloudflare Access's own sign-out: it ends the session for this app. */
+const SIGN_OUT = '/cdn-cgi/access/logout';
+
 export function moreScreen(v: LatestView, n: NotificationsView): string {
   const coverage = coverageLines(v.coverage ?? [], v.spotNames, ZONE);
   return `<section class="screen" id="more" aria-label="More"><div class="content">
-${where('More')}${home(v)}${notifications(n)}<div class="card list">${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}</div>
-<p class="about">${logo(28)}<span>powdog · <a href="${README}">How it works</a></span></p>
+${where('More')}${home(v)}${notifications(n)}<div class="card list">${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}${stored()}</div>
+<p class="about">${logo(28)}<span>powdog · <a href="${README}">How it works</a> · <a href="${SIGN_OUT}">Sign out</a></span></p>
 </div></section>`;
 }

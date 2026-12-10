@@ -195,15 +195,60 @@ describe('renderPage', () => {
     expect(best).not.toContain('class="score"');
   });
 
-  it('says when there’s no home base, with a button to set it from the phone’s location (#170)', () => {
-    const without = screen(renderPage(view({ homeBase: false }), NOW), 'best');
+  it('says when there’s no home base, with a button to set it from the phone’s location, once the welcome card is hidden (#170, #224)', () => {
+    const without = screen(renderPage(view({ homeBase: false }), NOW, undefined, { welcomeHidden: true }), 'best');
     expect(without).toContain(
       '<div class="home"><p class="muted">No home base: the drive doesn’t count (split, dog and piste days).</p>' +
         '<button type="button" data-home>Set home from my location</button><span class="muted" data-home-status role="status"></span></div>',
     );
+    expect(without).not.toContain('Welcome to powdog');
     const withHome = screen(renderPage(view(), NOW), 'best');
     expect(withHome).not.toContain('No home base');
     expect(withHome).not.toContain('data-home');
+  });
+
+  describe('the welcome card on Best (#224)', () => {
+    const best = (over: Partial<LatestView>, n?: Parameters<typeof renderPage>[2], settings?: Parameters<typeof renderPage>[3]) =>
+      screen(renderPage(view(over), NOW, n, settings), 'best');
+    const card = (html: string) => html.match(/<section class="card welcome"[^]*?<\/section>/)![0];
+
+    it('greets a new user under the hero: what powdog is, three first steps and Hide, in place of the “No home base” note', () => {
+      const page = best({ homeBase: false });
+      const welcome = card(page);
+      expect(welcome).toContain('<h2>Welcome to powdog</h2><span class="act"><button type="button" data-hide-welcome>Hide</button><span class="muted" data-settings-status role="status"></span></span>');
+      expect(welcome).toContain(
+        '<p class="muted">Where and when the best snow is near you: lift days, splitboard and dog tours, sunny piste days. From free forecasts and avalanche bulletins.</p>',
+      );
+      const steps = [...welcome.matchAll(/<li[^>]*><svg class="ico ico-([a-z]+)"[^>]*>.*?<\/svg><span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2]]);
+      expect(steps).toEqual([
+        ['pin', 'Set your home base, so the drive counts'],
+        ['bell', 'Turn on notifications for powder alerts'],
+        ['addhome', 'Add powdog to your home screen: iPhone Share → Add to Home Screen · Android ⋮ → Install app'],
+      ]);
+      expect(welcome).toContain('Set your home base, so the drive counts</span><button type="button" data-home>Set home from my location</button><span class="muted" data-home-status role="status"></span></li>');
+      expect(welcome).toContain('Turn on notifications for powder alerts</span><a href="#more">More ›</a></li>');
+      // Under the hero, before the tiles; the only home button on Best, so no separate note.
+      expect(page.indexOf('</article>')).toBeLessThan(page.indexOf('<section class="card welcome"'));
+      expect(page.indexOf('<section class="card welcome"')).toBeLessThan(page.indexOf('<nav class="tiles"'));
+      expect(page).not.toContain('No home base');
+      expect(page.match(/data-home>/g)).toHaveLength(1);
+    });
+
+    it('marks notifications done once they’re on, and hides adding to the home screen when opened from there, by CSS', () => {
+      const on = card(best({ homeBase: false }, { state: 'on', topic: 'powdog-abcdefghijklmnopqrstu123' }));
+      expect(on).toContain('Turn on notifications for powder alerts</span><b class="done">✓ on</b></li>');
+      expect(on).not.toContain('href="#more"');
+      expect(on).not.toContain('powdog-abc'); // the topic stays on More
+      expect(card(best({ homeBase: false }, { state: 'connecting', topic: 'powdog-abcdefghijklmnopqrstu123' }))).toContain('<a href="#more">More ›</a>');
+      expect(card(best({ homeBase: false }))).toContain('<li class="addhome">');
+      expect(renderPage(view(), NOW)).toContain('@media (display-mode:standalone){.welcome .addhome{display:none}}');
+    });
+
+    it('goes away once a home base is set, or once hidden', () => {
+      expect(best({ homeBase: true })).not.toContain('welcome');
+      expect(best({ homeBase: true }, undefined, { welcomeHidden: true })).not.toContain('welcome');
+      expect(best({ homeBase: false }, undefined, { welcomeHidden: true })).not.toContain('Welcome to powdog');
+    });
   });
 
   it('says on More whether a home base is set, never where, with a button to update it (#170)', () => {
@@ -796,6 +841,20 @@ describe('renderPage', () => {
     const empty = screen(renderPage(view(), NOW), 'more');
     expect(empty).toContain('No data problems');
     expect(empty).toContain('Every model covers every spot');
+  });
+
+  it('says on More what’s stored about you, and signs out through Access (#224)', () => {
+    const more = screen(renderPage(view(), NOW), 'more');
+    expect(more).toContain(
+      '<details class="row"><summary>What’s stored about you</summary><ul>' +
+        '<li>Your email, from sign-in, and when you first signed in</li>' +
+        '<li>Your home base, rounded to about 1 km (never shown)</li>' +
+        '<li>Your notification topic, while notifications are on or connecting</li>' +
+        '<li>Which alerts you were already sent, so none repeats</li>' +
+        '<li>Whether you hid the welcome card</li></ul>' +
+        '<p class="muted note">Nothing about you is logged. Cloudflare Access keeps its own sign-in log.</p></details>',
+    );
+    expect(more).toContain('<span>powdog · <a href="https://github.com/adamchrabaszcz/powdog#readme">How it works</a> · <a href="/cdn-cgi/access/logout">Sign out</a></span>');
   });
 });
 

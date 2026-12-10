@@ -1,11 +1,12 @@
 // The Worker (#64, ADR 0002, 0012): serves each signed-in user their picks from the latest shared run, as
-// JSON and as the phone page (#150), lets them set their home base and turn their notifications on from that
-// page (#170, #172, ADR 0015), takes the collector's signed runs (#75), starts the collector (#87) and
+// JSON and as the phone page (#150), lets them set their home base, turn their notifications on and hide the
+// welcome card from that page (#170, #172, #224, ADR 0015), takes the collector's signed runs (#75), starts the collector (#87) and
 // watches for missed runs (#77).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { parseHomeBase } from '../core/drive.ts';
 import { TOP_PICKS, latestView } from '../core/serve.ts';
+import { mergeSettings, parseSettingsChange } from '../core/settings.ts';
 import type { Catalogue } from '../core/spots.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
 import { type IdentityEnv, identity } from './identity.ts';
@@ -13,7 +14,7 @@ import { ingest } from './ingest.ts';
 import { notificationStep, notificationsOf, parseStep } from './notifications.ts';
 import { cloudflareStore } from './store.ts';
 import { startCollector } from './start-collector.ts';
-import { setHome } from './users.ts';
+import { saveSettings, setHome, settingsOf } from './users.ts';
 import { watchRuns } from './watch.ts';
 import { HOME_SCRIPT_HASH } from '../web/home-script.ts';
 import { renderNoRun, renderPage } from '../web/render.ts';
@@ -31,7 +32,7 @@ export interface Env extends IdentityEnv {
   GITHUB_DISPATCH_TOKEN?: string;
 }
 
-const ROUTES = ['GET /', 'GET /api/latest.json', 'PUT /api/me/home', 'PUT /api/me/notifications', 'POST /api/ingest'];
+const ROUTES = ['GET /', 'GET /api/latest.json', 'PUT /api/me/home', 'PUT /api/me/notifications', 'PUT /api/me/settings', 'POST /api/ingest'];
 
 const { spots } = catalogue as Catalogue;
 
@@ -137,12 +138,21 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
         return reply(status, body);
       }
 
+      if (route === 'PUT /api/me/settings') {
+        const change = parseSettingsChange(await request.json().catch(() => null));
+        if ('error' in change) return reply(400, { error: change.error });
+        const settings = mergeSettings(await settingsOf(env.DB, user.id), change);
+        await saveSettings(env.DB, user.id, settings);
+        return reply(200, { settings });
+      }
+
       const run = await cloudflareStore(env.DB, env.POWDOG).latest();
       if (route === 'GET /') {
         if (!run) return page(503, renderNoRun());
-        // The notifications go to the page only, apart from the view: the topic never reaches the JSON.
+        // The notifications and settings go to the page only, apart from the view: never into the JSON.
         const notifications = await notificationsOf(env.DB, env.POWDOG, user.id);
-        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }), now(), notifications));
+        const settings = await settingsOf(env.DB, user.id);
+        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }), now(), notifications, settings));
       }
       if (!run) return reply(503, { error: 'no run stored yet' });
       return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }));

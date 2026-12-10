@@ -1,7 +1,7 @@
 // The phone page (#150, ADR 0002): one user's view of the latest run as one HTML page, built by the Worker.
 // Plain TypeScript, no I/O; no framework, no build step. One small script, pinned by its hash, saves the
-// home base from the phone's location and sends the notification steps (home-script.ts, ADR 0015); the
-// page reads fully without it.
+// home base from the phone's location, sends the notification steps and hides the welcome card
+// (home-script.ts, ADR 0015); the page reads fully without it.
 //
 // Screens side by side, swiped left and right (CSS scroll snap), in a fixed order: the menu bar's, so a
 // screen is always the same number of swipes away. One frame around them, as in an app (#162): the top
@@ -13,6 +13,7 @@ import { localDate, timeLabel } from '../core/labels.ts';
 import { bestPick } from '../core/precedence.ts';
 import { MODES, type Mode } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
+import type { Settings } from '../core/settings.ts';
 import { WORTH_GOING_FROM, bestScreen } from './best-screen.ts';
 import { HOME_SCRIPT } from './home-script.ts';
 import { BRAND, type Screen, ZONE, esc, logo } from './html.ts';
@@ -57,10 +58,10 @@ function bottomBar(v: LatestView): string {
 
 /**
  * The whole page for one user's view. Days before today (Warsaw) are left out, as in the menu bar, so the
- * best pick is never yesterday's. Their notifications come apart from the view (#172), so the topic stays
- * on this page and out of `/api/latest.json`.
+ * best pick is never yesterday's. Their notifications (#172) and settings (#224) come apart from the view,
+ * so they stay on this page and out of `/api/latest.json`.
  */
-export function renderPage(v: LatestView, now: number, notifications: NotificationsView = { state: 'off' }): string {
+export function renderPage(v: LatestView, now: number, notifications: NotificationsView = { state: 'off' }, settings: Settings = {}): string {
   const today = localDate(now, ZONE);
   const days = Object.fromEntries(MODES.filter((m) => v.modes[m] !== undefined).map((m) => [m, v.modes[m].filter((d) => d.date >= today)])) as Partial<
     Record<Mode, DayPicks[]>
@@ -85,7 +86,7 @@ export function renderPage(v: LatestView, now: number, notifications: Notificati
 ${STRIPES}
 ${topBar(best?.mode ?? null)}
 <div class="screens">
-${bestScreen(v, best, days, today)}
+${bestScreen(v, best, days, today, notifications, settings)}
 ${snowScreen(v, today)}
 ${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v)).join('\n')}
 ${moreScreen(v, notifications)}

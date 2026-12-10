@@ -9,6 +9,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 - `serve.ts` turns the latest run into one user's picks (top spots and near misses per mode and day), out of date after 8 h. It passes a user only the spots their view names, with their drive hours.
 - `drive.ts` estimates the drive from a home base the caller passes in.
 - `personal.ts` is the personal step, applying one user's settings to the shared scores: now the drive (the dog's limit, Piste's day-trip penalty and limit, #136, and split's penalty, #203, one shared `applyDrivePenalty`).
+- `settings.ts` is a user's own settings (#224, ADR 0015), now whether they hid the welcome card: one check per field, lenient for what's stored (`settingsFrom`: junk dropped, never throws), strict for a change (`parseSettingsChange`: an error naming the field, never the value), and `mergeSettings`.
 - `labels.ts` names modes and days the same everywhere people read them.
 - `precedence.ts` makes a powder day always win: Piste leads the menu-bar title and ◀ (`bestPick`, shared with the phone page's first screen), pick alerts and the snowfall heads-up's "After it" only where no powder pick is worth going (`alerts.minScore`), one rule for all three.
 - `collect-schedule.ts` says which UTC hours start a collector run.
