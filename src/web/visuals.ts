@@ -5,7 +5,7 @@
 import { ASPECTS, type Aspect, PROBLEM_NAMES, bandLabel, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
 import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isSafetyNote } from '../core/scoring/index.ts';
-import { isNotOutYetNote } from '../core/scoring/parts.ts';
+import { isNoLevelNote, isNotOutYetNote } from '../core/scoring/parts.ts';
 import type { LatestView } from '../core/serve.ts';
 import { esc } from './html.ts';
 
@@ -158,7 +158,7 @@ const hm = (hours: number) => {
  * A day's facts as chips, in the agreed order (design round 4): the avalanche level first, then the sky,
  * the wind, the temperature, the snow on the score's side, the drive. A fact the day hasn't got is left out.
  * `stale`: why the level isn't current ("not current", or an expired bulletin, #186): drawn grey, said so.
- * `notOutYet`: the day's bulletin isn't out yet (#206), said so.
+ * `notOutYet`: the day's bulletin isn't out yet (#206), said so; `noLevel`: it's out but gives no level (#222), said so.
  */
 export function factChips(
   level: AvalancheLevel,
@@ -167,9 +167,10 @@ export function factChips(
   driveHours: number | undefined,
   stale: string | null = null,
   notOutYet = false,
+  noLevel = false,
 ): Chip[] {
   const n = typeof level === 'number' ? level : null;
-  const missing = notOutYet ? 'avalanche level not out yet' : 'avalanche level not available';
+  const missing = notOutYet ? 'avalanche level not out yet' : noLevel ? 'avalanche level not given yet' : 'avalanche level not available';
   // The level is in the triangle; nothing under it (#175 review: not twice).
   const chips: Chip[] = [{ mark: avalancheMark(level, 24, stale !== null), value: '', said: `${n === null ? missing : `avalanche danger ${n}`}${stale ? `, ${stale}` : ''}` }];
   if (f) {
@@ -210,9 +211,22 @@ export function factChips(
 export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 'avalanche'> & { outOfDate?: boolean }): Chip[] {
   const f = v.facts?.[s.spotId]?.[s.date];
   const snow = f ? (f.snow[s.side ?? 'flat'] ?? Object.values(f.snow)[0]) : undefined;
-  // Not out yet as the score's own avalanche line says (#206 review), so the chip never disagrees with it.
-  return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId], levelStale(s, v), s.reasons.some(isNotOutYetNote));
+  // Not out yet, or out with no level (#222), as the score's own avalanche line says (#206 review), so the chip never disagrees with it.
+  return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId], levelStale(s, v), s.reasons.some(isNotOutYetNote), s.reasons.some(isNoLevelNote));
 }
+
+/** The EAWS map of every service's bulletin, to read one that gives no level (#222). */
+export const BULLETINS_URL = 'https://www.avalanches.org/';
+
+/**
+ * The link after a score's avalanche line (#222) when its level is 'unknown' (not loaded, not out yet, or
+ * out with no level), so the bulletin's text is a tap away; empty for any other line or level. The avalanche
+ * line is the first safety note: every mode notes it before anything else. Page only: the reason stays plain text.
+ */
+export const bulletinLink = (s: Score, i: number) =>
+  s.avalancheLevel === 'unknown' && isSafetyNote(s, i) && i === s.failedRules
+    ? ` <a href="${BULLETINS_URL}" target="_blank" rel="noopener">bulletins ↗</a>`
+    : '';
 
 export { bandLabel };
 

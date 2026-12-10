@@ -88,6 +88,8 @@ export interface SpotDay {
   avalancheLevel: AvalancheLevel;
   /** An 'unknown' level whose bulletin isn't out yet (#206, `bulletinNotOutYet`): not less certain, just later. Absent: no. */
   avalancheNotOutYet?: boolean;
+  /** An 'unknown' level whose bulletin is out but gives no level (#222, EAWS "no rating"): no penalty, its text to read. Absent: no. */
+  avalancheNoLevel?: boolean;
   /** The side this day is scored on (#68); the snowpack is that side's. Absent: one side, nothing to say. */
   side?: Side;
 }

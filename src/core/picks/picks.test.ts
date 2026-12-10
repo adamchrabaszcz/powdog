@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../../config/spots.json' with { type: 'json' };
+import { type AvalancheTable, parseBulletins, readingFor } from '../avalanche.ts';
+import pl from '../fixtures/eaws-pl-2026-12-06.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
 import { type Score, type ScoringSettings, localise, DEFAULT_SCORING, rank, scoreDay, snowSpreadMm, withStandIns } from '../scoring/index.ts';
+import { isNoLevelNote, isNotOutYetNote } from '../scoring/parts.ts';
 import type { Catalogue, Spot } from '../spots.ts';
 import {
   PICKS_MODELS,
@@ -801,7 +804,7 @@ describe('picks and the report', () => {
       const s = at(read1, date, id);
       expect(s.avalancheLevel).toBe('unknown');
       expect(s.reasons).toContain(notOut);
-      expect(s.scoreIfAllowed! - at(cli, date, id).scoreIfAllowed!).toBe(10); // no "less certain"
+      expect(s.scoreIfAllowed! - at(cli, date, id).scoreIfAllowed!).toBe(10); // no "bulletin not loaded" penalty
     }
     // Today without a reading, and tomorrow without today's (a failed fetch reads the same, #206 review):
     // missing, with the penalty.
@@ -813,6 +816,38 @@ describe('picks and the report', () => {
     const none = split([two.find((s) => s.id === 'praded')!, regionless], { praded: read });
     expect(at(none, day3, 'kasprowy-wierch')).toEqual(at(split([regionless]), day3, 'kasprowy-wierch'));
     expect(at(none, day3, 'kasprowy-wierch').reasons).toContain('no avalanche bulletin here: judge the snowpack yourself');
+  });
+
+  it('takes a day whose bulletin is out with no level as no level, not as missing (#222)', () => {
+    // GOPR Karkonosze's bulletin of 6 Dec 2026 for PL-01: out, "no rating" (too little snow to rate yet).
+    const szrenica = spots.find((s) => s.id === 'szrenica')!;
+    const reading = readingFor(szrenica, parseBulletins(pl), '2026-12-06')!;
+    expect(reading.level).toBe('unknown');
+    // Szrenica on the recorded days, with Praděd's weather; its bulletin read for today only.
+    const [today, tomorrow] = ['2026-11-28', '2026-11-29'];
+    const weather = [{ ...series.find((s) => s.id === 'praded')!, id: 'szrenica' }];
+    const split = (spot: Spot, avalanche?: AvalancheTable) =>
+      picks([spot], weather, { now: NOW, days: 2, top: 3, problems: [], ...(avalanche && { avalanche }) }).ranked.splitboard;
+    const at = (r: ReturnType<typeof split>, date: string) => r[date]!.find((s) => s.spotId === 'szrenica')!;
+    const points = (s: Score) => s.scoreIfAllowed ?? s.score;
+    const read = split(szrenica, { szrenica: { [today]: reading } });
+    const cli = split(szrenica);
+    const regionless = split({ ...szrenica, avalanche: null });
+
+    const out = at(read, today);
+    expect(out.avalancheLevel).toBe('unknown');
+    expect(out.reasons[out.failedRules]).toBe('avalanche bulletin out, no level yet: read its text before going');
+    expect(out.reasons.some(isNotOutYetNote)).toBe(false);
+    expect(out.reasons.join(' | ')).not.toMatch(/bulletin not loaded/);
+    // No penalty: as a spot with no bulletin region, 10 above the same day whose bulletin didn't load.
+    expect(points(out)).toBe(points(at(regionless, today)));
+    expect(points(out) - points(at(cli, today))).toBe(10);
+    // Not set without a reading: tomorrow isn't out yet, and never both.
+    expect(at(read, tomorrow).reasons.some(isNotOutYetNote)).toBe(true);
+    expect(at(read, tomorrow).reasons.some(isNoLevelNote)).toBe(false);
+    // Nor when no bulletins were read: missing, with the penalty (above).
+    expect(at(cli, today).reasons.some(isNoLevelNote)).toBe(false);
+    expect(at(cli, today).reasons).toContain('avalanche level not available: check the bulletin before going');
   });
 
   it('reports a spot without data instead of skipping it silently', () => {

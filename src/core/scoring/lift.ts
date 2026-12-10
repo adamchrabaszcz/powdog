@@ -7,7 +7,7 @@ import type { SpotDay } from './types.ts';
 export function scoreLift(d: SpotDay, s: ScoringSettings): Tally {
   const c = s.lift;
   const t = tally();
-  note(t, avalancheNote(d.avalancheLevel, d.avalancheNotOutYet));
+  note(t, avalancheNote(d.avalancheLevel, d.avalancheNotOutYet, d.avalancheNoLevel));
   if (!d.spot.lifts) exclude(t, 'no lifts here', { fact: true });
 
   const p = d.snowpack;

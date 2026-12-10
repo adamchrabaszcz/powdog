@@ -73,7 +73,12 @@ export function picks(
   // With bulletins read, a spot's day past the ones out yet is later, not less certain (#206).
   const today = localDate(Date.parse(opts.now), s.daytime.timeZone);
   const notOutYet = (spot: Spot) => (opts.avalanche && spot.avalanche ? dates.filter((d) => bulletinNotOutYet(opts.avalanche?.[spot.id], d, today)) : []);
-  const days = withData.flatMap((spot) => spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id), notOutYet(spot)));
+  // A reading without a level is a bulletin that's out and gives none (#222): from the readings, as
+  // `levels` alone can't tell it from no reading at all. Never a not-out-yet day, which has no reading.
+  const noLevel = (spot: Spot) => (opts.avalanche && spot.avalanche ? dates.filter((d) => opts.avalanche?.[spot.id]?.[d]?.level === 'unknown') : []);
+  const days = withData.flatMap((spot) =>
+    spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id), notOutYet(spot), noLevel(spot)),
+  );
 
   const shared = Object.fromEntries(
     MODES.map((mode) => [mode, Object.fromEntries(dates.map((date) => [date, rank(days.filter((d) => d.date === date), mode, s)]))]),

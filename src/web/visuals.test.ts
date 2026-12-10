@@ -61,7 +61,15 @@ describe('a day as icons (design round 4)', () => {
     expect(at(['avalanche level not out yet: check the bulletin before going', 'base 40 cm'])).toBe('avalanche level not out yet');
     // After the failed rules when excluded.
     expect(at(['9 cm of snow: too thin to ride on grassy ground', 'avalanche level not out yet: check the bulletin before going'])).toBe('avalanche level not out yet');
-    expect(at(['avalanche level not available: check the bulletin before going', 'bulletin not loaded: less certain'])).toBe('avalanche level not available');
+    expect(at(['avalanche level not available: check the bulletin before going', 'bulletin not loaded: scored lower'])).toBe('avalanche level not available');
+  });
+
+  it('says a level isn’t given yet only when the score’s own avalanche line does (#222)', () => {
+    const at = (reasons: string[]) => said(chipsFor({ spotId: 'szrenica', date: '2026-12-06', avalancheLevel: 'unknown', reasons } as Score, { facts: {} }))[0];
+    expect(at(['avalanche bulletin out, no level yet: read its text before going', 'base 40 cm'])).toBe('avalanche level not given yet');
+    expect(at(['9 cm of snow: too thin to ride on grassy ground', 'avalanche bulletin out, no level yet: read its text before going'])).toBe('avalanche level not given yet');
+    expect(at(['avalanche level not out yet: check the bulletin before going'])).toBe('avalanche level not out yet');
+    expect(at(['avalanche level not available: check the bulletin before going'])).toBe('avalanche level not available');
   });
 
   it('never draws an out-of-date run’s avalanche level as today’s: grey, unfilled, "not current" (#175 review)', () => {
