@@ -82,6 +82,11 @@ export interface Bulletin {
 /** A spot's level for one day, with the bulletin's validity (#186 checks it when served). */
 export interface AvalancheReading {
   level: AvalancheLevel;
+  /**
+   * The bulletin covers the spot but no band reaching it gives a level: no_rating, text only, or only no snow
+   * (#222). Absent: it gives one, or partly (a rated band and an unrated one is 'unknown' without this, #188).
+   */
+  noLevel?: true;
   from: string;
   until: string;
   /** The bulletin's problems that reach the spot's heights, one per type (#186). Absent from a run before it. */
@@ -207,7 +212,7 @@ export function readingFor(spot: Spot, bulletins: Bulletin[], date: string, s: S
   const from = covering.map((b) => b.from).sort((a, b) => Date.parse(b) - Date.parse(a))[0]!;
   const until = covering.map((b) => b.until).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!;
   const level = known.length && !unrated ? (Math.max(...known) as NonNullable<Rating['level']>) : 'unknown';
-  return { level, from, until, problems: problemsFor(spot, covering) };
+  return { level, ...(known.length === 0 && { noLevel: true as const }), from, until, problems: problemsFor(spot, covering) };
 }
 
 /** A named spot's bulletin for a day as served (#186): when it ends, whether it had when the view was made, its problems. */

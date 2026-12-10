@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../../config/spots.json' with { type: 'json' };
-import { type AvalancheTable, parseBulletins, readingFor } from '../avalanche.ts';
+import { type AvalancheReading, type AvalancheTable, parseBulletins, readingFor } from '../avalanche.ts';
 import pl from '../fixtures/eaws-pl-2026-12-06.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
@@ -826,8 +826,8 @@ describe('picks and the report', () => {
     // Szrenica on the recorded days, with Praděd's weather; its bulletin read for today only.
     const [today, tomorrow] = ['2026-11-28', '2026-11-29'];
     const weather = [{ ...series.find((s) => s.id === 'praded')!, id: 'szrenica' }];
-    const split = (spot: Spot, avalanche?: AvalancheTable) =>
-      picks([spot], weather, { now: NOW, days: 2, top: 3, problems: [], ...(avalanche && { avalanche }) }).ranked.splitboard;
+    const split = (spot: Spot, avalanche?: AvalancheTable, mode: 'splitboard' | 'dog' = 'splitboard') =>
+      picks([spot], weather, { now: NOW, days: 2, top: 3, problems: [], ...(avalanche && { avalanche }) }).ranked[mode];
     const at = (r: ReturnType<typeof split>, date: string) => r[date]!.find((s) => s.spotId === 'szrenica')!;
     const points = (s: Score) => s.scoreIfAllowed ?? s.score;
     const read = split(szrenica, { szrenica: { [today]: reading } });
@@ -848,6 +848,27 @@ describe('picks and the report', () => {
     // Nor when no bulletins were read: missing, with the penalty (above).
     expect(at(cli, today).reasons.some(isNoLevelNote)).toBe(false);
     expect(at(cli, today).reasons).toContain('avalanche level not available: check the bulletin before going');
+
+    // Partly rated (considerable above 1000 m, not rated below): 'unknown' too (#188), but a level was given,
+    // so not available, with the penalty, 10 below the no-level day (#222 review).
+    const partlyRated = parseBulletins({
+      bulletins: [
+        {
+          regions: [{ regionID: 'PL-01' }],
+          validTime: { startTime: '2026-12-06T00:00:00Z', endTime: '2026-12-07T00:00:00Z' },
+          dangerRatings: [{ mainValue: 'considerable', elevation: { lowerBound: '1000' } }, { mainValue: 'no_rating', elevation: { upperBound: '1000' } }],
+        },
+      ],
+    });
+    const partly = readingFor(szrenica, partlyRated, '2026-12-06')!;
+    expect(partly.level).toBe('unknown');
+    const unsure = at(split(szrenica, { szrenica: { [today]: partly } }), today);
+    expect(unsure.reasons[unsure.failedRules]).toBe('avalanche level not available: check the bulletin before going');
+    expect(unsure.reasons.some(isNoLevelNote)).toBe(false);
+    expect(points(out) - points(unsure)).toBe(10);
+    // The dog's the same: the no-level day 10 above the partly rated one.
+    const dog = (r: AvalancheReading) => points(at(split(szrenica, { szrenica: { [today]: r } }, 'dog'), today));
+    expect(dog(reading) - dog(partly)).toBe(10);
   });
 
   it('reports a spot without data instead of skipping it silently', () => {

@@ -103,7 +103,25 @@ describe('readingFor: a spot’s level on a day', () => {
   });
 
   it('is unknown, never a guess, when the bulletin has no rating', () => {
-    expect(readingFor(praded, parseBulletins(cz), DAY)).toEqual({ level: 'unknown', from: '2026-12-06T08:48:02+01:00', until: '2026-12-07T08:48:02+01:00', problems: [] });
+    expect(readingFor(praded, parseBulletins(cz), DAY)).toEqual({ level: 'unknown', noLevel: true, from: '2026-12-06T08:48:02+01:00', until: '2026-12-07T08:48:02+01:00', problems: [] });
+  });
+
+  it('says a bulletin gives no level only when no band reaching the spot has one, never when it’s partly rated (#222 review)', () => {
+    const bulletin = (dangerRatings: object[]) =>
+      parseBulletins({ bulletins: [{ regions: [{ regionID: 'R' }], validTime: { startTime: '2026-12-06T00:00:00Z', endTime: '2026-12-07T00:00:00Z' }, dangerRatings }] });
+    const x = spot('x', 'R', 'R', 1100, 1900);
+    // No rating only: GOPR Karkonosze on 6 Dec 2026.
+    expect(readingFor(spot('szrenica', 'PL', 'PL-01', 690, 1362), parseBulletins(pl), DAY)).toMatchObject({ level: 'unknown', noLevel: true });
+    // No ratings at all, text only.
+    expect(readingFor(x, bulletin([]), DAY)).toMatchObject({ level: 'unknown', noLevel: true });
+    // Considerable above 1500 m, not rated below: unknown (#188), but a level was given, so not "no level".
+    const partly = readingFor(x, bulletin([{ mainValue: 'considerable', elevation: { lowerBound: '1500' } }, { mainValue: 'no_rating', elevation: { upperBound: '1500' } }]), DAY)!;
+    expect(partly.level).toBe('unknown');
+    expect(partly).not.toHaveProperty('noLevel');
+    // Fully rated: the level, no flag.
+    const rated = readingFor(x, bulletin([{ mainValue: 'moderate' }]), DAY)!;
+    expect(rated.level).toBe(2);
+    expect(rated).not.toHaveProperty('noLevel');
   });
 
   it('counts a bulletin only on the day it’s valid at midday, and only for its own regions', () => {
