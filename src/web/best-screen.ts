@@ -1,14 +1,16 @@
 // The phone page's first screen (#150), a dashboard (#174): the answer first, then the details. The best
 // pick on a mountain ridge, a tile per way of riding, the snow coming as layers, which day is good for
-// what. Plain TypeScript, no I/O.
+// what; for a new user, a welcome card with the first steps (#224). Plain TypeScript, no I/O.
 
 import { expiredWords } from '../core/avalanche.ts';
 import { MODE_TITLE, dayLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
 import { MODES, type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
-import { homeButton } from './home-script.ts';
+import type { Settings } from '../core/settings.ts';
+import { hideWelcomeButton, homeButton } from './home-script.ts';
 import { esc, logo } from './html.ts';
+import type { NotificationsView } from './more-screen.ts';
 import { byRange, dayAxis, daysRead, rangeWords, strip } from './snow-screen.ts';
 import { RIDGE, WORTH_GOING_FROM, bulletinLink, chipRow, chipsFor, confidenceDots, gauge, icon, reasonIconOf } from './visuals.ts';
 
@@ -122,17 +124,43 @@ function weekGrid(days: Partial<Record<Mode, DayPicks[]>>, best: Best | null, ou
   return `<section class="card week" aria-label="Which day is good for what"><h2>Which day is good for what</h2><div class="grid" style="--days:${dates.length}"><span></span>${head.join('')}${rows.join('')}</div></section>`;
 }
 
-export function bestScreen(v: LatestView, best: Best | null, days: Partial<Record<Mode, DayPicks[]>>, today: string): string {
-  const notes = [
-    v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old. No pick is the best.</p>` : '',
-    v.homeBase
-      ? ''
-      : `<div class="home"><p class="muted">No home base: the drive doesn’t count (split, dog and piste days).</p>${homeButton('Set home from my location')}</div>`,
-  ].join('');
+/**
+ * The welcome card (#224) for a new user: what powdog is and three first steps. Notifications show as done
+ * once on; adding to the home screen is hidden by CSS when the page is opened from there. Hide is saved
+ * on the user (ADR 0015), so it stays hidden on every phone and in the home-screen app.
+ */
+function welcome(n: NotificationsView): string {
+  const notify = n.state === 'on' ? '<b class="done">✓ on</b>' : '<a href="#more">More ›</a>';
+  return `<section class="card welcome" aria-label="Welcome"><div class="welcome-head"><h2>Welcome to powdog</h2>${hideWelcomeButton('Hide')}</div>
+<p class="muted">Where and when the best snow is near you: lift days, splitboard and dog tours, sunny piste days. From free forecasts and avalanche bulletins.</p>
+<ol class="first icons"><li>${icon('pin', 18)}<span>Set your home base, so the drive counts</span>${homeButton('Set home from my location')}</li>` +
+    `<li>${icon('bell', 18)}<span>Turn on notifications for powder alerts</span>${notify}</li>` +
+    `<li class="addhome">${icon('addhome', 18)}<span>Add powdog to your home screen: iPhone Share → Add to Home Screen · Android ⋮ → Install app</span></li></ol></section>`;
+}
+
+/**
+ * Best's notes under the hero: an out-of-date run; then, with no home base, the welcome card until it's
+ * hidden (it holds the home button, so only one is on Best), else the "No home base" note with the button.
+ */
+function notes(v: LatestView, n: NotificationsView, settings: Settings): string {
+  const old = v.outOfDate ? `<p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old. No pick is the best.</p>` : '';
+  if (v.homeBase) return old;
+  if (!settings.welcomeHidden) return old + welcome(n);
+  return `${old}<div class="home"><p class="muted">No home base: the drive doesn’t count (split, dog and piste days).</p>${homeButton('Set home from my location')}</div>`;
+}
+
+export function bestScreen(
+  v: LatestView,
+  best: Best | null,
+  days: Partial<Record<Mode, DayPicks[]>>,
+  today: string,
+  notifications: NotificationsView = { state: 'off' },
+  settings: Settings = {},
+): string {
   // At a glance first, then the details (#174): the answer, each way of riding, the snow, the week.
   return `<section class="screen" id="best" aria-label="Best"><div class="content">
 ${hero(best, v)}
-${notes}${tiles(days, best, v)}
+${notes(v, notifications, settings)}${tiles(days, best, v)}
 ${snowTeaser(v, today)}
 ${weekGrid(days, best, v.outOfDate)}
 </div></section>`;

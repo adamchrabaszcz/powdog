@@ -52,6 +52,9 @@ const PATHS = {
   car: '<path d="M5 17H3.5v-3.5l2.5-1 3-4h6.5l3.5 4 1.5.6V17H19"/><path d="M9 17h6"/><circle cx="7" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/><path d="M9.6 9.5v3M6.5 12.5h12"/>',
   pin: '<path d="M12 21s-6.5-6.4-6.5-11a6.5 6.5 0 0 1 13 0c0 4.6-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   dot: '<circle cx="12" cy="12" r="2.2"/>',
+  // Best's welcome card (#224): notifications, and the page added to the home screen.
+  bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  addhome: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
   avalanche: '<path d="M12 2.5 22 20.5H2Z"/><path d="M12 9v5M12 17v.3"/>',
   // The bulletin's avalanche problems (#186): our own drawings, a slope with what's on it.
   'p-new_snow': '<path d="M2 21 22 10"/><path d="M8 3v8M4.5 5l7 4M4.5 9l7-4" stroke="var(--snow)"/>',
