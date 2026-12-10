@@ -42,8 +42,8 @@ export function freezingLevelAt(series: SpotSeries, i: number): number | null {
 /**
  * How far down the top's new snow falls on a local date, m (ADR 0016): over the day's hours where the top's
  * blended snow water (`snowWaterMm`) reaches `snowingMm`, the median of each hour's freezing level (`freezingLevelAt`
- * on the top's `series`), minus `split.freezingLevelMarginM` (the line our split uses), kept between `baseM` and
- * `topM`, rounded to 50 m. Undefined without a snowing hour, or without any freezing level in them.
+ * on the top's `series`), minus `split.freezingLevelMarginM` (the line our split uses), rounded to 50 m, then kept
+ * between `baseM` and `topM`. Undefined without a snowing hour, or without any freezing level in them.
  */
 export function snowFromM(
   series: SpotSeries,
@@ -60,6 +60,7 @@ export function snowFromM(
     return fl === null ? [] : [fl];
   });
   if (!levels.length) return undefined;
-  const line = Math.min(heights.topM, Math.max(heights.baseM, median(levels) - s.split.freezingLevelMarginM));
-  return Math.round(line / SNOW_FROM_STEP_M) * SNOW_FROM_STEP_M;
+  // Rounded first, then kept between base and top, so it never lands outside them.
+  const line = Math.round((median(levels) - s.split.freezingLevelMarginM) / SNOW_FROM_STEP_M) * SNOW_FROM_STEP_M;
+  return Math.min(heights.topM, Math.max(heights.baseM, line));
 }

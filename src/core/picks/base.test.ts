@@ -84,9 +84,15 @@ describe('snow falls down to (#231)', () => {
     expect(at({}, 120)).toBe(1050); // 1030 m
   });
 
-  it('keeps it between the base and the top', () => {
+  it('keeps it between the base and the top, after rounding, so it never lands outside them', () => {
     expect(at({ baseM: 1200 })).toBe(1200);
     expect(at({ topM: 1100 })).toBe(1100);
+    // 1150 − 470 = 680 m rounds to 700 m, below a 710 m base: the base, never 700.
+    expect(at({ baseM: 710 }, 470)).toBe(710);
+    // 1150 − 550 = 600 m, under a 690 m base: 690, never rounded up to 700.
+    expect(at({ baseM: 690 }, 550)).toBe(690);
+    // 1150 m over a 1140 m top: the top, never rounded up to 1150.
+    expect(at({ topM: 1140 })).toBe(1140);
   });
 
   it('is absent on a day without a snowing hour', () => {
@@ -122,7 +128,7 @@ describe('the base on a spot’s days, on made-up weather (#231)', () => {
     const colder = spotDays(szrenica, { ...at('szrenica'), values: { ecmwf_ifs: cold, gfs_seamless: cold } }, ['2026-11-29'])[0]!;
     expect(colder.base!.depthCm).toBeGreaterThan(0);
     expect(colder.base!.depthCm).toBeLessThanOrEqual(Math.round(colder.snowpack.depthCm));
-    expect(colder.base!.snowFromM).toBe(700); // the base, 690 m, rounded to 50 m
+    expect(colder.base!.snowFromM).toBe(690); // 300 m rounded, then kept at the base
   });
 
   it('prints the base’s snow under each pick in the report, approximate (#231)', () => {
