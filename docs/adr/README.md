@@ -45,3 +45,4 @@ What becomes easier, what becomes harder, what we now have to keep doing.
 - [0013. The Worker's cron starts the collector](0013-worker-starts-the-collector.md)
 - [0014. We split rain and snow at the spot's height](0014-our-rain-snow-split.md)
 - [0015. Settings per user: stored as changes, saved by one small script](0015-settings-per-user.md)
+- [0016. Snow at the base: from the top's weather, shown as approximate](0016-snow-at-the-base.md)
