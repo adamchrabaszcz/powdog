@@ -165,6 +165,26 @@ describe('renderMenu', () => {
     expect(renderMenu(at('2026-11-30T16:00:00Z'), 'live', NOW)).toContain('--avalanche danger 2 | refresh=true\n');
   });
 
+  it('says the base’s snow under a pick’s reasons, and a bulletin rated on part of its heights on the avalanche line (#231)', () => {
+    const base = { heightM: 800, depthCm: 0, snowFromM: 1200 };
+    const f = { cloudPct: 90, sunFrom: null, sunTo: null, windKmh: 10, gustKmh: 20, tempMinC: -3, tempMaxC: 1, snowingCm: 0, rainMm: 0, snow: {} };
+    const rated = { level: 1 as const, lowerM: 1300, upperM: null };
+    const facts = { praded: { '2026-11-30': { ...f, base } }, czarna: { '2026-11-30': { ...f, base: { heightM: 700, depthCm: 4 } } } };
+    const menu = renderMenu(view({ facts, avalanche: { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, rated } } } }), 'live', NOW);
+    expect(menu).toContain(
+      '--avalanche level not available: check the bulletin before going (1 above 1300 m, not rated below: read the bulletin; ~ no snow at the base) | refresh=true\n--sunny / calm | refresh=true\n--confidence high | color=#333333,#c8c8c8 refresh=true\n--~ base 0 cm (800 m) · snow from ~1200 m | color=#333333,#c8c8c8 refresh=true',
+    );
+    // A spot without a partial band: its line as scoring put it; a day without new snow: no snow line.
+    expect(menu).toContain('--avalanche level not available: check the bulletin before going | refresh=true\n--sunny / calm | refresh=true\n--confidence high | color=#333333,#c8c8c8 refresh=true\n--~ base 4 cm (700 m) | color=#333333,#c8c8c8 refresh=true');
+    // Alongside an ended bulletin's mark, never in its place.
+    const leveled = { avalancheLevel: 1 as const, reasons: ['avalanche danger 1', 'sunny | calm'] };
+    const lift = [{ date: '2026-11-30', picks: [score('praded', 55, 'lift', leveled)], nearMisses: [], best: 'praded' }];
+    const ended = renderMenu(view({ modes: { ...view().modes, lift }, facts, avalanche: { praded: { '2026-11-30': { until: '2026-11-30T11:00:00Z', expired: true, rated } } } }), 'live', NOW);
+    expect(ended).toContain('--avalanche danger 1 (bulletin for Mon 30 Nov, expired) (1 above 1300 m, not rated below: read the bulletin; ~ no snow at the base) | color=#333333,#c8c8c8 refresh=true');
+    // Without the base in the run (before #231): no line.
+    expect(renderMenu(view(), 'live', NOW)).not.toContain('~ base');
+  });
+
   it('marks a rule the level failed too, when its bulletin has ended (#190 review)', () => {
     const miss: Score = { ...score('czarna', 0, 'dog'), excluded: true, scoreIfAllowed: 71, failedRules: 1, avalancheLevel: 4, reasons: ['avalanche danger 4: too high for the dog', 'avalanche danger 4'] };
     const dog = [{ date: '2026-11-30', picks: [], nearMisses: [miss], best: null }];

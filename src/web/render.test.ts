@@ -733,6 +733,29 @@ describe('renderPage', () => {
       expect(screen(page, 'best')).toContain('<span>avalanche danger 2 <span class="muted">(bulletin for Mon 30 Nov, expired)</span></span>');
     });
 
+    it('says a bulletin rated on part of the spot’s heights on the avalanche line, one link to read it, and the base as a chip (#231)', () => {
+      const rated = { level: 1 as const, lowerM: 1300, upperM: null };
+      const base = { heightM: 800, depthCm: 0, snowFromM: 1200 };
+      const facts = { praded: { '2026-11-30': { cloudPct: 90, sunFrom: null, sunTo: null, windKmh: 10, gustKmh: 20, tempMinC: -3, tempMaxC: 1, snowingCm: 0, rainMm: 0, snow: {}, base } } };
+      const avalanche = { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, rated } } };
+      const page = renderPage(modeView({ avalanche, facts }), NOW);
+      const band =
+        ' <span class="muted">(1 above 1300 m, not rated below: <a href="https://www.avalanches.org/" target="_blank" rel="noopener">read the bulletin ↗</a>; ~ no snow at the base)</span>';
+      // In place of the plain link: one link on the line, never two.
+      expect(screen(page, 'lift')).toContain(`<span>avalanche level not available: check the bulletin before going${band}</span></li>`);
+      expect(screen(page, 'best')).toContain(`<span>avalanche level not available: check the bulletin before going${band}</span></span>`);
+      for (const line of page.match(/<span>avalanche level not available[^]*?<\/span><\/(li|span)>/g)!) expect(line.match(/<a /g)!.length).toBe(1);
+      expect(screen(page, 'lift')).toContain('aria-label="about 0 cm at the base, 800 m, snow falls down to about 1200 m"><svg class="ico ico-base"');
+      expect(screen(page, 'lift')).toContain('</svg><b>~0</b></span>');
+      // Alongside an ended bulletin's mark, never in its place.
+      const leveled = { avalancheLevel: 1 as const, reasons: ['avalanche danger 1', 'sunny <and> calm'] };
+      const lift = [{ date: '2026-11-30', picks: [score('praded', 82, 'lift', leveled)], nearMisses: [], best: 'praded' }];
+      const ended = { praded: { '2026-11-30': { until: '2026-11-30T11:00:00Z', expired: true, rated } } };
+      expect(screen(renderPage(view({ modes: { ...view().modes, lift }, avalanche: ended, facts }), NOW), 'lift')).toContain(
+        `<span>avalanche danger 1 <span class="muted">(bulletin for Mon 30 Nov, expired)</span>${band}</span></li>`,
+      );
+    });
+
     it('marks a near miss the level put out, in its row, when the bulletin has ended (#190 review)', () => {
       const miss = score('czarna', 0, 'dog', {
         excluded: true,

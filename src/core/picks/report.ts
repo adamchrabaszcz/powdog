@@ -2,7 +2,7 @@
 // Every number says where it comes from (AGENTS.md): the header names the source and what's missing.
 
 import { type Coverage, coverageLines } from '../coverage.ts';
-import type { DayFactsTable } from '../day-facts.ts';
+import { type DayFactsTable, baseWords } from '../day-facts.ts';
 import { daysLabel } from '../labels.ts';
 import type { SnowWindow } from '../plan-ahead.ts';
 import { DEFAULT_SCORING, type Mode, type Ranking, type Score } from '../scoring/index.ts';
@@ -50,7 +50,12 @@ export function formatPicks(r: PicksReport): string {
         const why = whyNothing(scores.filter((s) => s.excluded).map((s) => s.reasons[0] ?? ''));
         out.push(`    nothing worth going for${why.length ? `: mostly ${why.join('; ')}` : ''}`);
       }
-      best.forEach((s, i) => out.push(line(i + 1, s, r.spotNames)));
+      best.forEach((s, i) => {
+        out.push(line(i + 1, s, r.spotNames));
+        // The snow at the base under each pick, approximate (#231); no bulletins read here, so no band words.
+        const base = r.facts?.[s.spotId]?.[date]?.base;
+        if (base) out.push(`       ${baseWords(base)}`);
+      });
       nearMisses(scores, r.top - best.length).forEach((s) => out.push(missLine(s, r.spotNames)));
     }
   }
