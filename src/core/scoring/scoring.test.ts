@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { Ground } from '../spots.ts';
 import { type SpotDay, isLevelReason, isSafetyNote, rank, scoreDay, withOverrides } from './index.ts';
-import { exclude, isNotOutYetNote, note, result, tally } from './parts.ts';
+import { exclude, isNoLevelNote, isNotOutYetNote, note, result, tally } from './parts.ts';
 
 // Fixed days, one rule at a time (AGENTS.md: scoring changes come with a ranking test).
 
@@ -85,12 +85,12 @@ describe('splitboard mode', () => {
     expect(scoreDay(day('a', { snowpack: powder, avalancheLevel: 3 }), 'splitboard').score).toBeLessThan(two);
     const missing = scoreDay(day('a', { snowpack: powder, avalancheLevel: 'unknown' }), 'splitboard');
     expect(missing.score).toBeLessThan(two);
-    expect(missing.reasons.join(' ')).toMatch(/bulletin not loaded: less certain/);
+    expect(missing.reasons.join(' ')).toMatch(/bulletin not loaded: scored lower/);
     // No bulletin region at all isn't a missing bulletin: the note, no penalty (#213).
     const none = scoreDay(day('a', { snowpack: powder, avalancheLevel: null }), 'splitboard');
     expect(none.score).toBe(two);
     expect(none.reasons.join(' ')).toMatch(/no avalanche bulletin here/);
-    expect(none.reasons.join(' ')).not.toMatch(/less certain/);
+    expect(none.reasons.join(' ')).not.toMatch(/bulletin not loaded/);
   });
 });
 
@@ -270,11 +270,35 @@ describe('avalanche information is never dropped', () => {
       expect(later.reasons.join(' | ')).not.toMatch(/bulletin not loaded/);
       // A bulletin that is missing keeps its words and its penalty.
       expect(missing.reasons[0]).toBe('avalanche level not available: check the bulletin before going');
-      expect(missing.reasons.join(' | ')).toMatch(mode === 'dog' ? /bulletin not loaded: keep to gentle terrain/ : /bulletin not loaded: less certain/);
+      expect(missing.reasons.join(' | ')).toMatch(mode === 'dog' ? /bulletin not loaded: keep to gentle terrain/ : /bulletin not loaded: scored lower/);
     }
     // Lift has no such penalty: only its words change.
     expect(scoreDay(at({ avalancheNotOutYet: true }), 'lift').score).toBe(scoreDay(at({}), 'lift').score);
     expect(scoreDay(at({ avalancheNotOutYet: true }), 'lift').reasons[0]).toBe('avalanche level not out yet: check the bulletin before going');
+  });
+
+  it('takes no penalty off a day whose bulletin is out with no level, and says to read its text (#222)', () => {
+    const settled = snowpack({ depthCm: 50, newSnow72hCm: 10 });
+    const at = (over: Parameters<typeof day>[1]) => day('a', { snowpack: settled, hoursSinceSnowfall: 60, avalancheLevel: 'unknown', ...over });
+    for (const mode of ['splitboard', 'dog'] as const) {
+      const none = scoreDay(at({ avalancheLevel: null }), mode);
+      const missing = scoreDay(at({}), mode);
+      const noLevel = scoreDay(at({ avalancheNoLevel: true }), mode);
+      // The same as a spot with no bulletin, 10 above one whose bulletin didn't load.
+      expect(noLevel.score).toBe(none.score);
+      expect(noLevel.score - missing.score).toBe(10);
+      expect(noLevel.avalancheLevel).toBe('unknown');
+      expect(noLevel.reasons[0]).toBe('avalanche bulletin out, no level yet: read its text before going');
+      expect(noLevel.reasons.filter(isNoLevelNote)).toEqual([noLevel.reasons[0]]);
+      expect(noLevel.reasons.some(isNotOutYetNote)).toBe(false);
+      expect(noLevel.reasons.join(' | ')).not.toMatch(/bulletin not loaded/);
+      expect(missing.reasons.some(isNoLevelNote)).toBe(false);
+      // Not out yet keeps its own words.
+      expect(scoreDay(at({ avalancheNotOutYet: true }), mode).reasons.some(isNoLevelNote)).toBe(false);
+    }
+    // Lift has no such penalty: only its words change.
+    expect(scoreDay(at({ avalancheNoLevel: true }), 'lift').score).toBe(scoreDay(at({}), 'lift').score);
+    expect(scoreDay(at({ avalancheNoLevel: true }), 'lift').reasons[0]).toBe('avalanche bulletin out, no level yet: read its text before going');
   });
 
   it('says so when there is no bulletin, in every mode', () => {

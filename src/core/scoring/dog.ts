@@ -14,7 +14,7 @@ export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
   // Sun, wind and cold on the sunniest stretch of the day, not the 08:00–16:00 average (#42).
   const w = d.dogWindow ?? d.daytime;
   const when = d.dogWindow ? ` ${hhmm(d.dogWindow.fromHour)}–${hhmm(d.dogWindow.toHour)}` : '';
-  note(t, avalancheNote(d.avalancheLevel, d.avalancheNotOutYet));
+  note(t, avalancheNote(d.avalancheLevel, d.avalancheNotOutYet, d.avalancheNoLevel));
 
   if (d.spot.dogs === 'banned') exclude(t, 'dogs are not allowed here', { fact: true });
   // The drive limit (#43) is personal: it's applied per user after the shared scores (personal.ts, #61).
@@ -44,9 +44,9 @@ export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
     add(t, c.weights.daysAfterStorm * fraction(days, c.bestDaysAfterStorm.from), 'snow still settling');
   }
 
-  // Only a bulletin that's expected and missing costs points. Not one that isn't out yet (#206), nor a spot
-  // with no bulletin region at all (#213): the note already says to judge the snowpack yourself.
-  if (d.avalancheLevel === 'unknown' && !d.avalancheNotOutYet) add(t, -c.noBulletinPenalty, 'bulletin not loaded: keep to gentle terrain');
+  // Only a bulletin that's expected and missing costs points. Not one that isn't out yet (#206), nor one out
+  // with no level (#222), nor a spot with no bulletin region at all (#213): their notes say what to do.
+  if (d.avalancheLevel === 'unknown' && !d.avalancheNotOutYet && !d.avalancheNoLevel) add(t, -c.noBulletinPenalty, 'bulletin not loaded: keep to gentle terrain');
   if (d.spot.dogs === 'unknown') add(t, 0, 'dog rules here unknown: check before going');
   if (d.spot.dogs === 'leash') add(t, 0, 'dog on a leash here');
   return t;

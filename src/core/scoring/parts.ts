@@ -140,10 +140,18 @@ const NOT_OUT_YET_NOTE = 'avalanche level not out yet: check the bulletin before
 /** Whether a reason is the not-out-yet avalanche line, so a surface can say so from the score itself (#206 review). */
 export const isNotOutYetNote = (reason: string) => reason === NOT_OUT_YET_NOTE;
 
-/** The avalanche line every mode shows, whatever the score; `notOutYet`: the day's bulletin isn't out yet (#206). */
-export function avalancheNote(a: AvalancheLevel, notOutYet = false): string {
+/** The avalanche line of a day whose bulletin is out but gives no level (#222): the one wording `isNoLevelNote` knows. */
+const NO_LEVEL_NOTE = 'avalanche bulletin out, no level yet: read its text before going';
+/** Whether a reason is the no-level avalanche line, so a surface can say so from the score itself (#222). */
+export const isNoLevelNote = (reason: string) => reason === NO_LEVEL_NOTE;
+
+/**
+ * The avalanche line every mode shows, whatever the score; `notOutYet`: the day's bulletin isn't out yet
+ * (#206); `noLevel`: it's out but gives no level (#222).
+ */
+export function avalancheNote(a: AvalancheLevel, notOutYet = false, noLevel = false): string {
   if (a === null) return 'no avalanche bulletin here: judge the snowpack yourself';
-  if (a === 'unknown') return notOutYet ? NOT_OUT_YET_NOTE : 'avalanche level not available: check the bulletin before going';
+  if (a === 'unknown') return notOutYet ? NOT_OUT_YET_NOTE : noLevel ? NO_LEVEL_NOTE : 'avalanche level not available: check the bulletin before going';
   return `avalanche danger ${a}`;
 }
 

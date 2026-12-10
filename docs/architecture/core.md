@@ -53,8 +53,10 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
   - `readingFor`: the bulletin naming its exact micro-region (#31), valid at that day's midday, the highest rating between its base and top, 'unknown' without a rating; and the bulletin's avalanche problems that reach those heights, one per kind, aspects and bands merged (#186).
   - The collector fetches them each run (today's and tomorrow's file per feed) and passes them to scoring (`picks(…, { avalanche })`) and the run's optional `avalanche`.
   - A day after the run's own without a reading (tomorrow only when today's was read, as a failed fetch looks the same) is still 'unknown', but its bulletin isn't out yet (`bulletinNotOutYet`, #206).
-  - For such a day: no "less certain" penalty in split and dog, and the note says so, which the phone page's chip follows (`isNotOutYetNote`).
+  - For such a day: no "bulletin not loaded" penalty in split and dog, and the note says so, which the phone page's chip follows (`isNotOutYetNote`).
+  - A day whose bulletin is out but no band reaching the spot gives a level (EAWS "no rating", text only: the reading's `noLevel`, the day's `avalancheNoLevel`, #222) takes no penalty either, and its note says so; the chip follows (`isNoLevelNote`). A partly rated bulletin (a rated band and an unrated one reaching the spot, #188) stays "not available", with the penalty.
   - A spot with no bulletin region (avalanche null) gets no penalty in split and dog either, only the note; the penalty is for a bulletin that's expected and missing (#213).
+  - The phone page links the EAWS map (`bulletinLink` in `web/visuals.ts`) on the avalanche line of any 'unknown' level; the reason itself stays plain text.
   - `serve.ts` passes a user each named spot's bulletin end, whether it has passed and its problems (`servedBulletins`, #186; the phone page draws them with `problemRow` in `web/visuals.ts`).
   - `expiredWords` marks a level past it, the same on the phone page, in the menu bar (which checks the end against its own clock too) and in alerts.
 - `avalanche-alerts.ts` decides when a watched spot's danger rises to the bar (#187), sent first by `src/worker/alerts.ts`.

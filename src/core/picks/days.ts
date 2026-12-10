@@ -322,6 +322,8 @@ export function spotDays(
   ensemble?: { runs: Run[]; now: number },
   /** The dates whose bulletin isn't out yet (#206, `bulletinNotOutYet`); absent: none. */
   notOutYet: string[] = [],
+  /** The dates whose bulletin is out but gives no level (#222); absent: none. */
+  noLevel: string[] = [],
 ): SpotDay[] {
   // Snow water first (#46) and our rain/snow split (#122), so the stand-in decides per hour on the water
   // each model really has.
@@ -359,6 +361,7 @@ export function spotDays(
       modelDepthsCm: modelDepthsCm(series, morning),
       avalancheLevel: avalancheFor(spot, date, levels),
       ...(notOutYet.includes(date) && { avalancheNotOutYet: true }),
+      ...(noLevel.includes(date) && { avalancheNoLevel: true }),
     };
     return spot.exposure.map((side) => {
       const snowpack = packAt(side, morning);
