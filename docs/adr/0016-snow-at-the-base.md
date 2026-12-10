@@ -22,13 +22,13 @@ Options considered:
 - **"Snow falls down to"** on a day with new snow: the median freezing level of its snowing hours, minus `freezingLevelMarginM` (the same line the split uses), kept between base and top. We don't try to place the snow line on the ground between the two heights: two points can't show it.
 - **Shown as approximate ("~")** on the phone page, the menu bar and the report: the base's depth and where new snow falls down to. **Scores don't use it** until measured depths (#100) can check it.
 - **A bulletin that rates only part of a spot's heights** (#222). This covers a band in metres that doesn't reach the base, whether the rest is marked "no rating" or not mentioned at all. On 11 Dec 2026, PL-01 rated level 1 above 1300 m only, and Szrenica's base is 690 m.
-  - **Shown:** the level with its band, and the rest named as not rated, with the bulletins link: "1 above 1300 m · not rated below: read the bulletin". When our base reads no snow below the band, "~ no snow below 1300 m" is added, as information only.
+  - **Shown:** the level with its band, and the rest named as not rated, with the bulletins link: "1 above 1300 m, not rated below: read the bulletin". When our base reads no snow, "; ~ no snow at the base" is added, as information only: we know the base, not the heights between it and the band.
   - **Scored:** unchanged. The base estimate never sets or changes the level a spot is scored by. A rated band plus a "no rating" band stays `'unknown'` (−10 in Splitboard and Dog), and an omitted band keeps the rated level, never lower than the service gave (#188).
   - **Treeline bands** (the Austrian and Slovak bulletins) have no height to compare with, so they stay as they are.
 
 ## Consequences
 - No new request and no budget change. The run grows by a base depth and a height per spot and day, and the snowpack runs twice per spot.
-- **Inversions** (a valley colder than the top) aren't seen: the base comes out too warm, with too little snow. For the snow, that's the cautious direction. Next to an avalanche band it isn't: "~ no snow below" can be wrong, which is why it never changes the level. A temperature-only request at the base for the forecast days (about +36 calls per run) could catch them later.
+- **Inversions** (a valley colder than the top) aren't seen: the base comes out too warm, with too little snow. For the snow, that's the cautious direction. Next to an avalanche band it isn't: "~ no snow at the base" can be wrong, which is why it never changes the level. A temperature-only request at the base for the forecast days (about +36 calls per run) could catch them later.
 - Our snowpack's error carries down to the base with no trusted depth to check it. #100's valley stations are the check.
 - The rule uses air temperature and one freezing level, not humidity: near 0 °C it's a rough call. `freezingLevelMarginM` and the lapse rate are config, to tune.
 - Precipitation is the top's model cell: lee and valley effects aren't seen.
