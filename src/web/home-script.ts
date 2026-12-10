@@ -1,8 +1,8 @@
 // The phone page's one script (#170, ADR 0015): a button asks the phone where it is and saves that, rounded
 // to about 1 km, as the home base; the notification buttons (#172) send their step, Copy puts the topic
-// on the clipboard, and Hide saves the welcome card hidden (#224). Plain ES2017, no framework; the page reads fully without it. The CSP lets in
-// this exact text only, by its hash, so the two change together (home-script.test.ts checks it). It never
-// writes the place or the topic into the page or the console.
+// on the clipboard, and Hide saves the welcome card hidden (#224). Plain ES2017, no framework; the page
+// reads fully without it. The CSP lets in this exact text only, by its hash, so the two change together
+// (home-script.test.ts checks it). It never writes the place or the topic into the page or the console.
 
 /** The script, exactly as it goes between `<script>` and `</script>`. */
 export const HOME_SCRIPT = `(() => {

@@ -1,7 +1,7 @@
 // The Worker (#64, ADR 0002, 0012): serves each signed-in user their picks from the latest shared run, as
-// JSON and as the phone page (#150), lets them set their home base, turn their notifications on and hide the
-// welcome card from that page (#170, #172, #224, ADR 0015), takes the collector's signed runs (#75), starts the collector (#87) and
-// watches for missed runs (#77).
+// JSON and as the phone page (#150), lets them set their home base, turn their notifications on and hide
+// the welcome card from that page (#170, #172, #224, ADR 0015), takes the collector's signed runs (#75),
+// starts the collector (#87) and watches for missed runs (#77).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { parseHomeBase } from '../core/drive.ts';
