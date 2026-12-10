@@ -82,7 +82,10 @@ const isSnowFacts = (v: unknown) =>
   (v.quality === null || typeof v.quality === 'string') &&
   typeof v.surface === 'string' &&
   ['crust', 'newSnowOnCrust', 'rainOnSnow', 'windPacked'].every((k) => typeof v[k] === 'boolean');
-/** Each spot's day as numbers (#176): optional, as runs from before it have none. spot → date → facts, snow per side. */
+/** The snow at the base (#231): its height, its depth (never below 0) and, on a day with new snow, where it falls down to. */
+const isBaseFacts = (v: unknown) =>
+  isObject(v) && typeof v.heightM === 'number' && isCount(v.depthCm) && (v.snowFromM === undefined || typeof v.snowFromM === 'number');
+/** Each spot's day as numbers (#176): optional, as runs from before it have none. spot → date → facts, snow per side, the base (#231) optional too. */
 const isFacts = (v: unknown) =>
   isObject(v) &&
   Object.values(v).every(
@@ -93,7 +96,8 @@ const isFacts = (v: unknown) =>
           isObject(d) &&
           ['cloudPct', 'sunFrom', 'sunTo', 'windKmh', 'gustKmh', 'tempMinC', 'tempMaxC', 'snowingCm', 'rainMm'].every((k) => k in d && isNumberOrNull(d[k])) &&
           isObject(d.snow) &&
-          Object.values(d.snow).every(isSnowFacts),
+          Object.values(d.snow).every(isSnowFacts) &&
+          (d.base === undefined || isBaseFacts(d.base)),
       ),
   );
 
@@ -107,7 +111,10 @@ const isProblem = (v: unknown) =>
   isBound(v.lower) &&
   isBound(v.upper);
 
-/** The avalanche levels (#185): spot → date → { level, from, until, problems? }; optional, runs before it have none. */
+/** A band rated only on part of the spot's heights (#231): a level 1–5 and its bounds in metres, null where open. */
+const isRatedBand = (v: unknown) =>
+  isObject(v) && Number.isInteger(v.level) && (v.level as number) >= 1 && (v.level as number) <= 5 && isNumberOrNull(v.lowerM) && isNumberOrNull(v.upperM);
+/** The avalanche levels (#185): spot → date → { level, from, until, problems?, rated? }; optional, runs before it have none. */
 const isAvalancheTable = (v: unknown) =>
   isObject(v) &&
   Object.values(v).every(
@@ -120,7 +127,8 @@ const isAvalancheTable = (v: unknown) =>
           isAvalancheLevel(r.level) &&
           typeof r.from === 'string' &&
           typeof r.until === 'string' &&
-          (r.problems === undefined || (Array.isArray(r.problems) && r.problems.every(isProblem))),
+          (r.problems === undefined || (Array.isArray(r.problems) && r.problems.every(isProblem))) &&
+          (r.rated === undefined || isRatedBand(r.rated)),
       ),
   );
 

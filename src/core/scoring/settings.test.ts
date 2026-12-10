@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import scoringJson from '../../../config/scoring.json' with { type: 'json' };
 import { PICKS_DEPTH_MODELS, PICKS_MODELS, PICKS_VARIABLES } from '../picks/index.ts';
+import { DEFAULT_SCORING } from './settings.ts';
 import { SURFACES } from '../snowpack/index.ts';
 import { GROUNDS } from '../spots.ts';
 
@@ -67,6 +68,12 @@ describe('config/scoring.json', () => {
 
   it('lifts the depth only with models the picks fetch (#55)', () => {
     for (const model of Object.keys(scoringJson.depth.liftFrom)) expect(PICKS_MODELS).toContain(model);
+  });
+
+  it('moves the top’s temperature down to the base at a real lapse rate (#231)', () => {
+    expect(DEFAULT_SCORING.base.lapseRateCPer100m).toBe(scoringJson.base.lapseRateCPer100m);
+    expect(scoringJson.base.lapseRateCPer100m).toBeGreaterThan(0);
+    expect(scoringJson.base.lapseRateCPer100m).toBeLessThan(1); // dry air cools 0.98 °C per 100 m at most
   });
 
   it('has a minimum depth for every kind of ground, and only those (#41)', () => {

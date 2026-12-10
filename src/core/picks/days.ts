@@ -25,6 +25,7 @@ import { buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/inde
 import { sideNote } from '../scoring/side.ts';
 import type { Exposure, Ground, Spot } from '../spots.ts';
 import { OPEN_METEO_SNOW_CM_PER_MM, metresToCm, snowfallCmToWaterMm } from '../units.ts';
+import { baseSeries, median, snowFromM } from './base.ts';
 
 export const PICKS_VARIABLES: Variable[] = [
   'snowfall',
@@ -103,12 +104,6 @@ export function withSnowWater(series: SpotSeries): SpotSeries {
   return { ...series, values };
 }
 
-const median = (xs: number[]) => {
-  const sorted = [...xs].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
-};
-
 /**
  * Each model's rain and snow water split by us at the spot's height (#122, `s.split`), after
  * `withSnowWater`. Per hour the total is the model's `precipitation` (or its rain + snow water where that's
@@ -117,8 +112,10 @@ const median = (xs: number[]) => {
  * snow water + rain stay the total. A model without a freezing level takes the other models' median for
  * that hour; an hour without a total, a temperature or any freezing level keeps the model's own split, as
  * does a series without its height. Models in `dropColdRain` keep their own snow; only their cold rain goes.
+ * `dropColdRain: false` splits every model's total, theirs too: at the base (#231, ADR 0016) a model's snow
+ * water is still the top cell's.
  */
-export function withOurSplit(series: SpotSeries, s: ScoringSettings = DEFAULT_SCORING): SpotSeries {
+export function withOurSplit(series: SpotSeries, s: ScoringSettings = DEFAULT_SCORING, opts: { dropColdRain?: boolean } = {}): SpotSeries {
   const top = series.elevationM;
   if (top === undefined) return series;
   const models = Object.keys(series.values) as Model[];
@@ -132,7 +129,7 @@ export function withOurSplit(series: SpotSeries, s: ScoringSettings = DEFAULT_SC
     models.map((m) => {
       const v = series.values[m];
       if (!v?.rain && !v?.precipitation) return [m, v];
-      const dropOnly = s.split.dropColdRain.includes(m);
+      const dropOnly = (opts.dropColdRain ?? true) && s.split.dropColdRain.includes(m);
       const rain: (number | null)[] = [];
       const snow: (number | null)[] = [];
       series.times.forEach((_, i) => {
@@ -312,6 +309,28 @@ function runsAgreeAt(ensemble: { runs: Run[]; now: number }, hours: WeatherHour[
   return runsAgreement(ensemble.runs, from, morning, modelsCm(hours, from, morning), s);
 }
 
+/**
+ * The snow at the spot's base per date (#231, ADR 0016), or null for a spot without a base below its top. The
+ * top's weather moved down (`baseSeries`), our split there for every model, DMI's own snow too (`dropColdRain`
+ * is the top's only), the stand-ins, then our snowpack on the flat side at `morning`, as the top's; and how far
+ * down the top's new snow falls that day (`snowFromM`, from the top's `snow` and freezing levels). Scores don't read it.
+ */
+function baseOf(
+  spot: Spot,
+  raw: SpotSeries,
+  top: { local: LocalHour[]; snow: (number | null)[] },
+  s: ScoringSettings,
+): ((date: string, morning: number) => NonNullable<SpotDay['base']>) | null {
+  const { baseElevationM: baseM, topElevationM: topM } = spot;
+  if (typeof baseM !== 'number' || baseM >= topM) return null;
+  const hours = weatherHours(withStandIns(withOurSplit(withSnowWater(baseSeries(raw, topM, baseM, s)), s, { dropColdRain: false }), s), s);
+  return (date, morning) => {
+    const depthCm = Math.round(buildSnowpack(hours.slice(0, morning), {}, { lat: spot.lat, lon: spot.lon, exposure: 'flat' }).depthCm);
+    const from = snowFromM(raw, top.snow, top.local, date, { baseM, topM }, SNOWING_MM_PER_HOUR, s);
+    return { heightM: baseM, depthCm, ...(from !== undefined && { snowFromM: from }) };
+  };
+}
+
 export function spotDays(
   spot: Spot,
   raw: SpotSeries,
@@ -337,6 +356,7 @@ export function spotDays(
     if (!cache.has(key)) cache.set(key, buildSnowpack(hours.slice(0, i), {}, { lat: spot.lat, lon: spot.lon, exposure }));
     return cache.get(key)!;
   };
+  const base = baseOf(spot, raw, { local, snow }, s);
   return dates.flatMap((date) => {
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);
     if (morning < 0) return [];
@@ -362,6 +382,7 @@ export function spotDays(
       avalancheLevel: avalancheFor(spot, date, levels),
       ...(notOutYet.includes(date) && { avalancheNotOutYet: true }),
       ...(noLevel.includes(date) && { avalancheNoLevel: true }),
+      ...(base && { base: base(date, morning) }),
     };
     return spot.exposure.map((side) => {
       const snowpack = packAt(side, morning);

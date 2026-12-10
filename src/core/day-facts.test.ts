@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayFacts, factsFor, factsOf } from './day-facts.ts';
+import { baseWords, dayFacts, factsFor, factsOf } from './day-facts.ts';
 import type { SpotDay } from './scoring/index.ts';
 
 // Each day's weather as numbers (#176): what the phone page draws as icons.
@@ -58,6 +58,19 @@ describe('factsOf', () => {
   it('leaves out what it doesn’t know: no sun window without cloud, no sums from an older SpotDay', () => {
     const { precip: _, ...older } = day('praded', '2026-11-30', { dogWindow: null });
     expect(factsOf(older)).toMatchObject({ sunFrom: null, sunTo: null, snowingCm: null, rainMm: null });
+  });
+
+  it('carries the base’s snow when the day has it, and nothing for a spot without a base (#231)', () => {
+    const base = { heightM: 800, depthCm: 3, snowFromM: 1050 };
+    expect(factsOf(day('praded', '2026-11-30', { base })).base).toEqual(base);
+    expect(factsOf(day('praded', '2026-11-30'))).not.toHaveProperty('base');
+  });
+});
+
+describe('baseWords (#231)', () => {
+  it('says the base’s snow as approximate, and where new snow falls down to only when there is some', () => {
+    expect(baseWords({ heightM: 690, depthCm: 12, snowFromM: 950 })).toBe('~ base 12 cm (690 m) · snow from ~950 m');
+    expect(baseWords({ heightM: 690, depthCm: 0 })).toBe('~ base 0 cm (690 m)');
   });
 });
 
