@@ -4,7 +4,7 @@
 
 import { ASPECTS, type Aspect, PROBLEM_NAMES, READ_THE_BULLETIN, bandLabel, bandWords, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
 import type { BaseFacts, DayFacts, SnowFacts } from '../core/day-facts.ts';
-import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isSafetyNote } from '../core/scoring/index.ts';
+import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isAvalancheLine, isSafetyNote } from '../core/scoring/index.ts';
 import { isNoLevelNote, isNotOutYetNote } from '../core/scoring/parts.ts';
 import type { LatestView } from '../core/serve.ts';
 import { esc } from './html.ts';
@@ -241,9 +241,6 @@ export const BULLETINS_URL = 'https://www.avalanches.org/';
  */
 export const bulletinLink = (s: Score, i: number) =>
   s.avalancheLevel === 'unknown' && isAvalancheLine(s, i) ? ` <a href="${BULLETINS_URL}" target="_blank" rel="noopener">bulletins ↗</a>` : '';
-
-/** Whether reason `i` is a score's avalanche line: the first safety note, as every mode notes it before anything else. */
-const isAvalancheLine = (s: Score, i: number) => isSafetyNote(s, i) && i === s.failedRules;
 
 /**
  * What follows a score's avalanche line on the page: a bulletin that rates only part of the spot's heights in

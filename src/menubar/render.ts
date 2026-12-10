@@ -11,7 +11,7 @@ import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
 import { snowfallAfter, snowfallAmount, snowfallHeaviest, snowfallRuns, snowfallStorm, stormWhen } from '../core/snow-alerts.ts';
 import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
 import { type Best, bestPick } from '../core/precedence.ts';
-import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score, isLevelReason, isSafetyNote } from '../core/scoring/index.ts';
+import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score, isAvalancheLine, isLevelReason } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
 
 const ZONE = DEFAULT_SCORING.daytime.timeZone;
@@ -98,7 +98,7 @@ function reasonLines(s: Score, notes: LineNotes, depth: number): string[] {
   const band = notes.band(s);
   const reasons = s.reasons.map((r, i) => {
     const marked = !!mark && isLevelReason(s, i);
-    const text = `${sub(depth)}${clean(r)}${marked ? ` (${mark})` : ''}${band && isSafetyNote(s, i) && i === s.failedRules ? ` (${clean(band)})` : ''}`;
+    const text = `${sub(depth)}${clean(r)}${marked ? ` (${mark})` : ''}${band && isAvalancheLine(s, i) ? ` (${clean(band)})` : ''}`;
     return marked ? `${text} | color=${DETAIL}` : text;
   });
   const why = s.confidenceWhy ? `: ${clean(s.confidenceWhy)}` : '';

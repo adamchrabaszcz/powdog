@@ -61,6 +61,12 @@ export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SC
 export const isSafetyNote = (s: Pick<Score, 'failedRules' | 'notes'>, i: number) => i >= s.failedRules && i < s.failedRules + s.notes;
 
 /**
+ * Whether reason `i` is a score's avalanche line: the first safety note, as every mode notes it before anything
+ * else. Where the page and the menu bar put the bulletin's link and band words (#222, #231 review).
+ */
+export const isAvalancheLine = (s: Pick<Score, 'failedRules' | 'notes'>, i: number) => isSafetyNote(s, i) && i === s.failedRules;
+
+/**
  * Whether reason `i` comes from the bulletin's level (#186): the safety note, a rule the level broke
  * ("avalanche danger 4: too high for the dog") or a penalty it gave ("avalanche danger 4: stay on the pistes"),
  * so each is marked when the bulletin has ended. Not our own warnings (a loaded crust): they're current whatever the bulletin.
