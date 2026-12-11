@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
 import type { Score } from '../core/scoring/index.ts';
 import { likelyCm } from './snow-screen.ts';
-import { aspectRose, avalancheMark, bandLabel, chipsFor, factChips, gauge, problemRow, reasonIcon, reasonIconOf } from './visuals.ts';
+import { aspectRose, avalancheMark, bandLabel, chipsFor, factChips, gauge, problemRow, readingNotes, reasonIcon, reasonIconOf } from './visuals.ts';
 
 // The phone page's pictures (#174), each on its own.
 
@@ -42,6 +42,40 @@ describe('a day as icons (design round 4)', () => {
     expect(base.said).toBe('about 3 cm at the base, 690 m, snow falls down to about 950 m');
     expect(factChips(2, facts({ base: { heightM: 690, depthCm: 0 } }), undefined, undefined).at(-1)!.said).toBe('about 0 cm at the base, 690 m');
     expect(factChips(2, facts(), snow(), 1.67).some((c) => c.mark.includes('ico-base'))).toBe(false);
+  });
+
+  it('says "cm" after every snow number, small, and no unit on the others (#234)', () => {
+    const units = (chips: { value: string; unit?: string }[]) => chips.filter((c) => c.value).map((c) => `${c.value}${c.unit ? ` ${c.unit}` : ''}`);
+    expect(units(factChips(2, facts({ snowingCm: 4, base: { heightM: 690, depthCm: 3 } }), snow(), undefined))).toEqual(['4 cm', '22', '−6°', '12 cm', '~3 cm']);
+    expect(units(factChips(2, facts(), snow({ newSnowOnCrust: true }), undefined)).at(-1)).toBe('12 cm');
+    expect(units(factChips(2, facts({ rainMm: 2 }), undefined, undefined))[0]).toBe('2'); // rain is mm, said so
+  });
+
+  it('shows the base as measured where a station anchors it: its value, no "~", a snow stake, the station in the words (#234)', () => {
+    const reading = { source: 'chmi', stationId: '0-203-0-11606', name: 'Harrachov', elevM: 675, depthCm: 14, at: '2026-12-09T06:00:00.000Z', role: 'anchor', anchored: true } as const;
+    const f = facts({ base: { heightM: 690, depthCm: 11 } });
+    const measured = factChips(2, f, snow(), undefined, null, false, false, reading).at(-1)!;
+    expect(measured.value).toBe('14');
+    expect(measured.unit).toBe('cm');
+    expect(measured.mark).toContain('ico-base');
+    expect(measured.mark).toContain('ico-stake');
+    expect(measured.said).toBe('14 cm at the base, measured at Harrachov, 675 m, Wed 9 Dec (ČHMÚ)');
+    // A check, or a reading far from our model, leaves the chip as it was.
+    for (const other of [{ ...reading, role: 'check', anchored: false } as const, { ...reading, anchored: false, far: true } as const]) {
+      const chip = factChips(2, f, snow(), undefined, null, false, false, other).at(-1)!;
+      expect([chip.value, chip.said]).toEqual(['~11', 'about 11 cm at the base, 690 m']);
+      expect(chip.mark).not.toContain('ico-stake');
+    }
+  });
+
+  it('lists the readings an opened card shows: the top’s always, the base’s unless its chip shows it (#234)', () => {
+    const n = { source: 'synop', stationId: '11735', name: 'Praděd', elevM: 1490, depthCm: 45, at: '2026-12-09T06:00:00.000Z', role: 'anchor', anchored: true } as const;
+    const s = { spotId: 'praded' };
+    expect(readingNotes(s, { stations: { praded: { top: n, base: n } } })).toEqual([n]);
+    const far = { ...n, anchored: false, far: true } as const;
+    expect(readingNotes(s, { stations: { praded: { base: far } } })).toEqual([far]);
+    expect(readingNotes(s, { stations: {} })).toEqual([]);
+    expect(readingNotes(s, {})).toEqual([]);
   });
 
   it('picks each icon from its number: sun, cloud, snowing, rain; calm, strong, gusts; cold, thaw', () => {

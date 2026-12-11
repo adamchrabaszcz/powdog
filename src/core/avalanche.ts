@@ -288,10 +288,10 @@ export const READ_THE_BULLETIN = 'read the bulletin';
 
 /**
  * A bulletin that rates only part of a spot's heights (#231, ADR 0016): "1 above 1300 m, not rated below: read
- * the bulletin", and "; ~ no snow at the base" when our base (`base`, the day's facts) reads under 1 cm, as
- * information only. Null without a `rated` band. Next to the avalanche line, never in place of its marks.
+ * the bulletin". Null without a `rated` band. Next to the avalanche line, never in place of its marks. Our base
+ * no longer adds "no snow" here (ADR 0017): it was wrong at four bases in #100's sample.
  */
-export function bandWords(served: ServedBulletins | undefined, s: Pick<Score, 'spotId' | 'date'>, base?: { depthCm: number }): string | null {
+export function bandWords(served: ServedBulletins | undefined, s: Pick<Score, 'spotId' | 'date'>): string | null {
   const r = served?.[s.spotId]?.[s.date]?.rated;
   if (!r) return null;
   const [band, rest] =
@@ -300,8 +300,7 @@ export function bandWords(served: ServedBulletins | undefined, s: Pick<Score, 's
       : r.lowerM !== null
         ? [`above ${r.lowerM} m`, 'below']
         : [`below ${r.upperM} m`, 'above'];
-  const bare = base !== undefined && base.depthCm < 1 ? '; ~ no snow at the base' : '';
-  return `${r.level} ${band}, not rated ${rest}: ${READ_THE_BULLETIN}${bare}`;
+  return `${r.level} ${band}, not rated ${rest}: ${READ_THE_BULLETIN}`;
 }
 
 /**

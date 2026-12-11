@@ -6,8 +6,9 @@ import { MODE_TITLE, dayLabel, timeLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
 import { type Mode, type Score, isLevelReason } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
+import { measuredWords } from '../core/stations.ts';
 import { ZONE, esc } from './html.ts';
-import { type Icon, bulletinNote, chipRow, chipsFor, confidenceDots, gauge, icon, problemRow, reasonIconOf } from './visuals.ts';
+import { type Icon, bulletinNote, chipRow, chipsFor, confidenceDots, gauge, icon, problemRow, readingNotes, reasonIconOf } from './visuals.ts';
 
 /**
  * The mark of a reason from the bulletin's level (`isLevelReason`, ADR 0012): its bulletin has ended (#186), else the run is out of date;
@@ -24,7 +25,8 @@ const reasonText = (s: Score, i: number, mark: string | null, v: LatestView) =>
 
 /**
  * A score's reasons as scoring put them, the avalanche line first, marked as the menu bar marks them on an
- * out-of-date run, an icon each (#174). Then why confidence isn't high.
+ * out-of-date run, an icon each (#174). Then why confidence isn't high; then the stations' readings the chips
+ * don't show, with their source and date (#234, `readingNotes`), muted where one doesn't anchor.
  */
 function reasonList(s: Score, v: LatestView, mark: string | null, from = 0): string {
   const item = (kind: Icon, text: string, cls = '') =>
@@ -32,6 +34,7 @@ function reasonList(s: Score, v: LatestView, mark: string | null, from = 0): str
     `<li${cls ? ` class="${cls}"` : ''}>${icon(kind, 18)}<span>${text}</span></li>`;
   const items = s.reasons.flatMap((_, i) => (i < from ? [] : [item(reasonIconOf(s, i), reasonText(s, i, mark, v))]));
   if (s.confidenceWhy) items.push(item('dot', `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, 'muted'));
+  for (const n of readingNotes(s, v)) items.push(item('stake', esc(measuredWords(n)), n.anchored ? '' : 'muted'));
   return items.length ? `<ul class="reasons icons">${items.join('')}</ul>` : '';
 }
 

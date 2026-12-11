@@ -172,17 +172,41 @@ describe('renderMenu', () => {
     const facts = { praded: { '2026-11-30': { ...f, base } }, czarna: { '2026-11-30': { ...f, base: { heightM: 700, depthCm: 4 } } } };
     const menu = renderMenu(view({ facts, avalanche: { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, rated } } } }), 'live', NOW);
     expect(menu).toContain(
-      '--avalanche level not available: check the bulletin before going (1 above 1300 m, not rated below: read the bulletin; ~ no snow at the base) | refresh=true\n--sunny / calm | refresh=true\n--confidence high | color=#333333,#c8c8c8 refresh=true\n--~ base 0 cm (800 m) · snow from ~1200 m | color=#333333,#c8c8c8 refresh=true',
+      '--avalanche level not available: check the bulletin before going (1 above 1300 m, not rated below: read the bulletin) | refresh=true\n--sunny / calm | refresh=true\n--confidence high | color=#333333,#c8c8c8 refresh=true\n--~ base 0 cm (800 m) · snow from ~1200 m | color=#333333,#c8c8c8 refresh=true',
     );
+    // Our base reading no snow no longer adds "no snow at the base" (ADR 0017).
+    expect(menu).not.toContain('no snow at the base');
     // A spot without a partial band: its line as scoring put it; a day without new snow: no snow line.
     expect(menu).toContain('--avalanche level not available: check the bulletin before going | refresh=true\n--sunny / calm | refresh=true\n--confidence high | color=#333333,#c8c8c8 refresh=true\n--~ base 4 cm (700 m) | color=#333333,#c8c8c8 refresh=true');
     // Alongside an ended bulletin's mark, never in its place.
     const leveled = { avalancheLevel: 1 as const, reasons: ['avalanche danger 1', 'sunny | calm'] };
     const lift = [{ date: '2026-11-30', picks: [score('praded', 55, 'lift', leveled)], nearMisses: [], best: 'praded' }];
     const ended = renderMenu(view({ modes: { ...view().modes, lift }, facts, avalanche: { praded: { '2026-11-30': { until: '2026-11-30T11:00:00Z', expired: true, rated } } } }), 'live', NOW);
-    expect(ended).toContain('--avalanche danger 1 (bulletin for Mon 30 Nov, expired) (1 above 1300 m, not rated below: read the bulletin; ~ no snow at the base) | color=#333333,#c8c8c8 refresh=true');
+    expect(ended).toContain('--avalanche danger 1 (bulletin for Mon 30 Nov, expired) (1 above 1300 m, not rated below: read the bulletin) | color=#333333,#c8c8c8 refresh=true');
     // Without the base in the run (before #231): no line.
     expect(renderMenu(view(), 'live', NOW)).not.toContain('~ base');
+  });
+
+  it('says each station’s reading after the base line, with its source and date, and when it doesn’t anchor (#234)', () => {
+    const f = { cloudPct: 90, sunFrom: null, sunTo: null, windKmh: 10, gustKmh: 20, tempMinC: -3, tempMaxC: 1, snowingCm: 0, rainMm: 0, snow: {} };
+    const facts = { praded: { '2026-11-30': { ...f, base: { heightM: 800, depthCm: 6 } } } };
+    const reading = { source: 'synop', stationId: '11735', name: 'Praděd', elevM: 1490, depthCm: 45, at: '2026-11-30T06:00:00.000Z', role: 'anchor', anchored: true } as const;
+    const stations = {
+      praded: {
+        top: reading,
+        base: { ...reading, source: 'chmi', stationId: '0-203-0-11733', name: 'Karlova Studánka', elevM: 795, depthCm: 60, at: '2026-11-28T06:00:00.000Z', anchored: false, far: true },
+      } as const,
+      czarna: { base: { ...reading, source: 'geosphere', name: 'Valley', elevM: 650, depthCm: 3, role: 'check', anchored: false } as const },
+    };
+    const menu = renderMenu(view({ facts, stations }), 'live', NOW);
+    expect(menu).toContain(
+      '--~ base 6 cm (800 m) | color=#333333,#c8c8c8 refresh=true\n' +
+        '--measured 45 cm · Praděd 1490 m · Mon 30 Nov (SYNOP) | color=#333333,#c8c8c8 refresh=true\n' +
+        '--measured 60 cm · Karlova Studánka 795 m · Sat 28 Nov (ČHMÚ) · far from our model | color=#333333,#c8c8c8 refresh=true',
+    );
+    expect(menu).toContain('measured 3 cm · Valley 650 m · Mon 30 Nov (GeoSphere) · check only | color=#333333,#c8c8c8 refresh=true');
+    // A run without readings: none.
+    expect(renderMenu(view(), 'live', NOW)).not.toContain('measured');
   });
 
   it('marks a rule the level failed too, when its bulletin has ended (#190 review)', () => {

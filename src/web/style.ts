@@ -157,9 +157,12 @@ p.why,.why summary .reasons{display:flex;flex-direction:column;gap:8px;margin:0}
 .gauge text{font:800 24px/1 -apple-system,system-ui,Roboto,"Segoe UI",sans-serif;fill:var(--ink)}
 .dots3{display:inline-flex;gap:3px;vertical-align:middle}
 .dots3 i{width:8px;height:8px;border-radius:4px;background:var(--track)}
-.facts{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:12px}
 .fact{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:34px;font-size:13px}
 .fact b{font-weight:700}
+.fact small{font-size:10px;color:var(--muted)}
+.fact .num{display:inline-flex;align-items:baseline;gap:1px}
+.fact .pics{display:inline-flex;align-items:flex-end}
 .problems{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 .problems .facts{margin-top:0}
 .problem{display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:12px}

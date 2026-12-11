@@ -7,6 +7,7 @@ import type { BaseFacts, DayFacts, SnowFacts } from '../core/day-facts.ts';
 import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isAvalancheLine, isSafetyNote } from '../core/scoring/index.ts';
 import { isNoLevelNote, isNotOutYetNote } from '../core/scoring/parts.ts';
 import type { LatestView } from '../core/serve.ts';
+import { SOURCE_LABELS, type StationNote, readingDay } from '../core/stations.ts';
 import { esc } from './html.ts';
 
 /** Worth going for: the same bar as a pick alert and the menu bar's filled circle. */
@@ -51,6 +52,8 @@ const PATHS = {
   loaded: '<path d="M3 15h18M3 19h18" opacity=".5"/><path d="M3 11l4 1 3-2 4 2 3-1 4 1" stroke="var(--medium)"/><path d="M12 3v5M9.8 4.2l4.4 2.6M9.8 6.8l4.4-2.6" stroke="var(--snow)"/>',
   // The snow at the base (#231): a hut at the mountain's foot.
   base: '<path d="M3 16.5 10 5.5l3.5 5 2.5-3 5.5 9" opacity=".5"/><path d="M2 20.5h20"/><path d="M6 20.5V17l3-2.5 3 2.5v3.5"/>',
+  // A station's measured depth (#234): a snow stake, a pole with tick marks standing in the snow.
+  stake: '<path d="M12 2.5v16"/><path d="M12 5.5h3.5M12 8.5h2.5M12 11.5h3.5M12 14.5h2.5"/><path d="M2.5 19.5c3.2-1.6 6.3-1.6 9.5-.6s6.3 1 9.5-.6" stroke="var(--snow)"/>',
   car: '<path d="M5 17H3.5v-3.5l2.5-1 3-4h6.5l3.5 4 1.5.6V17H19"/><path d="M9 17h6"/><circle cx="7" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/><path d="M9.6 9.5v3M6.5 12.5h12"/>',
   pin: '<path d="M12 21s-6.5-6.4-6.5-11a6.5 6.5 0 0 1 13 0c0 4.6-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   dot: '<circle cx="12" cy="12" r="2.2"/>',
@@ -135,9 +138,14 @@ export const confidenceDots = (c: Confidence) => {
 export interface Chip {
   mark: string;
   value: string;
+  /** The number's unit, small after it: "cm" on every snow number (#234). Absent: none shown. */
+  unit?: string;
   /** What a screen reader hears. */
   said: string;
 }
+
+/** A fact's icon size on a chip, px: seven chips fit one phone line (#234). */
+const CHIP_ICON = 20;
 
 /** The sky's icon from cloud % (design round 4): sunny under 25, some cloud to 60, cloudy above. */
 const SKY = { sunUnder: 25, cloudyOver: 60 };
@@ -161,19 +169,31 @@ const hm = (hours: number) => {
 
 /**
  * The snow at the base as a chip (#231, ADR 0016): approximate, so "~" on the number and "about" in the words,
- * with how far down the day's new snow falls when it snows.
+ * with how far down the day's new snow falls when it snows. Where a station anchors the base (#234, ADR 0017):
+ * its measured value, no "~", a small snow stake by the base's icon, and the station, its day and source in the
+ * words. A check or a reading far from our model leaves the chip as it is; the opened card says it (`readingNotes`).
  */
-const baseChip = (b: BaseFacts): Chip => ({
-  mark: icon('base', 24),
-  value: `~${b.depthCm}`,
-  said: `about ${b.depthCm} cm at the base, ${b.heightM} m${b.snowFromM !== undefined ? `, snow falls down to about ${b.snowFromM} m` : ''}`,
-});
+const baseChip = (b: BaseFacts, measured?: StationNote): Chip =>
+  measured?.anchored
+    ? {
+        mark: `<span class="pics">${icon('base', CHIP_ICON)}${icon('stake', 12)}</span>`,
+        value: `${measured.depthCm}`,
+        unit: 'cm',
+        said: `${measured.depthCm} cm at the base, measured at ${measured.name}, ${measured.elevM} m, ${readingDay(measured.at)} (${SOURCE_LABELS[measured.source]})`,
+      }
+    : {
+        mark: icon('base', CHIP_ICON),
+        value: `~${b.depthCm}`,
+        unit: 'cm',
+        said: `about ${b.depthCm} cm at the base, ${b.heightM} m${b.snowFromM !== undefined ? `, snow falls down to about ${b.snowFromM} m` : ''}`,
+      };
 
 /**
  * A day's facts as chips, in the agreed order (design round 4): the avalanche level first, then the sky,
  * the wind, the temperature, the snow on the score's side, the snow at the base (#231), the drive. A fact the day hasn't got is left out.
  * `stale`: why the level isn't current ("not current", or an expired bulletin, #186): drawn grey, said so.
  * `notOutYet`: the day's bulletin isn't out yet (#206), said so; `noLevel`: it's out but gives no level (#222), said so.
+ * `baseReading`: the base station's reading (#234), drawn on the base's chip when it anchors.
  */
 export function factChips(
   level: AvalancheLevel,
@@ -183,39 +203,41 @@ export function factChips(
   stale: string | null = null,
   notOutYet = false,
   noLevel = false,
+  baseReading?: StationNote,
 ): Chip[] {
   const n = typeof level === 'number' ? level : null;
   const missing = notOutYet ? 'avalanche level not out yet' : noLevel ? 'avalanche level not given yet' : 'avalanche level not available';
+  const ico = (kind: Icon) => icon(kind, CHIP_ICON);
   // The level is in the triangle; nothing under it (#175 review: not twice).
-  const chips: Chip[] = [{ mark: avalancheMark(level, 24, stale !== null), value: '', said: `${n === null ? missing : `avalanche danger ${n}`}${stale ? `, ${stale}` : ''}` }];
+  const chips: Chip[] = [{ mark: avalancheMark(level, CHIP_ICON, stale !== null), value: '', said: `${n === null ? missing : `avalanche danger ${n}`}${stale ? `, ${stale}` : ''}` }];
   if (f) {
-    if ((f.snowingCm ?? 0) >= FALLS.snowFromCm) chips.push({ mark: icon('snowing', 24), value: `${Math.round(f.snowingCm!)}`, said: `snowing, ${Math.round(f.snowingCm!)} cm in the day` });
-    else if ((f.rainMm ?? 0) >= FALLS.rainFromMm) chips.push({ mark: icon('rain', 24), value: `${Math.round(f.rainMm!)}`, said: `rain, ${Math.round(f.rainMm!)} mm` });
+    if ((f.snowingCm ?? 0) >= FALLS.snowFromCm) chips.push({ mark: ico('snowing'), value: `${Math.round(f.snowingCm!)}`, unit: 'cm', said: `snowing, ${Math.round(f.snowingCm!)} cm in the day` });
+    else if ((f.rainMm ?? 0) >= FALLS.rainFromMm) chips.push({ mark: ico('rain'), value: `${Math.round(f.rainMm!)}`, said: `rain, ${Math.round(f.rainMm!)} mm` });
     else if (f.cloudPct !== null) {
       const kind: Icon = f.cloudPct < SKY.sunUnder ? 'sun' : f.cloudPct <= SKY.cloudyOver ? 'partly' : 'cloudy';
       const window = kind !== 'cloudy' && f.sunFrom !== null && f.sunTo !== null ? `${f.sunFrom}–${f.sunTo}` : null;
       const sky = { sun: 'sunny', partly: 'some cloud', cloudy: 'cloudy' }[kind as 'sun' | 'partly' | 'cloudy'];
-      chips.push({ mark: icon(kind, 24), value: window ?? `${f.cloudPct}%`, said: `${sky}${window ? `, sunniest ${window}` : `, ${f.cloudPct}% cloud`}` });
+      chips.push({ mark: ico(kind), value: window ?? `${f.cloudPct}%`, said: `${sky}${window ? `, sunniest ${window}` : `, ${f.cloudPct}% cloud`}` });
     }
     if (f.windKmh !== null) {
       const gusty = f.gustKmh !== null && f.gustKmh >= WIND.gustFrom;
       const kind: Icon = gusty ? 'gust' : f.windKmh < WIND.calmUnder ? 'calm' : f.windKmh <= WIND.strongOver ? 'breeze' : 'strong';
       const value = gusty ? f.gustKmh! : f.windKmh;
-      chips.push({ mark: icon(kind, 24), value: String(value), said: gusty ? `gusts ${value} km/h` : `wind ${value} km/h` });
+      chips.push({ mark: ico(kind), value: String(value), said: gusty ? `gusts ${value} km/h` : `wind ${value} km/h` });
     }
     if (f.tempMinC !== null && f.tempMaxC !== null) {
       const kind: Icon = f.tempMinC < TEMP.coldUnder ? 'cold' : f.tempMaxC > TEMP.thawOver ? 'thaw' : 'temp';
-      chips.push({ mark: icon(kind, 24), value: deg(f.tempMinC), said: `${Math.round(f.tempMinC)} to ${Math.round(f.tempMaxC)} °C` });
+      chips.push({ mark: ico(kind), value: deg(f.tempMinC), said: `${Math.round(f.tempMinC)} to ${Math.round(f.tempMaxC)} °C` });
     }
   }
   if (snow) {
     // A loaded crust first: an avalanche warning sign (#177 review), never hidden behind the fresh snow.
-    if (snow.newSnowOnCrust) chips.push({ mark: icon('loaded', 24), value: `${snow.freshCm}`, said: `${snow.freshCm} cm of new snow on a crust: poor bonding` });
-    else if (snow.freshCm > 0) chips.push({ mark: icon(snow.quality === 'light' ? 'light' : 'fresh', 24), value: `${snow.freshCm}`, said: `${snow.freshCm} cm fresh${snow.quality ? `, ${snow.quality}` : ''}` });
-    else if (snow.crust || snow.rainOnSnow) chips.push({ mark: icon('crust', 24), value: '', said: 'a crust on top' });
+    if (snow.newSnowOnCrust) chips.push({ mark: ico('loaded'), value: `${snow.freshCm}`, unit: 'cm', said: `${snow.freshCm} cm of new snow on a crust: poor bonding` });
+    else if (snow.freshCm > 0) chips.push({ mark: ico(snow.quality === 'light' ? 'light' : 'fresh'), value: `${snow.freshCm}`, unit: 'cm', said: `${snow.freshCm} cm fresh${snow.quality ? `, ${snow.quality}` : ''}` });
+    else if (snow.crust || snow.rainOnSnow) chips.push({ mark: ico('crust'), value: '', said: 'a crust on top' });
   }
-  if (f?.base) chips.push(baseChip(f.base));
-  if (driveHours !== undefined) chips.push({ mark: icon('car', 24), value: hm(driveHours), said: `${hm(driveHours).replace(':', ' h ')} min drive` });
+  if (f?.base) chips.push(baseChip(f.base, baseReading));
+  if (driveHours !== undefined) chips.push({ mark: ico('car'), value: hm(driveHours), said: `${hm(driveHours).replace(':', ' h ')} min drive` });
   return chips;
 }
 
@@ -224,11 +246,29 @@ export function factChips(
  * a score without one reads `flat`, then any side), the user's drive. Empty facts (a run before #176): only
  * the avalanche chip, and the reasons carry the rest.
  */
-export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 'avalanche'> & { outOfDate?: boolean }): Chip[] {
+export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 'avalanche' | 'stations'> & { outOfDate?: boolean }): Chip[] {
   const f = v.facts?.[s.spotId]?.[s.date];
   const snow = f ? (f.snow[s.side ?? 'flat'] ?? Object.values(f.snow)[0]) : undefined;
   // Not out yet, or out with no level (#222), as the score's own avalanche line says (#206 review), so the chip never disagrees with it.
-  return factChips(s.avalancheLevel, f, snow, v.driveHours?.[s.spotId], levelStale(s, v), s.reasons.some(isNotOutYetNote), s.reasons.some(isNoLevelNote));
+  return factChips(
+    s.avalancheLevel,
+    f,
+    snow,
+    v.driveHours?.[s.spotId],
+    levelStale(s, v),
+    s.reasons.some(isNotOutYetNote),
+    s.reasons.some(isNoLevelNote),
+    v.stations?.[s.spotId]?.base,
+  );
+}
+
+/**
+ * The readings an opened card lists, a line each (#234), worded as the menu bar's and the report's
+ * (`measuredWords`): the top's, anchored or not, and the base's unless its chip already shows it (anchored).
+ */
+export function readingNotes(s: Pick<Score, 'spotId'>, v: Pick<LatestView, 'stations'>): StationNote[] {
+  const { top, base } = v.stations?.[s.spotId] ?? {};
+  return [...(top ? [top] : []), ...(base && !base.anchored ? [base] : [])];
 }
 
 /** The EAWS map of every service's bulletin, to read one that gives no level (#222). */
@@ -248,7 +288,7 @@ export const bulletinLink = (s: Score, i: number) =>
  * `bulletinLink` (#222). One link on the line, never two. Empty for any other reason.
  */
 export function bulletinNote(s: Score, i: number, v: Pick<LatestView, 'avalanche' | 'facts'>): string {
-  const words = isAvalancheLine(s, i) ? bandWords(v.avalanche, s, v.facts?.[s.spotId]?.[s.date]?.base) : null;
+  const words = isAvalancheLine(s, i) ? bandWords(v.avalanche, s) : null;
   if (!words) return bulletinLink(s, i);
   const link = `<a href="${BULLETINS_URL}" target="_blank" rel="noopener">${READ_THE_BULLETIN} ↗</a>`;
   return ` <span class="muted">(${esc(words).replace(READ_THE_BULLETIN, link)})</span>`;
@@ -282,7 +322,7 @@ export function problemRow(s: Score, v: Pick<LatestView, 'avalanche'>): string {
   if (!problems.length) return '';
   const items = problems.map((p) => {
     const band = bandLabel(p);
-    return `<span class="problem" role="img" aria-label="${esc(problemWords(p))}"><span class="pics">${icon(`p-${p.type}`, 24)}${aspectRose(p.aspects)}</span><span class="pname">${PROBLEM_NAMES[p.type]}</span>${band ? `<b>${esc(band)}</b>` : ''}</span>`;
+    return `<span class="problem" role="img" aria-label="${esc(problemWords(p))}"><span class="pics">${icon(`p-${p.type}`, CHIP_ICON)}${aspectRose(p.aspects)}</span><span class="pname">${PROBLEM_NAMES[p.type]}</span>${band ? `<b>${esc(band)}</b>` : ''}</span>`;
   });
   // Ended whatever the level: an unrated bulletin's problems end with it too (#190 review).
   const when = bulletinWords(s.date, bulletinEnded(v.avalanche, s));
@@ -299,8 +339,11 @@ const levelStale = (s: Score, v: Pick<LatestView, 'avalanche'> & { outOfDate?: b
  */
 export const chipRow = (chips: Chip[]) =>
   `<span class="facts">${chips
-    .map((c) => `<span class="fact" role="img" aria-label="${esc(c.said)}">${c.mark}${c.value ? `<b>${esc(c.value)}</b>` : ''}</span>`)
+    .map((c) => `<span class="fact" role="img" aria-label="${esc(c.said)}">${c.mark}${c.value ? chipValue(c) : ''}</span>`)
     .join('')}</span>`;
+
+/** A chip's number, its unit small after it on the same line (#234). */
+const chipValue = (c: Chip) => (c.unit ? `<span class="num"><b>${esc(c.value)}</b><small>${esc(c.unit)}</small></span>` : `<b>${esc(c.value)}</b>`);
 
 /** Snow bars (design round 4, 3A): a 0–`SNOW_SCALE_CM` cm scale; deeper bars stop at the top. */
 export const SNOW_SCALE_CM = 50;
