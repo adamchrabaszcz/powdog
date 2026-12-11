@@ -33,7 +33,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
   - per side, the snow at the top scoring uses (`depthCm`) and whether it's enough on the spot's ground (`depthState`, `scoring/parts.ts`, the ground rule's own judgement), both optional (#241).
 - `picks/base.ts` is the snow at a spot's base (#231, ADR 0016), shown as approximate, never scored:
   - `baseSeries`, the top's series moved down: every model's temperature raised by `base.lapseRateCPer100m`, the base's height;
-  - `snowFromM`, how far down a day's new snow falls: the median freezing level of the top's snowing hours, minus the split's margin, between base and top, to 50 m.
+  - `snowFromM`, how far down a day's new snow falls: per snowing hour of the top's, the higher of the split's two lines (the freezing level less the margin, and where the air warms past `snowBelowC`, #243), their median, between base and top, to 50 m.
   - `spotDays` in `picks/days.ts` runs our split there for every model (`withOurSplit` with `dropColdRain: false`), the stand-ins and our snowpack on the flat side at 08:00, into `SpotDay.base`; a base station's reading anchors it as the top's (#234).
 - `stations.ts` is measured snow depth (#234, ADR 0017), no I/O:
   - the catalogue's shape (`config/stations.json`) and `stationProblems`, the siting rule an anchor keeps (within 15 km, ±150 m of its height, one per height);

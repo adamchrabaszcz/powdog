@@ -39,11 +39,22 @@ export function freezingLevelAt(series: SpotSeries, i: number): number | null {
   return levels.length ? median(levels) : null;
 }
 
+/** The models' median temperature at hour `i`, °C; null where none has one. */
+const temperatureAt = (series: SpotSeries, i: number): number | null => {
+  const ts = (Object.keys(series.values) as Model[]).flatMap((m) => {
+    const t = series.values[m]?.temperature_2m?.[i];
+    return typeof t === 'number' ? [t] : [];
+  });
+  return ts.length ? median(ts) : null;
+};
+
 /**
  * How far down the top's new snow falls on a local date, m (ADR 0016): over the day's hours where the top's
- * blended snow water (`snowWaterMm`) reaches `snowingMm`, the median of each hour's freezing level (`freezingLevelAt`
- * on the top's `series`), minus `split.freezingLevelMarginM` (the line our split uses), rounded to 50 m, then kept
- * between `baseM` and `topM`. Undefined without a snowing hour, or without any freezing level in them.
+ * blended snow water (`snowWaterMm`) reaches `snowingMm`, the line our split draws that hour, then their median,
+ * rounded to 50 m, kept between `baseM` and `topM`. The split asks two things (#243): the freezing level less
+ * `split.freezingLevelMarginM`, and the air below `split.snowBelowC`, the top's temperature warming at
+ * `base.lapseRateCPer100m` on the way down; the line is the higher of the two, so it never says snow where
+ * the bottom's own split says rain. Undefined without a snowing hour, or without any freezing level in them.
  */
 export function snowFromM(
   series: SpotSeries,
@@ -54,13 +65,17 @@ export function snowFromM(
   snowingMm: number,
   s: ScoringSettings = DEFAULT_SCORING,
 ): number | undefined {
-  const levels = local.flatMap((h, i) => {
+  const lines = local.flatMap((h, i) => {
     if (h.date !== date || (snowWaterMm[i] ?? 0) < snowingMm) return [];
     const fl = freezingLevelAt(series, i);
-    return fl === null ? [] : [fl];
+    if (fl === null) return [];
+    const t = temperatureAt(series, i);
+    // Where the air reaches snowBelowC going down from the top; without a temperature, the freezing level alone.
+    const warmFrom = t === null ? -Infinity : heights.topM - ((s.split.snowBelowC - t) / s.base.lapseRateCPer100m) * 100;
+    return [Math.max(fl - s.split.freezingLevelMarginM, warmFrom)];
   });
-  if (!levels.length) return undefined;
+  if (!lines.length) return undefined;
   // Rounded first, then kept between base and top, so it never lands outside them.
-  const line = Math.round((median(levels) - s.split.freezingLevelMarginM) / SNOW_FROM_STEP_M) * SNOW_FROM_STEP_M;
+  const line = Math.round(median(lines) / SNOW_FROM_STEP_M) * SNOW_FROM_STEP_M;
   return Math.min(heights.topM, Math.max(heights.baseM, line));
 }

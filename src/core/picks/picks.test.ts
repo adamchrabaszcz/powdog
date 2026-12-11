@@ -1129,3 +1129,44 @@ describe('measured snow depth anchors our snowpack (#234, ADR 0017)', () => {
     ]);
   });
 });
+
+describe('the rain/snow split’s thresholds, on made-up weather (#243)', () => {
+  // A night into Sunday 29 Nov. Praděd (1491 m): 2 mm an hour at −0.5 °C, under a freezing level 200 m above its
+  // top, a cold valley under a slightly warmer layer, which the stations' snow days show is snow. Szrenica: 0.6 mm
+  // an hour at −5 °C under a 500 m freezing level, snow either way. Dry and cloudy otherwise.
+  const hrs = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
+  const night = (h: number) => h >= 3 * 24 + 18 && h < 4 * 24 + 6;
+  const weather = (mm: number, c: number, fl: number) => ({
+    precipitation: hrs.map((_, h) => (night(h) ? mm : 0)),
+    rain: hrs.map((_, h) => (night(h) ? mm : 0)),
+    snowfall_water_equivalent: hrs.map(() => 0),
+    temperature_2m: hrs.map(() => c),
+    freezing_level_height: hrs.map(() => fl),
+    wind_speed_10m: hrs.map(() => 5),
+    wind_gusts_10m: hrs.map(() => 10),
+    cloud_cover: hrs.map(() => 60),
+  });
+  const series = (id: string, w: ReturnType<typeof weather>): SpotSeries => ({ id, times: hrs, elevationM: grassyPair.find((s) => s.id === id)!.topElevationM, values: { ecmwf_ifs: w, gfs_seamless: w } });
+  const synthetic = [series('praded', weather(2, -0.5, 1491 + 200)), series('szrenica', weather(0.6, -5, 500))];
+  const split = (s: ScoringSettings, weather = synthetic) => picks(grassyPair, weather, { now: NOW, days: 2, top: 3, problems: [] }, s).ranked.splitboard['2026-11-29']!;
+
+  it('takes the cold night under a freezing level up to 400 m above as snow, which moves Praděd from out to first', () => {
+    expect(DEFAULT_SCORING.split).toMatchObject({ snowBelowC: 1, freezingLevelMarginM: 400 });
+    // Before: Praděd's night was rain, no snow on the ground, out like Szrenica (8 cm on grass).
+    const before = split(withOverrides({ split: { snowBelowC: 0, freezingLevelMarginM: 0 } }));
+    expect(before.find((x) => x.spotId === 'praded')!.reasons[0]).toBe('0 cm of snow: too thin to ride on grassy ground');
+    expect(before.every((x) => x.excluded)).toBe(true);
+    // Now it's snow: 13 cm new, enough to ride, and Praděd leads.
+    const now = split(DEFAULT_SCORING);
+    expect(now.map((x) => [x.spotId, x.excluded])).toEqual([
+      ['praded', false],
+      ['szrenica', true],
+    ]);
+    expect(now[0]!.reasons).toContain('snow 13 cm at the top');
+  });
+
+  it('keeps it rain when the freezing level is more than 400 m above: warm air aloft, a crust, not powder', () => {
+    const warmAloft = [series('praded', weather(2, -0.5, 1491 + 600)), synthetic[1]!];
+    expect(split(DEFAULT_SCORING, warmAloft).every((x) => x.excluded)).toBe(true);
+  });
+});
