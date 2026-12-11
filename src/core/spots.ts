@@ -44,9 +44,17 @@ export interface Spot {
   /** The sides you ride there, by which way they face: each gets its own snowpack, and a day is scored on its best side. */
   exposure: Exposure[];
   webcams: string[];
+  /**
+   * Where the bottom's temperature is asked (#236): a weather station at the bottom's height in its valley,
+   * asked at `baseElevationM`. Absent: the top's temperature moved down at `base.lapseRateCPer100m`.
+   */
+  basePoint?: { lat: number; lon: number };
   /** Fields still to be checked against a primary source. */
   verify?: string[];
 }
+
+/** How far a spot's `basePoint` may lie from the spot, km: the valley below it, not the next range (#236). */
+export const BASE_POINT_MAX_KM = 20;
 
 export interface Catalogue {
   spots: Spot[];
@@ -55,7 +63,7 @@ export interface Catalogue {
 /** Every field of a spot, checked against the schema's properties in the tests. */
 export const SPOT_FIELDS = [
   'id', 'name', 'country', 'range', 'lat', 'lon', 'topElevationM', 'baseElevationM',
-  'lifts', 'pisteKm', 'liftCount', 'avalanche', 'dogs', 'ground', 'exposure', 'webcams', 'verify',
+  'lifts', 'pisteKm', 'liftCount', 'avalanche', 'dogs', 'ground', 'exposure', 'webcams', 'basePoint', 'verify',
 ] as const satisfies readonly (keyof Spot)[];
 
 // Compile-time check the other way round: a field added to `Spot` but not to the list fails here.
@@ -78,6 +86,13 @@ export function catalogueProblems(catalogue: Catalogue): string[] {
     }
     if (spot.exposure.includes('flat') && spot.exposure.length > 1) {
       problems.push(`${spot.id}: exposure "flat" can't be combined with sides`);
+    }
+    if (spot.basePoint) {
+      // The same haversine as the stations' siting check (stations.ts), kept here to keep spots.ts on its own.
+      const r = (d: number) => (d * Math.PI) / 180;
+      const h = Math.sin(r(spot.basePoint.lat - spot.lat) / 2) ** 2 + Math.cos(r(spot.lat)) * Math.cos(r(spot.basePoint.lat)) * Math.sin(r(spot.basePoint.lon - spot.lon) / 2) ** 2;
+      const km = 2 * 6371 * Math.asin(Math.sqrt(h));
+      if (km > BASE_POINT_MAX_KM) problems.push(`${spot.id}: base point is ${km.toFixed(1)} km away`);
     }
     for (const field of spot.verify ?? []) {
       // Own fields only: `in` would also accept inherited names like "toString".

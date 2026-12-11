@@ -18,6 +18,7 @@
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
+      "basePoint": { "lat": 50.781746, "lon": 15.420036 },
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
@@ -35,6 +36,7 @@
       "ground": "rocky",
       "exposure": ["N"],
       "webcams": [],
+      "basePoint": { "lat": 50.725796, "lon": 15.727022 },
       "verify": ["dogs", "webcams"]
     },
     {
@@ -54,6 +56,7 @@
       "ground": "grassy",
       "exposure": ["N", "SE"],
       "webcams": [],
+      "basePoint": { "lat": 50.6713, "lon": 15.5499 },
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
@@ -73,6 +76,7 @@
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
+      "basePoint": { "lat": 50.691944, "lon": 15.728889 },
       "verify": ["topElevationM", "dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
@@ -92,6 +96,7 @@
       "ground": "grassy",
       "exposure": ["W"],
       "webcams": [],
+      "basePoint": { "lat": 50.306667, "lon": 16.351959 },
       "verify": ["lat", "lon", "exposure", "dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
@@ -109,6 +114,7 @@
       "ground": "grassy",
       "exposure": ["NE", "S"],
       "webcams": [],
+      "basePoint": { "lat": 50.074053, "lon": 17.306832 },
       "verify": ["dogs", "webcams"]
     },
     {
@@ -128,6 +134,7 @@
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
+      "basePoint": { "lat": 50.125009, "lon": 17.154264 },
       "verify": ["topElevationM", "dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
@@ -147,6 +154,7 @@
       "ground": "grassy",
       "exposure": ["N"],
       "webcams": [],
+      "basePoint": { "lat": 50.197223, "lon": 17.065201 },
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
@@ -166,6 +174,7 @@
       "ground": "grassy",
       "exposure": ["NE"],
       "webcams": [],
+      "basePoint": { "lat": 50.192513, "lon": 16.943146 },
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
@@ -239,6 +248,7 @@
       "ground": "rocky",
       "exposure": ["N"],
       "webcams": [],
+      "basePoint": { "lat": 49.293889, "lon": 19.960278 },
       "verify": ["webcams", "pisteKm", "liftCount"]
     },
     {
@@ -256,7 +266,8 @@
       "ground": "rocky",
       "exposure": ["N"],
       "webcams": [],
-      "verify": ["topElevationM", "webcams"]
+      "basePoint": { "lat": 49.2436, "lon": 20.0067 },
+      "verify": ["topElevationM", "webcams", "basePoint"]
     },
     {
       "id": "jasna-chopok",
@@ -294,6 +305,7 @@
       "ground": "rocky",
       "exposure": ["NE", "S"],
       "webcams": [],
+      "basePoint": { "lat": 47.62194, "lon": 13.64472 },
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
@@ -313,6 +325,7 @@
       "ground": "glacier",
       "exposure": ["E"],
       "webcams": [],
+      "basePoint": { "lat": 47.29, "lon": 12.78639 },
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
@@ -351,6 +364,7 @@
       "ground": "glacier",
       "exposure": ["N"],
       "webcams": [],
+      "basePoint": { "lat": 47.106389, "lon": 11.675 },
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     }
   ]

@@ -86,6 +86,11 @@ export interface SpotSeries {
   values: Partial<Record<Model, Partial<Record<Variable, Values>>>>;
   /** The height the values are for, m: the summit. Our rain/snow split needs it (#122); without it the models' own split stays. */
   elevationM?: number;
+  /**
+   * Each model's temperature at the spot's bottom, asked at its `basePoint` (#236), on the same hours; the
+   * bottom's pipeline reads it instead of the top's moved down. Absent: no base point, or its request failed.
+   */
+  baseTemperature?: Partial<Record<Model, Values>>;
 }
 
 export interface EnsembleSeries {

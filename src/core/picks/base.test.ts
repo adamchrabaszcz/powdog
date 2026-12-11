@@ -4,8 +4,8 @@ import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'js
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
 import { DEFAULT_SCORING, localise } from '../scoring/index.ts';
 import type { Catalogue, Spot } from '../spots.ts';
-import { baseSeries, snowFromM } from './base.ts';
-import { formatPicks, picks, picksQuery, spotDays, withOurSplit } from './index.ts';
+import { baseSeries, snowFromM, withBaseTemperatures } from './base.ts';
+import { basePointQuery, formatPicks, picks, picksQuery, spotDays, withOurSplit } from './index.ts';
 
 // The snow at a spot's base (#231, ADR 0016), on made-up weather: Szrenica, 690–1362 m.
 const { spots } = catalogueJson as Catalogue;
@@ -30,6 +30,50 @@ describe('the base’s weather: the top’s, moved down (#231)', () => {
     // The lapse rate is config.
     const steeper = { ...DEFAULT_SCORING, base: { lapseRateCPer100m: 1 } };
     expect(baseSeries(top, 1362, 690, steeper).values.gfs_seamless!.temperature_2m![0]).toBeCloseTo(-3 + 6.72);
+  });
+});
+
+describe('the base’s own temperature at its base point (#236)', () => {
+  const times = ['2026-12-11T08:00Z', '2026-12-11T09:00Z', '2026-12-11T10:00Z'];
+  // Top −3 °C; the base point asked: a cold valley at −6 °C, then no value, then +2 °C.
+  const top: SpotSeries = {
+    id: 'szrenica',
+    times,
+    elevationM: 1362,
+    values: { gfs_seamless: { temperature_2m: [-3, -3, -3], precipitation: [1, 1, 1] } },
+    baseTemperature: { gfs_seamless: [-6, null, 2] },
+  };
+
+  it('takes the base point’s temperature where it has one, the top’s moved down where it hasn’t', () => {
+    const t = baseSeries(top, 1362, 690).values.gfs_seamless!.temperature_2m!;
+    expect(t[0]).toBe(-6); // the valley's cold, which no fixed rate gives
+    expect(t[1]).toBeCloseTo(-3 + 0.65 * 6.72); // that hour missing: as before
+    expect(t[2]).toBe(2);
+    // The split at the base follows it: snow in the cold valley hour, rain at +2 °C.
+    const split = withOurSplit({ ...baseSeries(top, 1362, 690), values: { gfs_seamless: { ...baseSeries(top, 1362, 690).values.gfs_seamless!, freezing_level_height: [800, 800, 800] } } }, DEFAULT_SCORING, { dropColdRain: false });
+    expect(split.values.gfs_seamless!.snowfall_water_equivalent).toEqual([1, 0, 0]);
+  });
+
+  it('attaches the base points’ request to the top’s series by spot, and keeps the top’s moved down where the hours differ', () => {
+    const main = { series: [{ id: 'szrenica', times, values: { gfs_seamless: { temperature_2m: [-3, -3, -3] } } }, { id: 'praded', times, values: {} }], problems: [], coverage: [] };
+    const base = { series: [{ id: 'szrenica', times, values: { gfs_seamless: { temperature_2m: [-6, -5, -4] } } }, { id: 'praded', times: times.slice(1), values: { gfs_seamless: { temperature_2m: [1, 2] } } }], problems: [], coverage: [] };
+    const out = withBaseTemperatures(main, base);
+    expect(out.series[0]!.baseTemperature).toEqual({ gfs_seamless: [-6, -5, -4] });
+    expect(out.series[1]).not.toHaveProperty('baseTemperature');
+    expect(out.problems).toEqual([expect.stringMatching(/^praded: the base point's hours .* the top's temperature moved down instead$/)]);
+    // A failed request: nothing attached, its problem line kept.
+    const failed = withBaseTemperatures(main, { series: [], problems: ['Open-Meteo base temperature request failed: HTTP 500'], coverage: [] });
+    expect(failed.series.every((x) => !('baseTemperature' in x))).toBe(true);
+    expect(failed.problems).toEqual(['Open-Meteo base temperature request failed: HTTP 500']);
+  });
+
+  it('asks only the spots with a base point, there, at their bottom’s height, temperature only, on the top’s hours', () => {
+    const q = basePointQuery(spots, 4);
+    expect(q.variables).toEqual(['temperature_2m']);
+    expect(q.locations.find((l) => l.id === 'szrenica')).toEqual({ id: 'szrenica', lat: 50.781746, lon: 15.420036, elevationM: 690 });
+    expect(q.locations.some((l) => l.id === 'pilsko')).toBe(false);
+    const main = picksQuery(spots, 4);
+    expect([q.models, q.pastDays, q.forecastDays]).toEqual([main.models, main.pastDays, main.forecastDays]);
   });
 });
 
@@ -116,6 +160,21 @@ describe('snow falls down to (#231)', () => {
     // Colder, the freezing level decides: −9 °C would reach +1 °C below the base.
     const cold: SpotSeries = { ...series, values: { ...series.values, gfs_seamless: { ...series.values.gfs_seamless!, temperature_2m: [-9, -9, -9, -9] } } };
     expect(snowFromM(cold, snow, local, '2026-12-11', heights, 0.3)).toBe(750);
+  });
+
+  it('draws the air’s line between the top’s and the base point’s temperatures where there is one (#236)', () => {
+    const at = (topC: number, baseC: number) => {
+      const t: SpotSeries = {
+        ...series,
+        values: { ...series.values, gfs_seamless: { ...series.values.gfs_seamless!, temperature_2m: [topC, topC, topC, topC] } },
+        baseTemperature: { gfs_seamless: [baseC, baseC, baseC, baseC] },
+      };
+      return snowFromM(t, snow, local, '2026-12-11', heights, 0.3);
+    };
+    // −2 °C at 1362 m, +4 °C at 690 m: +1 °C halfway down, 1026 m, above the freezing level's 750 m.
+    expect(at(-2, 4)).toBe(1050);
+    // A cold valley, the base still below +1 °C: the air doesn't stop the snow; the freezing level decides.
+    expect(at(-2, -4)).toBe(750);
   });
 
   it('is absent on a day without a snowing hour', () => {

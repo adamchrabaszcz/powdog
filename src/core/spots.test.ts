@@ -149,4 +149,10 @@ describe('catalogueProblems', () => {
   it('does not accept inherited names in verify', () => {
     expect(catalogueProblems({ spots: [spot({ verify: ['toString', 'constructor'] })] })).toHaveLength(2);
   });
+
+  it('finds a base point farther than 20 km from its spot: the next range, not its valley (#236)', () => {
+    const near = spot();
+    expect(catalogueProblems({ spots: [spot({ basePoint: { lat: near.lat + 0.05, lon: near.lon } })] })).toEqual([]);
+    expect(catalogueProblems({ spots: [spot({ basePoint: { lat: near.lat + 0.3, lon: near.lon } })] })[0]).toMatch(/base point is 3\d\.\d km away$/);
+  });
 });
