@@ -1,6 +1,6 @@
 # 0016. Snow at the base: from the top's weather, shown as approximate
 
-- Status: Accepted
+- Status: Accepted; its base temperature and "~ no snow at the base" are superseded by [0017](0017-measured-snow-depth.md)
 - Date: 2026-12-10
 
 ## Context
