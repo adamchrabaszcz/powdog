@@ -53,13 +53,12 @@ describe('a day as icons (design round 4)', () => {
     expect(chipRow(factChips(2, facts({ rainMm: 2 }), undefined, undefined))).toContain('<span class="num"><b>2</b><small>mm</small></span>');
   });
 
-  it('draws the sun window in whole hours, minutes small and raised, and says it in full (#234)', () => {
+  it('draws the sun window in whole hours, the start down and the end up, and says it in full (#234)', () => {
     const sun = (from: number, to: number) => factChips(2, facts({ cloudPct: 10, sunFrom: from, sunTo: to }), undefined, undefined)[1]!;
     expect([sun(10, 13).value, sun(10, 13).said]).toEqual(['10–13', 'sunny, sunniest 10:00–13:00']);
     expect(chipRow([sun(10, 13)])).toContain('<b>10–13</b>');
-    const half = sun(10.5, 13);
-    expect([half.value, half.said]).toEqual(['10:30–13', 'sunny, sunniest 10:30–13:00']);
-    expect(chipRow([half])).toContain('<b>10<sup>30</sup>–13</b>');
+    const odd = sun(10.5, 13.75);
+    expect([odd.value, odd.said]).toEqual(['10–14', 'sunny, sunniest 10:30–13:45']);
   });
 
   it('shows the base as measured where a station anchors it: our depth run forward from the reading, no "~", a snow stake, the reading in the words (#234)', () => {

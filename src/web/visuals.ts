@@ -140,11 +140,6 @@ export interface Chip {
   value: string;
   /** The number's unit, small after it: "cm" on every snow number, "km/h", "mm" (#234). Absent: none shown. */
   unit?: string;
-  /**
-   * The number drawn with markup, where plain text won't do (#234: the sun window's minutes as superscript).
-   * Built only from numbers this file formats, never from outside text. Absent: `value`, escaped.
-   */
-  html?: string;
   /** What a screen reader hears. */
   said: string;
 }
@@ -172,10 +167,6 @@ const clock = (hour: number) => {
   return { h: Math.floor(m / 60), m: m % 60 };
 };
 const mm = (m: number) => String(m).padStart(2, '0');
-/** On a chip, short (#234): whole hours bare, "10"; otherwise "10:30". */
-const shortTime = (t: { h: number; m: number }) => (t.m ? `${t.h}:${mm(t.m)}` : `${t.h}`);
-/** The same drawn: the minutes small, raised after the hour, "10<sup>30</sup>". Numbers only. */
-const timeHtml = (t: { h: number; m: number }) => (t.m ? `${t.h}<sup>${mm(t.m)}</sup>` : `${t.h}`);
 /** In full for a screen reader: "10:00". */
 const fullTime = (t: { h: number; m: number }) => `${t.h}:${mm(t.m)}`;
 
@@ -239,8 +230,8 @@ export function factChips(
         const [from, to] = [clock(f.sunFrom), clock(f.sunTo)];
         chips.push({
           mark: ico(kind),
-          value: `${shortTime(from)}–${shortTime(to)}`,
-          html: `${timeHtml(from)}–${timeHtml(to)}`,
+          // Whole hours on the chip, so it fits its column (#234): the start down, the end up, "10–14" for 10:30–13:45.
+          value: `${from.h}–${to.m ? to.h + 1 : to.h}`,
           said: `${sky}, sunniest ${fullTime(from)}–${fullTime(to)}`,
         });
       } else chips.push({ mark: ico(kind), value: `${f.cloudPct}%`, said: `${sky}, ${f.cloudPct}% cloud` });
@@ -364,15 +355,12 @@ const levelStale = (s: Score, v: Pick<LatestView, 'avalanche'> & { outOfDate?: b
  * them are the explanation). Spans only, so it fits a `<summary>`.
  */
 export const chipRow = (chips: Chip[]) =>
-  `<span class="facts">${chips
+  `<span class="facts cols">${chips
     .map((c) => `<span class="fact" role="img" aria-label="${esc(c.said)}">${c.mark}${c.value ? chipValue(c) : ''}</span>`)
     .join('')}</span>`;
 
-/** A chip's number (its markup where it has one), its unit small after it on the same line (#234). */
-const chipValue = (c: Chip) => {
-  const b = `<b>${c.html ?? esc(c.value)}</b>`;
-  return c.unit ? `<span class="num">${b}<small>${esc(c.unit)}</small></span>` : b;
-};
+/** A chip's number, its unit small after it on the same line (#234). */
+const chipValue = (c: Chip) => (c.unit ? `<span class="num"><b>${esc(c.value)}</b><small>${esc(c.unit)}</small></span>` : `<b>${esc(c.value)}</b>`);
 
 /** Snow bars (design round 4, 3A): a 0–`SNOW_SCALE_CM` cm scale; deeper bars stop at the top. */
 export const SNOW_SCALE_CM = 50;

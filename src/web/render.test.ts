@@ -123,7 +123,7 @@ describe('renderPage', () => {
     expect(best).not.toContain('class="conf');
     // Why, short (design round 4): the day as icons, the avalanche line always in words; the rest a tap away, escaped.
     const why = best.match(/<details class="card why">[^]*?<\/details>/)![0];
-    expect(why).toMatch(/^<details class="card why"><summary><span class="facts"><span class="fact" role="img" aria-label="avalanche level not available">/);
+    expect(why).toMatch(/^<details class="card why"><summary><span class="facts cols"><span class="fact" role="img" aria-label="avalanche level not available">/);
     expect(why).toContain(`<span>avalanche level not available: check the bulletin before going${LINK}</span></span></span>`);
     expect(why).toMatch(/<span class="reasons icons"><span class="li"><svg class="ico ico-avalanche"[^>]*>.*?<\/svg><span>avalanche level not available: check the bulletin before going </);
     expect(why).toContain('<span class="more muted">Reasons<span class="chev" aria-hidden="true">›</span></span></summary>');
@@ -800,9 +800,9 @@ describe('renderPage', () => {
       expect(rows).toHaveLength(2);
       for (const [, , summary, body] of rows) {
         // Closed: name, how sure, gauge; nothing else.
-        expect(summary).not.toContain('class="facts"');
+        expect(summary).not.toContain('class="facts');
         // Opened: chips first, then the problems, then the reasons with icons.
-        expect(body!.indexOf('<span class="facts">')).toBe(0);
+        expect(body!.indexOf('<span class="facts cols">')).toBe(0);
         expect(body).toMatch(/aria-label="\d h \d\d min drive"/);
         expect(body!.indexOf('<div class="problems">')).toBeGreaterThan(0);
         expect(body!.indexOf('<div class="problems">')).toBeLessThan(body!.indexOf('<ul class="reasons icons">'));
