@@ -351,7 +351,7 @@ const depthStation = (n: StationNote) => ({ kind: 'station' as const, name: n.na
  * The snow at the spot's base per date (#231, ADR 0016), or null for a spot without a base below its top. The
  * top's weather moved down (`baseSeries`), our split there for every model, DMI's own snow too (`dropColdRain`
  * is the top's only), the stand-ins, then our snowpack on the flat side at `morning`, as the top's; and how far
- * down the top's new snow falls that day (`snowFromM`, from the top's `snow` and freezing levels). Scores don't read it.
+ * down the top's new snow falls that day (`snowFromM`, from the top's `snow`, freezing levels and temperature, #243). Scores don't read it.
  * A base station's reading (`pick`, #234) anchors that snowpack as the top's is (`stationAnchor`); `note` says how it's shown.
  */
 function baseOf(
