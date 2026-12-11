@@ -21,6 +21,12 @@ export const layerDensity = (waterMm: number, tempC: number, cm?: number | null,
   typeof cm === 'number' && cm > 0 ? (waterMm * 100) / cm : freshDensity(tempC, sp);
 
 /**
+ * The other way round (#234, ADR 0017): a depth of snow at a density as water, mm. A station's measured depth
+ * becomes the snowpack's old layer here, at the old snow's density.
+ */
+export const depthWaterMm = (depthCm: number, density: number) => (depthCm * density) / 100;
+
+/**
  * One model's snow per hour, cm, at its own temperature, or the blended temperature where it has none;
  * null where it has no snow water, or no temperature at all (the parse step names that gap as a problem).
  */

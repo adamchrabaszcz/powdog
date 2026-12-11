@@ -169,6 +169,13 @@ export interface ScoringSettings {
    * approximate; scores don't read it.
    */
   base: { lapseRateCPer100m: number };
+  /**
+   * Measured snow depth (#234, ADR 0017): a station's reading is used while it's at most `maxReadingAgeDays`
+   * old (ČHMÚ's are already 2 days behind); older, or from the future, it's left out, never shown as current.
+   * An anchor's reading more than `maxAnchorGapCm` from our own depth at its hour (a sensor reading wrong, a
+   * drift) doesn't anchor: it's shown, marked far from our model.
+   */
+  stations: { maxReadingAgeDays: number; maxAnchorGapCm: number };
   /** The drive-time estimate until real routing (#43): straight-line km × `roadFactor` ÷ `averageKmh`. */
   drive: { roadFactor: number; averageKmh: number };
   /**

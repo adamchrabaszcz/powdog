@@ -13,6 +13,7 @@ import { nearMisses } from './picks/report.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings } from './scoring/index.ts';
 import { type Snowfall, upcomingSnowfalls } from './snow-alerts.ts';
 import type { Spot } from './spots.ts';
+import { type StationNotes, notesFor } from './stations.ts';
 import type { LatestRun } from './store.ts';
 import { type Storm, daySpots, snowRanges, storms } from './storms.ts';
 
@@ -84,6 +85,11 @@ export interface LatestView {
    * left out. Absent from a Worker before it.
    */
   storms?: Record<string, Storm[]>;
+  /**
+   * The named spots' station readings (#234, ADR 0017), per height, each with its source and date and whether
+   * it anchors our snowpack: only the spots in `modes`, as `facts`. Empty from a run before it; absent from a Worker before it.
+   */
+  stations?: StationNotes;
 }
 
 /** Plan ahead while it's young enough to plan with; null when there's none or it's too old. */
@@ -191,6 +197,7 @@ export function latestView(
     facts,
     forecastDays,
     avalanche: servedBulletins(run.avalanche, named, opts.now),
+    stations: notesFor(run.stations, named),
     shortRange: outOfDate ? { days: {}, twoDays: {} } : { days: kept(run.shortRange?.days, snowSpots, today), twoDays: kept(run.shortRange?.twoDays, snowSpots, today) },
     storms: rangeStorms(run, snow, fresh, outOfDate, today, s),
     ...(drive && { driveHours: Object.fromEntries(Object.keys(facts).flatMap((id) => (drive[id] === undefined ? [] : [[id, drive[id]]]))) }),

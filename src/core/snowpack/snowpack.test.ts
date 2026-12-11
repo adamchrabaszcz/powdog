@@ -194,3 +194,60 @@ describe('buildSnowpack on a slope (#68)', () => {
     expect(buildSnowpack(noCloud).gaps.cloud).toBe(0); // no slope, no sun to miss
   });
 });
+
+describe('buildSnowpack from a measured depth (#234, ADR 0017)', () => {
+  // The week-old base (about 16 cm by our model), dry and cold since.
+  const week = timed(base());
+  const anchorHour = 100;
+
+  it('starts again from the reading at its hour: old snow that no longer settles', () => {
+    const ours = buildSnowpack(week);
+    const measured = buildSnowpack(week, {}, undefined, { hour: anchorHour, depthCm: 60 });
+    expect(ours.depthCm).toBeLessThan(30);
+    expect(measured.depthCm).toBe(60);
+    // Old snow: nothing new about it.
+    expect(measured.newSnow72hCm).toBe(0);
+    expect(measured.surface).toBe('old');
+  });
+
+  it('runs forward from it on the weather after: new snow adds, a thaw melts', () => {
+    const snowing = timed([...base(), ...hours(10, { temperatureC: -8, snowWaterMm: 1 })]);
+    const measured = buildSnowpack(snowing, {}, undefined, { hour: anchorHour, depthCm: 60 });
+    expect(measured.newSnow24hCm).toBe(12.5); // 10 mm at 80 kg/m³, after the reading
+    expect(measured.depthCm).toBeGreaterThan(60);
+    const thawing = timed([...base(), ...hours(10, { temperatureC: 4 })]);
+    expect(buildSnowpack(thawing, {}, undefined, { hour: anchorHour, depthCm: 60 }).depthCm).toBeLessThan(60);
+  });
+
+  it('keeps the new snow that fell before the reading as new snow (#234: the reading already holds it)', () => {
+    // 10 mm at −8 °C in the 10 hours before the reading at hour 144, then two dry hours.
+    const hs = timed([...base(), ...hours(10, { temperatureC: -8, snowWaterMm: 1 }), ...hours(2, { temperatureC: -8 })]);
+    const ours = buildSnowpack(hs);
+    const measured = buildSnowpack(hs, {}, undefined, { hour: 154, depthCm: 50 });
+    expect(measured.newSnow24hCm).toBe(ours.newSnow24hCm);
+    expect(measured.newSnowQuality).toBe(ours.newSnowQuality);
+    expect(measured.surface).toBe('powder');
+    // The reading is the whole depth: the old layer is what's under the new snow. Two hours on it has settled a little.
+    expect(measured.depthCm).toBeGreaterThan(49);
+    expect(measured.depthCm).toBeLessThanOrEqual(50);
+    // A reading below the new snow leaves no old layer, never a negative one.
+    const below = buildSnowpack(hs, {}, undefined, { hour: 154, depthCm: 0 }).depthCm;
+    expect(below).toBeGreaterThan(10); // the 12.5 cm of new snow, a little settled
+    expect(below).toBeLessThan(12.5);
+  });
+
+  it('keeps the crust the walk had: a reading changes the depth, not what happened to the snow', () => {
+    const crusted = timed([...base(), ...hours(12, { temperatureC: 3 }), ...hours(12, { temperatureC: -5 })]);
+    const ours = buildSnowpack(crusted);
+    expect(ours.flags.crust).toBe(true);
+    const measured = buildSnowpack(crusted, {}, undefined, { hour: crusted.length - 2, depthCm: 40 });
+    expect(measured.flags.crust).toBe(true);
+    expect(measured.surface).toBe('crust');
+  });
+
+  it('ignores a reading outside the hours', () => {
+    const ours = buildSnowpack(week);
+    expect(buildSnowpack(week, {}, undefined, { hour: week.length, depthCm: 60 })).toEqual(ours);
+    expect(buildSnowpack(week, {}, undefined, { hour: -1, depthCm: 60 })).toEqual(ours);
+  });
+});

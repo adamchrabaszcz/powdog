@@ -8,6 +8,7 @@ import type { PlanAhead } from './plan-ahead.ts';
 import type { Ranking } from './scoring/index.ts';
 import type { ShortRange } from './short-range.ts';
 import type { SnowSummary } from './snowfall.ts';
+import type { StationNotes } from './stations.ts';
 
 /** One lean forecast row for a spot (ADR 0005), gzip-compressed JSON in base64, built by the collector. */
 export interface HistoryRow {
@@ -35,6 +36,11 @@ export interface SharedRun {
   avalanche?: AvalancheTable;
   /** Days 1–3 from the short-range ensembles (#102): chances and the snowier runs' cm. Optional: runs before it, or a failed read, have none. */
   shortRange?: ShortRange;
+  /**
+   * The stations' usable readings per spot and height (#234, ADR 0017), each saying whether it anchors our
+   * snowpack. Optional: runs before it, and runs without a usable reading, have none.
+   */
+  stations?: StationNotes;
 }
 
 /** What the Worker serves: the latest run without its history rows, which only go to D1. */

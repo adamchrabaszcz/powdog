@@ -118,6 +118,25 @@ describe('checkRun', () => {
     expect(problem((x) => (x.avalanche = { a: { '2026-12-06': { level: 2 } } }))).toBe('a broken avalanche table');
   });
 
+  it('takes a run with or without station readings (#234), but not a broken one', () => {
+    const n = { source: 'synop', stationId: '11643', name: 'Pec pod Sněžkou', elevM: 816, depthCm: 14, at: '2026-12-09T06:00:00.000Z', role: 'anchor', anchored: true };
+    const at = (stations: unknown) => (x: Record<string, any>) => (x.stations = stations);
+    expect(problem(() => {})).toBeNull(); // a run from before it
+    expect(problem(at({ a: { top: n, base: { ...n, source: 'chmi', role: 'check', anchored: false } }, b: { top: { ...n, anchored: false, far: true } } }))).toBeNull();
+    for (const broken of [
+      { a: { middle: n } },
+      { a: { top: { ...n, source: 'euregio' } } },
+      { a: { top: { ...n, role: 'maybe' } } },
+      { a: { top: { ...n, depthCm: -1 } } },
+      { a: { top: { ...n, at: 'yesterday' } } },
+      { a: { top: { ...n, anchored: 'yes' } } },
+      { a: { top: { ...n, far: false } } },
+      { a: n },
+    ]) {
+      expect(problem(at(broken))).toBe('a broken station readings table');
+    }
+  });
+
   it('takes a run with or without the short-range summary (#102), but not a broken one', () => {
     const good = { days: { a: { '2026-12-07': { hi: 13, chancePct: 50, runs: 60 } } }, twoDays: { a: { '2026-12-07': { chancePct: 40, runs: 60 } } } };
     expect(problem((x) => (x.shortRange = good))).toBeNull();

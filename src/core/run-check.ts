@@ -4,6 +4,7 @@
 
 import { ASPECTS, PROBLEM_TYPES } from './avalanche.ts';
 import { MODES } from './scoring/index.ts';
+import { HEIGHTS, STATION_ROLES, STATION_SOURCES } from './stations.ts';
 import type { SharedRun } from './store.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -144,6 +145,24 @@ const isShortRange = (v: unknown) =>
   isTable(v.days, (d) => isCount(d.hi) && isPct(d.chancePct) && isCount(d.runs)) &&
   isTable(v.twoDays, (d) => isPct(d.chancePct) && isCount(d.runs));
 
+/** A station's reading as the run carries it (#234): a known source and role, a depth, an instant, and whether it anchors. */
+const isStationNote = (v: unknown) =>
+  isObject(v) &&
+  (STATION_SOURCES as readonly unknown[]).includes(v.source) &&
+  (STATION_ROLES as readonly unknown[]).includes(v.role) &&
+  typeof v.stationId === 'string' &&
+  typeof v.name === 'string' &&
+  typeof v.elevM === 'number' &&
+  isCount(v.depthCm) &&
+  typeof v.at === 'string' &&
+  !Number.isNaN(Date.parse(v.at)) &&
+  typeof v.anchored === 'boolean' &&
+  (v.far === undefined || v.far === true);
+/** spot → { top?, base? } (#234): optional, runs before it have none. */
+const isStations = (v: unknown) =>
+  isObject(v) &&
+  Object.values(v).every((byHeight) => isObject(byHeight) && Object.entries(byHeight).every(([h, n]) => (HEIGHTS as readonly string[]).includes(h) && isStationNote(n)));
+
 /** The run, or what's wrong with it: the first problem found, worded for the collector's log. */
 export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (!isObject(v)) return { problem: 'not a run' };
@@ -178,5 +197,6 @@ export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (v.facts !== undefined && !isFacts(v.facts)) return { problem: 'a broken day facts table' };
   if (v.avalanche !== undefined && !isAvalancheTable(v.avalanche)) return { problem: 'a broken avalanche table' };
   if (v.shortRange !== undefined && !isShortRange(v.shortRange)) return { problem: 'a broken short-range summary' };
+  if (v.stations !== undefined && !isStations(v.stations)) return { problem: 'a broken station readings table' };
   return { run: v as unknown as SharedRun };
 }

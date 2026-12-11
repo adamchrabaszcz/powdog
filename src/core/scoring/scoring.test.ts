@@ -449,6 +449,32 @@ describe('ranking and settings', () => {
       });
     });
 
+    describe('with our depth anchored on a station’s reading (#234)', () => {
+      const station = { kind: 'station', name: 'Praděd', elevM: 1490, at: '2026-12-12T06:00:00.000Z', source: 'synop' } as const;
+      const anchored = (ours: number, over: Partial<SpotDay> = {}) =>
+        day('a', { snowpack: snowpack({ depthCm: ours }), depth: { cm: ours, source: station }, ...over });
+
+      it('doesn’t lower it for ours being off the models: the reading is the measured depth', () => {
+        // Without a trusted depth: ours 40 off the models that agree on 10.
+        expect(scoreDay(day('a', { snowpack: snowpack({ depthCm: 50 }), modelDepthsCm: [10, 12] }), 'lift').confidence).toBe('medium');
+        expect(scoreDay(anchored(50, { modelDepthsCm: [10, 12] }), 'lift').confidence).toBe('high');
+        // With trusted depths: ours 30 off their mean.
+        const trusted = { trustedDepthCm: 20, trustedSpreadCm: 2, modelDepthsCm: [19, 21] };
+        expect(scoreDay(day('a', { snowpack: snowpack({ depthCm: 50 }), ...trusted }), 'lift').confidence).toBe('low');
+        expect(scoreDay(anchored(50, trusted), 'lift').confidence).toBe('high');
+      });
+
+      it('still lowers it for the models disagreeing among themselves', () => {
+        expect(scoreDay(anchored(50, { modelDepthsCm: [5, 35] }), 'lift').confidence).toBe('low');
+        expect(scoreDay(anchored(50, { trustedDepthCm: 20, trustedSpreadCm: 30, modelDepthsCm: [5, 35] }), 'lift').confidence).toBe('low');
+        expect(scoreDay(anchored(50, { trustedDepthCm: 20, trustedSpreadCm: 2, modelDepthsCm: [19, 21, 50] }), 'lift').confidence).toBe('medium');
+      });
+
+      it('names the station and the day in the base reason', () => {
+        expect(scoreDay(anchored(14), 'lift').reasons).toContain('base 14 cm (measured Sat 12 Dec, Praděd 1490 m, run forward)');
+      });
+    });
+
     it('never changes the score or the ranking', () => {
       const days = [day('deep', { modelDepthsCm: [0, 60] }), day('thin', { snowpack: snowpack({ depthCm: 20 }) })];
       const withCheck = rank(days, 'lift');

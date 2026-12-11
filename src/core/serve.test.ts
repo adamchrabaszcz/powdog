@@ -178,6 +178,19 @@ describe('latestView: each named spot’s day as numbers (#176)', () => {
   });
 });
 
+describe('latestView: each named spot’s station readings (#234)', () => {
+  const n = { source: 'chmi', stationId: 'x', name: 'Hut', elevM: 1300, depthCm: 41, at: '2026-11-27T06:00:00.000Z', role: 'anchor', anchored: true } as const;
+  const withStations = { ...run([score('near', 60), score('far', 50)]), stations: { near: { top: n }, elsewhere: { base: n } } };
+
+  it('passes the readings of the spots the view names, and nothing else', () => {
+    expect(latestView(withStations, { now: hoursAfter(1), home: null, spots, top: 3 }).stations).toEqual({ near: { top: n } });
+  });
+
+  it('is empty for a run from before it', () => {
+    expect(view([score('near', 60)]).stations).toEqual({});
+  });
+});
+
 describe('latestView: days 1–3 from the short-range runs (#102)', () => {
   const day = { hi: 13, chancePct: 50, runs: 60 };
   const two = { chancePct: 40, runs: 60 };

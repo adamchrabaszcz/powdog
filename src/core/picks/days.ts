@@ -21,9 +21,10 @@ import {
 } from '../scoring/index.ts';
 import { type Run, runsAgreement } from '../short-range.ts';
 import { blendedSnowCm } from '../snow-cm.ts';
-import { buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/index.ts';
+import { type Anchor, buildSnowpack, type Snowpack, type WeatherHour } from '../snowpack/index.ts';
 import { sideNote } from '../scoring/side.ts';
 import type { Exposure, Ground, Spot } from '../spots.ts';
+import type { ByHeight, StationNote, StationPick } from '../stations.ts';
 import { OPEN_METEO_SNOW_CM_PER_MM, metresToCm, snowfallCmToWaterMm } from '../units.ts';
 import { baseSeries, median, snowFromM } from './base.ts';
 
@@ -309,25 +310,69 @@ function runsAgreeAt(ensemble: { runs: Run[]; now: number }, hours: WeatherHour[
   return runsAgreement(ensemble.runs, from, morning, modelsCm(hours, from, morning), s);
 }
 
+/** The index of the series hour holding the instant `at` (hours are UTC, each from its start), or -1. */
+export function hourOf(times: string[], at: string): number {
+  const t = Date.parse(at);
+  return times.findIndex((h) => {
+    const from = Date.parse(h);
+    return t >= from && t < from + 3_600_000;
+  });
+}
+
+/**
+ * A height's reading as an anchor (#234, ADR 0017), with how it's shown. A check never anchors. An anchor whose
+ * reading is more than `stations.maxAnchorGapCm` from our own unanchored depth on the flat side at its hour
+ * (`flatAt`: a drift, a sensor reading wrong) doesn't either: it's shown, marked `far`. Otherwise our snowpack
+ * starts from it at that hour; one outside the series is shown only.
+ */
+export function stationAnchor(
+  pick: StationPick | undefined,
+  times: string[],
+  flatAt: (i: number) => number,
+  s: ScoringSettings = DEFAULT_SCORING,
+): { anchor?: Anchor; note?: StationNote } {
+  if (!pick) return {};
+  const hour = hourOf(times, pick.at);
+  if (pick.role !== 'anchor' || hour < 0) return { note: { ...pick, anchored: false } };
+  if (Math.abs(pick.depthCm - flatAt(hour)) > s.stations.maxAnchorGapCm) return { note: { ...pick, anchored: false, far: true } };
+  return { anchor: { hour, depthCm: pick.depthCm }, note: { ...pick, anchored: true } };
+}
+
+/**
+ * A side's anchored depth (#234): the reading (taken on the flat) plus how far that side's own depth was from the
+ * flat side's at the reading's hour, cm, never below 0. The sun and wind still make the sides differ.
+ */
+export const sideAnchorCm = (readingCm: number, sideCm: number, flatCm: number) => Math.max(0, readingCm + sideCm - flatCm);
+
+/** The station a depth started from, as `SpotDay.depth` names it (#234). */
+const depthStation = (n: StationNote) => ({ kind: 'station' as const, name: n.name, elevM: n.elevM, at: n.at, source: n.source });
+
 /**
  * The snow at the spot's base per date (#231, ADR 0016), or null for a spot without a base below its top. The
  * top's weather moved down (`baseSeries`), our split there for every model, DMI's own snow too (`dropColdRain`
  * is the top's only), the stand-ins, then our snowpack on the flat side at `morning`, as the top's; and how far
  * down the top's new snow falls that day (`snowFromM`, from the top's `snow` and freezing levels). Scores don't read it.
+ * A base station's reading (`pick`, #234) anchors that snowpack as the top's is (`stationAnchor`); `note` says how it's shown.
  */
 function baseOf(
   spot: Spot,
   raw: SpotSeries,
   top: { local: LocalHour[]; snow: (number | null)[] },
   s: ScoringSettings,
-): ((date: string, morning: number) => NonNullable<SpotDay['base']>) | null {
+  pick?: StationPick,
+): { at: (date: string, morning: number) => NonNullable<SpotDay['base']>; note?: StationNote } | null {
   const { baseElevationM: baseM, topElevationM: topM } = spot;
   if (typeof baseM !== 'number' || baseM >= topM) return null;
   const hours = weatherHours(withStandIns(withOurSplit(withSnowWater(baseSeries(raw, topM, baseM, s)), s, { dropColdRain: false }), s), s);
-  return (date, morning) => {
-    const depthCm = Math.round(buildSnowpack(hours.slice(0, morning), {}, { lat: spot.lat, lon: spot.lon, exposure: 'flat' }).depthCm);
-    const from = snowFromM(raw, top.snow, top.local, date, { baseM, topM }, SNOWING_MM_PER_HOUR, s);
-    return { heightM: baseM, depthCm, ...(from !== undefined && { snowFromM: from }) };
+  const slope = { lat: spot.lat, lon: spot.lon, exposure: 'flat' as const };
+  const { anchor, note } = stationAnchor(pick, raw.times, (i) => buildSnowpack(hours.slice(0, i), {}, slope).depthCm, s);
+  return {
+    at: (date, morning) => {
+      const depthCm = Math.round(buildSnowpack(hours.slice(0, morning), {}, slope, anchor).depthCm);
+      const from = snowFromM(raw, top.snow, top.local, date, { baseM, topM }, SNOWING_MM_PER_HOUR, s);
+      return { heightM: baseM, depthCm, ...(from !== undefined && { snowFromM: from }) };
+    },
+    ...(note && { note }),
   };
 }
 
@@ -343,6 +388,8 @@ export function spotDays(
   notOutYet: string[] = [],
   /** The dates whose bulletin is out but gives no level (#222); absent: none. */
   noLevel: string[] = [],
+  /** The stations' readings for this spot, per height (#234, `pickReadings`); absent: none, model-only. */
+  stations: ByHeight<StationPick> = {},
 ): SpotDay[] {
   // Snow water first (#46) and our rain/snow split (#122), so the stand-in decides per hour on the water
   // each model really has.
@@ -350,13 +397,23 @@ export function spotDays(
   const local = localise(series.times, s);
   const hours = weatherHours(series, s);
   const snow = hours.map((h) => h.snowWaterMm);
+  // Anchored or not is part of the key (#234): before the anchor's hour the two are the same, from it they differ.
   const cache = new Map<string, Snowpack>();
-  const packAt = (exposure: Exposure, i: number) => {
-    const key = `${exposure}:${i}`;
-    if (!cache.has(key)) cache.set(key, buildSnowpack(hours.slice(0, i), {}, { lat: spot.lat, lon: spot.lon, exposure }));
+  const packAt = (exposure: Exposure, i: number, anchor?: Anchor) => {
+    const key = `${exposure}:${i}:${anchor ? 'anchored' : 'ours'}`;
+    if (!cache.has(key)) cache.set(key, buildSnowpack(hours.slice(0, i), {}, { lat: spot.lat, lon: spot.lon, exposure }, anchor));
     return cache.get(key)!;
   };
-  const base = baseOf(spot, raw, { local, snow }, s);
+  // The top's reading (#234): judged against our flat side's own depth at its hour. Each side starts from the
+  // reading plus how far that side's own depth was from the flat side's then, never below 0.
+  const top = stationAnchor(stations.top, series.times, (i) => packAt('flat', i).depthCm, s);
+  const sideAnchor = (exposure: Exposure): Anchor | undefined => {
+    const a = top.anchor;
+    if (!a || exposure === 'flat') return a;
+    return { hour: a.hour, depthCm: sideAnchorCm(a.depthCm, packAt(exposure, a.hour).depthCm, packAt('flat', a.hour).depthCm) };
+  };
+  const base = baseOf(spot, raw, { local, snow }, s, stations.base);
+  const notes: ByHeight<StationNote> = { ...(top.note && { top: top.note }), ...(base?.note && { base: base.note }) };
   return dates.flatMap((date) => {
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);
     if (morning < 0) return [];
@@ -382,17 +439,22 @@ export function spotDays(
       avalancheLevel: avalancheFor(spot, date, levels),
       ...(notOutYet.includes(date) && { avalancheNotOutYet: true }),
       ...(noLevel.includes(date) && { avalancheNoLevel: true }),
-      ...(base && { base: base(date, morning) }),
+      ...(base && { base: base.at(date, morning) }),
+      ...(Object.keys(notes).length > 0 && { stations: notes }),
     };
+    // Anchored from the reading's hour on: a morning before it is ours alone, as today (#234).
+    const anchored = top.anchor !== undefined && top.anchor.hour < morning;
     return spot.exposure.map((side) => {
-      const snowpack = packAt(side, morning);
-      const flat = side === 'flat' ? snowpack : packAt('flat', morning);
+      const snowpack = packAt(side, morning, anchored ? sideAnchor(side) : undefined);
+      const flat = side === 'flat' ? snowpack : packAt('flat', morning, anchored ? sideAnchor('flat') : undefined);
+      // The models are carried past their horizon with our unanchored change: the weather's, not the reset (#234).
       const oursAt = (i: number) => packAt(side, i).depthCm;
       const trusted = trustedDepthsCm(series, morning, oursAt, s);
       return {
         ...shared,
         snowpack,
-        depth: liftedDepth(series, morning, oursAt, s),
+        // Anchored, the depth is ours from the reading and names the station; no model lifts it (#234).
+        depth: anchored && top.note ? { cm: snowpack.depthCm, source: depthStation(top.note) } : liftedDepth(series, morning, oursAt, s),
         trustedDepthCm: trustedDepthCm(series, morning, oursAt, s),
         trustedSpreadCm: trusted.length ? Math.round((Math.max(...trusted) - Math.min(...trusted)) * 10) / 10 : null,
         side: sideNote(side, snowpack, flat, spot.exposure.length),

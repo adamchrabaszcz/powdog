@@ -3,7 +3,18 @@
 import type { Model } from '../open-meteo.ts';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { DogRule, Exposure, Ground } from '../spots.ts';
+import type { ByHeight, StationNote, StationSource } from '../stations.ts';
 import type { Side } from './side.ts';
+
+/** The station a depth started from (#234, ADR 0017): our snowpack anchored on its reading, run forward. */
+export interface DepthStation {
+  kind: 'station';
+  name: string;
+  elevM: number;
+  /** When it measured, ISO UTC. */
+  at: string;
+  source: StationSource;
+}
 
 export type Mode = 'lift' | 'splitboard' | 'dog' | 'piste';
 export const MODES: readonly Mode[] = ['lift', 'splitboard', 'dog', 'piste'];
@@ -80,10 +91,12 @@ export interface SpotDay {
   trustedSpreadCm?: number | null;
   /**
    * The snow on the ground scoring uses at 08:00, cm (#55): our snowpack's depth, or a model's where it
-   * is deeper (`source` names that model; null when it's ours). Base scores, the ground minimums and the
-   * dog's "settled on a base" read this; new snow, quality and surface stay from `snowpack`.
+   * is deeper (`source` names that model; null when it's ours). Where a station anchors the top (#234), our
+   * snowpack from its reading, run forward, and `source` names the station; no model lifts it that day.
+   * Base scores, the ground minimums and the dog's "settled on a base" read this; new snow, quality and
+   * surface stay from `snowpack`.
    */
-  depth: { cm: number; source: Model | null };
+  depth: { cm: number; source: Model | DepthStation | null };
   /** Level 1–5, null (no bulletin for this spot) or 'unknown' (a bulletin exists, its level isn't available). */
   avalancheLevel: AvalancheLevel;
   /** An 'unknown' level whose bulletin isn't out yet (#206, `bulletinNotOutYet`): not less certain, just later. Absent: no. */
@@ -98,6 +111,11 @@ export interface SpotDay {
    * snowing hours). Approximate, for the views; scoring doesn't read it. Absent: no base below the top.
    */
   base?: { heightM: number; depthCm: number; snowFromM?: number };
+  /**
+   * The stations' readings for this spot (#234, ADR 0017), the same every day: the top's and the base's, each
+   * saying whether it anchors our snowpack there. Scoring reads `depth` instead. Absent: none usable.
+   */
+  stations?: ByHeight<StationNote>;
 }
 
 export interface Score {

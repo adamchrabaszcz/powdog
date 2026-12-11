@@ -15,7 +15,10 @@ export type { LocalHour } from './day.ts';
 export { DEFAULT_SCORING, withOverrides } from './settings.ts';
 export type { ScoringSettings } from './settings.ts';
 export { MODES, POWDER_MODES } from './types.ts';
-export type { AvalancheLevel, Confidence, DaytimeWeather, DogWindow, Mode, Ranking, Score, SpotDay } from './types.ts';
+export type { AvalancheLevel, Confidence, DaytimeWeather, DepthStation, DogWindow, Mode, Ranking, Score, SpotDay } from './types.ts';
+
+/** Whether the day's depth started from a station's reading (#234): the top anchored. */
+export const isStationDepth = (d: Pick<SpotDay, 'depth'>) => typeof d.depth.source === 'object' && d.depth.source !== null;
 
 const byMode: Record<Mode, (d: SpotDay, s: ScoringSettings) => Tally> = {
   lift: scoreLift,
@@ -34,7 +37,7 @@ export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SC
   const check =
     mode === 'piste'
       ? sunConfidence(d.dogWindow?.modelCloudPct ?? [], s)
-      : depthConfidence(d.snowpack.depthCm, d.modelDepthsCm, s, d.trustedDepthCm ?? null, d.trustedSpreadCm ?? 0);
+      : depthConfidence(d.snowpack.depthCm, d.modelDepthsCm, s, d.trustedDepthCm ?? null, d.trustedSpreadCm ?? 0, isStationDepth(d));
   // The short-range ensembles' runs (#102), for the snow modes: Piste's snow is the resort's own.
   const runs = mode === 'piste' ? runsConfidence(null, s) : runsConfidence(d.runsAgree, s);
   const scored = result(byMode[mode](d, s));

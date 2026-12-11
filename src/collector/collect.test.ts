@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../config/spots.json' with { type: 'json' };
+import stationsJson from '../../config/stations.json' with { type: 'json' };
+import type { StationCatalogue } from '../core/stations.ts';
 import fixture from '../core/fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { checkRun } from '../core/run-check.ts';
 import type { Catalogue } from '../core/spots.ts';
@@ -210,6 +212,88 @@ describe('collect', () => {
       expect(run.problems).toContain('Open-Meteo ensemble request (ICON-D2-EPS) failed: HTTP 502 Bad Gateway');
       expect(run.shortRange?.days.praded?.['2026-11-28']).toMatchObject({ runs: 40 });
       expect(run.ranking.lift).toBeDefined();
+    });
+  });
+
+  describe('the snow stations, every run (#234)', () => {
+    const { stations } = stationsJson as StationCatalogue;
+    const synopLine = (wmo: string, cm: string) => `${wmo},2026,11,28,06,00,AAXX 28061 ${wmo} 46/// /3108 11045 21058 333 11021 4${cm} 555 1/004==`;
+    const chmiFile = { data: { type: 'DataCollection', data: { header: 'STATION,ELEMENT,VTYPE,DT,VAL,FLAG,QUALITY', values: [['0-203-0-11733', 'SCE', '06:00', '2026-11-27T06:00:00Z', 6, '', 0]] } } };
+    const routed = (answer: (url: string) => Response | undefined) => {
+      const urls: string[] = [];
+      let inFlight = 0;
+      let mostAtOnce = 0;
+      const fetchFn = (async (url: string) => {
+        urls.push(url);
+        if (url.includes('ogimet')) {
+          mostAtOnce = Math.max(mostAtOnce, ++inFlight);
+          await new Promise((r) => setTimeout(r, 1));
+          inFlight--;
+        }
+        return answer(url) ?? (url.includes('open-meteo') ? new Response(JSON.stringify(fixture)) : new Response('', { status: 404 }));
+      }) as unknown as typeof fetch;
+      return { fetchFn, urls, mostAtOnce: () => mostAtOnce };
+    };
+
+    it('asks OGIMET once per block, one after the other; ČHMÚ per station, last month’s too on days 1–3; GeoSphere once', async () => {
+      // The whole catalogue, as if every station stood for the recorded response's Praděd.
+      const all = { stations: stations.map((s) => ({ ...s, spotId: 'praded' })) };
+      const { fetchFn, urls, mostAtOnce } = routed(() => undefined);
+      await collect(fetchFn, new Date('2026-12-01T10:07:00Z'), two, NO_WAIT, all);
+      expect(urls.filter((u) => u.includes('ogimet')).sort()).toEqual([
+        'https://www.ogimet.com/cgi-bin/getsynop?block=11&begin=202611270600&end=202612011007',
+        'https://www.ogimet.com/cgi-bin/getsynop?block=12&begin=202611270600&end=202612011007',
+      ]);
+      expect(mostAtOnce()).toBe(1);
+      const chmi = urls.filter((u) => u.includes('opendata.chmi.cz'));
+      const wsis = new Set(stations.filter((s) => s.source === 'chmi').map((s) => s.stationId));
+      expect(chmi).toHaveLength(wsis.size * 2);
+      expect(chmi).toContain('https://opendata.chmi.cz/meteorology/climate/recent/data/daily/dly-0-203-0-11640-202612.json');
+      expect(chmi).toContain('https://opendata.chmi.cz/meteorology/climate/recent/data/daily/11/dly-0-203-0-11640-202611.json');
+      expect(urls.filter((u) => u.includes('geosphere'))).toEqual(['https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min?parameters=SCHNEE&station_ids=11250']);
+      // Later in the month, this month's file only.
+      const later = routed(() => undefined);
+      await collect(later.fetchFn, NOW, two, NO_WAIT, all);
+      expect(later.urls.filter((u) => u.includes('opendata.chmi.cz'))).toHaveLength(wsis.size);
+    });
+
+    it('reads only the stations of the spots it scores, from config/stations.json unless told', async () => {
+      const { fetchFn, urls } = routed(() => undefined);
+      await collect(fetchFn, NOW, two, NO_WAIT);
+      // Praděd's two and Kasprowy's checks: both SYNOP blocks, one ČHMÚ station, no GeoSphere.
+      expect(urls.filter((u) => u.includes('ogimet'))).toHaveLength(2);
+      expect(urls.filter((u) => u.includes('opendata.chmi.cz'))).toEqual(['https://opendata.chmi.cz/meteorology/climate/recent/data/daily/dly-0-203-0-11733-202611.json']);
+      expect(urls.some((u) => u.includes('geosphere'))).toBe(false);
+    });
+
+    it('anchors with what it read, and a source that fails is a problem line: the run still completes', async () => {
+      const { fetchFn } = routed((url) => {
+        if (url.includes('block=11')) return new Response(`${synopLine('11735', '1020')}\n${synopLine('11643', '1999')}\n`);
+        if (url.includes('block=12')) return new Response('', { status: 503, statusText: 'Service Unavailable' });
+        if (url.includes('dly-0-203-0-11733')) return new Response(JSON.stringify(chmiFile));
+        return undefined;
+      });
+      const run = await collect(fetchFn, NOW, two, NO_WAIT);
+      expect(run.problems).toContain('snow stations, SYNOP block 12 (OGIMET): HTTP 503');
+      expect(run.ranking.lift).toBeDefined();
+      expect(run.stations).toEqual({
+        praded: {
+          top: { source: 'synop', stationId: '11735', name: 'Praděd', elevM: 1490, depthCm: 20, at: '2026-11-28T06:00:00.000Z', role: 'anchor', anchored: true },
+          base: { source: 'chmi', stationId: '0-203-0-11733', name: 'Karlova Studánka', elevM: 795, depthCm: 6, at: '2026-11-27T06:00:00.000Z', role: 'anchor', anchored: true },
+        },
+      });
+      // Scored on the reading run forward, the station named.
+      const praded = run.ranking.splitboard['2026-11-29']!.find((s) => s.spotId === 'praded')!;
+      expect(praded.reasons.join(' · ')).toMatch(/base \d+(\.\d)? cm \(measured Sat 28 Nov, Praděd 1490 m, run forward\)/);
+      expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
+    });
+
+    it('goes on model-only when every source fails, never with a stale reading', async () => {
+      const down = routed((url) => (url.includes('open-meteo') ? undefined : new Response('', { status: 502, statusText: 'Bad Gateway' })));
+      const run = await collect(down.fetchFn, NOW, two, NO_WAIT);
+      expect(run.stations).toBeUndefined();
+      expect(run.problems).toEqual(expect.arrayContaining(['snow stations, SYNOP block 11 (OGIMET): HTTP 502', 'snow station Karlova Studánka (ČHMÚ): HTTP 502']));
+      expect(run.ranking.lift).toEqual((await collect(routed(() => undefined).fetchFn, NOW, two, NO_WAIT)).ranking.lift);
     });
   });
 
