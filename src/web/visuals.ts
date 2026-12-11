@@ -138,8 +138,13 @@ export const confidenceDots = (c: Confidence) => {
 export interface Chip {
   mark: string;
   value: string;
-  /** The number's unit, small after it: "cm" on every snow number (#234). Absent: none shown. */
+  /** The number's unit, small after it: "cm" on every snow number, "km/h", "mm" (#234). Absent: none shown. */
   unit?: string;
+  /**
+   * The number drawn with markup, where plain text won't do (#234: the sun window's minutes as superscript).
+   * Built only from numbers this file formats, never from outside text. Absent: `value`, escaped.
+   */
+  html?: string;
   /** What a screen reader hears. */
   said: string;
 }
@@ -161,6 +166,19 @@ const deg = (c: number) => {
   const r = Math.round(c);
   return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}°`;
 };
+/** A local hour (10.5 is 10:30) as whole hours and minutes, rounded to the minute. */
+const clock = (hour: number) => {
+  const m = Math.round(hour * 60);
+  return { h: Math.floor(m / 60), m: m % 60 };
+};
+const mm = (m: number) => String(m).padStart(2, '0');
+/** On a chip, short (#234): whole hours bare, "10"; otherwise "10:30". */
+const shortTime = (t: { h: number; m: number }) => (t.m ? `${t.h}:${mm(t.m)}` : `${t.h}`);
+/** The same drawn: the minutes small, raised after the hour, "10<sup>30</sup>". Numbers only. */
+const timeHtml = (t: { h: number; m: number }) => (t.m ? `${t.h}<sup>${mm(t.m)}</sup>` : `${t.h}`);
+/** In full for a screen reader: "10:00". */
+const fullTime = (t: { h: number; m: number }) => `${t.h}:${mm(t.m)}`;
+
 /** Hours as h:mm, rounded to whole minutes first: 1.995 h is "2:00", never "1:60" (#175 review). */
 const hm = (hours: number) => {
   const m = Math.round(hours * 60);
@@ -213,18 +231,25 @@ export function factChips(
   const chips: Chip[] = [{ mark: avalancheMark(level, CHIP_ICON, stale !== null), value: '', said: `${n === null ? missing : `avalanche danger ${n}`}${stale ? `, ${stale}` : ''}` }];
   if (f) {
     if ((f.snowingCm ?? 0) >= FALLS.snowFromCm) chips.push({ mark: ico('snowing'), value: `${Math.round(f.snowingCm!)}`, unit: 'cm', said: `snowing, ${Math.round(f.snowingCm!)} cm in the day` });
-    else if ((f.rainMm ?? 0) >= FALLS.rainFromMm) chips.push({ mark: ico('rain'), value: `${Math.round(f.rainMm!)}`, said: `rain, ${Math.round(f.rainMm!)} mm` });
+    else if ((f.rainMm ?? 0) >= FALLS.rainFromMm) chips.push({ mark: ico('rain'), value: `${Math.round(f.rainMm!)}`, unit: 'mm', said: `rain, ${Math.round(f.rainMm!)} mm` });
     else if (f.cloudPct !== null) {
       const kind: Icon = f.cloudPct < SKY.sunUnder ? 'sun' : f.cloudPct <= SKY.cloudyOver ? 'partly' : 'cloudy';
-      const window = kind !== 'cloudy' && f.sunFrom !== null && f.sunTo !== null ? `${f.sunFrom}–${f.sunTo}` : null;
       const sky = { sun: 'sunny', partly: 'some cloud', cloudy: 'cloudy' }[kind as 'sun' | 'partly' | 'cloudy'];
-      chips.push({ mark: ico(kind), value: window ?? `${f.cloudPct}%`, said: `${sky}${window ? `, sunniest ${window}` : `, ${f.cloudPct}% cloud`}` });
+      if (kind !== 'cloudy' && f.sunFrom !== null && f.sunTo !== null) {
+        const [from, to] = [clock(f.sunFrom), clock(f.sunTo)];
+        chips.push({
+          mark: ico(kind),
+          value: `${shortTime(from)}–${shortTime(to)}`,
+          html: `${timeHtml(from)}–${timeHtml(to)}`,
+          said: `${sky}, sunniest ${fullTime(from)}–${fullTime(to)}`,
+        });
+      } else chips.push({ mark: ico(kind), value: `${f.cloudPct}%`, said: `${sky}, ${f.cloudPct}% cloud` });
     }
     if (f.windKmh !== null) {
       const gusty = f.gustKmh !== null && f.gustKmh >= WIND.gustFrom;
       const kind: Icon = gusty ? 'gust' : f.windKmh < WIND.calmUnder ? 'calm' : f.windKmh <= WIND.strongOver ? 'breeze' : 'strong';
       const value = gusty ? f.gustKmh! : f.windKmh;
-      chips.push({ mark: ico(kind), value: String(value), said: gusty ? `gusts ${value} km/h` : `wind ${value} km/h` });
+      chips.push({ mark: ico(kind), value: String(value), unit: 'km/h', said: gusty ? `gusts ${value} km/h` : `wind ${value} km/h` });
     }
     if (f.tempMinC !== null && f.tempMaxC !== null) {
       const kind: Icon = f.tempMinC < TEMP.coldUnder ? 'cold' : f.tempMaxC > TEMP.thawOver ? 'thaw' : 'temp';
@@ -343,8 +368,11 @@ export const chipRow = (chips: Chip[]) =>
     .map((c) => `<span class="fact" role="img" aria-label="${esc(c.said)}">${c.mark}${c.value ? chipValue(c) : ''}</span>`)
     .join('')}</span>`;
 
-/** A chip's number, its unit small after it on the same line (#234). */
-const chipValue = (c: Chip) => (c.unit ? `<span class="num"><b>${esc(c.value)}</b><small>${esc(c.unit)}</small></span>` : `<b>${esc(c.value)}</b>`);
+/** A chip's number (its markup where it has one), its unit small after it on the same line (#234). */
+const chipValue = (c: Chip) => {
+  const b = `<b>${c.html ?? esc(c.value)}</b>`;
+  return c.unit ? `<span class="num">${b}<small>${esc(c.unit)}</small></span>` : b;
+};
 
 /** Snow bars (design round 4, 3A): a 0–`SNOW_SCALE_CM` cm scale; deeper bars stop at the top. */
 export const SNOW_SCALE_CM = 50;

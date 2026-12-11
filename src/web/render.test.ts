@@ -139,7 +139,7 @@ describe('renderPage', () => {
     const why = screen(renderPage(v, NOW), 'best').match(/<details class="card why">[^]*?<\/details>/)![0];
     expect([...why.matchAll(/class="fact" role="img" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual([
       'avalanche level not available',
-      'sunny, sunniest 9–13',
+      'sunny, sunniest 9:00–13:00',
       'wind 12 km/h',
       '-8 to -3 °C',
       '15 cm fresh, light',
@@ -857,8 +857,8 @@ describe('renderPage', () => {
         '-12 to -8 °C',
         '18 cm of new snow on a crust: poor bonding',
       ]);
-      // Icons and numbers only, the snow numbers with their unit (#234): no words under them.
-      expect(summary.match(/<small>[^<]*<\/small>/g)).toEqual(['<small>cm</small>', '<small>cm</small>']);
+      // Icons and numbers only, each with its unit (#234): no words under them.
+      expect(summary.match(/<small>[^<]*<\/small>/g)).toEqual(['<small>cm</small>', '<small>km/h</small>', '<small>cm</small>']);
       // Opened: the icons stay in the summary as they were; below them the reasons in full, once, the
       // avalanche line first: the text explains the icons, so no second, bigger row.
       const opened = card.slice(card.indexOf('</summary>'));
