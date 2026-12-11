@@ -2,7 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
 import type { Score } from '../core/scoring/index.ts';
 import { likelyCm } from './snow-screen.ts';
-import { aspectRose, avalancheMark, bandLabel, chipRow, chipsFor, factChips, gauge, problemRow, readingNotes, reasonIcon, reasonIconOf } from './visuals.ts';
+import {
+  aspectRose,
+  avalancheMark,
+  bandLabel,
+  bottomLine,
+  chipRow,
+  chipsFor,
+  factChips,
+  gauge,
+  problemRow,
+  readingNotes,
+  reasonIcon,
+  reasonIconOf,
+  reasonOrder,
+} from './visuals.ts';
 
 // The phone page's pictures (#174), each on its own.
 
@@ -23,31 +37,36 @@ const snow = (over: Partial<SnowFacts> = {}): SnowFacts => ({ freshCm: 12, quali
 const said = (chips: { said: string }[]) => chips.map((c) => c.said);
 
 describe('a day as icons (design round 4)', () => {
-  it('reads the avalanche level, sky, wind, temperature, the side’s snow and the drive, in that order', () => {
-    expect(said(factChips(2, facts(), snow(), 1.67))).toEqual([
+  it('reads the avalanche level, sky, the side’s fresh snow, wind, temperature, the snowpack mark and the drive, in that order (#241)', () => {
+    expect(said(factChips(2, facts(), snow({ depthCm: 40, depthState: 'enough' }), 1.67))).toEqual([
       'avalanche danger 2',
       'some cloud, sunniest 10:00–14:00',
+      '12 cm fresh, medium',
       'wind 22 km/h',
       '-6 to -2 °C',
-      '12 cm fresh, medium',
+      'enough snow: about 40 cm at the top',
       '1 h 40 min drive',
     ]);
   });
 
-  it('shows the snow at the base as approximate, after the top’s snow and before the drive, only when the run has it (#231)', () => {
-    const chips = factChips(2, facts({ base: { heightM: 690, depthCm: 3, snowFromM: 950 } }), snow(), 1.67);
-    const base = chips.at(-2)!;
-    expect(base.mark).toContain('ico-base');
-    expect(base.value).toBe('~3');
-    expect(base.said).toBe('about 3 cm at the base, 690 m, snow falls down to about 950 m');
-    expect(factChips(2, facts({ base: { heightM: 690, depthCm: 0 } }), undefined, undefined).at(-1)!.said).toBe('about 0 cm at the base, 690 m');
-    expect(factChips(2, facts(), snow(), 1.67).some((c) => c.mark.includes('ico-base'))).toBe(false);
+  it('shows the snowpack mark as the ground rule judges it, the top’s depth under it, never the bottom’s (#241)', () => {
+    const mark = (depthState: 'enough' | 'thin' | 'out', depthCm: number) => factChips(2, facts(), snow({ depthCm, depthState }), undefined).at(-1)!;
+    expect(mark('enough', 40).mark).toContain('ico-mark-enough');
+    expect([mark('thin', 18).mark.includes('ico-mark-thin'), mark('thin', 18).value, mark('thin', 18).unit]).toEqual([true, '~18', 'cm']);
+    expect(mark('thin', 18).said).toBe('thin snow, the meadows or the runs only: about 18 cm at the top');
+    expect(mark('out', 6).said).toBe('too thin to ride: about 6 cm at the top');
+    // The bottom's snow is never a chip: the opened card says it.
+    const withBottom = factChips(2, facts({ base: { heightM: 690, depthCm: 3 } }), snow({ depthCm: 40, depthState: 'enough' }), 1.67);
+    expect(withBottom.some((c) => c.mark.includes('ico-base'))).toBe(false);
+    // Piste: no mark, depth isn't scored there. A run from before #241: none either.
+    expect(factChips(2, facts(), snow({ depthCm: 40, depthState: 'enough' }), undefined, null, false, false, undefined, false).some((c) => c.mark.includes('ico-mark'))).toBe(false);
+    expect(factChips(2, facts(), snow(), undefined).some((c) => c.mark.includes('ico-mark'))).toBe(false);
   });
 
   it('says each number’s unit small after it: "cm" on snow, "km/h" on wind and gusts, "mm" on rain (#234)', () => {
     const units = (chips: { value: string; unit?: string }[]) => chips.filter((c) => c.value).map((c) => `${c.value}${c.unit ? ` ${c.unit}` : ''}`);
-    expect(units(factChips(2, facts({ snowingCm: 4, base: { heightM: 690, depthCm: 3 } }), snow(), undefined))).toEqual(['4 cm', '22 km/h', '−6°', '12 cm', '~3 cm']);
-    expect(units(factChips(2, facts(), snow({ newSnowOnCrust: true }), undefined)).at(-1)).toBe('12 cm');
+    expect(units(factChips(2, facts({ snowingCm: 4 }), snow({ depthCm: 3, depthState: 'out' }), undefined))).toEqual(['4 cm', '12 cm', '22 km/h', '−6°', '~3 cm']);
+    expect(units(factChips(2, facts(), snow({ newSnowOnCrust: true }), undefined))[1]).toBe('12 cm');
     expect(units(factChips(2, facts({ rainMm: 2 }), undefined, undefined)).slice(0, 2)).toEqual(['2 mm', '22 km/h']);
     expect(units(factChips(2, facts({ gustKmh: 65 }), undefined, undefined))[1]).toBe('65 km/h');
     expect(chipRow(factChips(2, facts({ rainMm: 2 }), undefined, undefined))).toContain('<span class="num"><b>2</b><small>mm</small></span>');
@@ -65,32 +84,55 @@ describe('a day as icons (design round 4)', () => {
     expect(sun(10.75, 11.25).value).toBe('11');
   });
 
-  it('shows the base as measured where a station anchors it: our depth run forward from the reading, no "~", a snow stake, the reading in the words (#234)', () => {
-    const reading = { source: 'chmi', stationId: '0-203-0-11606', name: 'Harrachov', elevM: 675, depthCm: 14, at: '2026-12-09T06:00:00.000Z', role: 'anchor', anchored: true } as const;
-    const f = facts({ base: { heightM: 690, depthCm: 11 } });
-    // A later day, after new snow: 20 cm by our snowpack anchored on the reading and run forward, not the 14 cm read on Wednesday.
-    const measured = factChips(2, facts({ base: { heightM: 690, depthCm: 20 } }), snow(), undefined, null, false, false, reading).at(-1)!;
-    expect(measured.value).toBe('20');
-    expect(measured.unit).toBe('cm');
-    expect(measured.mark).toContain('ico-base');
-    expect(measured.mark).toContain('ico-stake');
-    expect(measured.said).toBe("20 cm at the base, run forward from Harrachov's 14 cm, 675 m, Wed 9 Dec (ČHMÚ)");
-    // A check, or a reading far from our model, leaves the chip as it was.
+  it('shows the top as measured where a station anchors it: no "~", a stake on the peak, the reading in the words (#234, #241)', () => {
+    const reading = { source: 'synop', stationId: '11916', name: 'Chopok', elevM: 1995, depthCm: 63, at: '2026-12-11T06:00:00.000Z', role: 'anchor', anchored: true } as const;
+    // Our depth run forward from the reading: 67 cm, not the 63 read in the morning.
+    const measured = factChips(2, facts(), snow({ depthCm: 67, depthState: 'enough' }), undefined, null, false, false, reading).at(-1)!;
+    expect([measured.value, measured.unit]).toEqual(['67', 'cm']);
+    expect(measured.mark).toContain('ico-mark-enough');
+    expect(measured.mark).toContain('M10 5.5V1');
+    expect(measured.said).toBe('enough snow: 67 cm at the top, run forward from Chopok’s 63 cm, Fri 11 Dec (SYNOP)');
+    // A check, or a reading far from our model, leaves the mark as our model's.
     for (const other of [{ ...reading, role: 'check', anchored: false } as const, { ...reading, anchored: false, far: true } as const]) {
-      const chip = factChips(2, f, snow(), undefined, null, false, false, other).at(-1)!;
-      expect([chip.value, chip.said]).toEqual(['~11', 'about 11 cm at the base, 690 m']);
-      expect(chip.mark).not.toContain('ico-stake');
+      const chip = factChips(2, facts(), snow({ depthCm: 40, depthState: 'enough' }), undefined, null, false, false, other).at(-1)!;
+      expect([chip.value, chip.said]).toEqual(['~40', 'enough snow: about 40 cm at the top']);
+      expect(chip.mark).not.toContain('M10 5.5V1');
     }
   });
 
-  it('lists the readings an opened card shows: the top’s always, the base’s unless its chip shows it (#234)', () => {
+  it('lists only the readings that don’t anchor in an opened card: an anchoring one is in the top’s or bottom’s own line (#241)', () => {
     const n = { source: 'synop', stationId: '11735', name: 'Praděd', elevM: 1490, depthCm: 45, at: '2026-12-09T06:00:00.000Z', role: 'anchor', anchored: true } as const;
     const s = { spotId: 'praded' };
-    expect(readingNotes(s, { stations: { praded: { top: n, base: n } } })).toEqual([n]);
+    expect(readingNotes(s, { stations: { praded: { top: n, base: n } } })).toEqual([]);
     const far = { ...n, anchored: false, far: true } as const;
-    expect(readingNotes(s, { stations: { praded: { base: far } } })).toEqual([far]);
+    const check = { ...n, role: 'check', anchored: false } as const;
+    expect(readingNotes(s, { stations: { praded: { top: check, base: far } } })).toEqual([check, far]);
+    // Without its height's own line on the card (piste, a run before #241), an anchoring one stays listed (#242 review).
+    expect(readingNotes(s, { stations: { praded: { top: n, base: n } } }, { top: false, bottom: true })).toEqual([n]);
+    expect(readingNotes(s, { stations: { praded: { top: n, base: n } } }, { top: false, bottom: false })).toEqual([n, n]);
     expect(readingNotes(s, { stations: {} })).toEqual([]);
     expect(readingNotes(s, {})).toEqual([]);
+  });
+
+  it('says the bottom’s snow in the opened card: approximate, or run forward from its station (#241)', () => {
+    const s = { spotId: 'szrenica', date: '2026-12-11' };
+    const f = (base?: NonNullable<DayFacts['base']>) => ({ szrenica: { '2026-12-11': facts(base ? { base } : {}) } });
+    expect(bottomLine(s, { facts: f({ heightM: 690, depthCm: 20, snowFromM: 950 }) })).toBe('~20 cm at the bottom, 690 m, snow down to ~950 m');
+    const reading = { source: 'chmi', stationId: '0-203-0-11606', name: 'Harrachov', elevM: 675, depthCm: 14, at: '2026-12-09T06:00:00.000Z', role: 'anchor', anchored: true } as const;
+    expect(bottomLine(s, { facts: f({ heightM: 690, depthCm: 20 }), stations: { szrenica: { base: reading } } })).toBe(
+      '20 cm at the bottom, 690 m: run forward from Harrachov’s 14 cm, Wed 9 Dec (ČHMÚ)',
+    );
+    expect(bottomLine(s, { facts: f() })).toBeNull();
+  });
+
+  it('lists the top’s snow right after the failed rules and safety notes, the rest after it (#241)', () => {
+    const s = { reasons: ['too windy', 'avalanche danger 2', '12 cm new in 24 h', 'snow 40 cm at the top', 'sunny'], failedRules: 1, notes: 1 };
+    expect(reasonOrder(s)).toEqual([0, 1, 3, 2, 4]);
+    // Without one (piste): as scoring put them.
+    expect(reasonOrder({ ...s, reasons: ['avalanche danger 2', 'sunny'], failedRules: 0 })).toEqual([0, 1]);
+    // The top's icon on its line, the stake on the peak when it ran forward from a reading.
+    expect(reasonIcon('snow 40 cm at the top')).toBe('top');
+    expect(reasonIcon('snow 67 cm at the top (run forward from Chopok’s 63 cm, 1995 m, Fri 11 Dec, SYNOP)')).toBe('top-measured');
   });
 
   it('picks each icon from its number: sun, cloud, snowing, rain; calm, strong, gusts; cold, thaw', () => {
@@ -102,15 +144,16 @@ describe('a day as icons (design round 4)', () => {
   });
 
   it('shows a loaded crust before any fresh snow: an avalanche warning sign, never hidden (#177 review)', () => {
-    expect(factChips(2, facts(), snow({ newSnowOnCrust: true }), undefined).at(-1)!.said).toBe('12 cm of new snow on a crust: poor bonding');
-    expect(factChips(2, facts(), snow({ freshCm: 0, crust: true }), undefined).at(-1)!.said).toBe('a crust on top');
-    expect(factChips(2, facts(), snow({ freshCm: 8, quality: 'light' }), undefined).at(-1)!.mark).toContain('ico-light');
+    // The side's snow is the third chip (#241), after the avalanche level and the sky.
+    expect(factChips(2, facts(), snow({ newSnowOnCrust: true }), undefined)[2]!.said).toBe('12 cm of new snow on a crust: poor bonding');
+    expect(factChips(2, facts(), snow({ freshCm: 0, crust: true }), undefined)[2]!.said).toBe('a crust on top');
+    expect(factChips(2, facts(), snow({ freshCm: 8, quality: 'light' }), undefined)[2]!.mark).toContain('ico-light');
   });
 
   it('takes the snow of the side the score is for, and leaves out what the run doesn’t have', () => {
     const s = { spotId: 'praded', date: '2026-11-30', avalancheLevel: 3, side: 'S', reasons: [] as string[] } as Score;
     const v = { facts: { praded: { '2026-11-30': facts({ snow: { N: snow({ freshCm: 30 }), S: snow({ freshCm: 4 }) } }) } }, driveHours: {} };
-    expect(said(chipsFor(s, v)).at(-1)).toBe('4 cm fresh, medium');
+    expect(said(chipsFor(s, v))[2]).toBe('4 cm fresh, medium');
     // A run before #176: only the avalanche chip; the reasons carry the rest.
     expect(said(chipsFor(s, { facts: {} }))).toEqual(['avalanche danger 3']);
   });

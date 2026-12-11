@@ -50,9 +50,30 @@ describe('factsOf', () => {
           newSnowOnCrust: true,
           rainOnSnow: false,
           windPacked: true,
+          // The top's depth scoring uses, and whether it's enough on grassy ground (#241).
+          depthCm: 60,
+          depthState: 'enough',
         },
       },
     });
+  });
+
+  it('judges the top’s depth by the ground rule: enough, thin on grassy ground under the mixed minimum, out under the ground’s (#241)', () => {
+    const state = (cm: number, ground: SpotDay['spot']['ground']) =>
+      factsOf(day('praded', '2026-11-30', { depth: { cm, source: null }, spot: { id: 'praded', name: 'praded', lifts: true, dogs: 'leash', ground } })).snow.flat!;
+    // Grassy: 10 cm minimum, mixed from 25.
+    expect([state(9.6, 'grassy').depthState, state(10, 'grassy').depthState, state(24, 'grassy').depthState, state(25, 'grassy').depthState]).toEqual([
+      'out',
+      'thin',
+      'thin',
+      'enough',
+    ]);
+    // Judged unrounded, shown rounded: 9.6 cm is out, though it reads 10.
+    expect(state(9.6, 'grassy').depthCm).toBe(10);
+    // Mixed, rocky, glacier: out under their own minimum, never thin.
+    expect([state(24, 'mixed').depthState, state(25, 'mixed').depthState]).toEqual(['out', 'enough']);
+    expect([state(49, 'rocky').depthState, state(50, 'rocky').depthState]).toEqual(['out', 'enough']);
+    expect([state(14, 'glacier').depthState, state(15, 'glacier').depthState]).toEqual(['out', 'enough']);
   });
 
   it('leaves out what it doesn’t know: no sun window without cloud, no sums from an older SpotDay', () => {
@@ -68,9 +89,9 @@ describe('factsOf', () => {
 });
 
 describe('baseWords (#231)', () => {
-  it('says the base’s snow as approximate, and where new snow falls down to only when there is some', () => {
-    expect(baseWords({ heightM: 690, depthCm: 12, snowFromM: 950 })).toBe('~ base 12 cm (690 m) · snow from ~950 m');
-    expect(baseWords({ heightM: 690, depthCm: 0 })).toBe('~ base 0 cm (690 m)');
+  it('says the bottom’s snow as approximate, and where new snow falls down to only when there is some (#241: "bottom")', () => {
+    expect(baseWords({ heightM: 690, depthCm: 12, snowFromM: 950 })).toBe('~ bottom 12 cm (690 m) · snow from ~950 m');
+    expect(baseWords({ heightM: 690, depthCm: 0 })).toBe('~ bottom 0 cm (690 m)');
   });
 });
 

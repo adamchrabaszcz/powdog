@@ -4,7 +4,7 @@
 
 import { ASPECTS, type Aspect, PROBLEM_NAMES, READ_THE_BULLETIN, bandLabel, bandWords, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
 import type { BaseFacts, DayFacts, SnowFacts } from '../core/day-facts.ts';
-import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type Score, isAvalancheLine, isSafetyNote } from '../core/scoring/index.ts';
+import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type DepthState, type Score, TOP_DEPTH_WORDS, isAvalancheLine, isSafetyNote } from '../core/scoring/index.ts';
 import { isNoLevelNote, isNotOutYetNote } from '../core/scoring/parts.ts';
 import type { LatestView } from '../core/serve.ts';
 import { SOURCE_LABELS, type StationNote, readingDay } from '../core/stations.ts';
@@ -24,6 +24,16 @@ const rays = (cx: number, cy: number, r: number) =>
     })
     .join('');
 const cloud = (dx = 0, dy = 0) => `M${7 + dx} ${19 + dy}h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.5 1.5A3.3 3.3 0 0 0 ${7 + dx} ${19 + dy}Z`;
+
+// The base icon's mountain and hut, grey (#241): the top's icon draws its summits over them, the snowpack mark
+// its snow down the slopes.
+const MOUNTAIN = '<path d="M3 16.5 10 5.5l3.5 5 2.5-3 5.5 9" opacity=".45"/>';
+const HUT = '<path d="M2 20.5h20" opacity=".45"/><path d="M6 20.5V17l3-2.5 3 2.5v3.5" opacity=".45"/>';
+const SUMMITS = '<path d="M7.2 9.9 10 5.5l2.3 3.3M14.75 9 16 7.5l1.2 2"/>';
+/** The mountain's snow down to `y` on the 24 px grid: its outline above that line, filled. */
+const snowDown = (points: string) => `<path d="M${points}Z" fill="var(--snow)" fill-opacity=".45" stroke="none"/>`;
+/** A measuring stake on the peak (#241): drawn on the top's icons when a station measured it. */
+export const STAKE_ON_PEAK = '<path d="M10 5.5V1M10 2h1.7M10 3.7h1.2" stroke-width="1.3"/>';
 
 /**
  * Line icons on a 24 px grid (design round 4), in the text's colour; colour only where it means something:
@@ -52,6 +62,14 @@ const PATHS = {
   loaded: '<path d="M3 15h18M3 19h18" opacity=".5"/><path d="M3 11l4 1 3-2 4 2 3-1 4 1" stroke="var(--medium)"/><path d="M12 3v5M9.8 4.2l4.4 2.6M9.8 6.8l4.4-2.6" stroke="var(--snow)"/>',
   // The snow at the base (#231): a hut at the mountain's foot.
   base: '<path d="M3 16.5 10 5.5l3.5 5 2.5-3 5.5 9" opacity=".5"/><path d="M2 20.5h20"/><path d="M6 20.5V17l3-2.5 3 2.5v3.5"/>',
+  // The snow at the top (#241): the base icon with its summits drawn, the hut grey.
+  top: `${MOUNTAIN}${HUT}${SUMMITS}`,
+  'top-measured': `${MOUNTAIN}${HUT}${SUMMITS}${STAKE_ON_PEAK}`,
+  // The snowpack mark (#241): the top's mountain, its snow down to the hut (enough), halfway (thin) or none
+  // (too thin), a ✓ ! ✕ in the corner.
+  'mark-enough': `${snowDown('3.64 15.5 10 5.5l3.5 5 2.5-3 4.89 8')}${MOUNTAIN}${HUT}<path d="M17.6 3.4l1.7 1.7L23 1.4" stroke="var(--high)"/>`,
+  'mark-thin': `${snowDown('6.18 11.5 10 5.5l3.5 5 2.5-3 2.44 4')}${MOUNTAIN}${HUT}<path d="M21 .9v3.6M21 6.6v.2" stroke="var(--medium)"/>`,
+  'mark-out': `${MOUNTAIN}${HUT}<path d="M18.6 1.2l3.8 3.8M22.4 1.2l-3.8 3.8" stroke="var(--low)"/>`,
   // A station's measured depth (#234): a snow stake, a pole with tick marks standing in the snow.
   stake: '<path d="M12 2.5v16"/><path d="M12 5.5h3.5M12 8.5h2.5M12 11.5h3.5M12 14.5h2.5"/><path d="M2.5 19.5c3.2-1.6 6.3-1.6 9.5-.6s6.3 1 9.5-.6" stroke="var(--snow)"/>',
   car: '<path d="M5 17H3.5v-3.5l2.5-1 3-4h6.5l3.5 4 1.5.6V17H19"/><path d="M9 17h6"/><circle cx="7" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/><path d="M9.6 9.5v3M6.5 12.5h12"/>',
@@ -95,6 +113,8 @@ export function avalancheMark(level: AvalancheLevel, size = 24, stale = false): 
  */
 export function reasonIcon(reason: string, safety = false): Icon {
   if (safety || /avalanche|danger/i.test(reason)) return 'avalanche';
+  // The snow at the top (#241): the top's icon, with the stake when a station's reading it runs forward from.
+  if (TOP_DEPTH_WORDS.test(reason)) return /run forward from/.test(reason) ? 'top-measured' : 'top';
   if (/drive|from home/i.test(reason)) return 'car';
   if (/sun|cloud|calm|visib/i.test(reason)) return 'sun';
   if (/wind|gust/i.test(reason)) return 'breeze';
@@ -183,27 +203,46 @@ const hm = (hours: number) => {
  * stake by the base's icon, and the reading, its station, day and source in the words. A check or a reading far
  * from our model leaves the chip as it is; the opened card says it (`readingNotes`).
  */
-const baseChip = (b: BaseFacts, measured?: StationNote): Chip =>
-  measured?.anchored
-    ? {
-        mark: `<span class="pics">${icon('base', CHIP_ICON)}${icon('stake', 12)}</span>`,
-        value: `${b.depthCm}`,
-        unit: 'cm',
-        said: `${b.depthCm} cm at the base, run forward from ${measured.name}'s ${measured.depthCm} cm, ${measured.elevM} m, ${readingDay(measured.at)} (${SOURCE_LABELS[measured.source]})`,
-      }
-    : {
-        mark: icon('base', CHIP_ICON),
-        value: `~${b.depthCm}`,
-        unit: 'cm',
-        said: `about ${b.depthCm} cm at the base, ${b.heightM} m${b.snowFromM !== undefined ? `, snow falls down to about ${b.snowFromM} m` : ''}`,
-      };
+const STATE_WORDS: Record<DepthState, string> = { enough: 'enough snow', thin: 'thin snow, the meadows or the runs only', out: 'too thin to ride' };
 
 /**
- * A day's facts as chips, in the agreed order (design round 4): the avalanche level first, then the sky,
- * the wind, the temperature, the snow on the score's side, the snow at the base (#231), the drive. A fact the day hasn't got is left out.
+ * The snowpack mark (#241): whether the snow at the top is enough on the spot's ground (`SnowFacts.depthState`,
+ * the ground rule's own judgement), drawn as the mountain's snow, and that depth under it: "~" from our model,
+ * plain with a stake on the peak where a station's reading anchors the top (#234). Absent before #241's runs.
+ */
+const markChip = (snow: SnowFacts, top?: StationNote): Chip | null => {
+  if (snow.depthState === undefined || snow.depthCm === undefined) return null;
+  const measured = top?.anchored === true;
+  const kind: Icon = `mark-${snow.depthState}`;
+  return {
+    mark: measured ? icon(kind, CHIP_ICON).replace('</svg>', `${STAKE_ON_PEAK}</svg>`) : icon(kind, CHIP_ICON),
+    value: measured ? `${snow.depthCm}` : `~${snow.depthCm}`,
+    unit: 'cm',
+    said: `${STATE_WORDS[snow.depthState]}: ${measured ? '' : 'about '}${snow.depthCm} cm at the top${
+      measured ? `, run forward from ${top.name}’s ${top.depthCm} cm, ${readingDay(top.at)} (${SOURCE_LABELS[top.source]})` : ''
+    }`,
+  };
+};
+
+/**
+ * The snow at the bottom in words, for the opened card (#231, #241): "~20 cm at the bottom, 690 m", or where a
+ * station anchors it, "20 cm at the bottom, 690 m: run forward from Harrachov’s 14 cm, Wed 9 Dec (ČHMÚ)".
+ */
+export function bottomWords(b: BaseFacts, measured?: StationNote): string {
+  if (measured?.anchored) {
+    return `${b.depthCm} cm at the bottom, ${b.heightM} m: run forward from ${measured.name}’s ${measured.depthCm} cm, ${readingDay(measured.at)} (${SOURCE_LABELS[measured.source]})`;
+  }
+  return `~${b.depthCm} cm at the bottom, ${b.heightM} m${b.snowFromM !== undefined ? `, snow down to ~${b.snowFromM} m` : ''}`;
+}
+
+/**
+ * A day's facts as chips, in the agreed order (#241): the avalanche level first, then the sky (or what falls),
+ * the fresh snow on the score's side, the wind, the temperature, the snowpack mark with the top's depth, the
+ * drive. A fact the day hasn't got is left out; the bottom's snow is in the opened card (`bottomWords`).
  * `stale`: why the level isn't current ("not current", or an expired bulletin, #186): drawn grey, said so.
  * `notOutYet`: the day's bulletin isn't out yet (#206), said so; `noLevel`: it's out but gives no level (#222), said so.
- * `baseReading`: the base station's reading (#234), drawn on the base's chip when it anchors.
+ * `topReading`: the top station's reading (#234), its stake on the mark when it anchors. `mark`: false in piste
+ * mode, where depth isn't scored (resorts make their own snow).
  */
 export function factChips(
   level: AvalancheLevel,
@@ -213,7 +252,8 @@ export function factChips(
   stale: string | null = null,
   notOutYet = false,
   noLevel = false,
-  baseReading?: StationNote,
+  topReading?: StationNote,
+  mark = true,
 ): Chip[] {
   const n = typeof level === 'number' ? level : null;
   const missing = notOutYet ? 'avalanche level not out yet' : noLevel ? 'avalanche level not given yet' : 'avalanche level not available';
@@ -238,6 +278,14 @@ export function factChips(
         });
       } else chips.push({ mark: ico(kind), value: `${f.cloudPct}%`, said: `${sky}, ${f.cloudPct}% cloud` });
     }
+  }
+  if (snow) {
+    // A loaded crust first: an avalanche warning sign (#177 review), never hidden behind the fresh snow.
+    if (snow.newSnowOnCrust) chips.push({ mark: ico('loaded'), value: `${snow.freshCm}`, unit: 'cm', said: `${snow.freshCm} cm of new snow on a crust: poor bonding` });
+    else if (snow.freshCm > 0) chips.push({ mark: ico(snow.quality === 'light' ? 'light' : 'fresh'), value: `${snow.freshCm}`, unit: 'cm', said: `${snow.freshCm} cm fresh${snow.quality ? `, ${snow.quality}` : ''}` });
+    else if (snow.crust || snow.rainOnSnow) chips.push({ mark: ico('crust'), value: '', said: 'a crust on top' });
+  }
+  if (f) {
     if (f.windKmh !== null) {
       const gusty = f.gustKmh !== null && f.gustKmh >= WIND.gustFrom;
       const kind: Icon = gusty ? 'gust' : f.windKmh < WIND.calmUnder ? 'calm' : f.windKmh <= WIND.strongOver ? 'breeze' : 'strong';
@@ -249,13 +297,8 @@ export function factChips(
       chips.push({ mark: ico(kind), value: deg(f.tempMinC), said: `${Math.round(f.tempMinC)} to ${Math.round(f.tempMaxC)} °C` });
     }
   }
-  if (snow) {
-    // A loaded crust first: an avalanche warning sign (#177 review), never hidden behind the fresh snow.
-    if (snow.newSnowOnCrust) chips.push({ mark: ico('loaded'), value: `${snow.freshCm}`, unit: 'cm', said: `${snow.freshCm} cm of new snow on a crust: poor bonding` });
-    else if (snow.freshCm > 0) chips.push({ mark: ico(snow.quality === 'light' ? 'light' : 'fresh'), value: `${snow.freshCm}`, unit: 'cm', said: `${snow.freshCm} cm fresh${snow.quality ? `, ${snow.quality}` : ''}` });
-    else if (snow.crust || snow.rainOnSnow) chips.push({ mark: ico('crust'), value: '', said: 'a crust on top' });
-  }
-  if (f?.base) chips.push(baseChip(f.base, baseReading));
+  const depth = mark && snow ? markChip(snow, topReading) : null;
+  if (depth) chips.push(depth);
   if (driveHours !== undefined) chips.push({ mark: ico('car'), value: hm(driveHours), said: `${hm(driveHours).replace(':', ' h ')} min drive` });
   return chips;
 }
@@ -277,17 +320,42 @@ export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 
     levelStale(s, v),
     s.reasons.some(isNotOutYetNote),
     s.reasons.some(isNoLevelNote),
-    v.stations?.[s.spotId]?.base,
+    v.stations?.[s.spotId]?.top,
+    s.mode !== 'piste',
   );
 }
 
 /**
  * The readings an opened card lists, a line each (#234), worded as the menu bar's and the report's
- * (`measuredWords`): the top's, anchored or not, and the base's unless its chip already shows it (anchored).
+ * (`measuredWords`): those that don't anchor (a check, or far from our model), and an anchoring one only
+ * where its height's own line isn't on the card (#241): `lines` says which are. Piste has no top line, a run
+ * from before #241 neither, so their anchored readings stay listed (#242 review).
  */
-export function readingNotes(s: Pick<Score, 'spotId'>, v: Pick<LatestView, 'stations'>): StationNote[] {
+export function readingNotes(s: Pick<Score, 'spotId'>, v: Pick<LatestView, 'stations'>, lines: { top: boolean; bottom: boolean } = { top: true, bottom: true }): StationNote[] {
   const { top, base } = v.stations?.[s.spotId] ?? {};
-  return [...(top ? [top] : []), ...(base && !base.anchored ? [base] : [])];
+  const shown = (n: StationNote | undefined, inLine: boolean): n is StationNote => n !== undefined && !(n.anchored && inLine);
+  return [...(shown(top, lines.top) ? [top] : []), ...(shown(base, lines.bottom) ? [base] : [])];
+}
+
+/** Whether an opened card has the snow at the top as a line of its own (#241): not in piste, nor a run from before it. */
+export const hasTopLine = (s: Pick<Score, 'reasons'>) => s.reasons.some((r) => TOP_DEPTH_WORDS.test(r));
+
+/** The opened card's bottom line (#241): the snow at the spot's bottom, `bottomWords`; null without one. */
+export function bottomLine(s: Pick<Score, 'spotId' | 'date'>, v: Pick<LatestView, 'facts' | 'stations'>): string | null {
+  const b = v.facts?.[s.spotId]?.[s.date]?.base;
+  return b ? bottomWords(b, v.stations?.[s.spotId]?.base) : null;
+}
+
+/**
+ * The order an opened card lists a score's reasons in (#241), as indices: the failed rules and the safety
+ * notes first, as scoring put them, then the snow at the top, then the rest; the bottom's line goes right
+ * after the top's (`bottomLine`), or after the reasons when there's no top line (`hasTopLine`).
+ */
+export function reasonOrder(s: Pick<Score, 'reasons' | 'failedRules' | 'notes'>): number[] {
+  const lead = s.failedRules + s.notes;
+  const all = s.reasons.map((_, i) => i);
+  const top = all.find((i) => i >= lead && TOP_DEPTH_WORDS.test(s.reasons[i]!));
+  return top === undefined ? all : [...all.slice(0, lead), top, ...all.slice(lead).filter((i) => i !== top)];
 }
 
 /** The EAWS map of every service's bulletin, to read one that gives no level (#222). */

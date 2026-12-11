@@ -14,6 +14,8 @@ export interface DepthStation {
   /** When it measured, ISO UTC. */
   at: string;
   source: StationSource;
+  /** What it measured, cm (#241: the top's line names the reading it ran forward from). */
+  depthCm: number;
 }
 
 export type Mode = 'lift' | 'splitboard' | 'dog' | 'piste';

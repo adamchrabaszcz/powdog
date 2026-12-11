@@ -2,7 +2,7 @@
 
 import { MODEL_LABELS } from '../open-meteo.ts';
 import type { Ground } from '../spots.ts';
-import { readingDay } from '../stations.ts';
+import { SOURCE_LABELS, readingDay } from '../stations.ts';
 import type { AvalancheLevel, Confidence, SpotDay } from './types.ts';
 import type { ScoringSettings } from './settings.ts';
 
@@ -159,32 +159,53 @@ export function avalancheNote(a: AvalancheLevel, notOutYet = false, noLevel = fa
   return `avalanche danger ${a}`;
 }
 
+/** How every top-depth reason starts (#241): "snow 14 cm at the top", so the phone can find it and give it the top's icon. */
+export const TOP_DEPTH_WORDS = /^snow \d+ cm at the top\b/;
+
 /**
- * The base reason every mode shows; names the model when its depth was used instead of ours (#55), or the
- * station whose reading our snowpack ran forward from (#234): "base 14 cm (measured Wed 9 Dec, Pec pod Sněžkou 816 m, run forward)".
+ * The snow at the top every snow mode shows ("base" until #241, which meant the top next to the bottom's
+ * snow); names the model when its depth was used instead of ours (#55), or the station whose reading our
+ * snowpack ran forward from, with what it measured (#234, #241): "snow 20 cm at the top (run forward from Pec
+ * pod Sněžkou's 14 cm, 816 m, Wed 9 Dec, SYNOP)".
  */
 export function baseReason(d: SpotDay): string {
   const { source } = d.depth;
   // Whole cm in words (#234): our snowpack's depth is a float, "72.2 cm" says more than anyone knows.
-  const cm = Math.round(d.depth.cm);
-  if (source === null) return `base ${cm} cm`;
-  if (typeof source === 'object') return `base ${cm} cm (measured ${readingDay(source.at)}, ${source.name} ${source.elevM} m, run forward)`;
-  return `base ${cm} cm (${MODEL_LABELS[source]}; ours ${Math.round(d.snowpack.depthCm)})`;
+  const words = `snow ${Math.round(d.depth.cm)} cm at the top`;
+  if (source === null) return words;
+  if (typeof source === 'object') {
+    return `${words} (run forward from ${source.name}’s ${source.depthCm} cm, ${source.elevM} m, ${readingDay(source.at)}, ${SOURCE_LABELS[source.source]})`;
+  }
+  return `${words} (${MODEL_LABELS[source]}; ours ${Math.round(d.snowpack.depthCm)})`;
 }
 
 const GROUND_WORDS: Record<Ground, string> = { grassy: 'grassy ground', mixed: 'mixed ground', rocky: 'rocky ground', glacier: 'the glacier' };
+
+export type DepthState = 'enough' | 'thin' | 'out';
+
+/**
+ * Whether the snow on the ground is enough to ride on it (#241): under the ground's minimum it's `out`; on
+ * grassy ground under the mixed minimum `thin` (the meadows or the runs only); else `enough`. The ground rule
+ * reads it, so in splitboard and dog the phone's snowpack mark never disagrees with the score. Lift shows the
+ * mark too, as information: lift scoring weighs the depth but doesn't apply the rule (#242 review, kept so).
+ */
+export function depthState(depthCm: number, ground: Ground, s: ScoringSettings): DepthState {
+  const min = s.ground.minDepthCm;
+  if (depthCm < min[ground]) return 'out';
+  return ground === 'grassy' && depthCm < min.mixed ? 'thin' : 'enough';
+}
 
 /**
  * What's under the snow (#41), for the touring modes: below the spot's minimum the day is out; thin snow
  * that is enough only on grass says so, first after the avalanche note, so nobody reads it as off-piste.
  */
 export function groundRule(t: Tally, d: SpotDay, s: ScoringSettings): void {
-  const min = s.ground.minDepthCm;
   const depth = d.depth.cm;
   const ground = d.spot.ground;
-  if (depth < min[ground]) {
+  const state = depthState(depth, ground, s);
+  if (state === 'out') {
     exclude(t, `${depth} cm of snow: too thin to ride on ${GROUND_WORDS[ground]}`);
-  } else if (ground === 'grassy' && depth < min.mixed) {
+  } else if (state === 'thin') {
     note(t, d.spot.lifts ? 'thin snow: the runs only, not off-piste; check the resort’s uphill rules' : 'thin snow: the meadows only, not off-piste');
   }
 }

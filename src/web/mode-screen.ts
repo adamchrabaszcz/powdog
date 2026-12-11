@@ -4,11 +4,25 @@
 import { expiredWords } from '../core/avalanche.ts';
 import { MODE_TITLE, dayLabel, timeLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
-import { type Mode, type Score, isLevelReason } from '../core/scoring/index.ts';
+import { type Mode, type Score, TOP_DEPTH_WORDS, isLevelReason } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { measuredWords } from '../core/stations.ts';
 import { ZONE, esc } from './html.ts';
-import { type Icon, bulletinNote, chipRow, chipsFor, confidenceDots, gauge, icon, problemRow, readingNotes, reasonIconOf } from './visuals.ts';
+import {
+  type Icon,
+  bottomLine,
+  bulletinNote,
+  chipRow,
+  chipsFor,
+  confidenceDots,
+  gauge,
+  hasTopLine,
+  icon,
+  problemRow,
+  readingNotes,
+  reasonIconOf,
+  reasonOrder,
+} from './visuals.ts';
 
 /**
  * The mark of a reason from the bulletin's level (`isLevelReason`, ADR 0012): its bulletin has ended (#186), else the run is out of date;
@@ -24,17 +38,26 @@ const reasonText = (s: Score, i: number, mark: string | null, v: LatestView) =>
   `${mark && isLevelReason(s, i) ? `${esc(s.reasons[i]!)} <span class="muted">(${esc(mark)})</span>` : esc(s.reasons[i]!)}${bulletinNote(s, i, v)}`;
 
 /**
- * A score's reasons as scoring put them, the avalanche line first, marked as the menu bar marks them on an
- * out-of-date run, an icon each (#174). Then why confidence isn't high; then the stations' readings the chips
- * don't show, with their source and date (#234, `readingNotes`), muted where one doesn't anchor.
+ * A score's reasons, the avalanche line first, marked as the menu bar marks them on an out-of-date run, an
+ * icon each (#174); then the snow at the top and right after it the bottom's (#241, `reasonOrder`,
+ * `bottomLine`), then the rest. Then why confidence isn't high; then the stations' readings that don't anchor,
+ * with their source and date, muted (#234, `readingNotes`).
  */
 function reasonList(s: Score, v: LatestView, mark: string | null, from = 0): string {
   const item = (kind: Icon, text: string, cls = '') =>
     // The kind is on the icon only: as a class on the line it could meet another rule (a "snow" reason drew as the Snow card, #174 review).
     `<li${cls ? ` class="${cls}"` : ''}>${icon(kind, 18)}<span>${text}</span></li>`;
-  const items = s.reasons.flatMap((_, i) => (i < from ? [] : [item(reasonIconOf(s, i), reasonText(s, i, mark, v))]));
+  const bottom = bottomLine(s, v);
+  const top = hasTopLine(s);
+  const items = reasonOrder(s).flatMap((i) => {
+    if (i < from) return [];
+    const line = item(reasonIconOf(s, i), reasonText(s, i, mark, v));
+    return bottom && TOP_DEPTH_WORDS.test(s.reasons[i]!) ? [line, item('base', esc(bottom))] : [line];
+  });
+  // No top line (piste, a run from before #241): the bottom's after the reasons (#242 review).
+  if (bottom && !top) items.push(item('base', esc(bottom)));
   if (s.confidenceWhy) items.push(item('dot', `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, 'muted'));
-  for (const n of readingNotes(s, v)) items.push(item('stake', esc(measuredWords(n)), n.anchored ? '' : 'muted'));
+  for (const n of readingNotes(s, v, { top, bottom: bottom !== null })) items.push(item('stake', esc(measuredWords(n)), n.anchored ? '' : 'muted'));
   return items.length ? `<ul class="reasons icons">${items.join('')}</ul>` : '';
 }
 

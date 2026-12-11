@@ -5,7 +5,7 @@
 import { expiredWords } from '../core/avalanche.ts';
 import { MODE_TITLE, dayLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
-import { MODES, type Mode, type Score, isSafetyNote } from '../core/scoring/index.ts';
+import { MODES, type Mode, type Score, TOP_DEPTH_WORDS, isSafetyNote } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import type { Settings } from '../core/settings.ts';
 import { measuredWords } from '../core/stations.ts';
@@ -13,7 +13,21 @@ import { hideWelcomeButton, homeButton } from './home-script.ts';
 import { esc, logo } from './html.ts';
 import type { NotificationsView } from './more-screen.ts';
 import { byRange, dayAxis, daysRead, rangeWords, strip } from './snow-screen.ts';
-import { RIDGE, WORTH_GOING_FROM, bulletinNote, chipRow, chipsFor, confidenceDots, gauge, icon, readingNotes, reasonIconOf } from './visuals.ts';
+import {
+  RIDGE,
+  WORTH_GOING_FROM,
+  bottomLine,
+  bulletinNote,
+  chipRow,
+  chipsFor,
+  confidenceDots,
+  gauge,
+  hasTopLine,
+  icon,
+  readingNotes,
+  reasonIconOf,
+  reasonOrder,
+} from './visuals.ts';
 
 export { WORTH_GOING_FROM };
 
@@ -56,10 +70,22 @@ function why(s: Score, v: LatestView): string {
     isSafetyNote(s, i) ? [`<span class="li">${icon('avalanche', 18)}<span>${esc(s.reasons[i]!)}${mark}${bulletinNote(s, i, v)}</span></span>`] : [],
   );
   // Opened, the reasons in full below the icons, the text explaining them; the avalanche line, shown already, once (#175 feedback).
-  const rest = s.reasons.flatMap((_, i) => (isSafetyNote(s, i) ? [] : [reasonItem(s, i)]));
+  // The snow at the top first, the bottom's right after it (#241), as on a mode's card.
+  const bottom = bottomLine(s, v);
+  const bottomItem = bottom && `<li>${icon('base', 18)}<span>${esc(bottom)}</span></li>`;
+  const top = hasTopLine(s);
+  const rest = reasonOrder(s).flatMap((i) => {
+    if (isSafetyNote(s, i)) return [];
+    const line = reasonItem(s, i);
+    return bottomItem && TOP_DEPTH_WORDS.test(s.reasons[i]!) ? [line, bottomItem] : [line];
+  });
+  // No top line (piste, a run from before #241): the bottom's after the reasons (#242 review).
+  if (bottomItem && !top) rest.push(bottomItem);
   if (s.confidenceWhy) rest.push(`<li class="muted">${icon('dot', 18)}<span>${esc(s.confidenceWhy)}</span></li>`);
-  // The stations' readings the chips don't show (#234), as on a mode's card.
-  for (const n of readingNotes(s, v)) rest.push(`<li${n.anchored ? '' : ' class="muted"'}>${icon('stake', 18)}<span>${esc(measuredWords(n))}</span></li>`);
+  // The stations' readings no line of the card shows (#234, #241), as on a mode's card.
+  for (const n of readingNotes(s, v, { top, bottom: bottom !== null })) {
+    rest.push(`<li${n.anchored ? '' : ' class="muted"'}>${icon('stake', 18)}<span>${esc(measuredWords(n))}</span></li>`);
+  }
   const shown = `${chipRow(chipsFor(s, v))}<span class="reasons icons">${safety.join('')}</span>`;
   if (!rest.length) return `<p class="card why">${shown}</p>`;
   const more = `<span class="more muted">Reasons<span class="chev" aria-hidden="true">›</span></span>`;

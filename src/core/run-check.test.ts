@@ -181,6 +181,16 @@ describe('checkRun', () => {
     expect(problem(facts({ ...f, base: 12 }))).toBe('a broken day facts table');
   });
 
+  it('takes a side’s snow with or without the top’s depth and its state (#241), but not a broken one', () => {
+    const snow = { freshCm: 0, quality: null, surface: 'none', crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false };
+    const f = { cloudPct: 20, sunFrom: 10, sunTo: 14, windKmh: 22, gustKmh: null, tempMinC: -6, tempMaxC: -2, snowingCm: 0, rainMm: null };
+    const facts = (s: unknown) => (r: Record<string, any>) => (r.facts = { a: { '2026-11-30': { ...f, snow: { N: s } } } });
+    for (const depthState of ['enough', 'thin', 'out']) expect(problem(facts({ ...snow, depthCm: 12, depthState }))).toBeNull();
+    expect(problem(facts(snow))).toBeNull(); // a run from before it
+    expect(problem(facts({ ...snow, depthCm: -1, depthState: 'out' }))).toBe('a broken day facts table');
+    expect(problem(facts({ ...snow, depthCm: 12, depthState: 'deep' }))).toBe('a broken day facts table');
+  });
+
   it('takes a band rated on part of a spot’s heights (#231), but not a broken one', () => {
     const r = { level: 1, from: '2026-12-10T16:00:00+01:00', until: '2026-12-11T16:00:00+01:00' };
     const at = (rated: unknown) => (x: Record<string, any>) => (x.avalanche = { a: { '2026-12-11': { ...r, rated } } });

@@ -15,6 +15,8 @@ export type { LocalHour } from './day.ts';
 export { DEFAULT_SCORING, withOverrides } from './settings.ts';
 export type { ScoringSettings } from './settings.ts';
 export { MODES, POWDER_MODES } from './types.ts';
+export { TOP_DEPTH_WORDS, depthState } from './parts.ts';
+export type { DepthState } from './parts.ts';
 export type { AvalancheLevel, Confidence, DaytimeWeather, DepthStation, DogWindow, Mode, Ranking, Score, SpotDay } from './types.ts';
 
 /** Whether the day's depth started from a station's reading (#234): the top anchored. */

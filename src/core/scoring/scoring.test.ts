@@ -159,7 +159,7 @@ describe('dog mode', () => {
     const thin = snowpack({ depthCm: 12, newSnow24hCm: 0, newSnow72hCm: 12, newSnowQuality: 'light', surface: 'powder' });
     const s = scoreDay(good('a', { snowpack: thin, hoursSinceSnowfall: 50 }), 'dog');
     expect(s.excluded).toBe(false);
-    expect(s.reasons).toContain('base 12 cm');
+    expect(s.reasons).toContain('snow 12 cm at the top');
   });
 
   it('ranks a thin base below a deep one on the same day (#47)', () => {
@@ -450,7 +450,7 @@ describe('ranking and settings', () => {
     });
 
     describe('with our depth anchored on a station’s reading (#234)', () => {
-      const station = { kind: 'station', name: 'Praděd', elevM: 1490, at: '2026-12-12T06:00:00.000Z', source: 'synop' } as const;
+      const station = { kind: 'station', name: 'Praděd', elevM: 1490, at: '2026-12-12T06:00:00.000Z', source: 'synop', depthCm: 12 } as const;
       const anchored = (ours: number, over: Partial<SpotDay> = {}) =>
         day('a', { snowpack: snowpack({ depthCm: ours }), depth: { cm: ours, source: station }, ...over });
 
@@ -470,10 +470,10 @@ describe('ranking and settings', () => {
         expect(scoreDay(anchored(50, { trustedDepthCm: 20, trustedSpreadCm: 2, modelDepthsCm: [19, 21, 50] }), 'lift').confidence).toBe('medium');
       });
 
-      it('names the station and the day in the base reason', () => {
-        expect(scoreDay(anchored(14), 'lift').reasons).toContain('base 14 cm (measured Sat 12 Dec, Praděd 1490 m, run forward)');
+      it('names the station, its reading, the day and the source in the top’s line (#241)', () => {
+        expect(scoreDay(anchored(14), 'lift').reasons).toContain('snow 14 cm at the top (run forward from Praděd’s 12 cm, 1490 m, Sat 12 Dec, SYNOP)');
         // Run forward, our depth is a float: whole cm in words.
-        expect(scoreDay(anchored(72.2), 'lift').reasons).toContain('base 72 cm (measured Sat 12 Dec, Praděd 1490 m, run forward)');
+        expect(scoreDay(anchored(72.2), 'lift').reasons).toContain('snow 72 cm at the top (run forward from Praděd’s 12 cm, 1490 m, Sat 12 Dec, SYNOP)');
       });
     });
 
@@ -553,7 +553,7 @@ describe('the depth scoring uses (#55)', () => {
     const s = scoreDay(lifted, 'dog');
     expect(s.excluded).toBe(false);
     // Whole cm in words (#234): ours, 9.5, says 10.
-    expect(s.reasons).toContain('base 26 cm (ICON-D2; ours 10)');
+    expect(s.reasons).toContain('snow 26 cm at the top (ICON-D2; ours 10)');
   });
 
   it('ranks the lifted day above the same day on our depth, in every touring mode', () => {
