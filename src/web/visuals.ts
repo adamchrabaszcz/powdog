@@ -327,13 +327,18 @@ export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 
 
 /**
  * The readings an opened card lists, a line each (#234), worded as the menu bar's and the report's
- * (`measuredWords`): only those that don't anchor (a check, or far from our model). An anchoring one is in
- * the top's or the bottom's own line already (#241).
+ * (`measuredWords`): those that don't anchor (a check, or far from our model), and an anchoring one only
+ * where its height's own line isn't on the card (#241): `lines` says which are. Piste has no top line, a run
+ * from before #241 neither, so their anchored readings stay listed (#242 review).
  */
-export function readingNotes(s: Pick<Score, 'spotId'>, v: Pick<LatestView, 'stations'>): StationNote[] {
+export function readingNotes(s: Pick<Score, 'spotId'>, v: Pick<LatestView, 'stations'>, lines: { top: boolean; bottom: boolean } = { top: true, bottom: true }): StationNote[] {
   const { top, base } = v.stations?.[s.spotId] ?? {};
-  return [top, base].filter((n): n is StationNote => n !== undefined && !n.anchored);
+  const shown = (n: StationNote | undefined, inLine: boolean): n is StationNote => n !== undefined && !(n.anchored && inLine);
+  return [...(shown(top, lines.top) ? [top] : []), ...(shown(base, lines.bottom) ? [base] : [])];
 }
+
+/** Whether an opened card has the snow at the top as a line of its own (#241): not in piste, nor a run from before it. */
+export const hasTopLine = (s: Pick<Score, 'reasons'>) => s.reasons.some((r) => TOP_DEPTH_WORDS.test(r));
 
 /** The opened card's bottom line (#241): the snow at the spot's bottom, `bottomWords`; null without one. */
 export function bottomLine(s: Pick<Score, 'spotId' | 'date'>, v: Pick<LatestView, 'facts' | 'stations'>): string | null {
@@ -344,7 +349,7 @@ export function bottomLine(s: Pick<Score, 'spotId' | 'date'>, v: Pick<LatestView
 /**
  * The order an opened card lists a score's reasons in (#241), as indices: the failed rules and the safety
  * notes first, as scoring put them, then the snow at the top, then the rest; the bottom's line goes right
- * after the top's (`bottomLine`).
+ * after the top's (`bottomLine`), or after the reasons when there's no top line (`hasTopLine`).
  */
 export function reasonOrder(s: Pick<Score, 'reasons' | 'failedRules' | 'notes'>): number[] {
   const lead = s.failedRules + s.notes;

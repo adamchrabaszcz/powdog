@@ -107,6 +107,9 @@ describe('a day as icons (design round 4)', () => {
     const far = { ...n, anchored: false, far: true } as const;
     const check = { ...n, role: 'check', anchored: false } as const;
     expect(readingNotes(s, { stations: { praded: { top: check, base: far } } })).toEqual([check, far]);
+    // Without its height's own line on the card (piste, a run before #241), an anchoring one stays listed (#242 review).
+    expect(readingNotes(s, { stations: { praded: { top: n, base: n } } }, { top: false, bottom: true })).toEqual([n]);
+    expect(readingNotes(s, { stations: { praded: { top: n, base: n } } }, { top: false, bottom: false })).toEqual([n, n]);
     expect(readingNotes(s, { stations: {} })).toEqual([]);
     expect(readingNotes(s, {})).toEqual([]);
   });

@@ -181,22 +181,24 @@ export function baseReason(d: SpotDay): string {
 
 const GROUND_WORDS: Record<Ground, string> = { grassy: 'grassy ground', mixed: 'mixed ground', rocky: 'rocky ground', glacier: 'the glacier' };
 
-/**
- * What's under the snow (#41), for the touring modes: below the spot's minimum the day is out; thin snow
- * that is enough only on grass says so, first after the avalanche note, so nobody reads it as off-piste.
- */
+export type DepthState = 'enough' | 'thin' | 'out';
+
 /**
  * Whether the snow on the ground is enough to ride on it (#241): under the ground's minimum it's `out`; on
  * grassy ground under the mixed minimum `thin` (the meadows or the runs only); else `enough`. The ground rule
- * and the phone's snowpack mark both read it, so the mark never disagrees with the score.
+ * reads it, so in splitboard and dog the phone's snowpack mark never disagrees with the score. Lift shows the
+ * mark too, as information: lift scoring weighs the depth but doesn't apply the rule (#242 review, kept so).
  */
 export function depthState(depthCm: number, ground: Ground, s: ScoringSettings): DepthState {
   const min = s.ground.minDepthCm;
   if (depthCm < min[ground]) return 'out';
   return ground === 'grassy' && depthCm < min.mixed ? 'thin' : 'enough';
 }
-export type DepthState = 'enough' | 'thin' | 'out';
 
+/**
+ * What's under the snow (#41), for the touring modes: below the spot's minimum the day is out; thin snow
+ * that is enough only on grass says so, first after the avalanche note, so nobody reads it as off-piste.
+ */
 export function groundRule(t: Tally, d: SpotDay, s: ScoringSettings): void {
   const depth = d.depth.cm;
   const ground = d.spot.ground;

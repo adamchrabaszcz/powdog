@@ -747,8 +747,9 @@ describe('renderPage', () => {
       expect(screen(page, 'lift')).toContain(`<span>avalanche level not available: check the bulletin before going${band}</span></li>`);
       expect(screen(page, 'best')).toContain(`<span>avalanche level not available: check the bulletin before going${band}</span></span>`);
       for (const line of page.match(/<span>avalanche level not available[^]*?<\/span><\/(li|span)>/g)!) expect(line.match(/<a /g)!.length).toBe(1);
-      // The bottom is no chip any more (#241): no top line in this score's reasons, so no bottom line either.
-      expect(screen(page, 'lift')).not.toContain('ico-base');
+      // The bottom is no chip any more (#241): opened, a line; this score has no top line, so after its reasons (#242 review).
+      expect(screen(page, 'lift')).not.toContain('class="fact" role="img" aria-label="about 0 cm');
+      expect(screen(page, 'lift')).toContain('<span>~0 cm at the bottom, 800 m, snow down to ~1200 m</span></li>');
       // Our base reading no snow says nothing next to the band any more (ADR 0017).
       expect(page).not.toContain('no snow at the base');
       // Alongside an ended bulletin's mark, never in its place.
@@ -764,7 +765,8 @@ describe('renderPage', () => {
       const n = { source: 'synop', stationId: '11735', name: 'Praděd', elevM: 1490, depthCm: 45, at: '2026-11-30T06:00:00.000Z', role: 'anchor', anchored: true } as const;
       const base = { ...n, source: 'chmi', stationId: '0-203-0-11733', name: 'Karlova Studánka', elevM: 795, depthCm: 60, anchored: false, far: true } as const;
       const lift = screen(renderPage(modeView({ stations: { praded: { top: n, base } } }), NOW), 'lift');
-      expect(lift).not.toContain('measured 45 cm');
+      // This score has no top line of its own, so its anchoring reading is listed, not muted (#242 review).
+      expect(lift).toMatch(/<li><svg class="ico ico-stake"[^>]*>.*?<\/svg><span>measured 45 cm · Praděd 1490 m · Mon 30 Nov \(SYNOP\)<\/span><\/li>/);
       expect(lift).toMatch(/<li class="muted"><svg class="ico ico-stake"[^>]*>.*?<\/svg><span>measured 60 cm · Karlova Studánka 795 m · Mon 30 Nov \(ČHMÚ\) · far from our model<\/span><\/li>/);
       // On Best, the same under the hero's reasons.
       expect(screen(renderPage(modeView({ stations: { praded: { top: { ...n, role: 'check', anchored: false } } } }), NOW), 'best')).toContain(
@@ -781,6 +783,20 @@ describe('renderPage', () => {
       const card = screen(renderPage(view({ modes: { ...view().modes, lift }, facts: { praded: { '2026-11-30': f } } }), NOW), 'lift');
       const lines = [...card.matchAll(/<li><svg class="ico ico-([\w-]+)"[^>]*>.*?<\/svg><span>([^<]*)/g)].map((m) => `${m[1]}: ${m[2]}`);
       expect(lines).toEqual(['avalanche: avalanche danger 2', 'top: snow 40 cm at the top', 'base: ~6 cm at the bottom, 800 m', 'fresh: 12 cm new in 24 h', 'sun: sunny']);
+    });
+
+    it('opened in piste, with no top line, still says the bottom and the anchoring readings, after the reasons (#242 review)', () => {
+      const leveled = { avalancheLevel: 2 as const, notes: 1, reasons: ['avalanche danger 2', 'sunny', 'check which pistes and lifts are open'] };
+      const piste = [{ date: '2026-11-30', picks: [score('praded', 60, 'piste', leveled)], nearMisses: [], best: 'praded' }];
+      const f = { cloudPct: 10, sunFrom: 9, sunTo: 13, windKmh: 12, gustKmh: 20, tempMinC: -8, tempMaxC: -3, snowingCm: 0, rainMm: 0, snow: {}, base: { heightM: 800, depthCm: 20 } };
+      const top = { source: 'synop', stationId: '11735', name: 'Praděd', elevM: 1490, depthCm: 45, at: '2026-11-30T06:00:00.000Z', role: 'anchor', anchored: true } as const;
+      const base = { ...top, source: 'chmi', stationId: '0-203-0-11733', name: 'Karlova Studánka', elevM: 795, depthCm: 18, at: '2026-11-28T06:00:00.000Z' } as const;
+      const card = screen(renderPage(view({ modes: { ...view().modes, piste }, facts: { praded: { '2026-11-30': f } }, stations: { praded: { top, base } } }), NOW), 'piste');
+      const lines = [...card.matchAll(/<li><svg class="ico ico-([\w-]+)"[^>]*>.*?<\/svg><span>([^<]*)/g)].map((m) => `${m[1]}: ${m[2]}`);
+      expect(lines.slice(-2)).toEqual([
+        'base: 20 cm at the bottom, 800 m: run forward from Karlova Studánka’s 18 cm, Sat 28 Nov (ČHMÚ)',
+        'stake: measured 45 cm · Praděd 1490 m · Mon 30 Nov (SYNOP)',
+      ]);
     });
 
     it('marks a near miss the level put out, in its row, when the bulletin has ended (#190 review)', () => {

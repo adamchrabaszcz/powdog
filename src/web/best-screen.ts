@@ -22,6 +22,7 @@ import {
   chipsFor,
   confidenceDots,
   gauge,
+  hasTopLine,
   icon,
   readingNotes,
   reasonIconOf,
@@ -71,14 +72,20 @@ function why(s: Score, v: LatestView): string {
   // Opened, the reasons in full below the icons, the text explaining them; the avalanche line, shown already, once (#175 feedback).
   // The snow at the top first, the bottom's right after it (#241), as on a mode's card.
   const bottom = bottomLine(s, v);
+  const bottomItem = bottom && `<li>${icon('base', 18)}<span>${esc(bottom)}</span></li>`;
+  const top = hasTopLine(s);
   const rest = reasonOrder(s).flatMap((i) => {
     if (isSafetyNote(s, i)) return [];
     const line = reasonItem(s, i);
-    return bottom && TOP_DEPTH_WORDS.test(s.reasons[i]!) ? [line, `<li>${icon('base', 18)}<span>${esc(bottom)}</span></li>`] : [line];
+    return bottomItem && TOP_DEPTH_WORDS.test(s.reasons[i]!) ? [line, bottomItem] : [line];
   });
+  // No top line (piste, a run from before #241): the bottom's after the reasons (#242 review).
+  if (bottomItem && !top) rest.push(bottomItem);
   if (s.confidenceWhy) rest.push(`<li class="muted">${icon('dot', 18)}<span>${esc(s.confidenceWhy)}</span></li>`);
-  // The stations' readings that don't anchor (#234), as on a mode's card.
-  for (const n of readingNotes(s, v)) rest.push(`<li class="muted">${icon('stake', 18)}<span>${esc(measuredWords(n))}</span></li>`);
+  // The stations' readings no line of the card shows (#234, #241), as on a mode's card.
+  for (const n of readingNotes(s, v, { top, bottom: bottom !== null })) {
+    rest.push(`<li${n.anchored ? '' : ' class="muted"'}>${icon('stake', 18)}<span>${esc(measuredWords(n))}</span></li>`);
+  }
   const shown = `${chipRow(chipsFor(s, v))}<span class="reasons icons">${safety.join('')}</span>`;
   if (!rest.length) return `<p class="card why">${shown}</p>`;
   const more = `<span class="more muted">Reasons<span class="chev" aria-hidden="true">›</span></span>`;

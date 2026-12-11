@@ -16,6 +16,7 @@ import {
   chipsFor,
   confidenceDots,
   gauge,
+  hasTopLine,
   icon,
   problemRow,
   readingNotes,
@@ -47,13 +48,16 @@ function reasonList(s: Score, v: LatestView, mark: string | null, from = 0): str
     // The kind is on the icon only: as a class on the line it could meet another rule (a "snow" reason drew as the Snow card, #174 review).
     `<li${cls ? ` class="${cls}"` : ''}>${icon(kind, 18)}<span>${text}</span></li>`;
   const bottom = bottomLine(s, v);
+  const top = hasTopLine(s);
   const items = reasonOrder(s).flatMap((i) => {
     if (i < from) return [];
     const line = item(reasonIconOf(s, i), reasonText(s, i, mark, v));
     return bottom && TOP_DEPTH_WORDS.test(s.reasons[i]!) ? [line, item('base', esc(bottom))] : [line];
   });
+  // No top line (piste, a run from before #241): the bottom's after the reasons (#242 review).
+  if (bottom && !top) items.push(item('base', esc(bottom)));
   if (s.confidenceWhy) items.push(item('dot', `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, 'muted'));
-  for (const n of readingNotes(s, v)) items.push(item('stake', esc(measuredWords(n)), 'muted'));
+  for (const n of readingNotes(s, v, { top, bottom: bottom !== null })) items.push(item('stake', esc(measuredWords(n)), n.anchored ? '' : 'muted'));
   return items.length ? `<ul class="reasons icons">${items.join('')}</ul>` : '';
 }
 
