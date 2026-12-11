@@ -4,6 +4,9 @@
 // One source of truth (ADR 0011): the allowed values and field names below are the lists the
 // types are built from, and spots.test.ts checks they match the JSON Schema exactly.
 
+// The one distance on the earth the stations' siting check uses too (stations.ts imports only types from here).
+import { distanceKm } from './stations.ts';
+
 export const COUNTRIES = ['PL', 'CZ', 'SK', 'AT', 'CH', 'IT', 'FR', 'DE'] as const;
 export const DOG_RULES = ['allowed', 'leash', 'banned', 'unknown'] as const;
 /** What's under the snow on the terrain the owner tours there (#41); each kind has its own minimum depth. */
@@ -88,10 +91,7 @@ export function catalogueProblems(catalogue: Catalogue): string[] {
       problems.push(`${spot.id}: exposure "flat" can't be combined with sides`);
     }
     if (spot.basePoint) {
-      // The same haversine as the stations' siting check (stations.ts), kept here to keep spots.ts on its own.
-      const r = (d: number) => (d * Math.PI) / 180;
-      const h = Math.sin(r(spot.basePoint.lat - spot.lat) / 2) ** 2 + Math.cos(r(spot.lat)) * Math.cos(r(spot.basePoint.lat)) * Math.sin(r(spot.basePoint.lon - spot.lon) / 2) ** 2;
-      const km = 2 * 6371 * Math.asin(Math.sqrt(h));
+      const km = distanceKm(spot, spot.basePoint);
       if (km > BASE_POINT_MAX_KM) problems.push(`${spot.id}: base point is ${km.toFixed(1)} km away`);
     }
     for (const field of spot.verify ?? []) {

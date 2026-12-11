@@ -2,7 +2,7 @@
 
 - Status: Accepted; its base temperature and "~ no snow at the base" are superseded by [0017](0017-measured-snow-depth.md)
 - Date: 2026-12-10
-- Changed: 2026-12-11 (#236): the base's temperature is asked at a weather station at the base's height in its valley (`basePoint`, 14 of 19 spots), one more Open-Meteo request per run, temperature only; the rest keep the top's moved down. Checked on winter 2025/26 against 11 stations' daily means: typical miss 1.8 → 1.3 °C, most where valleys hold cold air (Zakopane 1.8 → 0.7, Zell am See 4.9 → 2.9); never worse by more than ~0.4. "Snow falls down to" draws the air's line between the top's and the base's temperature
+- Changed: 2026-12-11 (#236): the base's temperature is asked at a weather station at the base's height in its valley (`basePoint`, 14 of 19 spots), one more Open-Meteo request per run, temperature only, about 32 weighted calls a run, ~130 a day (ADR 0003's running total); the rest keep the top's moved down. Checked on winter 2025/26 against 11 stations' daily means: typical miss 1.8 → 1.3 °C, most where valleys hold cold air (Zakopane 1.8 → 0.7, Zell am See 4.9 → 2.9); never worse by more than ~0.4. "Snow falls down to" draws the air's line between the top's and the base's temperature
 - Changed: 2026-12-11 (#243): the split's thresholds were calibrated on the stations (ADR 0014: snow below +1 °C under a freezing level up to 400 m above), and "snow falls down to" follows both of the split's conditions, so it never says snow where the base's own split says rain
 
 ## Context
