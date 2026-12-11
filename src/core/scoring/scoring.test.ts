@@ -472,6 +472,8 @@ describe('ranking and settings', () => {
 
       it('names the station and the day in the base reason', () => {
         expect(scoreDay(anchored(14), 'lift').reasons).toContain('base 14 cm (measured Sat 12 Dec, Praděd 1490 m, run forward)');
+        // Run forward, our depth is a float: whole cm in words.
+        expect(scoreDay(anchored(72.2), 'lift').reasons).toContain('base 72 cm (measured Sat 12 Dec, Praděd 1490 m, run forward)');
       });
     });
 
@@ -550,7 +552,8 @@ describe('the depth scoring uses (#55)', () => {
     expect(scoreDay(ours, 'dog').reasons[0]).toBe('9.5 cm of snow: too thin to ride on grassy ground');
     const s = scoreDay(lifted, 'dog');
     expect(s.excluded).toBe(false);
-    expect(s.reasons).toContain('base 26 cm (ICON-D2; ours 9.5)');
+    // Whole cm in words (#234): ours, 9.5, says 10.
+    expect(s.reasons).toContain('base 26 cm (ICON-D2; ours 10)');
   });
 
   it('ranks the lifted day above the same day on our depth, in every touring mode', () => {

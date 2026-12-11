@@ -164,10 +164,12 @@ export function avalancheNote(a: AvalancheLevel, notOutYet = false, noLevel = fa
  * station whose reading our snowpack ran forward from (#234): "base 14 cm (measured Wed 9 Dec, Pec pod Sněžkou 816 m, run forward)".
  */
 export function baseReason(d: SpotDay): string {
-  const { cm, source } = d.depth;
+  const { source } = d.depth;
+  // Whole cm in words (#234): our snowpack's depth is a float, "72.2 cm" says more than anyone knows.
+  const cm = Math.round(d.depth.cm);
   if (source === null) return `base ${cm} cm`;
   if (typeof source === 'object') return `base ${cm} cm (measured ${readingDay(source.at)}, ${source.name} ${source.elevM} m, run forward)`;
-  return `base ${cm} cm (${MODEL_LABELS[source]}; ours ${d.snowpack.depthCm})`;
+  return `base ${cm} cm (${MODEL_LABELS[source]}; ours ${Math.round(d.snowpack.depthCm)})`;
 }
 
 const GROUND_WORDS: Record<Ground, string> = { grassy: 'grassy ground', mixed: 'mixed ground', rocky: 'rocky ground', glacier: 'the glacier' };
