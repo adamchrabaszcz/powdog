@@ -159,7 +159,7 @@ p.why,.why summary .reasons{display:flex;flex-direction:column;gap:8px;margin:0}
 .dots3 i{width:8px;height:8px;border-radius:4px;background:var(--track)}
 .facts{display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:12px}
 .fact{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:34px;font-size:11px}
-.cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px 2px}
+.cols{justify-content:space-between;flex-wrap:nowrap;gap:0}
 .cols .fact{min-width:0}
 .fact b{font-weight:700}
 .fact small{font-size:9px;color:var(--muted)}
