@@ -83,7 +83,7 @@
     "liftFrom": { "icon_d2": true, "icon_eu": true },
     "ignoreOn": { "knmi_harmonie_arome_europe": ["glacier"] }
   },
-  "split": { "snowBelowC": 0, "freezingLevelMarginM": 0, "dropColdRain": ["dmi_harmonie_arome_europe"] },
+  "split": { "snowBelowC": 1, "freezingLevelMarginM": 400, "dropColdRain": ["dmi_harmonie_arome_europe"] },
   "base": { "lapseRateCPer100m": 0.65 },
   "stations": { "maxReadingAgeDays": 3, "maxAnchorGapCm": 40 },
   "drive": { "roadFactor": 1.3, "averageKmh": 65 },

@@ -37,9 +37,10 @@ describe('snowByRunAndDay', () => {
     expect(byDay['2026-12-11']![0]).toBe(0);
   });
 
-  it('counts rain as no snow, at 0 °C too, as our split does (#143 review)', () => {
+  it('counts rain as no snow from +1 °C, snow below it, as our split does (#143 review, #243)', () => {
     expect(snowByRunAndDay(ensemble('praded', ['2026-12-12'], 51, 1, 2))['2026-12-12']![0]).toBe(0);
-    expect(snowByRunAndDay(ensemble('praded', ['2026-12-12'], 51, 1, 0))['2026-12-12']![0]).toBe(0);
+    expect(snowByRunAndDay(ensemble('praded', ['2026-12-12'], 51, 1, 1))['2026-12-12']![0]).toBe(0);
+    expect(snowByRunAndDay(ensemble('praded', ['2026-12-12'], 51, 1, 0))['2026-12-12']![0]).toBeGreaterThan(0);
   });
 
   it('counts negative precipitation as no snow, so no run’s day is below 0 (#210)', () => {

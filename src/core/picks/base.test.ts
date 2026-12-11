@@ -35,17 +35,31 @@ describe('the base’s weather: the top’s, moved down (#231)', () => {
 
 describe('our split at the base (#231, ADR 0016)', () => {
   const times = ['2026-12-11T08:00Z'];
-  // At the top, −6 °C under a 1,000 m freezing level: snow. At the base, 690 m, −1.6 °C, but under that freezing level: rain.
-  const gfs = { temperature_2m: [-6], freezing_level_height: [1000], precipitation: [1], rain: [0], snowfall_water_equivalent: [1] };
+  // At the top, −6 °C under a 1,200 m freezing level: snow. At the base, 690 m, −1.6 °C, but 510 m under that
+  // freezing level, beyond the split's 400 m margin (#243): rain.
+  const gfs = { temperature_2m: [-6], freezing_level_height: [1200], precipitation: [1], rain: [0], snowfall_water_equivalent: [1] };
   // DMI: −1 °C at the top, its own split 0.2 mm rain and 0.8 mm snow; +3.4 °C at the base.
   const dmi = { temperature_2m: [-1], freezing_level_height: [1000], precipitation: [1], rain: [0.2], snowfall_water_equivalent: [0.8] };
   const top: SpotSeries = { id: 'szrenica', times, elevationM: 1362, values: { gfs_seamless: gfs, dmi_harmonie_arome_europe: dmi } };
   const base = withOurSplit(baseSeries(top, 1362, 690), DEFAULT_SCORING, { dropColdRain: false });
 
-  it('makes it rain under a freezing level above the base, though the base is below zero', () => {
+  it('makes it rain under a freezing level more than the margin above the base, though the base is below zero', () => {
     expect(withOurSplit(top).values.gfs_seamless!.snowfall_water_equivalent).toEqual([1]);
     expect(base.values.gfs_seamless!.rain).toEqual([1]);
     expect(base.values.gfs_seamless!.snowfall_water_equivalent).toEqual([0]);
+  });
+
+  it('lets snow fall up to 400 m under the freezing level, below +1 °C (#243: the stations’ snow days)', () => {
+    // 310 m under a 1,000 m freezing level at −1.6 °C: snow now; it was rain under the old 0 m margin.
+    const within = { ...top, values: { gfs_seamless: { ...gfs, freezing_level_height: [1000] } } };
+    const at = withOurSplit(baseSeries(within, 1362, 690), DEFAULT_SCORING, { dropColdRain: false }).values.gfs_seamless!;
+    expect([at.snowfall_water_equivalent, at.rain]).toEqual([[1], [0]]);
+    // +0.5 °C under the freezing level: snow (below +1 °C); +1.5 °C: rain.
+    const temp = (c: number) => {
+      const t = { ...top, values: { gfs_seamless: { ...gfs, freezing_level_height: [700], temperature_2m: [c] } } };
+      return withOurSplit(t, DEFAULT_SCORING).values.gfs_seamless!.snowfall_water_equivalent![0];
+    };
+    expect([temp(0.5), temp(1.5)]).toEqual([1, 0]);
   });
 
   it('turns DMI’s own snow to rain at a warm base, while the top keeps today’s DMI rule', () => {
@@ -93,6 +107,15 @@ describe('snow falls down to (#231)', () => {
     expect(at({ baseM: 690 }, 550)).toBe(690);
     // 1150 m over a 1140 m top: the top, never rounded up to 1150.
     expect(at({ topM: 1140 })).toBe(1140);
+  });
+
+  it('is the higher of the split’s two lines: the freezing level less the margin, and where the air warms past snowBelowC (#243)', () => {
+    // −2 °C at a 1,362 m top warms past +1 °C 3 °C ÷ 0.65 °C per 100 m lower: 900 m, above the freezing level's 1150 − 400 = 750 m.
+    const withTemp: SpotSeries = { ...series, values: { ...series.values, gfs_seamless: { ...series.values.gfs_seamless!, temperature_2m: [-2, -2, -2, -2] } } };
+    expect(snowFromM(withTemp, snow, local, '2026-12-11', heights, 0.3)).toBe(900);
+    // Colder, the freezing level decides: −9 °C would reach +1 °C below the base.
+    const cold: SpotSeries = { ...series, values: { ...series.values, gfs_seamless: { ...series.values.gfs_seamless!, temperature_2m: [-9, -9, -9, -9] } } };
+    expect(snowFromM(cold, snow, local, '2026-12-11', heights, 0.3)).toBe(750);
   });
 
   it('is absent on a day without a snowing hour', () => {
