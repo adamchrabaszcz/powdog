@@ -2,7 +2,7 @@
 
 - Status: Accepted; supersedes the base temperature and "~ no snow at the base" of [0016](0016-snow-at-the-base.md)
 - Date: 2026-12-11
-- Changed: 2026-12-11, built in #234: readings are read every run (the collector keeps no state between runs: OGIMET 2 requests per run, a whole block each; ČHMÚ one file per station; GeoSphere 1), about 70 small requests a day; Euregio is left out until its licence is known (Stubai stays model-only); the base temperature from the base point moved to #236 (it needs base coordinates).
+- Changed: 2026-12-11, built in #234: readings are read every run (the collector keeps no state between runs: OGIMET 2 requests per run, a whole block each; ČHMÚ one file per station; GeoSphere 1), about 70 small requests a day; Euregio is left out until its licence is known (Stubai stays model-only); the base temperature from the base point moved to #236 (it needs base coordinates); Labská bouda only checks Szrenica's top, as it drifts (the sample's biggest miss, −27 cm); how far a depth run forward from a reading drifts by the next one is measured in #235.
 
 ## Context
 Our depth is a model (ADR 0005, 0016) that nothing checks. #100 asked which free stations measure snow near the spots, and how far our depth is from them. Sampled on 11 Dec 2026.

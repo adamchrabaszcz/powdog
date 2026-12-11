@@ -33,7 +33,8 @@ import {
 const { spots } = catalogueJson as Catalogue;
 const catalogue = stationsJson as StationCatalogue;
 const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
-const entry = (over: Partial<Station> = {}): Station => ({ ...catalogue.stations[0]!, ...over });
+/** Labská bouda for Szrenica's top, as an anchor unless `over` says otherwise (the catalogue has it check only). */
+const entry = (over: Partial<Station> = {}): Station => ({ ...catalogue.stations[0]!, role: 'anchor', ...over });
 
 describe('config/stations.json', () => {
   it('matches the schema', () => {
@@ -47,10 +48,11 @@ describe('config/stations.json', () => {
 
   it('anchors where ADR 0017 says, and leaves the wind-cleared ridges and far stations to check only', () => {
     const anchored = catalogue.stations.filter((s) => s.role === 'anchor').map((s) => `${s.spotId} ${s.height}`);
-    expect(anchored).toHaveLength(16);
+    expect(anchored).toHaveLength(15);
     const checks = catalogue.stations.filter((s) => s.role === 'check').map((s) => `${s.spotId} ${s.height}`);
+    // Labská bouda drifts (ADR 0017; −27 cm in #100's sample): it checks Szrenica's top, never anchors it (#238 review).
     expect(checks.sort()).toEqual(
-      ['sniezka-lomniczka top', 'kasprowy-wierch top', 'kasprowy-wierch base', 'hala-gasienicowa top', 'kitzsteinhorn top', 'krippenstein base', 'snieznik base'].sort(),
+      ['szrenica top', 'sniezka-lomniczka top', 'kasprowy-wierch top', 'kasprowy-wierch base', 'hala-gasienicowa top', 'kitzsteinhorn top', 'krippenstein base', 'snieznik base'].sort(),
     );
     // Model-only: no station stands for them.
     for (const id of ['pilsko', 'skrzyczne', 'stubai-glacier']) expect(catalogue.stations.some((s) => s.spotId === id), id).toBe(false);

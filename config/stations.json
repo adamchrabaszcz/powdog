@@ -1,7 +1,7 @@
 {
   "$schema": "./stations.schema.json",
   "stations": [
-    { "spotId": "szrenica", "height": "top", "role": "anchor", "source": "chmi", "stationId": "0-203-0-11640", "name": "Labská bouda", "elevM": 1320, "lat": 50.769883, "lon": 15.544927 },
+    { "spotId": "szrenica", "height": "top", "role": "check", "source": "chmi", "stationId": "0-203-0-11640", "name": "Labská bouda", "elevM": 1320, "lat": 50.769883, "lon": 15.544927 },
     { "spotId": "szrenica", "height": "base", "role": "anchor", "source": "chmi", "stationId": "0-203-0-11606", "name": "Harrachov", "elevM": 675, "lat": 50.781746, "lon": 15.420036 },
     { "spotId": "sniezka-lomniczka", "height": "top", "role": "check", "source": "synop", "stationId": "12510", "name": "Śnieżka", "elevM": 1603, "lat": 50.736111, "lon": 15.739444 },
     { "spotId": "sniezka-lomniczka", "height": "base", "role": "anchor", "source": "chmi", "stationId": "0-203-0-10102001101", "name": "Obří důl", "elevM": 950, "lat": 50.725796, "lon": 15.727022 },

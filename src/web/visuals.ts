@@ -228,10 +228,12 @@ export function factChips(
       const sky = { sun: 'sunny', partly: 'some cloud', cloudy: 'cloudy' }[kind as 'sun' | 'partly' | 'cloudy'];
       if (kind !== 'cloudy' && f.sunFrom !== null && f.sunTo !== null) {
         const [from, to] = [clock(f.sunFrom), clock(f.sunTo)];
+        // Whole hours on the chip, so it fits its column (#234): each end to the nearest, never more than half an
+        // hour off, so the window isn't stretched (#238 review): "11–14" for 10:30–13:45, one hour when both meet.
+        const [a, b] = [Math.round(f.sunFrom), Math.round(f.sunTo)];
         chips.push({
           mark: ico(kind),
-          // Whole hours on the chip, so it fits its column (#234): the start down, the end up, "10–14" for 10:30–13:45.
-          value: `${from.h}–${to.m ? to.h + 1 : to.h}`,
+          value: a === b ? `${a}` : `${a}–${b}`,
           said: `${sky}, sunniest ${fullTime(from)}–${fullTime(to)}`,
         });
       } else chips.push({ mark: ico(kind), value: `${f.cloudPct}%`, said: `${sky}, ${f.cloudPct}% cloud` });
