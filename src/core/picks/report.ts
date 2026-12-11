@@ -6,6 +6,7 @@ import { type DayFactsTable, baseWords } from '../day-facts.ts';
 import { daysLabel } from '../labels.ts';
 import type { SnowWindow } from '../plan-ahead.ts';
 import { DEFAULT_SCORING, type Mode, type Ranking, type Score } from '../scoring/index.ts';
+import { type StationNotes, stationLines } from '../stations.ts';
 import { summariseProblems, whyNothing } from './summary.ts';
 
 export interface PicksReport {
@@ -24,6 +25,8 @@ export interface PicksReport {
   planAhead?: SnowWindow[] | null;
   /** Each spot's day as numbers (#176), for the phone page's icons; `picks()` always fills it. */
   facts?: DayFactsTable;
+  /** The stations' readings per spot and height, and whether each anchors our snowpack (#234); absent: none usable. */
+  stations?: StationNotes;
 }
 
 const MODE_TITLES: Record<Mode, string> = { lift: 'LIFT POWDER', splitboard: 'SPLITBOARD', dog: 'SPLITBOARD WITH THE DOG', piste: 'PISTE' };
@@ -55,6 +58,8 @@ export function formatPicks(r: PicksReport): string {
         // The snow at the base under each pick, approximate (#231); no bulletins read here, so no band words.
         const base = r.facts?.[s.spotId]?.[date]?.base;
         if (base) out.push(`       ${baseWords(base)}`);
+        // Then each station's reading, with its source and date (#234).
+        for (const n of stationLines(r.stations?.[s.spotId])) out.push(`       ${n}`);
       });
       nearMisses(scores, r.top - best.length).forEach((s) => out.push(missLine(s, r.spotNames)));
     }

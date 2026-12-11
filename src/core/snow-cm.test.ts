@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SpotSeries } from './open-meteo.ts';
 import { blend, DEFAULT_SCORING } from './scoring/index.ts';
-import { blendedSnowCm, modelSnowCm, snowCm } from './snow-cm.ts';
+import { blendedSnowCm, depthWaterMm, modelSnowCm, snowCm } from './snow-cm.ts';
 import { freshDensity } from './snowpack/settings.ts';
 
 // The one conversion of snow water to fresh snow (#193).
@@ -12,6 +12,15 @@ describe('snowCm', () => {
   it('turns snow water into fresh snow at the density of its temperature: light when cold, heavy near 0 °C', () => {
     expect(snowCm(1, -10)).toBeCloseTo(100 / freshDensity(-10));
     expect(snowCm(1, -10)).toBeGreaterThan(snowCm(1, -1));
+  });
+});
+
+describe('depthWaterMm (#234)', () => {
+  it('turns a depth at a density back into water: 30 cm of old snow at 300 kg/m³ is 90 mm', () => {
+    expect(depthWaterMm(30, 300)).toBe(90);
+    expect(depthWaterMm(0, 300)).toBe(0);
+    // The way there and back agree: the water of 10 cm at a fresh density is 10 cm again.
+    expect(snowCm(depthWaterMm(10, freshDensity(-10)), -10)).toBeCloseTo(10);
   });
 });
 

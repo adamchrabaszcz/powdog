@@ -4,10 +4,14 @@ import { type AvalancheReading, type AvalancheTable, parseBulletins, readingFor 
 import pl from '../fixtures/eaws-pl-2026-12-06.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
-import { type Score, type ScoringSettings, localise, DEFAULT_SCORING, rank, scoreDay, snowSpreadMm, withStandIns } from '../scoring/index.ts';
+import { type Score, type ScoringSettings, localise, DEFAULT_SCORING, rank, scoreDay, snowSpreadMm, withOverrides, withStandIns } from '../scoring/index.ts';
 import { isNoLevelNote, isNotOutYetNote } from '../scoring/parts.ts';
 import type { Catalogue, Spot } from '../spots.ts';
+import type { StationPick, StationPicks } from '../stations.ts';
 import {
+  hourOf,
+  sideAnchorCm,
+  stationAnchor,
   PICKS_MODELS,
   PICKS_PAST_DAYS,
   PICKS_VARIABLES,
@@ -939,5 +943,189 @@ describe('summaries', () => {
   it('drops the measurement when the reason has times in it, never one spot’s numbers for all (#90)', () => {
     const why = whyNothing(['35% cloud even at its best, 12:00–16:00: not sunny enough', '71% cloud even at its best, 08:00–12:00: not sunny enough']);
     expect(why).toEqual(['not sunny enough (2 spots)']);
+  });
+});
+
+describe('measured snow depth anchors our snowpack (#234, ADR 0017)', () => {
+  const reading = (over: Partial<StationPick> = {}): StationPick => ({
+    source: 'synop',
+    stationId: '11735',
+    name: 'Praděd',
+    elevM: 1490,
+    depthCm: 30,
+    at: '2026-11-29T06:00:00.000Z',
+    role: 'anchor',
+    ...over,
+  });
+
+  describe('which reading anchors', () => {
+    const times = ['2026-11-29T05:00Z', '2026-11-29T06:00Z', '2026-11-29T07:00Z'];
+    const ours = () => 20;
+
+    it('places a reading in the UTC hour that holds it', () => {
+      expect(hourOf(times, '2026-11-29T06:00:00.000Z')).toBe(1);
+      expect(hourOf(times, '2026-11-29T06:59:00.000Z')).toBe(1);
+      expect(hourOf(times, '2026-11-29T08:00:00.000Z')).toBe(-1);
+    });
+
+    it('an anchor near our depth anchors; one more than maxAnchorGapCm away doesn’t, and is marked far', () => {
+      expect(stationAnchor(reading(), times, ours)).toEqual({ anchor: { hour: 1, depthCm: 30 }, note: { ...reading(), anchored: true } });
+      expect(stationAnchor(reading({ depthCm: 60 }), times, ours)).toEqual({ anchor: { hour: 1, depthCm: 60 }, note: { ...reading({ depthCm: 60 }), anchored: true } }); // 40 cm: still in
+      expect(stationAnchor(reading({ depthCm: 61 }), times, ours)).toEqual({ note: { ...reading({ depthCm: 61 }), anchored: false, far: true } });
+      expect(stationAnchor(reading({ depthCm: 61 }), times, ours, withOverrides({ stations: { maxAnchorGapCm: 50 } })).anchor).toEqual({ hour: 1, depthCm: 61 });
+    });
+
+    it('a check never anchors, nor a reading outside the hours; no reading, nothing', () => {
+      expect(stationAnchor(reading({ role: 'check' }), times, ours)).toEqual({ note: { ...reading({ role: 'check' }), anchored: false } });
+      expect(stationAnchor(reading({ at: '2026-11-30T06:00:00.000Z' }), times, ours).anchor).toBeUndefined();
+      expect(stationAnchor(undefined, times, ours)).toEqual({});
+    });
+
+    it('starts each side from the reading plus that side’s offset from the flat side, never below 0', () => {
+      expect(sideAnchorCm(30, 14, 18)).toBe(26);
+      expect(sideAnchorCm(30, 20, 18)).toBe(32);
+      expect(sideAnchorCm(2, 10, 18)).toBe(0);
+    });
+  });
+
+  describe('on made-up weather: thin snow by our model, more by the station', () => {
+    // Both spots: 10 cm of cold snow on 25 Nov, then four dry, cloudy days at −6 °C: about 5 cm by Sunday,
+    // under the grassy minimum (10 cm), so both are out for the splitboard. Praděd's station reads 30 cm.
+    const hrs = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
+    const flat = (x: number) => hrs.map(() => x);
+    const model = {
+      snowfall_water_equivalent: hrs.map((_, h) => (h < 8 ? 1 : 0)),
+      rain: flat(0),
+      temperature_2m: hrs.map((_, h) => (h < 8 ? -8 : -6)),
+      wind_speed_10m: flat(5),
+      wind_gusts_10m: flat(10),
+      cloud_cover: flat(100),
+    };
+    const synthetic: SpotSeries[] = grassyPair.map((s) => ({ id: s.id, times: hrs, values: { ecmwf_ifs: model, gfs_seamless: model } }));
+    const sunday = (stations: StationPicks = {}) => picks(grassyPair, synthetic, { now: NOW, days: 2, top: 3, problems: [], stations }).ranked.splitboard['2026-11-29']!;
+
+    it('without a reading both are out, too thin', () => {
+      const ranked = sunday();
+      expect(ranked.every((x) => x.excluded)).toBe(true);
+      expect(ranked.find((x) => x.spotId === 'praded')!.reasons[0]).toMatch(/^5(\.\d)? cm of snow: too thin to ride on grassy ground$/);
+    });
+
+    it('Praděd’s reading moves it from out to ranked first, and its base reason names the station and day', () => {
+      const ranked = sunday({ praded: { top: reading() } });
+      expect(ranked.map((x) => [x.spotId, x.excluded])).toEqual([
+        ['praded', false],
+        ['szrenica', true],
+      ]);
+      expect(ranked[0]!.reasons).toContain('base 30 cm (measured Sun 29 Nov, Praděd 1490 m, run forward)');
+    });
+
+    it('a check, or a reading far from our model, leaves the ranking as it is and says so', () => {
+      const without = sunday();
+      expect(sunday({ praded: { top: reading({ role: 'check' }) } })).toEqual(without);
+      expect(sunday({ praded: { top: reading({ depthCm: 80 }) } })).toEqual(without);
+      const report = picks(grassyPair, synthetic, { now: NOW, days: 2, top: 3, problems: [], stations: { praded: { top: reading({ depthCm: 80 }) } } });
+      expect(report.stations).toEqual({ praded: { top: { ...reading({ depthCm: 80 }), anchored: false, far: true } } });
+    });
+
+    it('a day before the reading’s hour stays ours alone: the model lifts it, no station named', () => {
+      const days = spotDays(grassyPair.find((s) => s.id === 'praded')!, synthetic[0]!, ['2026-11-28', '2026-11-29'], DEFAULT_SCORING, undefined, undefined, [], [], { top: reading() });
+      const [sat, sun] = [days.find((d) => d.date === '2026-11-28')!, days.find((d) => d.date === '2026-11-29')!];
+      expect(sat.depth.source).toBeNull();
+      expect(sat.depth.cm).toBeLessThan(10);
+      expect(sun.depth).toEqual({ cm: 30, source: { kind: 'station', name: 'Praděd', elevM: 1490, at: '2026-11-29T06:00:00.000Z', source: 'synop' } });
+      expect(sun.snowpack.depthCm).toBe(30);
+      // Both days carry how the reading was used.
+      expect(sat.stations).toEqual({ top: { ...reading(), anchored: true } });
+    });
+
+    it('anchors the base the same way, from the base station’s reading', () => {
+      const praded = grassyPair.find((s) => s.id === 'praded')!;
+      const base = (stations?: Parameters<typeof spotDays>[8]) =>
+        spotDays(praded, { ...synthetic[0]!, elevationM: praded.topElevationM }, ['2026-11-29'], DEFAULT_SCORING, undefined, undefined, [], [], stations)[0]!.base!;
+      expect(base().depthCm).toBeLessThan(10);
+      const measured = reading({ stationId: '0-203-0-11733', source: 'chmi', name: 'Karlova Studánka', elevM: 795, depthCm: 18 });
+      expect(base({ base: measured }).depthCm).toBe(18);
+      // The top isn't anchored by a base reading.
+      const days = spotDays(praded, synthetic[0]!, ['2026-11-29'], DEFAULT_SCORING, undefined, undefined, [], [], { base: measured });
+      expect(days[0]!.depth.source).toBeNull();
+      expect(days[0]!.stations).toEqual({ base: { ...measured, anchored: true } });
+    });
+  });
+
+  describe('on made-up weather with sun on one side', () => {
+    // As #68's: a cold night of snow into Sunday, then clear days at −2 °C; the reading on Monday at 06:00 UTC.
+    const hrs = Array.from({ length: 6 * 24 }, (_, i) => new Date(Date.UTC(2026, 10, 25, i)).toISOString().replace(':00:00.000Z', ':00Z'));
+    const storm = (h: number) => h >= 3 * 24 + 18 && h < 4 * 24 + 6;
+    const w = {
+      snowfall_water_equivalent: hrs.map((_, h) => (storm(h) ? 1.2 : 0)),
+      rain: hrs.map(() => 0),
+      temperature_2m: hrs.map((_, h) => (storm(h) ? -8 : -2)),
+      wind_speed_10m: hrs.map(() => 5),
+      wind_gusts_10m: hrs.map(() => 10),
+      cloud_cover: hrs.map((_, h) => (storm(h) ? 100 : 0)),
+    };
+    const raw: SpotSeries = { id: 'praded', times: hrs, values: { ecmwf_ifs: w, gfs_seamless: w } };
+    const praded = grassyPair.find((s) => s.id === 'praded')!;
+    const monday = (exposure: Spot['exposure'], stations?: Parameters<typeof spotDays>[8]) =>
+      spotDays({ ...praded, exposure }, raw, ['2026-11-30'], DEFAULT_SCORING, undefined, undefined, [], [], stations)[0]!.snowpack.depthCm;
+
+    it('keeps the south side’s sun-settled offset from the flat side', () => {
+      const [south, flatSide] = [monday(['S']), monday(['flat'])];
+      expect(south).toBeLessThan(flatSide);
+      const measured = { top: reading({ depthCm: 30, at: '2026-11-30T06:00:00.000Z' }) };
+      expect(monday(['flat'], measured)).toBeCloseTo(30, 0);
+      expect(monday(['S'], measured)).toBeCloseTo(30 + south - flatSide, 0);
+    });
+  });
+
+  it('changes nothing without a usable reading: the recorded run ranks exactly as before', () => {
+    const before = picks(two, series, { now: NOW, days: 3, top: 3, problems, coverage });
+    const after = picks(two, series, { now: NOW, days: 3, top: 3, problems, coverage, stations: {} });
+    expect(after).toEqual(before);
+    expect(after.stations).toBeUndefined();
+    // Kasprowy's checks are shown, never moving its scores.
+    const checked = picks(two, series, { now: NOW, days: 3, top: 3, problems, coverage, stations: { 'kasprowy-wierch': { top: reading({ role: 'check', name: 'Kasprowy Wierch' }) } } });
+    expect(checked.ranked).toEqual(before.ranked);
+    expect(checked.stations?.['kasprowy-wierch']?.top?.anchored).toBe(false);
+  });
+
+  it('prints each reading under its pick, after the base line, with its source and date', () => {
+    const score: Score = {
+      spotId: 'praded',
+      date: '2026-11-29',
+      mode: 'lift',
+      score: 65,
+      excluded: false,
+      scoreIfAllowed: null,
+      failedRules: 0,
+      facts: 0,
+      notes: 1,
+      confidence: 'high',
+      confidenceWhy: null,
+      avalancheLevel: 'unknown',
+      reasons: ['avalanche level not available: check the bulletin before going'],
+    };
+    const out = formatPicks({
+      generatedAt: NOW,
+      spotNames: { praded: 'Praděd' },
+      ranked: { lift: { '2026-11-29': [score] }, splitboard: {}, dog: {}, piste: {} },
+      problems: [],
+      coverage: [],
+      top: 3,
+      homeBase: false,
+      facts: { praded: { '2026-11-29': { cloudPct: 0, sunFrom: null, sunTo: null, windKmh: 5, gustKmh: 10, tempMinC: -5, tempMaxC: -2, snowingCm: 0, rainMm: 0, snow: {}, base: { heightM: 800, depthCm: 18 } } } },
+      stations: {
+        praded: {
+          top: { ...reading(), anchored: true },
+          base: { ...reading({ source: 'chmi', name: 'Karlova Studánka', elevM: 795, depthCm: 18, at: '2026-11-27T06:00:00.000Z' }), anchored: false, far: true },
+        },
+      },
+    });
+    const lines = out.split('\n');
+    const at = lines.findIndex((l) => l.includes('~ base 18 cm (800 m)'));
+    expect(lines.slice(at + 1, at + 3)).toEqual([
+      '       measured 30 cm · Praděd 1490 m · Sun 29 Nov (SYNOP)',
+      '       measured 18 cm · Karlova Studánka 795 m · Fri 27 Nov (ČHMÚ) · far from our model',
+    ]);
   });
 });

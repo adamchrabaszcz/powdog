@@ -12,6 +12,7 @@ GitHub Actions ─► collect()   (+ once a day: past weather and ensemble)
                              │  the same core as `npm run picks`; no personal data, no Cloudflare token (ADR 0012)
                              ├─ Open-Meteo: forecast from ECMWF (9 km), GFS, ICON-D2 and DMI HARMONIE (~2 km), ICON-EU (7 km, ICON-D2's stand-in), KNMI HARMONIE snow depth (a second request), ensemble, past weather, pressure levels (batched, summit elevation)
                              ├─ EAWS feed: avalanche danger per region, with each bulletin's validity
+                             ├─ snow stations: measured depth from SYNOP (OGIMET), ČHMÚ and GeoSphere (ADR 0017)
                              ├─ core: snowpack model, front detection, shared scoring per riding mode
                              └─ one signed POST ─► Worker /api/ingest (outside Access)
 Worker /api/ingest ─► store(): checks the signature, keeps only a newer run, then
@@ -40,7 +41,7 @@ One short line per folder here; each part's modules are described in its own fil
 | `.github/workflows/` | CI, the format check, releases, the Claude review and the collector (`collect.yml`, started by the Worker 4 times a day) |
 | `docs/` | This file, the part files in `docs/architecture/` and the decision records |
 | `docs/brand/` | The logo in colour and one ink, the simple icon, and the menu bar icons for light and dark menu bars (`menubar-light`, `menubar-dark`: SVG source, PNG at 2x) |
-| `config/` | Versioned shared config: the spots, the scoring weights, each model's known gaps; never personal data. [config.md](architecture/config.md) |
+| `config/` | Versioned shared config: the spots, the snow stations, the scoring weights, each model's known gaps; never personal data. [config.md](architecture/config.md) |
 | `src/core/` | The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010). [core.md](architecture/core.md) |
 | `src/core/picks/` | The local pipeline: real data → per-spot days → scores → the text report. [core.md](architecture/core.md#srccorepicks) |
 | `menubar/`, `src/menubar/` | The SwiftBar plugin and its text. [menubar.md](architecture/menubar.md) |

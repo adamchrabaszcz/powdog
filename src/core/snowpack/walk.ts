@@ -1,10 +1,11 @@
 // The hour-by-hour pass: snow in, melt out, and the events the summary needs later
 // (when a crust formed, when it last rained on snow, when it last thawed, which values were missing).
 
-import { layerDensity } from '../snow-cm.ts';
+import { depthWaterMm, layerDensity } from '../snow-cm.ts';
 import type { SnowpackSettings } from './settings.ts';
+import { settledDepthCm } from './summary.ts';
 import { sunOnSlope, sunPosition, sunWarmingC } from './sun.ts';
-import type { Gaps, Layer, Slope, WeatherHour } from './types.ts';
+import type { Anchor, Gaps, Layer, Slope, WeatherHour } from './types.ts';
 
 export interface Walk {
   /** Layers still on the ground, oldest first. */
@@ -23,8 +24,11 @@ interface State extends Walk {
 
 const totalSwe = (layers: Layer[]) => layers.reduce((sum, l) => sum + l.swe, 0);
 
-/** Without a slope, no sun is added: the model as it was before #68. */
-export function walk(hours: WeatherHour[], s: SnowpackSettings, slope?: Slope): Walk {
+/**
+ * Without a slope, no sun is added: the model as it was before #68. With an `anchor` (#234), the snow on the
+ * ground starts again from a measured depth at its hour (`anchorTo`), then the hours run on as before.
+ */
+export function walk(hours: WeatherHour[], s: SnowpackSettings, slope?: Slope, anchor?: Anchor): Walk {
   const state: State = {
     layers: [],
     crustHour: null,
@@ -34,9 +38,26 @@ export function walk(hours: WeatherHour[], s: SnowpackSettings, slope?: Slope): 
     thawRun: 0,
     thawedSinceFreeze: false,
   };
-  hours.forEach((h, i) => step(state, h, i, s, slope));
+  hours.forEach((h, i) => {
+    if (anchor && i === anchor.hour) anchorTo(state, anchor.depthCm, i, s);
+    step(state, h, i, s, slope);
+  });
   const { thawRun: _r, thawedSinceFreeze: _t, ...result } = state;
   return result;
+}
+
+/**
+ * A measured depth at hour `i`, before its weather (#234, ADR 0017). The layers still fresh then (within
+ * `freshHours`) stay as they are, so the new snow, its quality and the wind on it still count; everything
+ * under them becomes one old layer, the measured depth less theirs (never below 0), as water at the old
+ * snow's density (`depthWaterMm`, the one conversion) and so fully settled. It's old snow: it never counts as
+ * new, nor as fallen on a crust. The crust, thaw and rain-on-snow hours stay what the walk had.
+ */
+export function anchorTo(state: Pick<Walk, 'layers'>, depthCm: number, i: number, s: SnowpackSettings): void {
+  const fresh = state.layers.filter((l) => i - l.hour <= s.freshHours);
+  const oldCm = Math.max(0, depthCm - settledDepthCm(fresh, i, s));
+  const old: Layer[] = oldCm > 0 ? [{ swe: depthWaterMm(oldCm, s.oldSnowDensity), density: s.oldSnowDensity, hour: -Infinity, sunAgeHours: 0 }] : [];
+  state.layers = [...old, ...fresh];
 }
 
 function step(state: State, h: WeatherHour, i: number, s: SnowpackSettings, slope: Slope | undefined): void {

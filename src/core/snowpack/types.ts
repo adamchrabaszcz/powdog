@@ -27,6 +27,15 @@ export interface Slope {
   exposure: Exposure;
 }
 
+/**
+ * A measured depth the snowpack starts again from (#234, ADR 0017): at hour index `hour`, before that hour's
+ * weather, the snow on the ground is `depthCm`. An hour outside the walk's hours is ignored.
+ */
+export interface Anchor {
+  hour: number;
+  depthCm: number;
+}
+
 export const SURFACES = ['none', 'powder', 'wind-packed', 'crust', 'wet', 'old'] as const;
 export type Surface = (typeof SURFACES)[number];
 export type Quality = 'light' | 'medium' | 'heavy';

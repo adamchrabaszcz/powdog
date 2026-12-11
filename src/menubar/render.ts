@@ -13,6 +13,7 @@ import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, daysLabel, localDate,
 import { type Best, bestPick } from '../core/precedence.ts';
 import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score, isAvalancheLine, isLevelReason } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
+import { stationLines } from '../core/stations.ts';
 
 const ZONE = DEFAULT_SCORING.daytime.timeZone;
 const WHEN = { format: (d: Date) => timeLabel(d.getTime(), ZONE) };
@@ -74,12 +75,14 @@ const sub = (depth: number) => '--'.repeat(depth);
 type MarkOf = (s: Score) => string | null;
 /**
  * What the view adds to a score's lines: why its safety notes aren't current (`mark`); a bulletin rating only
- * part of the spot's heights, on the avalanche line (`band`, #231); the snow at the base, a line of its own (`base`, #231).
+ * part of the spot's heights, on the avalanche line (`band`, #231); the snow at the base, a line of its own (`base`, #231);
+ * the stations' readings, a line each (`measured`, #234).
  */
 interface LineNotes {
   mark: MarkOf;
   band: (s: Score) => string | null;
   base: (s: Score) => string | null;
+  measured: (s: Score) => string[];
 }
 const today = (now: number) => localDate(now, ZONE);
 /** "Sat" from "Sat 5 Dec". */
@@ -91,7 +94,8 @@ const weekday = (date: string) => dayLabel(date).split(' ')[0]!;
  * reasons from the bulletin's level say why (`notes.mark`; `isLevelReason`: the safety note, or a rule the
  * level failed; ADR 0012: kept, marked not current). The avalanche line then says a band rated on part of
  * the spot's heights (`notes.band`, #231), alongside the mark, never in its place.
- * Then the confidence in words, and why when it isn't high; then the snow at the base, approximate (#231).
+ * Then the confidence in words, and why when it isn't high; then the snow at the base, approximate (#231); then
+ * each station's reading with its source and date (#234).
  */
 function reasonLines(s: Score, notes: LineNotes, depth: number): string[] {
   const mark = notes.mark(s);
@@ -103,7 +107,12 @@ function reasonLines(s: Score, notes: LineNotes, depth: number): string[] {
   });
   const why = s.confidenceWhy ? `: ${clean(s.confidenceWhy)}` : '';
   const base = notes.base(s);
-  return [...reasons, `${sub(depth)}confidence ${s.confidence}${why} | color=${DETAIL}`, ...(base ? [`${sub(depth)}${clean(base)} | color=${DETAIL}`] : [])];
+  return [
+    ...reasons,
+    `${sub(depth)}confidence ${s.confidence}${why} | color=${DETAIL}`,
+    ...(base ? [`${sub(depth)}${clean(base)} | color=${DETAIL}`] : []),
+    ...notes.measured(s).map((m) => `${sub(depth)}${clean(m)} | color=${DETAIL}`),
+  ];
 }
 
 /** One pick as a line: name padded so the scores line up (Menlo), the score and its circle. */
@@ -225,11 +234,12 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   const baseOf = (s: Score) => v.facts?.[s.spotId]?.[s.date]?.base;
   const notes: LineNotes = {
     mark: markOf,
-    band: (s) => bandWords(v.avalanche, s, baseOf(s)),
+    band: (s) => bandWords(v.avalanche, s),
     base: (s) => {
       const b = baseOf(s);
       return b ? baseWords(b) : null;
     },
+    measured: (s) => stationLines(v.stations?.[s.spotId]),
   };
   const names = (id: string) => clean(v.spotNames[id] ?? id);
   const width = Math.max(0, ...modes.flatMap((m) => days[m].flatMap((d) => d.picks.map((s) => [...names(s.spotId)].length))));

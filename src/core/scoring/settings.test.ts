@@ -76,6 +76,13 @@ describe('config/scoring.json', () => {
     expect(scoringJson.base.lapseRateCPer100m).toBeLessThan(1); // dry air cools 0.98 °C per 100 m at most
   });
 
+  it('uses a station’s reading for a few days at most, and only near our own depth (#234)', () => {
+    expect(DEFAULT_SCORING.stations).toEqual(scoringJson.stations);
+    // ČHMÚ's daily readings are 2 days behind: a shorter window would drop all of them.
+    expect(scoringJson.stations.maxReadingAgeDays).toBeGreaterThanOrEqual(2);
+    expect(scoringJson.stations.maxAnchorGapCm).toBeGreaterThan(0);
+  });
+
   it('has a minimum depth for every kind of ground, and only those (#41)', () => {
     expect(Object.keys(scoringJson.ground.minDepthCm).sort()).toEqual([...GROUNDS].sort());
   });

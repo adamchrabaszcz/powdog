@@ -201,14 +201,13 @@ describe('a bulletin rating only part of a spot’s heights (#231, ADR 0016)', (
     expect(readingFor(x, bulletin([{ mainValue: 'considerable', elevation: { lowerBound: 'treeline' } }]), D)).not.toHaveProperty('rated');
   });
 
-  it('carries it to the view and words it with the bulletins to read, and our base when it reads no snow', () => {
+  it('carries it to the view and words it with the bulletins to read, never our base (ADR 0017)', () => {
     const table = avalancheTable([x], low(), [D]);
     const served = servedBulletins(table, new Set(['x']), Date.parse('2026-12-11T10:00:00Z'));
     expect(served.x![D]!.rated).toEqual({ level: 1, lowerM: 1300, upperM: null });
     const s = { spotId: 'x', date: D };
     expect(bandWords(served, s)).toBe('1 above 1300 m, not rated below: read the bulletin');
-    expect(bandWords(served, s, { depthCm: 0 })).toBe('1 above 1300 m, not rated below: read the bulletin; ~ no snow at the base');
-    expect(bandWords(served, s, { depthCm: 4 })).toBe('1 above 1300 m, not rated below: read the bulletin');
+    expect(bandWords.length).toBe(2); // no base to add "no snow at the base" from
     const as = (rated: object) => bandWords({ x: { [D]: { until: '', expired: false, rated: rated as never } } }, s);
     expect(as({ level: 2, lowerM: null, upperM: 1800 })).toBe('2 below 1800 m, not rated above: read the bulletin');
     expect(as({ level: 3, lowerM: 1000, upperM: 1300 })).toBe('3 1000–1300 m, not rated outside it: read the bulletin');

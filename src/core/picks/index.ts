@@ -11,6 +11,7 @@ import { snowWindows } from '../plan-ahead.ts';
 import { DEFAULT_SCORING, MODES, type Ranking, type ScoringSettings, localise, rank } from '../scoring/index.ts';
 import type { ShortRangeRuns } from '../short-range.ts';
 import type { Spot } from '../spots.ts';
+import type { StationNotes, StationPicks } from '../stations.ts';
 import { forecastDates, snowWaterFallbacks, spotDays } from './days.ts';
 import type { PicksReport } from './report.ts';
 
@@ -22,6 +23,7 @@ export {
   avalancheFor,
   firstScoredDate,
   forecastDates,
+  hourOf,
   hoursSinceSnowfall,
   liftedDepth,
   modelDepthsCm,
@@ -30,7 +32,9 @@ export {
   picksDepthQuery,
   picksQuery,
   snowWaterFallbacks,
+  sideAnchorCm,
   spotDays,
+  stationAnchor,
   weatherHours,
   withOurSplit,
   withSnowWater,
@@ -61,6 +65,8 @@ export function picks(
     avalanche?: AvalancheTable;
     /** The short-range ensembles' runs per spot (#102), for confidence; absent: none read, the models' spread alone. */
     shortRange?: ShortRangeRuns;
+    /** The stations' usable readings per spot and height (#234, `pickReadings`); absent: none read, model-only. */
+    stations?: StationPicks;
   },
   s: ScoringSettings = DEFAULT_SCORING,
 ): PicksReport {
@@ -78,8 +84,11 @@ export function picks(
   // not available. Never a not-out-yet day, which has no reading; a run's readings from before it lack the flag.
   const noLevel = (spot: Spot) => (opts.avalanche && spot.avalanche ? dates.filter((d) => opts.avalanche?.[spot.id]?.[d]?.noLevel === true) : []);
   const days = withData.flatMap((spot) =>
-    spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id), notOutYet(spot), noLevel(spot)),
+    spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id), notOutYet(spot), noLevel(spot), opts.stations?.[spot.id]),
   );
+  // How each reading was used (#234): the same on every day of a spot, so the first day's.
+  const stations: StationNotes = {};
+  for (const d of days) if (d.stations && !stations[d.spot.id]) stations[d.spot.id] = d.stations;
 
   const shared = Object.fromEntries(
     MODES.map((mode) => [mode, Object.fromEntries(dates.map((date) => [date, rank(days.filter((d) => d.date === date), mode, s)]))]),
@@ -98,6 +107,7 @@ export function picks(
     top: opts.top,
     homeBase: home !== null,
     facts: dayFacts(days),
+    ...(Object.keys(stations).length > 0 && { stations }),
     ...(opts.ensembles === undefined
       ? {}
       : { planAhead: opts.ensembles && snowWindows(opts.ensembles, Object.fromEntries(spots.map((spot) => [spot.id, spot.range])), Date.parse(opts.now), s) }),

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/adamchrabaszcz/powdog/config/stations.schema.json",
+  "title": "powdog snow stations",
+  "description": "Stations that measure snow depth near a spot (#234, ADR 0017): an anchor resets our snowpack at that height, a check is only shown next to it. Shared, never personal data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["stations"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "stations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/station" }
+    }
+  },
+  "$defs": {
+    "station": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spotId", "height", "role", "source", "stationId", "name", "elevM", "lat", "lon"],
+      "properties": {
+        "spotId": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "The spot in config/spots.json this station stands for." },
+        "height": { "enum": ["top", "base"], "description": "Which of the spot's heights it stands for." },
+        "role": {
+          "enum": ["anchor", "check"],
+          "description": "anchor: within 15 km and ±150 m of that height, and not a ridge the wind clears; its reading resets our snowpack there. check: shown next to our depth, never moving it."
+        },
+        "source": { "enum": ["synop", "chmi", "geosphere"], "description": "Where the reading comes from: SYNOP via OGIMET, ČHMÚ open data, GeoSphere Austria." },
+        "stationId": { "type": "string", "minLength": 1, "description": "The source's own id: the WMO number (SYNOP, GeoSphere) or the WIGOS id (ČHMÚ)." },
+        "name": { "type": "string", "minLength": 1 },
+        "elevM": { "type": "integer", "minimum": 0, "maximum": 4810, "description": "The station's height, metres above sea level." },
+        "lat": { "type": "number", "minimum": 35, "maximum": 72, "description": "Degrees north, from the source's station metadata." },
+        "lon": { "type": "number", "minimum": -11, "maximum": 45, "description": "Degrees east, from the source's station metadata." }
+      }
+    }
+  }
+}

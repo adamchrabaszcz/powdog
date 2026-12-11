@@ -13,12 +13,30 @@ import { DEFAULT_SCORING, localise } from '../core/scoring/index.ts';
 import { type ShortRangeRuns, pooledRuns, shortRangeQueries, shortRangeSummary } from '../core/short-range.ts';
 import { type SnowSummary, daySnow, snowSoFarTodayCm } from '../core/snowfall.ts';
 import type { Spot } from '../core/spots.ts';
+import {
+  type MeasuredByStation,
+  type Station,
+  type StationCatalogue,
+  type StationPicks,
+  chmiUrls,
+  geosphereUrl,
+  ogimetUrl,
+  parseChmiDaily,
+  parseGeosphere,
+  parseSynop,
+  pickReadings,
+  synopBlocks,
+} from '../core/stations.ts';
 import type { SharedRun } from '../core/store.ts';
+import stationsJson from '../../config/stations.json' with { type: 'json' };
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
 import { signature } from '../worker/sign.ts';
 
 /** A request that brought nothing: one problem line, so the run says what it went without. */
 const failed = (why: string): Parsed<SpotSeries> => ({ series: [], problems: [`Open-Meteo snow depth request (KNMI) failed: ${why}`], coverage: [] });
+
+/** The snow stations (#234): config/stations.json, checked against its schema and the spots in stations.test.ts. */
+const STATIONS = (stationsJson as StationCatalogue).stations;
 
 /** Today and the next two days, as `npm run picks`. */
 export const COLLECT_DAYS = 3;
@@ -78,7 +96,14 @@ async function gzipBase64(value: unknown): Promise<string> {
  * Plan ahead's ensemble is read at its hour (`ensembleDue`), or whenever `ensemble` asks (#180: a run
  * started by hand).
  */
-export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], retry: RetryOptions = {}, opts: { ensemble?: boolean } = {}): Promise<SharedRun> {
+export async function collect(
+  fetchFn: typeof fetch,
+  now: Date,
+  spots: Spot[],
+  retry: RetryOptions = {},
+  /** `stations`: the snow stations to read (#234); absent: config/stations.json's for these spots. */
+  opts: { ensemble?: boolean; stations?: Station[] } = {},
+): Promise<SharedRun> {
   const openMeteo = retrying(fetchFn, retry);
   // One day more than scored: Open-Meteo counts its days in UTC, so the evening run (22:17 UTC) would
   // otherwise miss the last local day, and the snowfall heads-up (#84) needs the lead time.
@@ -97,10 +122,13 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
   if (series.length === 0) throw new Error(`Open-Meteo: no spot has data${problems.length ? ` (${problems[0]})` : ''}`);
 
   // Avalanche bulletins (#185): today's and tomorrow's of each feed; a day without one stays 'unknown'. The
-  // short-range ensembles (#102) at the same time: scoring's confidence reads them.
-  const [bulletins, shortRange] = await Promise.all([
+  // short-range ensembles (#102) at the same time: scoring's confidence reads them. And the snow stations
+  // (#234), which anchor our snowpack where they stand for a spot's height.
+  const known = new Set(spots.map((s) => s.id));
+  const [bulletins, shortRange, stations] = await Promise.all([
     readBulletins(retrying(fetchFn, { ...retry, label: 'avalanche bulletin' }), spots, now),
     readShortRange(openMeteo, spots),
+    readStations(fetchFn, retry, (opts.stations ?? STATIONS).filter((st) => known.has(st.spotId)), now),
   ]);
   const report = picks(spots, series, {
     now: runAt,
@@ -108,14 +136,14 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
     top: 3,
     // #198: the rule lives here; today's snow still goes into `snow` below.
     from: firstScoredDate(runAt),
-    problems: [...problems, ...bulletins.problems, ...shortRange.problems],
+    problems: [...problems, ...bulletins.problems, ...shortRange.problems, ...stations.problems],
     coverage,
     avalanche: bulletins.table,
     shortRange: shortRange.runs,
+    stations: stations.picks,
   });
   // The forecast part only: from the start of today, UTC.
   const from = `${runAt.slice(0, 10)}T00:00:00Z`;
-  const known = new Set(spots.map((s) => s.id));
   const history = await Promise.all(
     series.filter((s) => known.has(s.id)).map(async (s) => ({ spotId: s.id, gz: await gzipBase64(historyRow(s, from)) })),
   );
@@ -139,6 +167,7 @@ export async function collect(fetchFn: typeof fetch, now: Date, spots: Spot[], r
     ...(report.facts && { facts: report.facts }),
     avalanche: bulletins.table,
     ...(Object.keys(shortRange.runs).length > 0 && { shortRange: shortRangeSummary(shortRange.runs, now.getTime(), DEFAULT_SCORING, fallenToday) }),
+    ...(report.stations && { stations: report.stations }),
   };
   if (!opts.ensemble && !ensembleDue(now.getTime())) return run;
   const ahead = await planAhead(openMeteo, spots, now);
@@ -170,6 +199,68 @@ async function readBulletins(get: typeof fetch, spots: Spot[], now: Date): Promi
     ),
   );
   return { table: avalancheTable(spots, read.flat(), [today, tomorrow]), problems: problems.sort() };
+}
+
+/**
+ * The snow stations (#234, ADR 0017), read every run: the collector keeps nothing between runs. Each source
+ * alone, each tried again on a passing fault under its own label: OGIMET's SYNOP lines once per WMO block, one
+ * block after the other (one volunteer server, so gently), ČHMÚ's daily file per station (last month's too on
+ * days 1–3), GeoSphere's current values in one request. A source or file that fails is a problem line and its
+ * heights stay model-only; the run goes on. Then the latest usable reading per spot and height (`pickReadings`).
+ */
+export async function readStations(fetchFn: typeof fetch, retry: RetryOptions, stations: Station[], now: Date): Promise<{ picks: StationPicks; problems: string[] }> {
+  const at = now.getTime();
+  const problems: string[] = [];
+  const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  /** `missingIsFine`: a 404 is expected, not a problem (this month's ČHMÚ file on days 1–3). */
+  const get = async (label: string, url: string, what: string, missingIsFine = false): Promise<Response | null> => {
+    try {
+      const res = await retrying(fetchFn, { ...retry, label })(url);
+      if (res.ok) return res;
+      if (!(missingIsFine && res.status === 404)) problems.push(`${what}: HTTP ${res.status}`);
+    } catch (e) {
+      problems.push(`${what}: ${why(e)}`);
+    }
+    return null;
+  };
+  const synop = async () => {
+    const out: MeasuredByStation = {};
+    for (const block of synopBlocks(stations)) {
+      const res = await get('OGIMET', ogimetUrl(block, at), `snow stations, SYNOP block ${block} (OGIMET)`);
+      if (res) Object.assign(out, parseSynop(await res.text()));
+    }
+    return out;
+  };
+  const chmi = async () => {
+    const named = new Map(stations.filter((st) => st.source === 'chmi').map((st) => [st.stationId, st.name]));
+    const files = await Promise.all(
+      [...named].flatMap(([wsi, name]) => {
+        const urls = chmiUrls(wsi, at);
+        return urls.map(async (url, i) => {
+          const what = `snow station ${name} (ČHMÚ)`;
+          // ČHMÚ is about 2 days behind: on days 1–3 (when last month's is read too) this month's file may not exist yet.
+          const res = await get('ČHMÚ', url, what, i === 0 && urls.length > 1);
+          const parsed = res ? parseChmiDaily(await res.json().catch(() => null)) : null;
+          if (res && !parsed) problems.push(`${what}: not a daily file`);
+          return parsed ?? {};
+        });
+      }),
+    );
+    const out: MeasuredByStation = {};
+    for (const file of files) for (const [id, ms] of Object.entries(file)) (out[id] ??= []).push(...ms);
+    return out;
+  };
+  const geosphere = async () => {
+    const ids = [...new Set(stations.filter((st) => st.source === 'geosphere').map((st) => st.stationId))];
+    if (!ids.length) return {};
+    const what = 'snow stations (GeoSphere)';
+    const res = await get('GeoSphere', geosphereUrl(ids), what);
+    const parsed = res ? parseGeosphere(await res.json().catch(() => null)) : null;
+    if (res && !parsed) problems.push(`${what}: not a current-values answer`);
+    return parsed ?? {};
+  };
+  const [s, c, g] = await Promise.all([synop(), chmi(), geosphere()]);
+  return { picks: pickReadings(stations, { synop: s, chmi: c, geosphere: g }, at, DEFAULT_SCORING), problems: problems.sort() };
 }
 
 /**

@@ -1,0 +1,28 @@
+{
+  "$schema": "./stations.schema.json",
+  "stations": [
+    { "spotId": "szrenica", "height": "top", "role": "check", "source": "chmi", "stationId": "0-203-0-11640", "name": "Labská bouda", "elevM": 1320, "lat": 50.769883, "lon": 15.544927 },
+    { "spotId": "szrenica", "height": "base", "role": "anchor", "source": "chmi", "stationId": "0-203-0-11606", "name": "Harrachov", "elevM": 675, "lat": 50.781746, "lon": 15.420036 },
+    { "spotId": "sniezka-lomniczka", "height": "top", "role": "check", "source": "synop", "stationId": "12510", "name": "Śnieżka", "elevM": 1603, "lat": 50.736111, "lon": 15.739444 },
+    { "spotId": "sniezka-lomniczka", "height": "base", "role": "anchor", "source": "chmi", "stationId": "0-203-0-10102001101", "name": "Obří důl", "elevM": 950, "lat": 50.725796, "lon": 15.727022 },
+    { "spotId": "spindleruv-mlyn", "height": "top", "role": "anchor", "source": "chmi", "stationId": "0-203-0-10102002001", "name": "Richtrovy Boudy", "elevM": 1222, "lat": 50.712041, "lon": 15.692463 },
+    { "spotId": "spindleruv-mlyn", "height": "base", "role": "anchor", "source": "chmi", "stationId": "0-203-0-11644", "name": "Benecko", "elevM": 780, "lat": 50.6713, "lon": 15.5499 },
+    { "spotId": "pec-pod-snezkou", "height": "top", "role": "anchor", "source": "chmi", "stationId": "0-203-0-10102002001", "name": "Richtrovy Boudy", "elevM": 1222, "lat": 50.712041, "lon": 15.692463 },
+    { "spotId": "pec-pod-snezkou", "height": "base", "role": "anchor", "source": "synop", "stationId": "11643", "name": "Pec pod Sněžkou", "elevM": 816, "lat": 50.691944, "lon": 15.728889 },
+    { "spotId": "destne", "height": "top", "role": "anchor", "source": "chmi", "stationId": "0-203-0-10201037001", "name": "Luisino údolí", "elevM": 875, "lat": 50.287003, "lon": 16.38829 },
+    { "spotId": "destne", "height": "base", "role": "anchor", "source": "chmi", "stationId": "0-203-0-11674", "name": "Deštné v Orlických horách", "elevM": 656, "lat": 50.306667, "lon": 16.351959 },
+    { "spotId": "praded", "height": "top", "role": "anchor", "source": "synop", "stationId": "11735", "name": "Praděd", "elevM": 1490, "lat": 50.082941, "lon": 17.229826 },
+    { "spotId": "praded", "height": "base", "role": "anchor", "source": "chmi", "stationId": "0-203-0-11733", "name": "Karlova Studánka", "elevM": 795, "lat": 50.074053, "lon": 17.306832 },
+    { "spotId": "cervenohorske-sedlo", "height": "base", "role": "anchor", "source": "chmi", "stationId": "0-203-0-20404066002", "name": "Červenohorské sedlo", "elevM": 1010, "lat": 50.125009, "lon": 17.154264 },
+    { "spotId": "ramzova", "height": "base", "role": "anchor", "source": "chmi", "stationId": "0-203-0-20404085001", "name": "Ramzová", "elevM": 740, "lat": 50.197223, "lon": 17.065201 },
+    { "spotId": "czarna-gora", "height": "base", "role": "anchor", "source": "chmi", "stationId": "0-203-0-11703", "name": "Kunčice", "elevM": 649, "lat": 50.192513, "lon": 16.943146 },
+    { "spotId": "snieznik", "height": "base", "role": "check", "source": "chmi", "stationId": "0-203-0-11704", "name": "Paprsek", "elevM": 1001, "lat": 50.209444, "lon": 16.988889 },
+    { "spotId": "kasprowy-wierch", "height": "top", "role": "check", "source": "synop", "stationId": "12650", "name": "Kasprowy Wierch", "elevM": 1991, "lat": 49.2325, "lon": 19.981944 },
+    { "spotId": "kasprowy-wierch", "height": "base", "role": "check", "source": "synop", "stationId": "12625", "name": "Zakopane", "elevM": 855, "lat": 49.293889, "lon": 19.960278 },
+    { "spotId": "hala-gasienicowa", "height": "top", "role": "check", "source": "synop", "stationId": "12650", "name": "Kasprowy Wierch", "elevM": 1991, "lat": 49.2325, "lon": 19.981944 },
+    { "spotId": "jasna-chopok", "height": "top", "role": "anchor", "source": "synop", "stationId": "11916", "name": "Chopok", "elevM": 1995, "lat": 48.943333, "lon": 19.588889 },
+    { "spotId": "kitzsteinhorn", "height": "top", "role": "check", "source": "synop", "stationId": "11138", "name": "Rudolfshütte", "elevM": 2317, "lat": 47.135, "lon": 12.625833 },
+    { "spotId": "krippenstein", "height": "base", "role": "check", "source": "synop", "stationId": "11351", "name": "Ramsau am Dachstein", "elevM": 1207, "lat": 47.425278, "lon": 13.634167 },
+    { "spotId": "hintertux", "height": "base", "role": "anchor", "source": "geosphere", "stationId": "11250", "name": "Hintertux", "elevM": 1505, "lat": 47.106389, "lon": 11.675 }
+  ]
+}

@@ -2,6 +2,7 @@
 
 import { MODEL_LABELS } from '../open-meteo.ts';
 import type { Ground } from '../spots.ts';
+import { readingDay } from '../stations.ts';
 import type { AvalancheLevel, Confidence, SpotDay } from './types.ts';
 import type { ScoringSettings } from './settings.ts';
 
@@ -98,6 +99,8 @@ const median = (xs: number[]) => {
  * medium when they're `depthOthersCapFromCm` or more from the mean. Not the depth scoring uses: that is
  * often a trusted depth itself (#55), and would only agree with itself (#113 review). Without a trusted
  * depth: how far apart all the models are, and how far ours is from their median. No models, no check.
+ * `anchored` (#234): ours started from a station's reading, so ours being far from the models says nothing
+ * against it: neither "ours off the models" step counts, the models' own spread still does.
  * The reason always names every model's range and ours, so a disagreement is never hidden.
  */
 export function depthConfidence(
@@ -106,6 +109,7 @@ export function depthConfidence(
   s: ScoringSettings,
   trustedCm: number | null = null,
   trustedSpreadCm = 0,
+  anchored = false,
 ): { confidence: Confidence; reason: string | null } {
   if (modelsCm.length === 0) return { confidence: 'high', reason: null };
   const c = s.confidence;
@@ -114,11 +118,11 @@ export function depthConfidence(
   const step = (gap: number): Confidence => (gap >= c.depthLowFromSpreadCm ? 'low' : gap >= c.depthMediumFromSpreadCm ? 'medium' : 'high');
   let confidence: Confidence;
   if (trustedCm !== null) {
-    confidence = worse(step(Math.abs(oursCm - trustedCm)), step(trustedSpreadCm));
+    confidence = anchored ? step(trustedSpreadCm) : worse(step(Math.abs(oursCm - trustedCm)), step(trustedSpreadCm));
     if (modelsCm.some((m) => Math.abs(m - trustedCm) >= c.depthOthersCapFromCm)) confidence = worse(confidence, 'medium');
   } else {
     confidence = step(hi - lo);
-    if (Math.abs(oursCm - median(modelsCm)) >= c.depthOffMedianCm) confidence = worse(confidence, 'medium');
+    if (!anchored && Math.abs(oursCm - median(modelsCm)) >= c.depthOffMedianCm) confidence = worse(confidence, 'medium');
   }
   const range = lo === hi ? `${Math.round(lo)} cm` : `${Math.round(lo)}–${Math.round(hi)} cm`;
   return { confidence, reason: confidence === 'high' ? null : `snow on the ground uncertain: models say ${range}, ours ${oursCm} cm` };
@@ -155,10 +159,17 @@ export function avalancheNote(a: AvalancheLevel, notOutYet = false, noLevel = fa
   return `avalanche danger ${a}`;
 }
 
-/** The base reason every mode shows; names the model when its depth was used instead of ours (#55). */
+/**
+ * The base reason every mode shows; names the model when its depth was used instead of ours (#55), or the
+ * station whose reading our snowpack ran forward from (#234): "base 14 cm (measured Wed 9 Dec, Pec pod Sněžkou 816 m, run forward)".
+ */
 export function baseReason(d: SpotDay): string {
-  const { cm, source } = d.depth;
-  return source ? `base ${cm} cm (${MODEL_LABELS[source]}; ours ${d.snowpack.depthCm})` : `base ${cm} cm`;
+  const { source } = d.depth;
+  // Whole cm in words (#234): our snowpack's depth is a float, "72.2 cm" says more than anyone knows.
+  const cm = Math.round(d.depth.cm);
+  if (source === null) return `base ${cm} cm`;
+  if (typeof source === 'object') return `base ${cm} cm (measured ${readingDay(source.at)}, ${source.name} ${source.elevM} m, run forward)`;
+  return `base ${cm} cm (${MODEL_LABELS[source]}; ours ${Math.round(d.snowpack.depthCm)})`;
 }
 
 const GROUND_WORDS: Record<Ground, string> = { grassy: 'grassy ground', mixed: 'mixed ground', rocky: 'rocky ground', glacier: 'the glacier' };
