@@ -1,6 +1,6 @@
 # 0017. Measured snow depth: stations anchor our snowpack where they stand for a spot
 
-- Status: Proposed
+- Status: Accepted; supersedes the base temperature and "~ no snow at the base" of [0016](0016-snow-at-the-base.md)
 - Date: 2026-12-11
 
 ## Context
@@ -46,18 +46,19 @@ IMGW's live API carries no snow depth: Poland's live readings come through SYNOP
 - **Not the melt rate:** a quarter of today's still leaves the top 5 cm short. The models' own depths are as low (−8 cm).
 - **Tuning alone helps little:** snowfall ×1.25 or old snow at 200 kg/m³ removes the top's bias, but the typical miss only drops from 12.5 to 10 cm. Lowering the lapse rate to 0.2 °C per 100 m still leaves the base 4 cm low. 18 days of one spell are too few to tune on.
 
-## Decision (proposed)
-- **A station anchors a spot's height** where it stands for it: within 15 km and ±150 m of the top or base, and not a ridge station the wind clears (Kasprowy Wierch, Śnieżka summit). Our snowpack at that height starts from the latest reading, its water from the reading's depth at our old-snow density, and runs forward on the forecast as today.
-- **Other stations check only:** shown next to our depth ("measured 14 cm at Pec, 816 m, today"), never moving it.
+## Decision
+- **A station anchors a spot's height** where it stands for it: within 15 km and ±150 m of the top or base, and not a ridge station the wind clears (Kasprowy Wierch, Śnieżka summit). Our snowpack at that height starts from the latest reading, its water from the reading's depth at our old-snow density (in `src/core/snow-cm.ts`, the one place for that conversion, #193), and runs forward on the forecast as today.
+- **A reading anchors only while it's recent:** no older than `maxReadingAgeDays` (config, 3: ČHMÚ is already 2 days behind). An older one, from a station that stopped updating while its source still answers, leaves that height model-only. Wherever a reading is used, its own date is shown.
+- **Other stations check only:** shown next to our depth with the reading's date ("measured 14 cm at Pec, 816 m, Wed 9 Dec"), never moving it.
 - **Spots without one stay model-only,** as today, and say so.
-- **The base's temperature comes from the forecast at the base point** (one more batched Open-Meteo request for 19 locations, temperature only), replacing the top's temperature plus 0.65 °C per 100 m. This fixes the base for the forecast days, where an anchor can't.
+- **The base's temperature comes from the forecast at the base point** (one more batched Open-Meteo request for the base points, temperature only: one HTTP call, but about +36 weighted calls per run, as ADR 0016 counted it), replacing the top's temperature plus 0.65 °C per 100 m. This fixes the base for the forecast days, where an anchor can't.
 - **Sources:** SYNOP from OGIMET once a day after 06 UTC (about 15 requests), Euregio once a run, ČHMÚ once a day (about 12 requests), GeoSphere once a run. A source that fails leaves the spot model-only for that run, never a stale reading shown as current.
-- **Until it's built,** "~ no snow at the base" next to an avalanche band (ADR 0016) is dropped: it was wrong at four bases in the sample. This is part of the build.
+- **"~ no snow at the base"** next to an avalanche band (ADR 0016) is dropped in the build: it was wrong at four bases in the sample. The band and "not rated below" stay.
 - **Confidence** can rise where an anchor and the models agree; how much is for the build's plan.
 
 ## Consequences
-- Today's depth is measured, not modelled, at about 12 of 19 spots; the error stops piling up over 60 days there.
-- New requests per day: about 30 small ones plus one Open-Meteo request per run (counted against ADR 0008 in the build). OGIMET is a single volunteer server: one request per station per day, and a fallback to model-only when it's slow or down.
+- Our depth is anchored at one or both heights at about 12 of 19 spots, by a reading from today or 2 days ago, run forward on the forecast; the error stops piling up over 60 days there. Kasprowy Wierch, Hala Gąsienicowa, Kitzsteinhorn, Krippenstein and Śnieżnik stay check-only; Pilsko and Skrzyczne model-only.
+- New requests per day: about 30 small ones, plus the base-temperature request at about +36 weighted Open-Meteo calls per run, about 150 a day at 4 runs (inside the free tier, ADR 0008). OGIMET is a single volunteer server: one request per station per day, and a fallback to model-only when it's slow or down.
 - A station is a point: drifts and wind make it read high or low (Labská bouda, Kasprowy). The siting rule and a check-only list keep the worst ones from anchoring.
 - Licences of ČHMÚ, GeoSphere and Euregio are confirmed before the build; every reading names its source where shown (AGENTS.md: every number says where it comes from).
 - Pilsko and Skrzyczne have no representative station. SHMÚ (checked 11 Dec): the nearest Slovak station with known coordinates is Liesek, 692 m, 32 km from Pilsko. 42 of its snow stations have no coordinates published, so a closer one (Oravská Lesná, 781 m, about 20 km) can't be matched yet. Chopok's automatic station gives no depth; its SYNOP does (53 cm). Štrbské Pleso (1319 m) and Lomnický štít read live but stand on the Tatras' south side, 14–17 km from Kasprowy.
