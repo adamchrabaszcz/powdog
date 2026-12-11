@@ -21,7 +21,8 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 - `snow-cm.ts` is the one place snow water becomes cm (#193):
   - `snowCm` for one hour at its temperature;
   - `blendedSnowCm` for the models each at its own then blended (the snowpack's hours via `weatherHours`, the day icons, the summary);
-  - `layerDensity` for the snowpack's new layers.
+  - `layerDensity` for the snowpack's new layers;
+  - `depthWaterMm` the other way round, a depth at a density as water: a station's reading as the snowpack's old layer (#234).
   - `src/cli/conventions.test.ts` keeps the density table, and Open-Meteo's 0.7 outside turning its own snowfall back into water, out of every other file.
 - `snowfall.ts` sums new snow per spot and day through it, which the run carries.
 - `day-facts.ts` gives each spot's day as numbers (#176), in the run's optional `facts`, checked by `run-check.ts`, for the phone page's icons:
@@ -32,7 +33,13 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 - `picks/base.ts` is the snow at a spot's base (#231, ADR 0016), shown as approximate, never scored:
   - `baseSeries`, the top's series moved down: every model's temperature raised by `base.lapseRateCPer100m`, the base's height;
   - `snowFromM`, how far down a day's new snow falls: the median freezing level of the top's snowing hours, minus the split's margin, between base and top, to 50 m.
-  - `spotDays` in `picks/days.ts` runs our split there for every model (`withOurSplit` with `dropColdRain: false`), the stand-ins and our snowpack on the flat side at 08:00, into `SpotDay.base`.
+  - `spotDays` in `picks/days.ts` runs our split there for every model (`withOurSplit` with `dropColdRain: false`), the stand-ins and our snowpack on the flat side at 08:00, into `SpotDay.base`; a base station's reading anchors it as the top's (#234).
+- `stations.ts` is measured snow depth (#234, ADR 0017), no I/O:
+  - the catalogue's shape (`config/stations.json`) and `stationProblems`, the siting rule an anchor keeps (within 15 km, ±150 m of its height, one per height);
+  - each source's answer read into measurements: `parseSynop` (OGIMET's lines, 06 UTC only, section 333's `4E'sss`; a missing group is no reading, never 0), `parseChmiDaily` (ČHMÚ's `SCE`), `parseGeosphere` (`SCHNEE`), and their URLs;
+  - `pickReadings`, per catalogue entry the latest reading up to `stations.maxReadingAgeDays` old (`latestUsable`; older or future ones are left out), an anchor over a check;
+  - `measuredWords` and `stationLines`, one wording for the menu bar, the report and the phone page's opened card; `notesFor` keeps a view to its spots.
+  - `spotDays` in `picks/days.ts` anchors with them (`stationAnchor`): the reading's UTC hour, not when it's more than `stations.maxAnchorGapCm` from our own flat depth then (`far`), each side from the reading plus its offset from the flat side, never below 0 (`sideAnchorCm`). An anchored top's depth names the station (`SpotDay.depth.source`) instead of a model lift, and `baseReason` says it; the models are still carried past their horizon with our unanchored change. The notes go into `SpotDay.stations`, then the run's optional `stations`, checked by `run-check.ts`, passed by `serve.ts` for the named spots.
 - `snow-alerts.ts` finds the big snowfalls coming (`upcomingSnowfalls`, which `serve.ts` passes to the menu bar too, #97).
   - It decides when a range gets a heads-up, triggered and remembered on the snowiest 48 h but worded over the forecast's whole storm around them.
   - #196: `forecastStorm`, with `snowfallStorm`, `stormWhen` and `snowfallHeaviest` shared with the menu bar.
@@ -65,7 +72,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
   - The phone page links the EAWS map (`bulletinLink` in `web/visuals.ts`) on the avalanche line of any 'unknown' level; the reason itself stays plain text.
   - `serve.ts` passes a user each named spot's bulletin end, whether it has passed and its problems (`servedBulletins`, #186; the phone page draws them with `problemRow` in `web/visuals.ts`).
   - `expiredWords` marks a level past it, the same on the phone page, in the menu bar (which checks the end against its own clock too) and in alerts.
-  - A bulletin whose rated bands, in metres, leave part of the spot's base–top unrated gets the reading's `rated` (#231, ADR 0016: the highest level, the union of the bounds; never from a "treeline" band), passed to the view by `servedBulletins`; `level` and `noLevel` don't read it. `bandWords` says it next to the avalanche line, with "~ no snow at the base" when the base reads none, on the phone page and in the menu bar, alongside the marks above.
+  - A bulletin whose rated bands, in metres, leave part of the spot's base–top unrated gets the reading's `rated` (#231, ADR 0016: the highest level, the union of the bounds; never from a "treeline" band), passed to the view by `servedBulletins`; `level` and `noLevel` don't read it. `bandWords` says it next to the avalanche line, on the phone page and in the menu bar, alongside the marks above; it no longer adds our base's "no snow" (ADR 0017).
 - `avalanche-alerts.ts` decides when a watched spot's danger rises to the bar (#187), sent first by `src/worker/alerts.ts`.
 
 ## Alerts
@@ -82,6 +89,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 - For the other modes the depth check in `scoring/parts.ts` trusts the models in `confidence.depthTrusted`:
   - ICON-D2, or ICON-EU outside its area, and KNMI, whose depth comes in its own request (`picksDepthQuery`, merged per spot by `mergeSeries`, #119).
   - Confidence is the worse of how well our snowpack agrees with their mean and how well they agree with each other; the other models can only cap it at medium (#99).
+  - Where a station anchors the top (#234), ours being off the models doesn't lower it, with or without trusted depths; the models' own spread still does.
 - `withoutIgnoredDepths` leaves out a model's depth on ground it can't be read for (`depth.ignoreOn`: KNMI on glaciers).
 - `scoring/side.ts` names the side when it changes the surface (#68).
 
@@ -89,6 +97,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 
 - Built per side a spot is ridden on (`exposure` in `config/spots.json`); ranking keeps each spot's best side.
 - `sun.ts` works out the sun on that slope from the place, the time and the cloud cover, and the walk adds its warmth to the surface.
+- `buildSnowpack` takes an optional anchor (#234, ADR 0017): at its hour the walk (`anchorTo` in `walk.ts`) keeps the layers still fresh, turns the rest into one old layer holding the measured depth less theirs (never below 0, at the old snow's density, through `snow-cm.ts`), keeps the crust, thaw and rain-on-snow hours, then runs on; an hour outside the walk is ignored.
 
 ## `src/core/picks/`
 
