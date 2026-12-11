@@ -144,8 +144,8 @@ export interface Chip {
   said: string;
 }
 
-/** A fact's icon size on a chip, px: seven chips fit one phone line (#234). */
-const CHIP_ICON = 20;
+/** A fact's icon size on a chip, px: seven still fit one phone line with the 11 px text (#234, #239). */
+const CHIP_ICON = 24;
 
 /** The sky's icon from cloud % (design round 4): sunny under 25, some cloud to 60, cloudy above. */
 const SKY = { sunUnder: 25, cloudyOver: 60 };
