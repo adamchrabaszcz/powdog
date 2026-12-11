@@ -345,7 +345,7 @@ export function stationAnchor(
 export const sideAnchorCm = (readingCm: number, sideCm: number, flatCm: number) => Math.max(0, readingCm + sideCm - flatCm);
 
 /** The station a depth started from, as `SpotDay.depth` names it (#234). */
-const depthStation = (n: StationNote) => ({ kind: 'station' as const, name: n.name, elevM: n.elevM, at: n.at, source: n.source });
+const depthStation = (n: StationNote) => ({ kind: 'station' as const, name: n.name, elevM: n.elevM, at: n.at, source: n.source, depthCm: n.depthCm });
 
 /**
  * The snow at the spot's base per date (#231, ADR 0016), or null for a spot without a base below its top. The

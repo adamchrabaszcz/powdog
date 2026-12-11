@@ -137,9 +137,9 @@ describe('the base on a spot’s days, on made-up weather (#231)', () => {
     const lead = report.ranked.piste['2026-11-29']![0]!;
     const at = text.findIndex((l) => /^ {4}1\. /.test(l) && l.includes(report.spotNames[lead.spotId]!) && text.slice(0, text.indexOf(l)).includes('PISTE'));
     const base = report.facts![lead.spotId]!['2026-11-29']!.base!;
-    expect(text[at + 1]).toBe(`       ~ base ${base.depthCm} cm (${base.heightM} m) · snow from ~${base.snowFromM} m`);
+    expect(text[at + 1]).toBe(`       ~ bottom ${base.depthCm} cm (${base.heightM} m) · snow from ~${base.snowFromM} m`);
     // A spot without a base below its top: no line.
-    expect(formatPicks(picks(noBase(grassyPair), synthetic, { now: NOW, days: 3, top: 3, problems: [] }))).not.toContain('~ base');
+    expect(formatPicks(picks(noBase(grassyPair), synthetic, { now: NOW, days: 3, top: 3, problems: [] }))).not.toContain('~ bottom');
   });
 
   it('has no base for a spot without one below its top', () => {

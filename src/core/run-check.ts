@@ -8,6 +8,7 @@ import { HEIGHTS, STATION_ROLES, STATION_SOURCES } from './stations.ts';
 import type { SharedRun } from './store.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const DEPTH_STATES = ['enough', 'thin', 'out'];
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 // Whole groups of 4 only: anything else `atob` refuses when the row is stored.
 const isBase64 = (s: string) => s.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(s);
@@ -82,7 +83,10 @@ const isSnowFacts = (v: unknown) =>
   typeof v.freshCm === 'number' &&
   (v.quality === null || typeof v.quality === 'string') &&
   typeof v.surface === 'string' &&
-  ['crust', 'newSnowOnCrust', 'rainOnSnow', 'windPacked'].every((k) => typeof v[k] === 'boolean');
+  ['crust', 'newSnowOnCrust', 'rainOnSnow', 'windPacked'].every((k) => typeof v[k] === 'boolean') &&
+  // The top's depth and whether it's enough (#241): optional, runs before it have neither.
+  (v.depthCm === undefined || isCount(v.depthCm)) &&
+  (v.depthState === undefined || DEPTH_STATES.includes(v.depthState as string));
 /** The snow at the base (#231): its height, its depth (never below 0) and, on a day with new snow, where it falls down to. */
 const isBaseFacts = (v: unknown) =>
   isObject(v) && typeof v.heightM === 'number' && isCount(v.depthCm) && (v.snowFromM === undefined || typeof v.snowFromM === 'number');

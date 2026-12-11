@@ -1010,13 +1010,13 @@ describe('measured snow depth anchors our snowpack (#234, ADR 0017)', () => {
       expect(ranked.find((x) => x.spotId === 'praded')!.reasons[0]).toMatch(/^5(\.\d)? cm of snow: too thin to ride on grassy ground$/);
     });
 
-    it('Praděd’s reading moves it from out to ranked first, and its base reason names the station and day', () => {
+    it('Praděd’s reading moves it from out to ranked first, and its top’s line names the station, reading and day', () => {
       const ranked = sunday({ praded: { top: reading() } });
       expect(ranked.map((x) => [x.spotId, x.excluded])).toEqual([
         ['praded', false],
         ['szrenica', true],
       ]);
-      expect(ranked[0]!.reasons).toContain('base 30 cm (measured Sun 29 Nov, Praděd 1490 m, run forward)');
+      expect(ranked[0]!.reasons).toContain('snow 30 cm at the top (run forward from Praděd’s 30 cm, 1490 m, Sun 29 Nov, SYNOP)');
     });
 
     it('a check, or a reading far from our model, leaves the ranking as it is and says so', () => {
@@ -1032,7 +1032,7 @@ describe('measured snow depth anchors our snowpack (#234, ADR 0017)', () => {
       const [sat, sun] = [days.find((d) => d.date === '2026-11-28')!, days.find((d) => d.date === '2026-11-29')!];
       expect(sat.depth.source).toBeNull();
       expect(sat.depth.cm).toBeLessThan(10);
-      expect(sun.depth).toEqual({ cm: 30, source: { kind: 'station', name: 'Praděd', elevM: 1490, at: '2026-11-29T06:00:00.000Z', source: 'synop' } });
+      expect(sun.depth).toEqual({ cm: 30, source: { kind: 'station', name: 'Praděd', elevM: 1490, at: '2026-11-29T06:00:00.000Z', source: 'synop', depthCm: 30 } });
       expect(sun.snowpack.depthCm).toBe(30);
       // Both days carry how the reading was used.
       expect(sat.stations).toEqual({ top: { ...reading(), anchored: true } });
@@ -1122,7 +1122,7 @@ describe('measured snow depth anchors our snowpack (#234, ADR 0017)', () => {
       },
     });
     const lines = out.split('\n');
-    const at = lines.findIndex((l) => l.includes('~ base 18 cm (800 m)'));
+    const at = lines.findIndex((l) => l.includes('~ bottom 18 cm (800 m)'));
     expect(lines.slice(at + 1, at + 3)).toEqual([
       '       measured 30 cm · Praděd 1490 m · Sun 29 Nov (SYNOP)',
       '       measured 18 cm · Karlova Studánka 795 m · Fri 27 Nov (ČHMÚ) · far from our model',

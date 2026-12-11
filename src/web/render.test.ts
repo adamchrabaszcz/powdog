@@ -140,9 +140,9 @@ describe('renderPage', () => {
     expect([...why.matchAll(/class="fact" role="img" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual([
       'avalanche level not available',
       'sunny, sunniest 9:00–13:00',
+      '15 cm fresh, light',
       'wind 12 km/h',
       '-8 to -3 °C',
-      '15 cm fresh, light',
       '1 h 30 min drive',
     ]);
     expect(why).toContain('<svg class="ico ico-sun"');
@@ -735,7 +735,7 @@ describe('renderPage', () => {
       expect(screen(page, 'best')).toContain('<span>avalanche danger 2 <span class="muted">(bulletin for Mon 30 Nov, expired)</span></span>');
     });
 
-    it('says a bulletin rated on part of the spot’s heights on the avalanche line, one link to read it, and the base as a chip (#231)', () => {
+    it('says a bulletin rated on part of the spot’s heights on the avalanche line, one link to read it; the bottom’s snow only opened (#231, #241)', () => {
       const rated = { level: 1 as const, lowerM: 1300, upperM: null };
       const base = { heightM: 800, depthCm: 0, snowFromM: 1200 };
       const facts = { praded: { '2026-11-30': { cloudPct: 90, sunFrom: null, sunTo: null, windKmh: 10, gustKmh: 20, tempMinC: -3, tempMaxC: 1, snowingCm: 0, rainMm: 0, snow: {}, base } } };
@@ -747,8 +747,8 @@ describe('renderPage', () => {
       expect(screen(page, 'lift')).toContain(`<span>avalanche level not available: check the bulletin before going${band}</span></li>`);
       expect(screen(page, 'best')).toContain(`<span>avalanche level not available: check the bulletin before going${band}</span></span>`);
       for (const line of page.match(/<span>avalanche level not available[^]*?<\/span><\/(li|span)>/g)!) expect(line.match(/<a /g)!.length).toBe(1);
-      expect(screen(page, 'lift')).toContain('aria-label="about 0 cm at the base, 800 m, snow falls down to about 1200 m"><svg class="ico ico-base"');
-      expect(screen(page, 'lift')).toContain('</svg><span class="num"><b>~0</b><small>cm</small></span></span>');
+      // The bottom is no chip any more (#241): no top line in this score's reasons, so no bottom line either.
+      expect(screen(page, 'lift')).not.toContain('ico-base');
       // Our base reading no snow says nothing next to the band any more (ADR 0017).
       expect(page).not.toContain('no snow at the base');
       // Alongside an ended bulletin's mark, never in its place.
@@ -760,16 +760,27 @@ describe('renderPage', () => {
       );
     });
 
-    it('opened, lists the top’s reading and a base reading its chip doesn’t show, with source and date (#234)', () => {
+    it('opened, lists the readings that don’t anchor, muted, with source and date; an anchoring one is in its own line (#234, #241)', () => {
       const n = { source: 'synop', stationId: '11735', name: 'Praděd', elevM: 1490, depthCm: 45, at: '2026-11-30T06:00:00.000Z', role: 'anchor', anchored: true } as const;
       const base = { ...n, source: 'chmi', stationId: '0-203-0-11733', name: 'Karlova Studánka', elevM: 795, depthCm: 60, anchored: false, far: true } as const;
       const lift = screen(renderPage(modeView({ stations: { praded: { top: n, base } } }), NOW), 'lift');
-      expect(lift).toMatch(/<li><svg class="ico ico-stake"[^>]*>.*?<\/svg><span>measured 45 cm · Praděd 1490 m · Mon 30 Nov \(SYNOP\)<\/span><\/li>/);
+      expect(lift).not.toContain('measured 45 cm');
       expect(lift).toMatch(/<li class="muted"><svg class="ico ico-stake"[^>]*>.*?<\/svg><span>measured 60 cm · Karlova Studánka 795 m · Mon 30 Nov \(ČHMÚ\) · far from our model<\/span><\/li>/);
       // On Best, the same under the hero's reasons.
-      expect(screen(renderPage(modeView({ stations: { praded: { top: n } } }), NOW), 'best')).toContain('<span>measured 45 cm · Praděd 1490 m · Mon 30 Nov (SYNOP)</span></li>');
+      expect(screen(renderPage(modeView({ stations: { praded: { top: { ...n, role: 'check', anchored: false } } } }), NOW), 'best')).toContain(
+        '<span>measured 45 cm · Praděd 1490 m · Mon 30 Nov (SYNOP) · check only</span></li>',
+      );
       // Without readings, none.
       expect(screen(renderPage(modeView(), NOW), 'lift')).not.toContain('ico-stake');
+    });
+
+    it('opened, lists the snow at the top after the safety notes, the bottom’s right after it (#241)', () => {
+      const leveled = { avalancheLevel: 2 as const, notes: 1, reasons: ['avalanche danger 2', '12 cm new in 24 h', 'snow 40 cm at the top', 'sunny'] };
+      const lift = [{ date: '2026-11-30', picks: [score('praded', 82, 'lift', leveled)], nearMisses: [], best: 'praded' }];
+      const f = { cloudPct: 10, sunFrom: 9, sunTo: 13, windKmh: 12, gustKmh: 20, tempMinC: -8, tempMaxC: -3, snowingCm: 0, rainMm: 0, snow: {}, base: { heightM: 800, depthCm: 6 } };
+      const card = screen(renderPage(view({ modes: { ...view().modes, lift }, facts: { praded: { '2026-11-30': f } } }), NOW), 'lift');
+      const lines = [...card.matchAll(/<li><svg class="ico ico-([\w-]+)"[^>]*>.*?<\/svg><span>([^<]*)/g)].map((m) => `${m[1]}: ${m[2]}`);
+      expect(lines).toEqual(['avalanche: avalanche danger 2', 'top: snow 40 cm at the top', 'base: ~6 cm at the bottom, 800 m', 'fresh: 12 cm new in 24 h', 'sun: sunny']);
     });
 
     it('marks a near miss the level put out, in its row, when the bulletin has ended (#190 review)', () => {
@@ -853,12 +864,12 @@ describe('renderPage', () => {
       expect([...summary.matchAll(/class="fact" role="img" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual([
         'avalanche level not available',
         'snowing, 4 cm in the day',
+        '18 cm of new snow on a crust: poor bonding',
         'gusts 70 km/h',
         '-12 to -8 °C',
-        '18 cm of new snow on a crust: poor bonding',
       ]);
       // Icons and numbers only, each with its unit (#234): no words under them.
-      expect(summary.match(/<small>[^<]*<\/small>/g)).toEqual(['<small>cm</small>', '<small>km/h</small>', '<small>cm</small>']);
+      expect(summary.match(/<small>[^<]*<\/small>/g)).toEqual(['<small>cm</small>', '<small>cm</small>', '<small>km/h</small>']);
       // Opened: the icons stay in the summary as they were; below them the reasons in full, once, the
       // avalanche line first: the text explains the icons, so no second, bigger row.
       const opened = card.slice(card.indexOf('</summary>'));

@@ -2,7 +2,7 @@
 // spot and day, carried once per spot and day in the run, so a picture never has to be guessed from the
 // words of a reason. Shared for everyone, nothing personal. Plain TypeScript, no I/O.
 
-import type { SpotDay } from './scoring/index.ts';
+import { DEFAULT_SCORING, type DepthState, type ScoringSettings, type SpotDay, depthState } from './scoring/index.ts';
 import type { Quality, Surface } from './snowpack/types.ts';
 import type { Exposure } from './spots.ts';
 
@@ -19,6 +19,12 @@ export interface SnowFacts {
   newSnowOnCrust: boolean;
   rainOnSnow: boolean;
   windPacked: boolean;
+  /**
+   * The snow on the ground at the top that scoring uses (`SpotDay.depth`), whole cm, and whether it's enough
+   * to ride on the spot's ground (`depthState`, #241). Absent: a run from before #241.
+   */
+  depthCm?: number;
+  depthState?: DepthState;
 }
 
 /** One spot's day: the daytime window's weather, its sunniest stretch, what falls, and the snow per side. */
@@ -53,10 +59,11 @@ export interface DayFacts {
 export type BaseFacts = NonNullable<SpotDay['base']>;
 
 /**
- * The base in words, the same in the menu bar and the report (#231): "~ base 12 cm (690 m) · snow from ~950 m",
- * the snow line only on a day with new snow. Approximate, so it says so.
+ * The base in words, the same in the menu bar and the report (#231): "~ bottom 12 cm (690 m) · snow from ~950 m",
+ * the snow line only on a day with new snow. Approximate, so it says so. "Bottom", not "base" (#241): the
+ * snow at the top is what a skier calls the base.
  */
-export const baseWords = (b: BaseFacts) => `~ base ${b.depthCm} cm (${b.heightM} m)${b.snowFromM !== undefined ? ` · snow from ~${b.snowFromM} m` : ''}`;
+export const baseWords = (b: BaseFacts) => `~ bottom ${b.depthCm} cm (${b.heightM} m)${b.snowFromM !== undefined ? ` · snow from ~${b.snowFromM} m` : ''}`;
 
 /** spot id → local date → that day's facts. */
 export type DayFactsTable = Record<string, Record<string, DayFacts>>;
@@ -64,9 +71,10 @@ export type DayFactsTable = Record<string, Record<string, DayFacts>>;
 const one = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
 const whole = (n: number | null) => (n === null ? null : Math.round(n));
 
-/** The snow of one SpotDay's side. */
-export function snowOf(d: SpotDay): SnowFacts {
+/** The snow of one SpotDay's side, with its depth at the top and whether that's enough on the spot's ground (#241). */
+export function snowOf(d: SpotDay, s: ScoringSettings = DEFAULT_SCORING): SnowFacts {
   const p = d.snowpack;
+  const depthCm = Math.round(d.depth.cm);
   return {
     freshCm: Math.round(p.newSnow24hCm),
     quality: p.newSnowQuality,
@@ -75,6 +83,9 @@ export function snowOf(d: SpotDay): SnowFacts {
     newSnowOnCrust: p.flags.newSnowOnCrust,
     rainOnSnow: p.flags.rainOnSnow,
     windPacked: p.flags.windPacked,
+    depthCm,
+    // The state from the unrounded depth, as the ground rule judges it.
+    depthState: depthState(d.depth.cm, d.spot.ground, s),
   };
 }
 
@@ -82,7 +93,7 @@ export function snowOf(d: SpotDay): SnowFacts {
 const sideOf = (d: SpotDay): Exposure => d.side?.exposure ?? 'flat';
 
 /** The day's weather from one SpotDay, rounded for the run, with that SpotDay's side's snow. */
-export function factsOf(d: SpotDay): DayFacts {
+export function factsOf(d: SpotDay, s: ScoringSettings = DEFAULT_SCORING): DayFacts {
   return {
     cloudPct: whole(d.daytime.cloudMeanPct),
     sunFrom: d.dogWindow?.fromHour ?? null,
@@ -93,19 +104,19 @@ export function factsOf(d: SpotDay): DayFacts {
     tempMaxC: one(d.daytime.tempMaxC),
     snowingCm: d.precip?.snowCm ?? null,
     rainMm: d.precip?.rainMm ?? null,
-    snow: { [sideOf(d)]: snowOf(d) },
+    snow: { [sideOf(d)]: snowOf(d, s) },
     ...(d.base && { base: d.base }),
   };
 }
 
 /** Every spot's facts per day: the weather once (the same on every side), the snow of each side. */
-export function dayFacts(days: SpotDay[]): DayFactsTable {
+export function dayFacts(days: SpotDay[], s: ScoringSettings = DEFAULT_SCORING): DayFactsTable {
   const out: DayFactsTable = {};
   for (const d of days) {
     const byDate = (out[d.spot.id] ??= {});
     const held = byDate[d.date];
-    if (held) held.snow[sideOf(d)] = snowOf(d);
-    else byDate[d.date] = factsOf(d);
+    if (held) held.snow[sideOf(d)] = snowOf(d, s);
+    else byDate[d.date] = factsOf(d, s);
   }
   return out;
 }

@@ -106,7 +106,7 @@ export function picks(
     coverage: opts.coverage ?? [],
     top: opts.top,
     homeBase: home !== null,
-    facts: dayFacts(days),
+    facts: dayFacts(days, s),
     ...(Object.keys(stations).length > 0 && { stations }),
     ...(opts.ensembles === undefined
       ? {}

@@ -284,7 +284,7 @@ describe('collect', () => {
       });
       // Scored on the reading run forward, the station named.
       const praded = run.ranking.splitboard['2026-11-29']!.find((s) => s.spotId === 'praded')!;
-      expect(praded.reasons.join(' · ')).toMatch(/base \d+(\.\d)? cm \(measured Sat 28 Nov, Praděd 1490 m, run forward\)/);
+      expect(praded.reasons.join(' · ')).toMatch(/snow \d+ cm at the top \(run forward from Praděd’s \d+ cm, 1490 m, Sat 28 Nov, SYNOP\)/);
       expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
     });
 
