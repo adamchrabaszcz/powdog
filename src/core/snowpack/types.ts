@@ -36,7 +36,7 @@ export interface Anchor {
   depthCm: number;
 }
 
-export const SURFACES =['none', 'powder', 'wind-packed', 'crust', 'wet', 'old'] as const;
+export const SURFACES = ['none', 'powder', 'wind-packed', 'crust', 'wet', 'old'] as const;
 export type Surface = (typeof SURFACES)[number];
 export type Quality = 'light' | 'medium' | 'heavy';
 

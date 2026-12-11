@@ -170,16 +170,17 @@ const hm = (hours: number) => {
 /**
  * The snow at the base as a chip (#231, ADR 0016): approximate, so "~" on the number and "about" in the words,
  * with how far down the day's new snow falls when it snows. Where a station anchors the base (#234, ADR 0017):
- * its measured value, no "~", a small snow stake by the base's icon, and the station, its day and source in the
- * words. A check or a reading far from our model leaves the chip as it is; the opened card says it (`readingNotes`).
+ * our depth run forward from its reading, so a later day counts the forecast's snow, with no "~", a small snow
+ * stake by the base's icon, and the reading, its station, day and source in the words. A check or a reading far
+ * from our model leaves the chip as it is; the opened card says it (`readingNotes`).
  */
 const baseChip = (b: BaseFacts, measured?: StationNote): Chip =>
   measured?.anchored
     ? {
         mark: `<span class="pics">${icon('base', CHIP_ICON)}${icon('stake', 12)}</span>`,
-        value: `${measured.depthCm}`,
+        value: `${b.depthCm}`,
         unit: 'cm',
-        said: `${measured.depthCm} cm at the base, measured at ${measured.name}, ${measured.elevM} m, ${readingDay(measured.at)} (${SOURCE_LABELS[measured.source]})`,
+        said: `${b.depthCm} cm at the base, run forward from ${measured.name}'s ${measured.depthCm} cm, ${measured.elevM} m, ${readingDay(measured.at)} (${SOURCE_LABELS[measured.source]})`,
       }
     : {
         mark: icon('base', CHIP_ICON),

@@ -51,15 +51,16 @@ describe('a day as icons (design round 4)', () => {
     expect(units(factChips(2, facts({ rainMm: 2 }), undefined, undefined))[0]).toBe('2'); // rain is mm, said so
   });
 
-  it('shows the base as measured where a station anchors it: its value, no "~", a snow stake, the station in the words (#234)', () => {
+  it('shows the base as measured where a station anchors it: our depth run forward from the reading, no "~", a snow stake, the reading in the words (#234)', () => {
     const reading = { source: 'chmi', stationId: '0-203-0-11606', name: 'Harrachov', elevM: 675, depthCm: 14, at: '2026-12-09T06:00:00.000Z', role: 'anchor', anchored: true } as const;
     const f = facts({ base: { heightM: 690, depthCm: 11 } });
-    const measured = factChips(2, f, snow(), undefined, null, false, false, reading).at(-1)!;
-    expect(measured.value).toBe('14');
+    // A later day, after new snow: 20 cm by our snowpack anchored on the reading and run forward, not the 14 cm read on Wednesday.
+    const measured = factChips(2, facts({ base: { heightM: 690, depthCm: 20 } }), snow(), undefined, null, false, false, reading).at(-1)!;
+    expect(measured.value).toBe('20');
     expect(measured.unit).toBe('cm');
     expect(measured.mark).toContain('ico-base');
     expect(measured.mark).toContain('ico-stake');
-    expect(measured.said).toBe('14 cm at the base, measured at Harrachov, 675 m, Wed 9 Dec (ČHMÚ)');
+    expect(measured.said).toBe("20 cm at the base, run forward from Harrachov's 14 cm, 675 m, Wed 9 Dec (ČHMÚ)");
     // A check, or a reading far from our model, leaves the chip as it was.
     for (const other of [{ ...reading, role: 'check', anchored: false } as const, { ...reading, anchored: false, far: true } as const]) {
       const chip = factChips(2, f, snow(), undefined, null, false, false, other).at(-1)!;

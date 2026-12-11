@@ -9,7 +9,7 @@ import { fakeD1, fakeKV } from '../worker/fake-cloudflare.ts';
 import { type Env, worker } from '../worker/index.ts';
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
 import { verifySignature } from '../worker/sign.ts';
-import { OPEN_METEO_RETRY_MS, OPEN_METEO_TRIES, collect, retrying, send } from './collect.ts';
+import { OPEN_METEO_RETRY_MS, OPEN_METEO_TRIES, collect, readStations, retrying, send } from './collect.ts';
 
 // The collector (#76) on a real response recorded on 2026-11-28 (Praděd and Kasprowy Wierch), with a fake
 // fetch: no network. The last test sends the run to the real Worker code.
@@ -286,6 +286,31 @@ describe('collect', () => {
       const praded = run.ranking.splitboard['2026-11-29']!.find((s) => s.spotId === 'praded')!;
       expect(praded.reasons.join(' · ')).toMatch(/base \d+(\.\d)? cm \(measured Sat 28 Nov, Praděd 1490 m, run forward\)/);
       expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
+    });
+
+    it('on days 1–3, takes this month’s missing ČHMÚ file as not out yet, and uses last month’s reading', async () => {
+      // 2 Dec: ČHMÚ is about 2 days behind, so December's file isn't there yet; November's has Monday's reading.
+      const day2 = new Date('2026-12-02T10:07:00Z');
+      const november = { data: { data: { values: [['0-203-0-11733', 'SCE', '06:00', '2026-11-30T06:00:00Z', 8, '', 0]] } } };
+      const answer = (lastMonth: number) =>
+        routed((url) => {
+          if (url.endsWith('/dly-0-203-0-11733-202612.json')) return new Response('', { status: 404, statusText: 'Not Found' });
+          if (url.endsWith('/11/dly-0-203-0-11733-202611.json')) return lastMonth === 200 ? new Response(JSON.stringify(november)) : new Response('', { status: lastMonth });
+          return undefined;
+        });
+      const karlova = stations.filter((s) => s.stationId === '0-203-0-11733');
+      const read = await readStations(answer(200).fetchFn, NO_WAIT, karlova, day2);
+      expect(read.problems).toEqual([]);
+      expect(read.picks.praded?.base).toMatchObject({ name: 'Karlova Studánka', depthCm: 8, at: '2026-11-30T06:00:00.000Z', role: 'anchor' });
+      // Through a whole run: no problem line for December's file.
+      const run = await collect(answer(200).fetchFn, day2, two, NO_WAIT);
+      expect(run.problems.filter((p) => p.includes('ČHMÚ'))).toEqual([]);
+      // Last month's file missing is still a problem, as is any other answer for this month's.
+      expect((await readStations(answer(404).fetchFn, NO_WAIT, karlova, day2)).problems).toEqual(['snow station Karlova Studánka (ČHMÚ): HTTP 404']);
+      const broken = routed((url) => (url.includes('202612') ? new Response('', { status: 500 }) : undefined));
+      expect((await readStations(broken.fetchFn, NO_WAIT, karlova, day2)).problems).toContain('snow station Karlova Studánka (ČHMÚ): HTTP 500');
+      // Later in the month, this month's file missing is a problem.
+      expect((await readStations(answer(200).fetchFn, NO_WAIT, karlova, new Date('2026-12-11T10:07:00Z'))).problems).toEqual(['snow station Karlova Studánka (ČHMÚ): HTTP 404']);
     });
 
     it('goes on model-only when every source fails, never with a stale reading', async () => {

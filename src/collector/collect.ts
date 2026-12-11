@@ -208,15 +208,16 @@ async function readBulletins(get: typeof fetch, spots: Spot[], now: Date): Promi
  * days 1–3), GeoSphere's current values in one request. A source or file that fails is a problem line and its
  * heights stay model-only; the run goes on. Then the latest usable reading per spot and height (`pickReadings`).
  */
-async function readStations(fetchFn: typeof fetch, retry: RetryOptions, stations: Station[], now: Date): Promise<{ picks: StationPicks; problems: string[] }> {
+export async function readStations(fetchFn: typeof fetch, retry: RetryOptions, stations: Station[], now: Date): Promise<{ picks: StationPicks; problems: string[] }> {
   const at = now.getTime();
   const problems: string[] = [];
   const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
-  const get = async (label: string, url: string, what: string): Promise<Response | null> => {
+  /** `missingIsFine`: a 404 is expected, not a problem (this month's ČHMÚ file on days 1–3). */
+  const get = async (label: string, url: string, what: string, missingIsFine = false): Promise<Response | null> => {
     try {
       const res = await retrying(fetchFn, { ...retry, label })(url);
       if (res.ok) return res;
-      problems.push(`${what}: HTTP ${res.status}`);
+      if (!(missingIsFine && res.status === 404)) problems.push(`${what}: HTTP ${res.status}`);
     } catch (e) {
       problems.push(`${what}: ${why(e)}`);
     }
@@ -233,15 +234,17 @@ async function readStations(fetchFn: typeof fetch, retry: RetryOptions, stations
   const chmi = async () => {
     const named = new Map(stations.filter((st) => st.source === 'chmi').map((st) => [st.stationId, st.name]));
     const files = await Promise.all(
-      [...named].flatMap(([wsi, name]) =>
-        chmiUrls(wsi, at).map(async (url) => {
+      [...named].flatMap(([wsi, name]) => {
+        const urls = chmiUrls(wsi, at);
+        return urls.map(async (url, i) => {
           const what = `snow station ${name} (ČHMÚ)`;
-          const res = await get('ČHMÚ', url, what);
+          // ČHMÚ is about 2 days behind: on days 1–3 (when last month's is read too) this month's file may not exist yet.
+          const res = await get('ČHMÚ', url, what, i === 0 && urls.length > 1);
           const parsed = res ? parseChmiDaily(await res.json().catch(() => null)) : null;
           if (res && !parsed) problems.push(`${what}: not a daily file`);
           return parsed ?? {};
-        }),
-      ),
+        });
+      }),
     );
     const out: MeasuredByStation = {};
     for (const file of files) for (const [id, ms] of Object.entries(file)) (out[id] ??= []).push(...ms);
