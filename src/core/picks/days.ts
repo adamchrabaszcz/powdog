@@ -68,6 +68,19 @@ export function picksDepthQuery(spots: Spot[], forecastDays = 3): ForecastQuery 
   return { ...picksQuery(spots, forecastDays), variables: ['snow_depth'], models: PICKS_DEPTH_MODELS };
 }
 
+/**
+ * The bottom's temperature (#236): the spots with a `basePoint`, asked there at their `baseElevationM`, the
+ * same models, hours and days as `picksQuery`, temperature only, so it lines up hour for hour
+ * (`withBaseTemperatures`). Empty when no spot has a base point: no request then.
+ */
+export function basePointQuery(spots: Spot[], forecastDays = 3): ForecastQuery {
+  return {
+    ...picksQuery(spots, forecastDays),
+    locations: spots.flatMap((s) => (s.basePoint ? [{ id: s.id, lat: s.basePoint.lat, lon: s.basePoint.lon, elevationM: s.baseElevationM }] : [])),
+    variables: ['temperature_2m'],
+  };
+}
+
 /** One request for every spot, at its summit, with the past days the snowpack and confidence need. */
 export function picksQuery(spots: Spot[], forecastDays = 3): ForecastQuery {
   return {

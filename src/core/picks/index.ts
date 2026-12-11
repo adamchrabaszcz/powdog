@@ -21,6 +21,7 @@ export {
   PICKS_PAST_DAYS,
   PICKS_VARIABLES,
   avalancheFor,
+  basePointQuery,
   firstScoredDate,
   forecastDates,
   hourOf,
@@ -40,6 +41,7 @@ export {
   withSnowWater,
   withoutIgnoredDepths,
 } from './days.ts';
+export { withBaseTemperatures } from './base.ts';
 export { formatPicks, nearMisses } from './report.ts';
 export type { PicksReport } from './report.ts';
 

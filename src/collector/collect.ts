@@ -7,7 +7,7 @@ import { ensembleDue } from '../core/collect-schedule.ts';
 import { localDate } from '../core/labels.ts';
 import { historyRow } from '../core/history.ts';
 import { MODEL_LABELS, type Parsed, type SpotSeries, ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
-import { firstScoredDate, forecastDates, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
+import { basePointQuery, firstScoredDate, forecastDates, picks, picksDepthQuery, picksQuery, withBaseTemperatures } from '../core/picks/index.ts';
 import { type PlanAhead, planAheadQuery, snowDays, snowRuns, snowWindows } from '../core/plan-ahead.ts';
 import { DEFAULT_SCORING, localise } from '../core/scoring/index.ts';
 import { type ShortRangeRuns, pooledRuns, shortRangeQueries, shortRangeSummary } from '../core/short-range.ts';
@@ -34,6 +34,12 @@ import { signature } from '../worker/sign.ts';
 
 /** A request that brought nothing: one problem line, so the run says what it went without. */
 const failed = (why: string): Parsed<SpotSeries> => ({ series: [], problems: [`Open-Meteo snow depth request (KNMI) failed: ${why}`], coverage: [] });
+/** The base points' request that brought nothing (#236): the bottom takes the top's temperature moved down. */
+const baseFailed = (why: string): Parsed<SpotSeries> => ({
+  series: [],
+  problems: [`Open-Meteo base temperature request failed: ${why}; the bottom's temperature is the top's moved down`],
+  coverage: [],
+});
 
 /** The snow stations (#234): config/stations.json, checked against its schema and the spots in stations.test.ts. */
 const STATIONS = (stationsJson as StationCatalogue).stations;
@@ -118,7 +124,15 @@ export async function collect(
   const depth = await openMeteo(forecastUrl(depthQuery))
     .then(async (r) => (r.ok ? parseForecast(await r.json(), depthQuery, { now: runAt }) : failed(`HTTP ${r.status} ${r.statusText}`)))
     .catch((e: unknown) => failed(e instanceof Error ? e.message : String(e)));
-  const { series, problems, coverage } = mergeSeries(main, depth);
+  // The bottom's temperature at its base point (#236), its own request: if it fails, the bottom takes the
+  // top's moved down, as before, and the run says so. Only the bottom's pipeline reads it; scores don't.
+  const baseQuery = basePointQuery(spots, COLLECT_DAYS + 1);
+  const base: Parsed<SpotSeries> = baseQuery.locations.length
+    ? await openMeteo(forecastUrl(baseQuery))
+        .then(async (r) => (r.ok ? parseForecast(await r.json(), baseQuery, { now: runAt }) : baseFailed(`HTTP ${r.status} ${r.statusText}`)))
+        .catch((e: unknown) => baseFailed(e instanceof Error ? e.message : String(e)))
+    : { series: [], problems: [], coverage: [] };
+  const { series, problems, coverage } = withBaseTemperatures(mergeSeries(main, depth), base);
   if (series.length === 0) throw new Error(`Open-Meteo: no spot has data${problems.length ? ` (${problems[0]})` : ''}`);
 
   // Avalanche bulletins (#185): today's and tomorrow's of each feed; a day without one stays 'unknown'. The

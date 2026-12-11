@@ -59,6 +59,16 @@
           "description": "The sides you ride there, by which way the slopes face (#68), from the ski runs or the touring terrain. Each side gets its own snowpack, sun included; a day is scored on its best side. flat is open, gentle terrain and stands alone."
         },
         "webcams": { "type": "array", "items": { "type": "string", "pattern": "^https://[^\\s]+$" } },
+        "basePoint": {
+          "type": "object",
+          "required": ["lat", "lon"],
+          "additionalProperties": false,
+          "properties": {
+            "lat": { "type": "number", "minimum": 35, "maximum": 72 },
+            "lon": { "type": "number", "minimum": -25, "maximum": 45 }
+          },
+          "description": "Where the bottom's temperature is asked (#236): a weather station at the bottom's height, in its valley. Open-Meteo is asked there at baseElevationM. Absent: the top's temperature moved down at base.lapseRateCPer100m."
+        },
         "verify": {
           "type": "array",
           "items": { "type": "string" },

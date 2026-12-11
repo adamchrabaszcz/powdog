@@ -4,7 +4,7 @@
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { type HomeBase, parseHomeBase } from '../core/drive.ts';
 import { ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
-import { formatPicks, picks, picksDepthQuery, picksQuery } from '../core/picks/index.ts';
+import { basePointQuery, formatPicks, picks, picksDepthQuery, picksQuery, withBaseTemperatures } from '../core/picks/index.ts';
 import { planAheadQuery } from '../core/plan-ahead.ts';
 import type { Catalogue } from '../core/spots.ts';
 
@@ -46,14 +46,19 @@ const query = picksQuery(spots, DAYS);
 const depthQuery = picksDepthQuery(spots, DAYS);
 // Plan ahead (#142): ECMWF's ensemble, its own request; a failure is a problem line, not the end.
 const ensembleQuery = planAheadQuery(spots);
+// The bottom's temperature at its base point (#236); a failure leaves the top's moved down, said so.
+const baseQuery = basePointQuery(spots, DAYS);
 const now = new Date().toISOString();
-const [main, depth, ensemble, { home, problem }] = await Promise.all([
+const [main, depth, ensemble, base, { home, problem }] = await Promise.all([
   fetchJson(forecastUrl(query)).then((json) => parseForecast(json, query, { now })),
   fetchJson(forecastUrl(depthQuery)).then((json) => parseForecast(json, depthQuery, { now })),
   fetchJson(ensembleUrl(ensembleQuery)).then((json) => parseEnsemble(json, ensembleQuery)),
+  fetchJson(forecastUrl(baseQuery))
+    .then((json) => parseForecast(json, baseQuery, { now }))
+    .catch((e: unknown) => ({ series: [], problems: [`Open-Meteo base temperature request failed: ${e instanceof Error ? e.message : String(e)}`], coverage: [] })),
   readHomeBase(),
 ]);
-const { series, problems, coverage } = mergeSeries(main, depth);
+const { series, problems, coverage } = withBaseTemperatures(mergeSeries(main, depth), base);
 const allProblems = [...problems, ...ensemble.problems, ...(problem ? [problem] : [])];
 const ensembles = ensemble.series.length ? ensemble.series : null;
 console.log(formatPicks(picks(spots, series, { now, days: DAYS, top: TOP, problems: allProblems, coverage, home, ensembles })));

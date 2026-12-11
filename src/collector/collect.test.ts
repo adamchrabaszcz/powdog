@@ -375,7 +375,7 @@ describe('collect', () => {
     }) as unknown as typeof fetch;
     const run = await collect(flaky, NOW, two, NO_WAIT);
     expect(run.ranking.lift).toBeDefined();
-    expect(calls).toBe(3); // the forecast twice, then KNMI's depth once
+    expect(calls).toBe(4); // the forecast twice, then KNMI's depth once, the base points' temperature once (#236)
   });
 });
 
