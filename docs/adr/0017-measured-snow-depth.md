@@ -15,7 +15,7 @@ Our depth is a model (ADR 0005, 0016) that nothing checks. #100 asked which free
 | Euregio avalanche service (Tyrol) | depth `HS`, new snow over 24/48/72 h, 270 stations | 10 minutes | one GeoJSON on the host we already read for bulletins | to confirm before building |
 | GeoSphere Austria | depth `SCHNEE`, 285 live stations | 10 minutes | JSON API, no key | to confirm before building (expected CC BY 4.0) |
 | IMGW (Poland) | daily depth and water | monthly (synop stations); climate stations ~2 months | CSV in ZIP, cp1250 | free, the source must be named |
-| SHMÚ (Slovakia) | depth at 07:00, new snow | daily folders | JSON | CC BY 4.0 |
+| SHMÚ (Slovakia) | depth `sneh_pokr` at 69 of 94 automatic stations; daily depth at 07:00, new snow | 5 minutes (automatic), daily (climate) | JSON, no key; no station list on the server (coordinates for 27 from WMO's OSCAR) | CC BY 4.0 |
 
 IMGW's live API carries no snow depth: Poland's live readings come through SYNOP only.
 
@@ -32,9 +32,9 @@ IMGW's live API carries no snow depth: Poland's live readings come through SYNOP
 | Červenohorské sedlo | Praděd (7 km) | Červenohorské sedlo 1010 m (base −3) |
 | Ramzová | Praděd (≈12 km) | Ramzová 740 m (base −20) |
 | Śnieżnik, Czarna Góra | – | Kunčice 649 m, Paprsek 1001 m (7–12 km) |
-| Pilsko, Skrzyczne | Bielsko-Biała 396 m only (too low) | – |
+| Pilsko, Skrzyczne | Bielsko-Biała 396 m only (too low); Liesek 692 m (SK, 32 km from Pilsko) | – |
 | Kasprowy Wierch, Hala Gąsienicowa | Kasprowy Wierch 1991 m (top), Zakopane 855 m (base −155) | – |
-| Jasná / Chopok | Chopok 2005 m (top −19), Lomnický štít | – |
+| Jasná / Chopok | Chopok 1995 m (top −29, SYNOP only) | – |
 | Kitzsteinhorn | Rudolfshütte 2317 m (7 km), Hochgasser 2850 m (Euregio) | – |
 | Krippenstein | Ramsau 1207 m (12 km), Dachstein glacier 2520 m | – |
 | Stubai | Daunferner 3120 m (top −90), Dresdner Hütte 2290 m (Euregio) | – |
@@ -60,5 +60,6 @@ IMGW's live API carries no snow depth: Poland's live readings come through SYNOP
 - New requests per day: about 30 small ones plus one Open-Meteo request per run (counted against ADR 0008 in the build). OGIMET is a single volunteer server: one request per station per day, and a fallback to model-only when it's slow or down.
 - A station is a point: drifts and wind make it read high or low (Labská bouda, Kasprowy). The siting rule and a check-only list keep the worst ones from anchoring.
 - Licences of ČHMÚ, GeoSphere and Euregio are confirmed before the build; every reading names its source where shown (AGENTS.md: every number says where it comes from).
-- Pilsko and Skrzyczne have no representative station. A Slovak station across the border (SHMÚ) wasn't checked.
+- Pilsko and Skrzyczne have no representative station. SHMÚ (checked 11 Dec): the nearest Slovak station with known coordinates is Liesek, 692 m, 32 km from Pilsko. 42 of its snow stations have no coordinates published, so a closer one (Oravská Lesná, 781 m, about 20 km) can't be matched yet. Chopok's automatic station gives no depth; its SYNOP does (53 cm). Štrbské Pleso (1319 m) and Lomnický štít read live but stand on the Tatras' south side, 14–17 km from Kasprowy.
+- Automatic sensors read wrong at times (SHMÚ's Dudince, 139 m: 65 cm on 10 Dec, with 1 cm around it): a reading far from its neighbours and our model is checked before it anchors.
 - A longer tuning test is possible: ČHMÚ's historical daily data against Open-Meteo's historical forecasts for last winter.
