@@ -249,7 +249,8 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
     measured: (s) => stationLines(v.stations?.[s.spotId]),
   };
   const names = (id: string) => clean(v.spotNames[id] ?? id);
-  const width = Math.max(0, ...modes.flatMap((m) => days[m].flatMap((d) => d.picks.map((s) => [...names(s.spotId)].length))));
+  // The picks' and the nearby spots' names (#248): every score line in a column.
+  const width = Math.max(0, ...modes.flatMap((m) => days[m].flatMap((d) => [...d.picks, ...(d.nearby ?? [])].map((s) => [...names(s.spotId)].length))));
   const title = v.outOfDate
     ? `powdog ⚠ ${Math.floor(v.ageHours)} h`
     : best

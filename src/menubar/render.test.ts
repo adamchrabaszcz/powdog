@@ -159,6 +159,15 @@ describe('renderMenu', () => {
     expect(renderMenu(view(), 'live', NOW)).not.toContain('Nearby');
   });
 
+  it('lines a nearby spot’s score up with the picks’ when its name is the longest (#248)', () => {
+    const nearby = [score('longhill', 58, 'dog')];
+    const dog = [{ date: '2026-11-30', picks: [score('czarna', 68, 'dog'), score('praded', 64, 'dog')], nearMisses: [], nearby, best: 'czarna' }];
+    const all = lines(renderMenu(view({ spotNames: { ...view().spotNames, longhill: 'A Much Longer Hill Name' }, modes: { ...view().modes, dog } }), 'live', NOW));
+    const near = all.find((l) => l.startsWith('--A Much Longer Hill Name'))!;
+    const pick = all.find((l) => l.startsWith('--Praděd'))!;
+    expect(near.indexOf(' 58 ')).toBe(pick.indexOf(' 64 '));
+  });
+
   it('says why the confidence is lower, in the submenu', () => {
     const v = view({ modes: { ...view().modes, lift: [{ date: '2026-11-30', picks: [score('praded', 55, 'lift', { confidence: 'medium', confidenceWhy: 'models say 8–32 cm' })], nearMisses: [], best: 'praded' }] } });
     expect(renderMenu(v, 'live', NOW)).toContain('--confidence medium: models say 8–32 cm | color=#333333,#c8c8c8 refresh=true');
