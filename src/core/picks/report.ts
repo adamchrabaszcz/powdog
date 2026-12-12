@@ -27,8 +27,11 @@ export interface PicksReport {
   facts?: DayFactsTable;
   /** The stations' readings per spot and height, and whether each anchors our snowpack (#234); absent: none usable. */
   stations?: StationNotes;
-  /** The estimated drive per spot from the home base, hours (#248), for the nearby line; absent without a home base. */
-  driveHours?: Record<string, number>;
+  /**
+   * For the nearby line (#248): the estimated drive per spot from the home base, hours, and the limit from the
+   * settings `picks()` ran with (`nearby.maxDriveHours`); absent without a home base.
+   */
+  nearby?: { driveHours: Record<string, number>; maxDriveHours: number };
 }
 
 const MODE_TITLES: Record<Mode, string> = { lift: 'LIFT POWDER', splitboard: 'SPLITBOARD', dog: 'SPLITBOARD WITH THE DOG', piste: 'PISTE' };
@@ -64,9 +67,10 @@ export function formatPicks(r: PicksReport): string {
         for (const n of stationLines(r.stations?.[s.spotId])) out.push(`       ${n}`);
       });
       nearMisses(scores, r.top - best.length).forEach((s) => out.push(missLine(s, r.spotNames)));
-      // The day trips when the top picks are far (#248): one line, the same choice as the Worker's view.
-      const nearby = nearbyPicks(scores, best, r.driveHours, DEFAULT_SCORING.nearby.maxDriveHours, r.top);
-      if (nearby.length) out.push(`    Nearby:  ${nearby.map((s) => `${r.spotNames[s.spotId] ?? s.spotId} ${s.score}`).join(' · ')}`);
+      // The day trips when the top picks are far (#248): one line, the same choice as the Worker's view, each
+      // score with how sure it is.
+      const nearby = r.nearby ? nearbyPicks(scores, best, r.nearby.driveHours, r.nearby.maxDriveHours, r.top) : [];
+      if (nearby.length) out.push(`    Nearby:  ${nearby.map((s) => `${r.spotNames[s.spotId] ?? s.spotId} ${s.score} (${s.confidence})`).join(' · ')}`);
     }
   }
   if (r.planAhead !== undefined) out.push('', ...planAheadLines(r.planAhead, r.spotNames));

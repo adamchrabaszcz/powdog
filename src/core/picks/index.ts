@@ -111,7 +111,7 @@ export function picks(
     homeBase: home !== null,
     facts: dayFacts(days, s),
     ...(Object.keys(stations).length > 0 && { stations }),
-    ...(drive && { driveHours: drive }),
+    ...(drive && { nearby: { driveHours: drive, maxDriveHours: s.nearby.maxDriveHours } }),
     ...(opts.ensembles === undefined
       ? {}
       : { planAhead: opts.ensembles && snowWindows(opts.ensembles, Object.fromEntries(spots.map((spot) => [spot.id, spot.range])), Date.parse(opts.now), s) }),
