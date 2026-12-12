@@ -716,6 +716,24 @@ describe('renderPage', () => {
       for (const summary of liftScreen.match(/<details class="card day"><summary>.*?<\/summary>/g)!) expect(summary).not.toMatch(/<(ul|li|div|p|h\d)[ >]/);
     });
 
+    it('lists the nearby spots between the other spots and the near misses, rows as the other spots (#248)', () => {
+      const nearby = [score('nearhill', 58, 'lift', { confidence: 'medium' })];
+      const withNearby = () => [{ ...lift()[0]!, nearby }, lift()[1]!];
+      const page = renderPage(view({ spotNames: { ...view().spotNames, nearhill: 'Near Hill' }, modes: { ...view().modes, lift: withNearby() } }), NOW);
+      const liftScreen = screen(page, 'lift');
+      const other = liftScreen.indexOf('<h3>Other spots</h3>');
+      const near = liftScreen.indexOf('<h3>Nearby</h3>');
+      expect(other).toBeGreaterThan(-1);
+      expect(near).toBeGreaterThan(other);
+      expect(liftScreen.indexOf('<h3>Near misses</h3>')).toBeGreaterThan(near);
+      expect(liftScreen).toContain(
+        '<div class="sub"><h3>Nearby</h3><details class="row scored"><summary><span class="sname">Near Hill <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>' +
+          '<svg class="gauge" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="score 58 of 100">',
+      );
+      // Without it, no section.
+      expect(screen(renderPage(modeView(), NOW), 'lift')).not.toContain('<h3>Nearby</h3>');
+    });
+
     it('marks a level whose bulletin has ended, though the run is fresh: grey, "bulletin for …, expired" (#186)', () => {
       const leveled = { avalancheLevel: 2 as const, reasons: ['avalanche danger 2', 'sunny <and> calm'] };
       const lift = [{ date: '2026-11-30', picks: [score('praded', 82, 'lift', leveled), score('czarna', 61, 'lift', leveled)], nearMisses: [], best: 'praded' }];

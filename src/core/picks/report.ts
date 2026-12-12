@@ -27,6 +27,8 @@ export interface PicksReport {
   facts?: DayFactsTable;
   /** The stations' readings per spot and height, and whether each anchors our snowpack (#234); absent: none usable. */
   stations?: StationNotes;
+  /** The estimated drive per spot from the home base, hours (#248), for the nearby line; absent without a home base. */
+  driveHours?: Record<string, number>;
 }
 
 const MODE_TITLES: Record<Mode, string> = { lift: 'LIFT POWDER', splitboard: 'SPLITBOARD', dog: 'SPLITBOARD WITH THE DOG', piste: 'PISTE' };
@@ -62,6 +64,9 @@ export function formatPicks(r: PicksReport): string {
         for (const n of stationLines(r.stations?.[s.spotId])) out.push(`       ${n}`);
       });
       nearMisses(scores, r.top - best.length).forEach((s) => out.push(missLine(s, r.spotNames)));
+      // The day trips when the top picks are far (#248): one line, the same choice as the Worker's view.
+      const nearby = nearbyPicks(scores, best, r.driveHours, DEFAULT_SCORING.nearby.maxDriveHours, r.top);
+      if (nearby.length) out.push(`    Nearby:  ${nearby.map((s) => `${r.spotNames[s.spotId] ?? s.spotId} ${s.score}`).join(' · ')}`);
     }
   }
   if (r.planAhead !== undefined) out.push('', ...planAheadLines(r.planAhead, r.spotNames));
@@ -101,6 +106,20 @@ export function nearMisses(scores: Score[], count: number): Score[] {
     .filter((s) => s.excluded && s.scoreIfAllowed !== null)
     .sort((a, b) => a.failedRules - b.failedRules || b.scoreIfAllowed! - a.scoreIfAllowed!)
     .slice(0, count);
+}
+
+/**
+ * Nearby (#248): when a top pick is a long drive away (beyond `maxHours`, or not in the table), the best
+ * spots within `maxHours` of the home base (inclusive) that aren't top picks and aren't out, in ranking
+ * order, at most `count`; so day-trip spots show when the top picks are far-away glaciers. None without a
+ * drive table, and none when every pick is already within reach. A spot missing from the table isn't nearby.
+ */
+export function nearbyPicks(scores: Score[], picks: Score[], driveHours: Record<string, number> | null | undefined, maxHours: number, count: number): Score[] {
+  if (!driveHours || count <= 0) return [];
+  const within = (id: string) => driveHours[id] !== undefined && driveHours[id] <= maxHours;
+  if (picks.every((p) => within(p.spotId))) return [];
+  const top = new Set(picks.map((p) => p.spotId));
+  return scores.filter((s) => !s.excluded && !top.has(s.spotId) && within(s.spotId)).slice(0, count);
 }
 
 /**

@@ -42,7 +42,7 @@ export {
   withoutIgnoredDepths,
 } from './days.ts';
 export { withBaseTemperatures } from './base.ts';
-export { formatPicks, nearMisses } from './report.ts';
+export { formatPicks, nearMisses, nearbyPicks } from './report.ts';
 export type { PicksReport } from './report.ts';
 
 /**
@@ -96,7 +96,8 @@ export function picks(
     MODES.map((mode) => [mode, Object.fromEntries(dates.map((date) => [date, rank(days.filter((d) => d.date === date), mode, s)]))]),
   ) as Ranking;
   const home = opts.home ?? null;
-  const ranked = home ? personalise(shared, { driveHours: driveTable(home, spots, s) }, s) : shared;
+  const drive = home ? driveTable(home, spots, s) : null;
+  const ranked = drive ? personalise(shared, { driveHours: drive }, s) : shared;
 
   const missing = spots.filter((spot) => !byId.has(spot.id)).map((spot) => `${spot.id}: no forecast data`);
   const derived = series.flatMap(snowWaterFallbacks);
@@ -110,6 +111,7 @@ export function picks(
     homeBase: home !== null,
     facts: dayFacts(days, s),
     ...(Object.keys(stations).length > 0 && { stations }),
+    ...(drive && { driveHours: drive }),
     ...(opts.ensembles === undefined
       ? {}
       : { planAhead: opts.ensembles && snowWindows(opts.ensembles, Object.fromEntries(spots.map((spot) => [spot.id, spot.range])), Date.parse(opts.now), s) }),

@@ -235,6 +235,64 @@ describe('latestView: a level never served past its bulletin (#186)', () => {
   });
 });
 
+describe('latestView: nearby spots under each day (#248)', () => {
+  // Lift mode, where the drive changes no score. From the made-up home at 50° N 15° E, due north: the
+  // glaciers about 13 h away, `edge` 5 h, `over` 5.5 h, the rest about 1 h.
+  const home = { lat: 50, lon: 15 };
+  const places = [
+    spot('glacier-a', 56, 15),
+    spot('glacier-b', 56, 15.1),
+    spot('glacier-c', 56, 15.2),
+    spot('over', 52.47, 15),
+    spot('edge', 52.25, 15),
+    spot('closed', 50.4, 15),
+    spot('close', 50.5, 15),
+    spot('close-b', 50.5, 15.1),
+  ];
+  const lift = (id: string, value: number, over: Partial<Score> = {}) => score(id, value, { mode: 'lift', ...over });
+  const closed = lift('closed', 0, { excluded: true, scoreIfAllowed: 79, failedRules: 1, reasons: ['gusts 60 km/h: lifts may close'] });
+  const f = { cloudPct: 20, sunFrom: 9, sunTo: 13, windKmh: 10, gustKmh: 20, tempMinC: -5, tempMaxC: -1, snowingCm: 0, rainMm: 0, snow: {} };
+  const reading = { level: 3 as const, from: '2026-11-28T16:00:00+00:00', until: '2026-11-29T16:00:00+00:00' };
+  const liftRun = (scores: Score[]): LatestRun => ({
+    ...run([]),
+    ranking: { lift: { '2026-11-29': scores }, splitboard: {}, dog: {}, piste: {} } as Ranking,
+    facts: Object.fromEntries(places.map((p) => [p.id, { '2026-11-29': f }])),
+    avalanche: { close: { '2026-11-29': reading } },
+  });
+  const far = [lift('glacier-a', 90), lift('glacier-b', 88), lift('glacier-c', 86), lift('over', 80), closed, lift('edge', 70), lift('close', 60), lift('close-b', 55)];
+  const at = (scores: Score[], h: typeof home | null = home) => latestView(liftRun(scores), { now: hoursAfter(1), home: h, spots: places, top: 3 });
+
+  it('lists the best spots within 5 h that aren’t top picks or out, in ranking order: 5 h in, 5.5 h out', () => {
+    const [day] = at(far).modes.lift;
+    expect(day!.picks.map((s) => s.spotId)).toEqual(['glacier-a', 'glacier-b', 'glacier-c']);
+    expect(day!.nearby!.map((s) => s.spotId)).toEqual(['edge', 'close', 'close-b']);
+    // Scores, the top picks and the best one stay as they were.
+    expect(day!.best).toBe('glacier-a');
+    expect(day!.nearby![0]!.score).toBe(70);
+  });
+
+  it('names the nearby spots in the view: their facts, drive and bulletin, so a row opens with its safety notes', () => {
+    const v = at(far);
+    expect(Object.keys(v.facts!)).toEqual(expect.arrayContaining(['edge', 'close', 'close-b']));
+    expect(v.driveHours).toMatchObject({ edge: 5, close: 1 });
+    expect(v.avalanche!.close!['2026-11-29']).toMatchObject({ until: reading.until });
+    // A spot no list names stays out.
+    expect(v.facts).not.toHaveProperty('over');
+  });
+
+  it('leaves the key out without a home base, and when every top pick is within the limit', () => {
+    expect(at(far, null).modes.lift[0]).not.toHaveProperty('nearby');
+    const near = [lift('edge', 90), lift('close', 80), lift('close-b', 70), lift('closed', 60)];
+    expect(at(near).modes.lift[0]).not.toHaveProperty('nearby');
+  });
+
+  it('still lists them from an out-of-date run, which names no best', () => {
+    const [day] = latestView(liftRun(far), { now: hoursAfter(9), home, spots: places, top: 3 }).modes.lift;
+    expect(day!.best).toBeNull();
+    expect(day!.nearby!.map((s) => s.spotId)).toEqual(['edge', 'close', 'close-b']);
+  });
+});
+
 describe('latestView', () => {
   it('passes the model coverage on, apart from the problems, and an empty list for runs before it (#98)', () => {
     expect(view([score('near', 60)]).coverage).toEqual([]);
