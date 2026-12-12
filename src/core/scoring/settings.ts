@@ -179,6 +179,12 @@ export interface ScoringSettings {
   /** The drive-time estimate until real routing (#43): straight-line km × `roadFactor` ÷ `averageKmh`. */
   drive: { roadFactor: number; averageKmh: number };
   /**
+   * Nearby (#248): under each day's picks, the best spots within `maxDriveHours` of the home base (inclusive,
+   * the same estimate as `driveTable`) that aren't in the top picks, when a top pick is farther. Scores and
+   * the ranking don't read it.
+   */
+  nearby: { maxDriveHours: number };
+  /**
    * Pick alerts (#83): a user's best pick per mode for the first `days` days, at `minScore` or more, and
    * not low confidence unless `allowLowConfidence`; at most `maxPerRun` messages from one run, at ntfy
    * `priority` (1–5). Avalanche alerts (#187): a watched spot's level at `avalancheFrom` or more, as many and as

@@ -6,7 +6,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 
 - `store.ts` is the storage interface (`SharedRun`, the collector-to-Worker contract) with an in-memory store for tests.
 - `run-check.ts` refuses a partial run before it's stored.
-- `serve.ts` turns the latest run into one user's picks (top spots and near misses per mode and day), out of date after 8 h. It passes a user only the spots their view names, with their drive hours.
+- `serve.ts` turns the latest run into one user's picks (top spots, near misses and, when a top spot is a long drive away, the nearby ones, #248, per mode and day), out of date after 8 h. It passes a user only the spots their view names, with their drive hours.
 - `drive.ts` estimates the drive from a home base the caller passes in.
 - `personal.ts` is the personal step, applying one user's settings to the shared scores: now the drive (the dog's limit, Piste's day-trip penalty and limit, #136, and split's penalty, #203, one shared `applyDrivePenalty`).
 - `settings.ts` is a user's own settings (#224, ADR 0015), now whether they hid the welcome card: one check per field, lenient for what's stored (`settingsFrom`: junk dropped, never throws), strict for a change (`parseSettingsChange`: an error naming the field, never the value), and `mergeSettings`.
@@ -103,3 +103,5 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 ## `src/core/picks/`
 
 The local pipeline: real data → per-spot days → scores → the text report.
+
+- `report.ts` words the report and holds the day's lists shared with `serve.ts`: `nearMisses` (#54) and `nearbyPicks` (#248), the best spots within `nearby.maxDriveHours` of the home base that aren't top picks and aren't out, only when a top pick is farther.

@@ -20,6 +20,7 @@ import {
   forecastDates,
   formatPicks,
   nearMisses,
+  nearbyPicks,
   hoursSinceSnowfall,
   liftedDepth,
   modelDepthsCm,
@@ -749,6 +750,77 @@ describe('picks and the report', () => {
     it('adds nothing when the list is already full', () => {
       expect(nearMisses(scores, 0)).toEqual([]);
     });
+  });
+
+  describe('nearby spots when the top picks are far (#248)', () => {
+    const avalanche = 'avalanche level not available: check the bulletin before going';
+    const score = (spotId: string, value: number, over: Partial<Score> = {}): Score => ({
+      spotId,
+      date: '2026-11-29',
+      mode: 'lift',
+      score: value,
+      excluded: false,
+      scoreIfAllowed: null,
+      failedRules: 0,
+      facts: 0,
+      notes: 1,
+      confidence: 'high',
+      confidenceWhy: null,
+      avalancheLevel: 'unknown',
+      reasons: [avalanche, 'deep fresh snow'],
+      ...over,
+    });
+    // Made-up spots, ranked best first, and a made-up drive table: the glaciers far, the rest a day trip or just over.
+    const scores = [
+      score('glacier-a', 90),
+      score('glacier-b', 88),
+      score('glacier-c', 86),
+      score('just-over', 80),
+      score('closed', 0, { excluded: true, scoreIfAllowed: 79, failedRules: 1, reasons: ['gusts 60 km/h: lifts may close', avalanche] }),
+      score('edge', 70),
+      score('unknown-drive', 66),
+      score('close', 62, { confidence: 'low' }),
+      score('close-b', 61),
+      score('close-c', 59),
+    ];
+    const drive = { 'glacier-a': 12, 'glacier-b': 12.5, 'glacier-c': 13, 'just-over': 5.5, closed: 1, edge: 5, close: 1, 'close-b': 1.5, 'close-c': 2 };
+    const top = scores.slice(0, 3);
+    const names = { 'glacier-a': 'Glacier A', 'glacier-b': 'Glacier B', 'glacier-c': 'Glacier C', edge: 'Edge Hill', close: 'Close Hill', 'close-b': 'Close Ridge' };
+
+    it('takes the best spots within the limit, inclusive, never a top pick, one out, or one without a drive', () => {
+      expect(nearbyPicks(scores, top, drive, 5, 3).map((s) => s.spotId)).toEqual(['edge', 'close', 'close-b']);
+      expect(nearbyPicks(scores, top, drive, 5, 1).map((s) => s.spotId)).toEqual(['edge']);
+    });
+
+    it('finds none without a drive table, or when every top pick is within the limit', () => {
+      expect(nearbyPicks(scores, top, undefined, 5, 3)).toEqual([]);
+      expect(nearbyPicks(scores, top, null, 5, 3)).toEqual([]);
+      const near = [scores[5]!, scores[7]!, scores[8]!];
+      expect(nearbyPicks(scores, near, drive, 5, 3)).toEqual([]);
+    });
+
+    const report = { generatedAt: NOW, spotNames: names, ranked: { lift: { '2026-11-29': scores }, splitboard: {}, dog: {}, piste: {} }, problems: [], coverage: [], top: 3, homeBase: true };
+
+    it('prints one Nearby line under the day, after the near misses, each score with how sure it is; none without a home base', () => {
+      const lines = formatPicks({ ...report, nearby: { driveHours: drive, maxDriveHours: 5 } }).split('\n');
+      const at = lines.indexOf('    Nearby:  Edge Hill 70 (high) · Close Hill 62 (low) · Close Ridge 61 (high)');
+      expect(at).toBeGreaterThan(lines.findIndex((l) => l.includes('Glacier C')));
+      expect(formatPicks({ ...report, homeBase: false })).not.toContain('Nearby');
+    });
+
+    it('uses the limit the report carries, not the default (#249 review)', () => {
+      const line = formatPicks({ ...report, nearby: { driveHours: drive, maxDriveHours: 1 } }).split('\n').find((l) => l.startsWith('    Nearby:'));
+      expect(line).toBe('    Nearby:  Close Hill 62 (low)');
+    });
+  });
+
+  it('carries the drive table it personalised with and the nearby limit, only with a home base (#248)', () => {
+    const home = { lat: 49, lon: 18 }; // made up, as in config/home.example.json
+    const tuned = withOverrides({ nearby: { maxDriveHours: 2 } });
+    const withHome = picks(two, series, { now: NOW, days: 1, top: 3, problems: [], home }, tuned);
+    expect(Object.keys(withHome.nearby!.driveHours).sort()).toEqual(['kasprowy-wierch', 'praded']);
+    expect(withHome.nearby!.maxDriveHours).toBe(2);
+    expect(report.nearby).toBeUndefined();
   });
 
   it('applies the drive limit from a home base as the personal step, and says in the header whether there is one (#43, #61)', () => {

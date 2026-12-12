@@ -141,6 +141,33 @@ describe('renderMenu', () => {
     expect(all[at + 3]).toBe('----confidence medium | color=#333333,#c8c8c8 refresh=true');
   });
 
+  it('puts the nearby spots in the day’s submenu under a grey header, after the other picks and before the near misses (#248)', () => {
+    const miss: Score = { ...score('snieznik', 0, 'dog'), excluded: true, scoreIfAllowed: 60, failedRules: 1, reasons: ['too windy'] };
+    const nearby = [score('nearhill', 58, 'dog', { confidence: 'low' })];
+    const dog = [{ date: '2026-11-30', picks: [score('czarna', 68, 'dog'), score('praded', 64, 'dog', { confidence: 'medium' })], nearMisses: [miss], nearby, best: 'czarna' }];
+    const all = lines(renderMenu(view({ spotNames: { ...view().spotNames, nearhill: 'Near Hill' }, modes: { ...view().modes, dog } }), 'live', NOW));
+    const header = all.indexOf('--Nearby | color=#333333,#c8c8c8 refresh=true');
+    expect(header).toBeGreaterThan(all.findIndex((l) => l.startsWith('--Praděd')));
+    expect(all[header + 1]).toBe(`--Near Hill     58 ${RED} | ${PICK}`);
+    expect(all[header + 2]).toBe('----avalanche level not available: check the bulletin before going | refresh=true');
+    expect(all.findIndex((l) => l.startsWith('--– Śnieżnik (60) out'))).toBeGreaterThan(header);
+    // With only nearby spots after the lead, the separator still comes first.
+    const alone = [{ date: '2026-11-30', picks: [score('czarna', 68, 'dog')], nearMisses: [], nearby, best: 'czarna' }];
+    const menu = lines(renderMenu(view({ spotNames: { ...view().spotNames, nearhill: 'Near Hill' }, modes: { ...view().modes, dog: alone } }), 'live', NOW));
+    expect(menu[menu.indexOf('--Nearby | color=#333333,#c8c8c8 refresh=true') - 1]).toBe('-----');
+    // Without them, no header.
+    expect(renderMenu(view(), 'live', NOW)).not.toContain('Nearby');
+  });
+
+  it('lines a nearby spot’s score up with the picks’ when its name is the longest (#248)', () => {
+    const nearby = [score('longhill', 58, 'dog')];
+    const dog = [{ date: '2026-11-30', picks: [score('czarna', 68, 'dog'), score('praded', 64, 'dog')], nearMisses: [], nearby, best: 'czarna' }];
+    const all = lines(renderMenu(view({ spotNames: { ...view().spotNames, longhill: 'A Much Longer Hill Name' }, modes: { ...view().modes, dog } }), 'live', NOW));
+    const near = all.find((l) => l.startsWith('--A Much Longer Hill Name'))!;
+    const pick = all.find((l) => l.startsWith('--Praděd'))!;
+    expect(near.indexOf(' 58 ')).toBe(pick.indexOf(' 64 '));
+  });
+
   it('says why the confidence is lower, in the submenu', () => {
     const v = view({ modes: { ...view().modes, lift: [{ date: '2026-11-30', picks: [score('praded', 55, 'lift', { confidence: 'medium', confidenceWhy: 'models say 8–32 cm' })], nearMisses: [], best: 'praded' }] } });
     expect(renderMenu(v, 'live', NOW)).toContain('--confidence medium: models say 8–32 cm | color=#333333,#c8c8c8 refresh=true');

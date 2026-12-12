@@ -9,7 +9,7 @@ import { localDate } from './labels.ts';
 import type { PlanAhead } from './plan-ahead.ts';
 import type { ShortRange } from './short-range.ts';
 import { personalise } from './personal.ts';
-import { nearMisses } from './picks/report.ts';
+import { nearMisses, nearbyPicks } from './picks/report.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings } from './scoring/index.ts';
 import { type Snowfall, upcomingSnowfalls } from './snow-alerts.ts';
 import type { Spot } from './spots.ts';
@@ -28,6 +28,12 @@ export interface DayPicks {
   date: string;
   picks: Score[];
   nearMisses: Score[];
+  /**
+   * Nearby (#248): when a top pick is a long drive away, the best spots within `nearby.maxDriveHours` of the
+   * home base that aren't top picks and aren't out (`nearbyPicks`). Absent when there are none, without a
+   * home base, and from a Worker before it.
+   */
+  nearby?: Score[];
   /** The spot to go to; null when nothing is worth going for, or when the run is out of date. */
   best: string | null;
 }
@@ -56,8 +62,8 @@ export interface LatestView {
   homeBase: boolean;
   modes: Record<Mode, DayPicks[]>;
   /**
-   * Each named spot's day as numbers (#176), for the phone page's icons: only the spots in `modes` (picks
-   * and near misses). Empty from a run before it; absent from a Worker before it.
+   * Each named spot's day as numbers (#176), for the phone page's icons: only the spots in `modes` (picks,
+   * near misses and nearby, #248). Empty from a run before it; absent from a Worker before it.
    */
   facts?: DayFactsTable;
   /** The user's drive per spot in `facts`, hours (#176); absent without a home base. Personal, as the view is. */
@@ -151,12 +157,20 @@ export function latestView(
       mode,
       Object.entries(ranked[mode] ?? {}).map(([date, scores]): DayPicks => {
         const picks = scores.filter((x) => !x.excluded).slice(0, opts.top);
-        return { date, picks, nearMisses: nearMisses(scores, opts.top - picks.length), best: outOfDate ? null : (picks[0]?.spotId ?? null) };
+        const nearby = nearbyPicks(scores, picks, drive, s.nearby.maxDriveHours, opts.top);
+        return {
+          date,
+          picks,
+          nearMisses: nearMisses(scores, opts.top - picks.length),
+          ...(nearby.length > 0 && { nearby }),
+          best: outOfDate ? null : (picks[0]?.spotId ?? null),
+        };
       }),
     ]),
   ) as Record<Mode, DayPicks[]>;
-  // The facts and the drive of the spots this view names (#176): what a card can draw, nothing more.
-  const named = new Set(MODES.flatMap((m) => modes[m].flatMap((d) => [...d.picks, ...d.nearMisses].map((x) => x.spotId))));
+  // The facts and the drive of the spots this view names (#176), nearby ones too (#248): what a card can
+  // draw, nothing more; their bulletins and stations as well, so a nearby row opens with its safety notes.
+  const named = new Set(MODES.flatMap((m) => modes[m].flatMap((d) => [...d.picks, ...d.nearMisses, ...(d.nearby ?? [])].map((x) => x.spotId))));
   const facts = factsFor(run.facts, named);
   // Snow per day (#178) for the spots the Snow cards name: each snowfall's, each plan-ahead window's.
   const snow = outOfDate ? [] : upcomingSnowfalls(run.snow ?? {}, Object.fromEntries(opts.spots.map((x) => [x.id, x.range])), opts.now, s);

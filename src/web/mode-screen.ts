@@ -1,5 +1,5 @@
 // The phone page's mode screens (#155): a card per day, opening in place on the reasons, the day's other
-// spots and the near misses, as the menu bar's submenus do. Plain TypeScript, no I/O.
+// spots, the nearby ones (#248) and the near misses, as the menu bar's submenus do. Plain TypeScript, no I/O.
 
 import { expiredWords } from '../core/avalanche.ts';
 import { MODE_TITLE, dayLabel, timeLabel } from '../core/labels.ts';
@@ -67,7 +67,7 @@ function reasonList(s: Score, v: LatestView, mark: string | null, from = 0): str
  */
 const opened = (s: Score, v: LatestView, mark: string | null, from = 0) => `${chipRow(chipsFor(s, v))}${problemRow(s, v)}${reasonList(s, v, mark, from)}`;
 
-/** One of the day's other spots: its name, how sure, and the same gauge as every score (#175 feedback); it opens as the lead does. */
+/** One of the day's other spots, or a nearby one (#248): its name, how sure, and the same gauge as every score (#175 feedback); it opens as the lead does. */
 const otherSpot = (s: Score, v: LatestView, stale: string | null) =>
   `<details class="row scored"><summary><span class="sname">${esc(v.spotNames[s.spotId] ?? s.spotId)} ${confidenceDots(s.confidence)}</span>${gauge(s.score, 40, stale !== null)}</summary>${opened(s, v, noteMark(s, v, stale))}</details>`;
 
@@ -84,8 +84,8 @@ function nearMiss(s: Score, v: LatestView, stale: string | null): string {
 
 /**
  * A mode's day as a card (#155): the day's lead spot, score and how sure, "Best" when it's the best pick
- * of all; it opens in place on the reasons, the day's other spots and the near misses, as the menu bar's
- * submenus do. Only spans in the summary.
+ * of all; it opens in place on the reasons, the day's other spots, the nearby ones (#248) and the near
+ * misses, as the menu bar's submenus do. Only spans in the summary.
  */
 function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, stale: string | null): string {
   const lead = day.picks.find((s) => s.spotId === day.best) ?? day.picks[0];
@@ -103,6 +103,8 @@ function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, st
     lead ? problemRow(lead, v) : '',
     lead ? reasonList(lead, v, noteMark(lead, v, stale)) : '',
     others.length ? `<div class="sub"><h3>Other spots</h3>${others.map((s) => otherSpot(s, v, stale)).join('')}</div>` : '',
+    // The day trips when the top picks are far (#248): rows as the other spots, opening the same.
+    day.nearby?.length ? `<div class="sub"><h3>Nearby</h3>${day.nearby.map((s) => otherSpot(s, v, stale)).join('')}</div>` : '',
     day.nearMisses.length ? `<div class="sub"><h3>Near misses</h3>${day.nearMisses.map((s) => nearMiss(s, v, stale)).join('')}</div>` : '',
   ].join('');
   if (!body) return `<div class="card day">${head}</div>`;

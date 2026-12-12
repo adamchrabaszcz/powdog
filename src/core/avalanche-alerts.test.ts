@@ -82,6 +82,11 @@ describe('avalancheAlerts', () => {
     expect(avalancheAlerts(view({ dog: [day(TODAY, [], [windy])] }), {}, NOW).alerts).toEqual([]);
   });
 
+  it('doesn’t watch a nearby spot, whatever its level: only picks and near misses the level put out (#248)', () => {
+    const v = view({ lift: [{ ...day(TODAY, [score('jasna', 2, 'lift')]), nearby: [score('praded', 4, 'lift')] }] });
+    expect(avalancheAlerts(v, {}, NOW).alerts).toEqual([]);
+  });
+
   it('tells once per rise: not again at the same level, again when it rises further', () => {
     const at = (level: number) => view({ lift: [day(TODAY, [score('szrenica', level, 'lift')])] });
     expect(avalancheAlerts(at(3), { szrenica: 3 }, NOW).alerts).toEqual([]);

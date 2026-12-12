@@ -2,7 +2,7 @@
 // no I/O; the script in menubar/ fetches, picks the icon and prints.
 //
 // The menu is short on purpose: per mode one line per day with that day's best pick; everything else
-// (reasons, the other picks, near misses) sits in that line's submenu. SwiftBar nests with "--" per level.
+// (reasons, the other picks, nearby ones, near misses) sits in that line's submenu. SwiftBar nests with "--" per level.
 
 import { bandWords, expiredWords } from '../core/avalanche.ts';
 import { coverageLines } from '../core/coverage.ts';
@@ -144,8 +144,15 @@ function dayLines(
     out.push(`${label}nothing worth going for | font=Menlo size=13 color=${DETAIL} ${OPENS_SUBMENU}`);
   }
   const others = day.picks.filter((s) => s !== lead);
-  if (lead && (others.length || day.nearMisses.length)) out.push('-----');
+  const nearby = day.nearby ?? [];
+  if (lead && (others.length || nearby.length || day.nearMisses.length)) out.push('-----');
   for (const s of others) {
+    out.push(`--${pickText(names(s.spotId), width, s, worthGoingFrom)} | ${pickOptions()}`);
+    out.push(...reasonLines(s, notes, 2));
+  }
+  // The day trips when the top picks are far (#248): under a grey header, each as the other picks.
+  if (nearby.length) out.push(`--Nearby | color=${DETAIL}`);
+  for (const s of nearby) {
     out.push(`--${pickText(names(s.spotId), width, s, worthGoingFrom)} | ${pickOptions()}`);
     out.push(...reasonLines(s, notes, 2));
   }
@@ -242,7 +249,8 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
     measured: (s) => stationLines(v.stations?.[s.spotId]),
   };
   const names = (id: string) => clean(v.spotNames[id] ?? id);
-  const width = Math.max(0, ...modes.flatMap((m) => days[m].flatMap((d) => d.picks.map((s) => [...names(s.spotId)].length))));
+  // The picks' and the nearby spots' names (#248): every score line in a column.
+  const width = Math.max(0, ...modes.flatMap((m) => days[m].flatMap((d) => [...d.picks, ...(d.nearby ?? [])].map((s) => [...names(s.spotId)].length))));
   const title = v.outOfDate
     ? `powdog ⚠ ${Math.floor(v.ageHours)} h`
     : best
