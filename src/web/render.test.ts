@@ -697,7 +697,8 @@ describe('renderPage', () => {
       const liftScreen = screen(renderPage(modeView(), NOW), 'lift');
       // The lead's reasons with an icon each, the avalanche line first (#174).
       expect(liftScreen).toContain('</summary><ul class="reasons icons"><li><svg class="ico ico-avalanche" width="18"');
-      expect(liftScreen).toContain(`<span>avalanche level not available: check the bulletin before going${LINK}</span></li><li><svg class="ico ico-sun"`);
+      // Each group is a list of its own (#255): the safety line alone, the weather's after it.
+      expect(liftScreen).toContain(`<span>avalanche level not available: check the bulletin before going${LINK}</span></li></ul><ul class="reasons icons"><li><svg class="ico ico-sun"`);
       // No reason's kind as a class on its line: a "snow" one drew as the Snow card (#174 review).
       expect(liftScreen).not.toMatch(/<li class="(snow|sun|avalanche|temp|car)/);
       // The other spots with the same gauge as every score (#175 feedback), how sure as dots, opening on their reasons.
@@ -711,7 +712,7 @@ describe('renderPage', () => {
           '<svg class="gauge out" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="would score 74">',
       );
       // Opened, as the lead (#225): its day as icons, then its reasons with an icon each, after the rule that put it out.
-      expect(liftScreen).toContain(`<span>avalanche level 3 (considerable): check the bulletin${LINK}</span></li><li><svg class="ico ico-fresh"`);
+      expect(liftScreen).toContain(`<span>avalanche level 3 (considerable): check the bulletin${LINK}</span></li></ul><ul class="reasons icons"><li><svg class="ico ico-fresh"`);
       expect(liftScreen).toContain('<span>deep fresh snow</span></li></ul></details>');
       // Only spans in a day's summary, as everything inside a <summary> must be.
       for (const summary of liftScreen.match(/<details class="card day"><summary>.*?<\/summary>/g)!) expect(summary).not.toMatch(/<(ul|li|div|p|h\d)[ >]/);
@@ -812,9 +813,13 @@ describe('renderPage', () => {
       const base = { ...top, source: 'chmi', stationId: '0-203-0-11733', name: 'Karlova Studánka', elevM: 795, depthCm: 18, at: '2026-11-28T06:00:00.000Z' } as const;
       const card = screen(renderPage(view({ modes: { ...view().modes, piste }, facts: { praded: { '2026-11-30': f } }, stations: { praded: { top, base } } }), NOW), 'piste');
       const lines = [...card.matchAll(/<li><svg class="ico ico-([\w-]+)"[^>]*>.*?<\/svg><span>([^<]*)/g)].map((m) => `${m[1]}: ${m[2]}`);
-      expect(lines.slice(-2)).toEqual([
+      // In groups (#255): safety, then the snow (the bottom, the reading), the weather, the rest.
+      expect(lines).toEqual([
+        'avalanche: avalanche danger 2',
         'base: 20 cm at the bottom, 800 m: run forward from Karlova Studánka’s 18 cm, Sat 28 Nov (ČHMÚ)',
         'stake: measured 45 cm · Praděd 1490 m · Mon 30 Nov (SYNOP)',
+        'sun: sunny',
+        'dot: check which pistes and lifts are open',
       ]);
     });
 
@@ -842,18 +847,25 @@ describe('renderPage', () => {
           ...over,
         });
 
-      it('piste: the lift chip on the main row, where the snowpack mark would be', () => {
+      it('piste: the lift and routes chips on the main row, where the snowpack mark would be, and no temperature', () => {
         const piste = screen(renderPage(open(), NOW), 'piste');
         const summary = piste.slice(piste.indexOf('<summary>'), piste.indexOf('</summary>'));
-        expect(summary).toContain('aria-label="1 of 2 lifts open, 2.1 of 12 km of pistes (LiftRadar)"><svg class="ico ico-lift"');
-        expect(summary).toContain('<span class="num"><b>1/2</b><small>2.1 km</small></span>');
+        expect(summary).toContain('aria-label="1 of 2 lifts open (LiftRadar)"><svg class="ico ico-lift"');
+        expect(summary).toContain('<b>1/2</b></span>');
+        expect(summary).toContain('aria-label="2.1 of 12 km of pistes open (LiftRadar)"><svg class="ico ico-piste"');
+        expect(summary).toContain('<span class="num"><b>2.1</b><small>km</small></span>');
+        expect(summary).not.toContain('°C');
+        expect(summary).not.toContain('ico-temp');
       });
 
-      it('lift powder: the untracked mark on the main row; no lift chip', () => {
+      it('lift powder: no untracked chip on the main row, and no lift chip', () => {
         const lift = screen(renderPage(open(), NOW), 'lift');
         const summary = lift.slice(lift.indexOf('<summary>'), lift.indexOf('</summary>'));
-        expect(summary).toContain(`aria-label="${untracked}"><svg class="ico ico-untracked"`);
+        expect(summary).not.toContain('ico-untracked');
         expect(summary).not.toContain('lifts open');
+        // Its reason line has the icon instead, in the lifts group.
+        expect(lift).toContain(`<li><svg class="ico ico-untracked" width="18"`);
+        expect(lift).toContain(`<span>${untracked}</span>`);
       });
 
       it('every mode’s opened card, and Best’s, lists the lifts and routes with the source', () => {
@@ -862,8 +874,28 @@ describe('renderPage', () => {
           const s = screen(page, id);
           expect(s, id).toContain('<span>Lifts 1/2 · routes 1/2</span>');
           expect(s, id).toContain('<a href="https://liftradar.eu" target="_blank" rel="noopener">LiftRadar 08:12 ↗</a>');
+          // Open and closed told apart by their icons (#255).
+          expect(s, id).toContain('<span>Luxtorpeda</span></li><li><svg class="ico ico-piste-open"');
+          expect(s, id).toContain('<li class="muted"><svg class="ico ico-lift-closed"');
+          expect(s, id).toContain('<li class="muted"><svg class="ico ico-piste-closed"');
         }
-        expect(screen(page, 'splitboard')).toContain('<span>Luxtorpeda</span></li><li><svg class="ico ico-piste"');
+      });
+
+      it('lists the opened card in groups, one under the other: safety, snow, weather, lifts, the rest (#255)', () => {
+        const reasons = ['avalanche danger 2', 'sunny', '−8 °C: firm', 'no lift to the top running', 'about 2 h drive: a long day trip', '12 cm new in 24 h', 'a weekday'];
+        const lift = [day('2026-11-30', [score('czarna', 80, 'lift', { avalancheLevel: 2, notes: 1, reasons, confidence: 'medium', confidenceWhy: 'models disagree' })])];
+        const page = renderPage(open({ modes: { ...open().modes, lift } }), NOW);
+        const kinds = (html: string) => [...html.matchAll(/<li(?: class="muted")?><svg class="ico ico-([\w-]+)" width="18"/g)].map((m) => m[1]);
+        // The lifts group: the gate's reason, then the lift block (counts, open, closed, source); the rest: drive, weekday, confidence.
+        const lifts = ['lift', 'lift', 'lift-open', 'piste-open', 'lift-closed', 'piste-closed', 'dot'];
+        const card = screen(page, 'lift');
+        // The mode card: safety, snow, weather, lifts, the rest, each group a list of its own.
+        const opened = card.slice(card.indexOf('</summary>'), card.indexOf('<div class="sub">') === -1 ? undefined : card.indexOf('<div class="sub">'));
+        expect(kinds(opened)).toEqual(['avalanche', 'fresh', 'sun', 'temp', ...lifts, 'car', 'dot', 'dot']);
+        expect(opened.match(/<ul class="reasons icons( lifts)?">/g)).toHaveLength(6);
+        // Best: the same, its avalanche line being in the summary already.
+        const best = screen(page, 'best');
+        expect(kinds(best.slice(best.indexOf('</summary>')))).toEqual(['fresh', 'sun', 'temp', ...lifts, 'car', 'dot', 'dot']);
       });
 
       it('draws none of it from a run without a status, and keeps the check line', () => {
@@ -936,7 +968,7 @@ describe('renderPage', () => {
       expect(liftScreen).toContain('<span>sunny &lt;and&gt; calm</span></li>');
       // A near miss's note comes after its failed rule (`isSafetyNote`, shared with the menu bar).
       expect(liftScreen).toContain(
-        `<span>avalanche level 3 (considerable): check the bulletin <span class="muted">(not current, run of Mon 11:17)</span>${LINK}</span></li><li><svg class="ico ico-fresh"`,
+        `<span>avalanche level 3 (considerable): check the bulletin <span class="muted">(not current, run of Mon 11:17)</span>${LINK}</span></li></ul><ul class="reasons icons"><li><svg class="ico ico-fresh"`,
       );
       // The avalanche icon isn't today's either (#175 review): grey and named "not current".
       expect(liftScreen).toContain('aria-label="avalanche level not available, not current"');
@@ -967,7 +999,7 @@ describe('renderPage', () => {
       // avalanche line first: the text explains the icons, so no second, bigger row.
       const opened = card.slice(card.indexOf('</summary>'));
       expect(opened).not.toContain('class="facts');
-      expect(opened).toMatch(/^<\/summary><ul class="reasons icons"><li><svg class="ico ico-avalanche"[^>]*>.*?<\/svg><span>avalanche level not available: check the bulletin before going <a [^>]*>bulletins ↗<\/a><\/span><\/li><li>/);
+      expect(opened).toMatch(/^<\/summary><ul class="reasons icons"><li><svg class="ico ico-avalanche"[^>]*>.*?<\/svg><span>avalanche level not available: check the bulletin before going <a [^>]*>bulletins ↗<\/a><\/span><\/li><\/ul><ul class="reasons icons"><li>/);
       expect(opened).toContain('<span>sunny &lt;and&gt; calm</span>');
       expect(opened.match(/check the bulletin before going/g)).toHaveLength(1);
     });

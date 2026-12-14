@@ -14,6 +14,7 @@ import { esc, logo } from './html.ts';
 import type { NotificationsView } from './more-screen.ts';
 import { byRange, dayAxis, daysRead, rangeWords, strip } from './snow-screen.ts';
 import {
+  type Line,
   RIDGE,
   WORTH_GOING_FROM,
   bottomLine,
@@ -22,6 +23,7 @@ import {
   chipsFor,
   confidenceDots,
   gauge,
+  groupedLines,
   hasTopLine,
   icon,
   liftBlock,
@@ -56,8 +58,8 @@ function hero(best: Best | null, v: LatestView): string {
 ${why(s, v)}`;
 }
 
-/** A reason with its icon; the kind is on the icon only, so it can't meet another rule (#174 review). */
-const reasonItem = (s: Score, i: number) => `<li>${icon(reasonIconOf(s, i), 18)}<span>${esc(s.reasons[i]!)}</span></li>`;
+/** A reason as a line of the card, with its icon. */
+const reasonLine = (s: Score, i: number): Line => ({ kind: reasonIconOf(s, i), html: esc(s.reasons[i]!) });
 
 /**
  * Why the best pick, short (design round 4): the day as a row of icons with numbers, the safety notes (the
@@ -73,26 +75,24 @@ function why(s: Score, v: LatestView): string {
   // Opened, the reasons in full below the icons, the text explaining them; the avalanche line, shown already, once (#175 feedback).
   // The snow at the top first, the bottom's right after it (#241), as on a mode's card.
   const bottom = bottomLine(s, v);
-  const bottomItem = bottom && `<li>${icon('base', 18)}<span>${esc(bottom)}</span></li>`;
+  const bottomLineItem: Line | null = bottom ? { kind: 'base', html: esc(bottom) } : null;
   const top = hasTopLine(s);
-  const rest = reasonOrder(s).flatMap((i) => {
+  const rest = reasonOrder(s).flatMap((i): Line[] => {
     if (isSafetyNote(s, i)) return [];
-    const line = reasonItem(s, i);
-    return bottomItem && TOP_DEPTH_WORDS.test(s.reasons[i]!) ? [line, bottomItem] : [line];
+    const line = reasonLine(s, i);
+    return bottomLineItem && TOP_DEPTH_WORDS.test(s.reasons[i]!) ? [line, bottomLineItem] : [line];
   });
   // No top line (piste, a run from before #241): the bottom's after the reasons (#242 review).
-  if (bottomItem && !top) rest.push(bottomItem);
-  if (s.confidenceWhy) rest.push(`<li class="muted">${icon('dot', 18)}<span>${esc(s.confidenceWhy)}</span></li>`);
+  if (bottomLineItem && !top) rest.push(bottomLineItem);
+  if (s.confidenceWhy) rest.push({ kind: 'dot', html: esc(s.confidenceWhy), cls: 'muted' });
   // The stations' readings no line of the card shows (#234, #241), as on a mode's card.
-  for (const n of readingNotes(s, v, { top, bottom: bottom !== null })) {
-    rest.push(`<li${n.anchored ? '' : ' class="muted"'}>${icon('stake', 18)}<span>${esc(measuredWords(n))}</span></li>`);
-  }
+  for (const n of readingNotes(s, v, { top, bottom: bottom !== null })) rest.push({ kind: 'stake', html: esc(measuredWords(n)), ...(!n.anchored && { cls: 'muted' }) });
   const shown = `${chipRow(chipsFor(s, v))}<span class="reasons icons">${safety.join('')}</span>`;
-  // What's open that day at the resort (#252), as on a mode's card.
+  // In groups as a mode's card (#255); what's open that day at the resort (#252) ends the lifts.
   const open = liftBlock(s, v);
   if (!rest.length && !open) return `<p class="card why">${shown}</p>`;
   const more = `<span class="more muted">Reasons<span class="chev" aria-hidden="true">›</span></span>`;
-  return `<details class="card why"><summary>${shown}${more}</summary>${rest.length ? `<ul class="reasons icons">${rest.join('')}</ul>` : ''}${open}</details>`;
+  return `<details class="card why"><summary>${shown}${more}</summary>${groupedLines(rest, open)}</details>`;
 }
 
 /** Each mode's best day over the days the run has: its lead pick with the highest score. */
