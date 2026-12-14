@@ -6,7 +6,7 @@
 ## Context
 Lift powder and piste picks didn't know what's open (#252). A field report (#107, Czarna Góra, 12 Dec): the best lift powder is a lift running to the top above a route still closed; a resort with only its beginner lift running isn't a lift-powder pick; and Szrenica II was running, so the top was reachable while only one beginner route was open. Piste's size counted the whole resort, open or not.
 
-The research in #107 found one free source: **LiftRadar** (liftradar.eu). Per resort it has each lift and route by name, open or closed, with heights from the map for most, the counts and km open, the resort's own report time, and a marker (`status_from`) when its latest read failed and the values are older. 13 of our 14 lift resorts are in it (Krippenstein isn't). Licence CC BY 4.0, no key; its terms ask for at most one read per file per hour, a User-Agent naming the caller with a contact, and the credit "LiftRadar (liftradar.eu)". There's no planned opening date (`season` is null everywhere).
+The research in #107 found one free source: **LiftRadar** (liftradar.eu). Per resort it has each lift and route by name, open or closed, with heights from the map for most, the counts and km open, the resort's own report time, and a marker (`status_from`) when its latest read failed and the values are older. 14 of our 15 lift spots are in it (Krippenstein isn't). Licence CC BY 4.0, no key; its terms ask for at most one read per file per hour, a User-Agent naming the caller with a contact, and the credit "LiftRadar (liftradar.eu)". There's no planned opening date (`season` is null everywhere).
 
 Heights are the map's (`map_top_m`; `top_m` is null). Szrenica's routes have heights; Czarna Góra's don't; Szczyrk Mountain Resort's lifts have none.
 
