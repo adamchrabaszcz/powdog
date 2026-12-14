@@ -5,6 +5,17 @@
 import { type AvalancheTable, avalancheTable, bulletinUrl, feedsOf, parseBulletins } from '../core/avalanche.ts';
 import { ensembleDue } from '../core/collect-schedule.ts';
 import { localDate } from '../core/labels.ts';
+import {
+  type LiftStatusTable,
+  liftStatus,
+  liftradarDetailsUrl,
+  liftradarIndexUrl,
+  liftradarResortUrl,
+  mappedSpots,
+  parseDetails,
+  parseIndex,
+  parseResort,
+} from '../core/lift-status.ts';
 import { historyRow } from '../core/history.ts';
 import { MODEL_LABELS, type Parsed, type SpotSeries, ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } from '../core/open-meteo.ts';
 import { basePointQuery, firstScoredDate, forecastDates, picks, picksDepthQuery, picksQuery, withBaseTemperatures } from '../core/picks/index.ts';
@@ -139,10 +150,12 @@ export async function collect(
   // short-range ensembles (#102) at the same time: scoring's confidence reads them. And the snow stations
   // (#234), which anchor our snowpack where they stand for a spot's height.
   const known = new Set(spots.map((s) => s.id));
-  const [bulletins, shortRange, stations] = await Promise.all([
+  // What's open at each resort (#252, ADR 0018), for lift powder and piste.
+  const [bulletins, shortRange, stations, open] = await Promise.all([
     readBulletins(retrying(fetchFn, { ...retry, label: 'avalanche bulletin' }), spots, now),
     readShortRange(openMeteo, spots),
     readStations(fetchFn, retry, (opts.stations ?? STATIONS).filter((st) => known.has(st.spotId)), now),
+    readLiftStatus(retrying(fetchFn, { ...retry, label: 'LiftRadar' }), spots),
   ]);
   const report = picks(spots, series, {
     now: runAt,
@@ -150,11 +163,12 @@ export async function collect(
     top: 3,
     // #198: the rule lives here; today's snow still goes into `snow` below.
     from: firstScoredDate(runAt),
-    problems: [...problems, ...bulletins.problems, ...shortRange.problems, ...stations.problems],
+    problems: [...problems, ...bulletins.problems, ...shortRange.problems, ...stations.problems, ...open.problems],
     coverage,
     avalanche: bulletins.table,
     shortRange: shortRange.runs,
     stations: stations.picks,
+    liftStatus: open.table,
   });
   // The forecast part only: from the start of today, UTC.
   const from = `${runAt.slice(0, 10)}T00:00:00Z`;
@@ -182,6 +196,7 @@ export async function collect(
     avalanche: bulletins.table,
     ...(Object.keys(shortRange.runs).length > 0 && { shortRange: shortRangeSummary(shortRange.runs, now.getTime(), DEFAULT_SCORING, fallenToday) }),
     ...(report.stations && { stations: report.stations }),
+    ...(report.liftStatus && { liftStatus: report.liftStatus }),
   };
   if (!opts.ensemble && !ensembleDue(now.getTime())) return run;
   const ahead = await planAhead(openMeteo, spots, now);
@@ -275,6 +290,61 @@ export async function readStations(fetchFn: typeof fetch, retry: RetryOptions, s
   };
   const [s, c, g] = await Promise.all([synop(), chmi(), geosphere()]);
   return { picks: pickReadings(stations, { synop: s, chmi: c, geosphere: g }, at, DEFAULT_SCORING), problems: problems.sort() };
+}
+
+/** Who's asking, as LiftRadar's terms want: powdog and where to reach it (#252, ADR 0018). */
+export const LIFTRADAR_USER_AGENT = 'powdog (+https://github.com/adamchrabaszcz/powdog)';
+
+/**
+ * What's open (#252, ADR 0018): LiftRadar's index, then each mapped resort's own file and details, every run (the
+ * collector keeps nothing between runs; 4 runs a day stay under its one read per file per hour). Each request is
+ * tried again on a passing fault, under its own label (`get`). The index failing is one problem line and no
+ * resort has a status; a resort missing from it, or a file of its that fails, is a problem line and that spot has
+ * none. A resort with no report is left out quietly. The run goes on either way: those spots score as before.
+ */
+export async function readLiftStatus(get: typeof fetch, spots: Spot[]): Promise<{ table: LiftStatusTable; problems: string[] }> {
+  const mapped = mappedSpots(spots);
+  if (!mapped.length) return { table: {}, problems: [] };
+  const problems: string[] = [];
+  const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  const init = { headers: { 'user-agent': LIFTRADAR_USER_AGENT } };
+  /** The answer's JSON, or null with a problem line: a failed request, or not JSON (a missing resort is 404 HTML). */
+  const read = async (url: string, what: string): Promise<unknown> => {
+    try {
+      const res = await get(url, init);
+      if (res.ok) return await res.json();
+      problems.push(`${what}: HTTP ${res.status}`);
+    } catch (e) {
+      problems.push(`${what}: ${why(e)}`);
+    }
+    return null;
+  };
+  const index = parseIndex(await read(liftradarIndexUrl(), 'LiftRadar index'));
+  if (!index) {
+    if (!problems.length) problems.push('LiftRadar index: not an index');
+    return { table: {}, problems };
+  }
+  const table: LiftStatusTable = {};
+  await Promise.all(
+    mapped.map(async ({ spot, ref }) => {
+      const entry = index[ref];
+      if (!entry) {
+        problems.push(`LiftRadar ${spot.name} (${ref}): not in the index`);
+        return;
+      }
+      if (entry.status === 'no_report') return;
+      const [details, resort] = await Promise.all([read(liftradarDetailsUrl(ref), `LiftRadar ${spot.name} details`), read(liftradarResortUrl(ref), `LiftRadar ${spot.name}`)]);
+      if (details === null || resort === null) return;
+      const [d, r] = [parseDetails(details), parseResort(resort)];
+      if (!d || !r) {
+        problems.push(`LiftRadar ${spot.name}: not a resort’s file`);
+        return;
+      }
+      const status = liftStatus(entry, d, r, spot.topLifts);
+      if (status) table[spot.id] = status;
+    }),
+  );
+  return { table, problems: problems.sort() };
 }
 
 /**

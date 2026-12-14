@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import catalogueJson from '../../config/spots.json' with { type: 'json' };
 import stationsJson from '../../config/stations.json' with { type: 'json' };
 import type { StationCatalogue } from '../core/stations.ts';
+import lrCzarnaGora from '../core/fixtures/liftradar-czarna-gora-2026-12-14.details.json' with { type: 'json' };
+import lrCzarnaGoraResort from '../core/fixtures/liftradar-czarna-gora-2026-12-14.json' with { type: 'json' };
+import lrIndex from '../core/fixtures/liftradar-index-2026-12-14.json' with { type: 'json' };
+import lrSzrenica from '../core/fixtures/liftradar-szrenica-2026-12-14.details.json' with { type: 'json' };
 import fixture from '../core/fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { checkRun } from '../core/run-check.ts';
 import type { Catalogue } from '../core/spots.ts';
@@ -9,7 +13,7 @@ import { fakeD1, fakeKV } from '../worker/fake-cloudflare.ts';
 import { type Env, worker } from '../worker/index.ts';
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
 import { verifySignature } from '../worker/sign.ts';
-import { OPEN_METEO_RETRY_MS, OPEN_METEO_TRIES, collect, readStations, retrying, send } from './collect.ts';
+import { LIFTRADAR_USER_AGENT, OPEN_METEO_RETRY_MS, OPEN_METEO_TRIES, collect, readLiftStatus, readStations, retrying, send } from './collect.ts';
 
 // The collector (#76) on a real response recorded on 2026-11-28 (Praděd and Kasprowy Wierch), with a fake
 // fetch: no network. The last test sends the run to the real Worker code.
@@ -319,6 +323,90 @@ describe('collect', () => {
       expect(run.stations).toBeUndefined();
       expect(run.problems).toEqual(expect.arrayContaining(['snow stations, SYNOP block 11 (OGIMET): HTTP 502', 'snow station Karlova Studánka (ČHMÚ): HTTP 502']));
       expect(run.ranking.lift).toEqual((await collect(routed(() => undefined).fetchFn, NOW, two, NO_WAIT)).ranking.lift);
+    });
+  });
+
+  describe('what’s open, from LiftRadar, every run (#252)', () => {
+    const json = (body: unknown) => new Response(JSON.stringify(body));
+    const missing = () => new Response('<html>404</html>', { status: 404, statusText: 'Not Found', headers: { 'content-type': 'text/html' } });
+    const resortFile = (id: string) => ({ id, status_from: null, lifts_updated_at: null });
+    const three = spots.filter((s) => ['szrenica', 'czarna-gora', 'skrzyczne'].includes(s.id));
+    const routed = (answer: (url: string) => Response | undefined) => {
+      const calls: { url: string; agent: string | null }[] = [];
+      const fetchFn = (async (url: string, init?: RequestInit) => {
+        calls.push({ url, agent: new Headers(init?.headers).get('user-agent') });
+        return answer(url) ?? (url.includes('open-meteo') ? json(fixture) : missing());
+      }) as unknown as typeof fetch;
+      return { fetchFn, calls };
+    };
+    const liftradar = (url: string) => {
+      if (url.endsWith('/json/index.json')) return json(lrIndex);
+      if (url.endsWith('/pl/czarna-gora.details.json')) return json(lrCzarnaGora);
+      if (url.endsWith('/pl/czarna-gora.json')) return json(lrCzarnaGoraResort);
+      if (url.endsWith('/pl/szklarska-poreba-szrenica.details.json')) return json(lrSzrenica);
+      if (url.endsWith('/pl/szklarska-poreba-szrenica.json')) return json(resortFile('szklarska-poreba-szrenica'));
+      if (url.endsWith('/pl/szczyrk-mountain-resort.json')) return json(resortFile('szczyrk-mountain-resort'));
+      return undefined; // Szczyrk's details: 404
+    };
+
+    it('reads the index and each resort’s two files, as powdog; a missing file is a problem line, the others fine', async () => {
+      const { fetchFn, calls } = routed(liftradar);
+      const read = await readLiftStatus(retrying(fetchFn, { ...NO_WAIT, label: 'LiftRadar' }), three);
+      expect(calls).toHaveLength(7); // the index, then 2 per resort
+      expect(new Set(calls.map((c) => c.agent))).toEqual(new Set([LIFTRADAR_USER_AGENT]));
+      expect(LIFTRADAR_USER_AGENT).toBe('powdog (+https://github.com/adamchrabaszcz/powdog)');
+      expect(Object.keys(read.table).sort()).toEqual(['czarna-gora', 'szrenica']);
+      expect(read.table['czarna-gora']).toMatchObject({ reportAt: '2026-12-14T07:12:00.000Z', lifts: { open: 4, total: 9 } });
+      expect(read.problems).toEqual(['LiftRadar Skrzyczne details: HTTP 404']);
+    });
+
+    it('names a resort missing from the index, skips one with no report, and asks nothing more for either', async () => {
+      const gone = { ...lrIndex, resorts: lrIndex.resorts.filter((r) => r.id !== 'czarna-gora').map((r) => (r.id === 'szczyrk-mountain-resort' ? { ...r, status: 'no_report', lifts: null, slopes: null } : r)) };
+      const { fetchFn, calls } = routed((url) => (url.endsWith('/json/index.json') ? json(gone) : liftradar(url)));
+      const read = await readLiftStatus(fetchFn, three);
+      expect(read.problems).toEqual(['LiftRadar Czarna Góra (pl/czarna-gora): not in the index']);
+      expect(Object.keys(read.table)).toEqual(['szrenica']);
+      expect(calls).toHaveLength(3);
+    });
+
+    it('asks nothing without a mapped resort', async () => {
+      const { fetchFn, calls } = routed(liftradar);
+      expect(await readLiftStatus(fetchFn, spots.filter((s) => !s.liftradar))).toEqual({ table: {}, problems: [] });
+      expect(calls).toHaveLength(0);
+    });
+
+    it('with LiftRadar down, the run is still whole and sent, with one problem line and no status', async () => {
+      const down = routed((url) => (url.includes('liftradar') ? new Response('', { status: 503, statusText: 'Service Unavailable' }) : undefined));
+      const run = await collect(down.fetchFn, NOW, two, NO_WAIT);
+      expect(down.calls.filter((c) => c.url.includes('liftradar'))).toHaveLength(OPEN_METEO_TRIES); // the index, tried again, then nothing else
+      expect(run.problems).toContain('LiftRadar index: HTTP 503');
+      expect(run.liftStatus).toBeUndefined();
+      expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
+      expect(run.ranking).toEqual((await collect(routed(() => undefined).fetchFn, NOW, two, NO_WAIT)).ranking);
+    });
+
+    it('scores with what it read and carries it in the run: Kasprowy closed', async () => {
+      const kasprowy = { id: 'kasprowy-wierch', country: 'pl', fetched_at: '2026-11-28T09:40:00+01:00', updated_at: null, lifts: [{ name: 'Kolej linowa', status: 'closed', map_top_m: 1959 }], slopes: [] };
+      const { fetchFn } = routed((url) => {
+        if (url.endsWith('/json/index.json')) return json(lrIndex);
+        if (url.endsWith('/pl/kasprowy-wierch.details.json')) return json(kasprowy);
+        if (url.endsWith('/pl/kasprowy-wierch.json')) return json(resortFile('kasprowy-wierch'));
+        return undefined;
+      });
+      const run = await collect(fetchFn, NOW, two, NO_WAIT);
+      expect(run.liftStatus).toEqual({
+        'kasprowy-wierch': {
+          at: '2026-11-28T08:40:00.000Z',
+          reportAt: null,
+          status: 'closed',
+          lifts: { open: 0, total: 3, list: [{ name: 'Kolej linowa', open: false, top: true }] },
+          routes: { open: 0, total: 3, openKm: 0, totalKm: 7, list: [] },
+        },
+      });
+      const lift = run.ranking.lift['2026-11-28']!.find((s) => s.spotId === 'kasprowy-wierch')!;
+      expect(lift).toMatchObject({ excluded: true, reasons: expect.arrayContaining(['no lift to the top running']) });
+      expect(run.ranking.piste['2026-11-28']!.find((s) => s.spotId === 'kasprowy-wierch')!.reasons[0]).toBe('resort closed');
+      expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
     });
   });
 
