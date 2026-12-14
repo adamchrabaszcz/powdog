@@ -1,0 +1,42 @@
+{
+  "$schema": "https://liftradar.eu/schema/resort-details.schema.json",
+  "id": "szczyrk-mountain-resort",
+  "country": "pl",
+  "fetched_at": "2026-12-14T13:41:27.707126+01:00",
+  "updated_at": null,
+  "source": "https://www.szczyrkowski.pl/",
+  "lifts": [
+    {"name":"Szczyrk Gondola - Hala Skrzyczeńska","type":"gondola","status":"open","top_m":null,"map_bottom_m":null,"map_top_m":null},
+    {"name":"Solisko - Hala Skrzyczeńska","type":"chairlift","status":"open","top_m":null,"map_bottom_m":null,"map_top_m":null},
+    {"name":"Solisko - Wierch Pośredni","type":"chairlift","status":"closed","top_m":null,"map_bottom_m":null,"map_top_m":null},
+    {"name":"Hala Skrzyczeńska - Zbójnicka Kopa","type":"chairlift","status":"open","top_m":null,"map_bottom_m":null,"map_top_m":null},
+    {"name":"Hala Skrzyczeńska - Małe Skrzyczne","type":"drag_lift","status":"open","top_m":null,"map_bottom_m":null,"map_top_m":null},
+    {"name":"Maxiland Area - Szkoła Narciarska","type":"drag_lift","status":"closed","top_m":null,"map_bottom_m":null,"map_top_m":null},
+    {"name":"COS Szczyrk - Jaworzyna","type":"chairlift","status":"open","top_m":null,"map_bottom_m":null,"map_top_m":null},
+    {"name":"COS Jaworzyna - Skrzyczne","type":"chairlift","status":"open","top_m":null,"map_bottom_m":null,"map_top_m":null},
+    {"name":"COS DOLINY - Skrzyczne","type":"chairlift","status":"closed","top_m":null,"map_bottom_m":null,"map_top_m":null}
+  ],
+  "slopes": [
+    {"name":"Sportowa","difficulty":"intermediate","status":"closed","map_top_m":950,"map_bottom_m":590,"length_m":1687,"map_length_m":1550},
+    {"name":"Świerkowa","difficulty":"easy","status":"open","map_top_m":1207,"map_bottom_m":1107,"length_m":1350,"map_length_m":530},
+    {"name":"Szczyrkowska II","difficulty":"easy","status":"closed","map_top_m":997,"map_bottom_m":590,"length_m":2100,"map_length_m":2020},
+    {"name":"Kopa","difficulty":"easy","status":"open","map_top_m":1255,"map_bottom_m":1194,"length_m":1200,"map_length_m":1010},
+    {"name":"Szczyrkowska I","difficulty":"easy","status":"open","map_top_m":1203,"map_bottom_m":997,"length_m":2000,"map_length_m":1840},
+    {"name":"Zbójnicka","difficulty":"easy","status":"open","map_top_m":1203,"map_bottom_m":1136,"length_m":700,"map_length_m":730},
+    {"name":"Szumarjanka","difficulty":"easy","status":"open","map_top_m":978,"map_bottom_m":650,"length_m":2014,"map_length_m":1720},
+    {"name":"Suche","difficulty":"easy","status":"closed","map_top_m":823,"map_bottom_m":765,"length_m":396,"map_length_m":270},
+    {"name":"Bieńkula","difficulty":"difficult","status":"closed","map_top_m":1011,"map_bottom_m":634,"length_m":1535,"map_length_m":1450},
+    {"name":"Malinowa","difficulty":"intermediate","status":"closed","map_top_m":997,"map_bottom_m":652,"length_m":1820,"map_length_m":1970},
+    {"name":"Sielska","difficulty":"easy","status":"closed","map_top_m":991,"map_bottom_m":811,"length_m":1350,"map_length_m":1230},
+    {"name":"Juliany","difficulty":"easy","status":"closed","map_top_m":991,"map_bottom_m":824,"length_m":850,"map_length_m":910},
+    {"name":"Pośrednia","difficulty":"intermediate","status":"closed","map_top_m":945,"map_bottom_m":858,"length_m":670,"map_length_m":470},
+    {"name":"Salmopolska","difficulty":"easy","status":"closed","map_top_m":991,"map_bottom_m":662,"length_m":1813,"map_length_m":1930},
+    {"name":"Golgota","difficulty":"intermediate","status":"closed","map_top_m":894,"map_bottom_m":650,"length_m":800,"map_length_m":820},
+    {"name":"Ondraszek COS","difficulty":"easy","status":"open","map_top_m":1244,"map_bottom_m":940,"length_m":2460,"map_length_m":2220},
+    {"name":"Kaskada A COS","difficulty":"intermediate","status":"closed","map_top_m":1241,"map_bottom_m":940,"length_m":1260,"map_length_m":1330},
+    {"name":"Kaskada B COS","difficulty":"intermediate","status":"closed","map_top_m":883,"map_bottom_m":570,"length_m":1940,"map_length_m":1630},
+    {"name":"FIS COS","difficulty":"difficult","status":"open","map_top_m":null,"map_bottom_m":null,"length_m":2800,"map_length_m":null},
+    {"name":"Widokowa COS","difficulty":"easy","status":"closed","map_top_m":883,"map_bottom_m":538,"length_m":2320,"map_length_m":2070},
+    {"name":"Jaworzyna COS","difficulty":"easy","status":"open","map_top_m":null,"map_bottom_m":null,"length_m":500,"map_length_m":null}
+  ]
+}

@@ -31,6 +31,14 @@
         "lifts": { "type": "boolean", "description": "Lift-served riding exists (lift mode only scores spots with lifts)." },
         "pisteKm": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000, "description": "The resort's groomed pistes, km, as it publishes them; Piste mode counts size with diminishing returns (#106)." },
         "liftCount": { "type": "integer", "minimum": 1, "maximum": 300, "description": "The resort's lifts and cable cars, as it publishes them (#106)." },
+        "liftradar": { "type": "string", "pattern": "^[a-z]{2}/[a-z0-9]+(-[a-z0-9]+)*$", "description": "The resort's LiftRadar file, <country>/<id> (#252, ADR 0018): which lifts and routes are open. Lift spots only; absent: no open status." },
+        "topLifts": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "The lifts that reach the top or the high terrain, by their LiftRadar names exactly (#252). Overrides the heights; absent: the lifts whose top is within openStatus.topLiftWithinM of the highest lift's."
+        },
         "avalanche": {
           "description": "EAWS bulletin for this spot, or null where no bulletin exists (ADR 0004).",
           "oneOf": [

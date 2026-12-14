@@ -1,0 +1,14 @@
+{
+  "$schema": "https://liftradar.eu/schema/resort.schema.json",
+  "id": "czarna-gora",
+  "country": "pl",
+  "name": "Czarna Góra Resort",
+  "status": "open",
+  "fetched_at": "2026-12-14T13:41:27.707290+01:00",
+  "status_from": null,
+  "lifts": { "open": 4, "total": 9 },
+  "slopes": { "open": 3, "total": 17, "open_km": 2.1, "total_km": 12 },
+  "lifts_updated_at": "2026-12-14T08:12:00+01:00",
+  "details": "json/pl/czarna-gora.details.json",
+  "season": null
+}

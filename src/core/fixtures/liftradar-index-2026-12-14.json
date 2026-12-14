@@ -1,0 +1,21 @@
+{
+  "$schema": "https://liftradar.eu/schema/index.schema.json",
+  "generated_at": "2026-12-14T13:44:50+01:00",
+  "resorts": [
+    {"id":"szklarska-poreba-szrenica","country":"pl","name":"Ski Arena Szrenica","status":"open","checked_at":"2026-12-14T13:41:27.707381+01:00","lifts":{"open":2,"total":8},"slopes":{"open":1,"total":5,"open_km":null,"total_km":11}},
+    {"id":"spindleruv-mlyn","country":"cz","name":"Špindlerův Mlýn","status":"open","checked_at":"2026-12-14T13:41:27.706554+01:00","lifts":{"open":7,"total":17},"slopes":{"open":12,"total":22,"open_km":20.3,"total_km":31}},
+    {"id":"pec-pod-snezkou","country":"cz","name":"Pec pod Sněžkou","status":"open","checked_at":"2026-12-14T13:41:27.706614+01:00","lifts":{"open":5,"total":14},"slopes":{"open":6,"total":20,"open_km":5.2,"total_km":15}},
+    {"id":"destne-v-orlickych-horach","country":"cz","name":"Deštné v Orlických horách","status":"open","checked_at":"2026-12-14T13:41:27.706680+01:00","lifts":{"open":4,"total":6},"slopes":{"open":6,"total":11,"open_km":2.6,"total_km":6}},
+    {"id":"cervenohorske-sedlo","country":"cz","name":"Červenohorské sedlo","status":"open","checked_at":"2026-12-14T13:41:27.706809+01:00","lifts":{"open":2,"total":7},"slopes":{"open":2,"total":12,"open_km":1.5,"total_km":10}},
+    {"id":"ramzova","country":"cz","name":"Ramzová","status":"closed","checked_at":"2026-12-14T13:41:27.706821+01:00","lifts":{"open":0,"total":3},"slopes":{"open":0,"total":6,"open_km":0,"total_km":9}},
+    {"id":"czarna-gora","country":"pl","name":"Czarna Góra Resort","status":"open","checked_at":"2026-12-14T13:41:27.707290+01:00","lifts":{"open":4,"total":9},"slopes":{"open":3,"total":17,"open_km":2.1,"total_km":12}},
+    {"id":"pilsko","country":"pl","name":"Pilsko","status":"closed","checked_at":"2026-12-14T13:41:27.707394+01:00","lifts":{"open":0,"total":5},"slopes":{"open":0,"total":7,"open_km":0,"total_km":13}},
+    {"id":"szczyrk-mountain-resort","country":"pl","name":"Szczyrk Mountain Resort","status":"open","checked_at":"2026-12-14T13:41:27.707126+01:00","lifts":{"open":6,"total":9},"slopes":{"open":8,"total":21,"open_km":13,"total_km":32}},
+    {"id":"kasprowy-wierch","country":"pl","name":"Kasprowy Wierch","status":"closed","checked_at":"2026-12-14T13:41:27.707040+01:00","lifts":{"open":0,"total":3},"slopes":{"open":0,"total":3,"open_km":0,"total_km":7}},
+    {"id":"jasna","country":"sk","name":"Jasná Nízke Tatry","status":"open","checked_at":"2026-12-14T13:41:27.711514+01:00","lifts":{"open":10,"total":21},"slopes":{"open":17,"total":40,"open_km":23.9,"total_km":51}},
+    {"id":"kitzsteinhorn","country":"at","name":"Kitzsteinhorn","status":"open","checked_at":"2026-12-14T13:41:27.699174+01:00","lifts":{"open":12,"total":23},"slopes":{"open":14,"total":33,"open_km":23.7,"total_km":81}},
+    {"id":"stubaier-gletscher","country":"at","name":"Stubaier Gletscher","status":"open","checked_at":"2026-12-14T13:43:14.505395+01:00","lifts":{"open":11,"total":25},"slopes":{"open":17,"total":36,"open_km":45.8,"total_km":108}},
+    {"id":"hintertux","country":"at","name":"Hintertuxer Gletscher","status":"open","checked_at":"2026-12-14T13:41:27.698828+01:00","lifts":{"open":11,"total":22},"slopes":{"open":14,"total":32,"open_km":58,"total_km":64}},
+    {"id":"gschwandtkopflifte","country":"at","name":"Gschwandtkopflifte","status":"no_report","checked_at":"2026-12-14T13:43:24.878666+01:00","lifts":null,"slopes":null}
+  ]
+}

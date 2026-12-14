@@ -83,6 +83,15 @@ describe('config/scoring.json', () => {
     expect(scoringJson.stations.maxAnchorGapCm).toBeGreaterThan(0);
   });
 
+  it('uses a resort’s open status for a day or so, carries it a few days, and finds the top lifts near the top (#252)', () => {
+    expect(DEFAULT_SCORING.openStatus).toEqual(scoringJson.openStatus);
+    expect(scoringJson.openStatus.maxAgeHours).toBeGreaterThan(0);
+    expect(scoringJson.openStatus.carryDays).toBeGreaterThanOrEqual(0);
+    expect(scoringJson.openStatus.topLiftWithinM).toBeGreaterThan(0);
+    expect(scoringJson.lift.untrackedBonus).toBeGreaterThan(0);
+    expect(scoringJson.lift.untrackedFromCm).toBeGreaterThan(0);
+  });
+
   it('has a minimum depth for every kind of ground, and only those (#41)', () => {
     expect(Object.keys(scoringJson.ground.minDepthCm).sort()).toEqual([...GROUNDS].sort());
   });
