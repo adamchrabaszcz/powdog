@@ -97,7 +97,7 @@ describe('a resort’s status', () => {
     expect(s.routes.list.map((r) => [r.name, r.high])).toEqual([
       ['FIS', true],
       ['LOLOBRYGIDA', true],
-      ['ŚNIEŻYNKA', false],
+      ['ŚNIEŻYNKA', true],
       ['PUCHATEK', false],
       ['HALA SZRENICKA', undefined],
     ]);
@@ -119,11 +119,24 @@ describe('a resort’s status', () => {
 });
 
 describe('top lifts and untracked', () => {
-  it('finds the top lifts within 100 m of the highest lift’s top, or as the spot names them', () => {
+  it('finds the top lifts within 150 m of the highest lift’s top, or as the spot names them', () => {
     const lifts = parseDetails(cgDetails)!.lifts;
     expect([...topLiftNames(lifts, undefined)]).toEqual(['Luxtorpeda', 'Żmija', 'Proca']);
     expect([...topLiftNames(lifts, undefined, withOverrides({ openStatus: { topLiftWithinM: 50 } }))]).toEqual(['Luxtorpeda']);
     expect([...topLiftNames(lifts, ['Proca'])]).toEqual(['Proca']);
+  });
+
+  it('Pec pod Sněžkou: Zahrádky Express and Javor, 120 m under Hnědý vrch, reach its high terrain too', () => {
+    // Pec's lifts on 14 Dec (LiftRadar, the map's top heights): with Hnědý vrch closed, Zahrádky Express still runs to the top.
+    const pec = [
+      { name: 'Hnědý vrch', open: false, topM: 1210 },
+      { name: 'Mulda', open: false, topM: 1094 },
+      { name: 'Zahrádky Express', open: true, topM: 1089 },
+      { name: 'Javor 2', open: true, topM: 1084 },
+      { name: 'Smrk', open: true, topM: 1034 },
+      { name: 'Slovan', open: false, topM: 879 },
+    ];
+    expect([...topLiftNames(pec, undefined)]).toEqual(['Hnědý vrch', 'Mulda', 'Zahrádky Express', 'Javor 2']);
   });
 
   it('knows no top lift without heights or names: no gate, no untracked', () => {
