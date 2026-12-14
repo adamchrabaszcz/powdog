@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import catalogueJson from '../../config/spots.json' with { type: 'json' };
 import cgDetails from './fixtures/liftradar-czarna-gora-2026-12-14.details.json' with { type: 'json' };
 import cgResort from './fixtures/liftradar-czarna-gora-2026-12-14.json' with { type: 'json' };
 import index from './fixtures/liftradar-index-2026-12-14.json' with { type: 'json' };
@@ -12,6 +13,7 @@ import {
   liftradarDetailsUrl,
   liftradarIndexUrl,
   liftradarResortUrl,
+  liftsRunning,
   parseDetails,
   parseIndex,
   parseResort,
@@ -25,15 +27,21 @@ import {
   untracked,
 } from './lift-status.ts';
 import { withOverrides } from './scoring/index.ts';
+import type { Catalogue } from './spots.ts';
 
 // What's open at a resort (#252, ADR 0018): LiftRadar's files of Sun 14 Dec 2026, about 13:41 local.
 
+const catalogue = catalogueJson as Catalogue;
 const entries = parseIndex(index)!;
 const noFallback = { statusFrom: null, liftsUpdatedAt: null };
 const status = (ref: string, details: unknown, topLifts?: string[]) => liftStatus(entries[ref]!, parseDetails(details)!, noFallback, topLifts)!;
 const cg = () => liftStatus(entries['pl/czarna-gora']!, parseDetails(cgDetails)!, parseResort(cgResort)!)!;
 const sz = () => status('pl/szklarska-poreba-szrenica', szDetails);
-const smr = () => status('pl/szczyrk-mountain-resort', smrDetails);
+const skrzyczneTop = catalogue.spots.find((s) => s.id === 'skrzyczne')!.topLifts;
+const smr = (details: unknown = smrDetails) => status('pl/szczyrk-mountain-resort', details, skrzyczneTop);
+// No heights and no names, as at Špindlerův Mlýn or Ramzová: Czarna Góra's details without the map's heights.
+const noHeights = { ...cgDetails, lifts: cgDetails.lifts.map((l) => ({ ...l, top_m: null, map_top_m: null })) };
+const unknownTop = () => status('pl/czarna-gora', noHeights);
 
 describe('LiftRadar’s files', () => {
   it('reads the index by "<country>/<id>", with the status, counts and km', () => {
@@ -118,18 +126,30 @@ describe('top lifts and untracked', () => {
     expect([...topLiftNames(lifts, ['Proca'])]).toEqual(['Proca']);
   });
 
-  it('knows no top lift without heights or names (Szczyrk), and names them when the spot does', () => {
-    expect(topKnown(smr())).toBe(false);
-    expect(untracked(smr())).toBe(false);
-    const named = status('pl/szczyrk-mountain-resort', smrDetails, ['COS Jaworzyna - Skrzyczne', 'COS DOLINY - Skrzyczne']);
-    expect(named.lifts.list.filter((l) => l.top).map((l) => [l.name, l.open])).toEqual([
+  it('knows no top lift without heights or names: no gate, no untracked', () => {
+    expect(topKnown(unknownTop())).toBe(false);
+    expect(topLiftRunning(unknownTop())).toBe(false);
+    expect(untracked(unknownTop())).toBe(false);
+    expect(liftsRunning(unknownTop())).toBe(true);
+  });
+
+  it('Skrzyczne: the lifts have no heights, so the spot names its top lifts, and the gate follows them', () => {
+    expect(topKnown(status('pl/szczyrk-mountain-resort', smrDetails))).toBe(false); // without the names
+    expect(smr().lifts.list.filter((l) => l.top).map((l) => [l.name, l.open])).toEqual([
+      ['Hala Skrzyczeńska - Małe Skrzyczne', true],
       ['COS Jaworzyna - Skrzyczne', true],
       ['COS DOLINY - Skrzyczne', false],
     ]);
-    expect(topLiftRunning(named)).toBe(true);
-    // Named lifts, but the lifts have no heights: no route is high, so only a closed route that isn't easy counts.
-    expect(named.routes.list.every((r) => r.high === undefined)).toBe(true);
-    expect(untracked(named)).toBe(true);
+    expect(topLiftRunning(smr())).toBe(true);
+    // No route is high without lift heights, so a closed route that isn't easy counts.
+    expect(smr().routes.list.every((r) => r.high === undefined)).toBe(true);
+    expect(untracked(smr())).toBe(true);
+
+    // The gondola still runs, the three to the top don't: no lift to the top.
+    const top = new Set(skrzyczneTop);
+    const shut = { ...smrDetails, lifts: smrDetails.lifts.map((l) => (top.has(l.name) ? { ...l, status: 'closed' } : l)) };
+    expect(liftsRunning(smr(shut))).toBe(true);
+    expect(topLiftRunning(smr(shut))).toBe(false);
   });
 
   it('Czarna Góra: Luxtorpeda runs to the top, Trasa A (difficult, no height) is closed: untracked', () => {
@@ -184,6 +204,9 @@ describe('when a status applies', () => {
     expect(statusLine('Czarna Góra', cg())).toBe(
       'Czarna Góra: open · Lifts 4/9 · routes 3/17 · 2.1 of 12 km · top: Luxtorpeda open, Żmija closed, Proca closed · untracked · LiftRadar 08:12, Mon 14 Dec',
     );
-    expect(statusLine('Skrzyczne', smr())).toBe('Skrzyczne: open · Lifts 6/9 · routes 8/21 · 13 of 32 km · no top lifts known · LiftRadar, no report time, Mon 14 Dec');
+    expect(statusLine('Skrzyczne', smr())).toBe(
+      'Skrzyczne: open · Lifts 6/9 · routes 8/21 · 13 of 32 km · top: Hala Skrzyczeńska - Małe Skrzyczne open, COS Jaworzyna - Skrzyczne open, COS DOLINY - Skrzyczne closed · untracked · LiftRadar, no report time, Mon 14 Dec',
+    );
+    expect(statusLine('Czarna Góra', unknownTop())).toMatch(/ · no top lifts known · /);
   });
 });

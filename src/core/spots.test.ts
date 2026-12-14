@@ -52,7 +52,7 @@ describe('config/spots.json', () => {
     }
   });
 
-  it('reads what’s open at every resort LiftRadar has, and sets no top lifts yet (#252)', () => {
+  it('reads what’s open at every resort LiftRadar has, and names the top lifts where the heights don’t say (#252)', () => {
     const mapped = Object.fromEntries(catalogue.spots.flatMap((s) => (s.liftradar ? [[s.id, s.liftradar]] : [])));
     expect(mapped).toEqual({
       szrenica: 'pl/szklarska-poreba-szrenica',
@@ -70,8 +70,10 @@ describe('config/spots.json', () => {
       'stubai-glacier': 'at/stubaier-gletscher',
       hintertux: 'at/hintertux',
     });
-    // Skrzyczne: Szczyrk open is usually enough (the owner, #252); the field stays for later.
-    expect(catalogue.spots.filter((s) => s.topLifts)).toEqual([]);
+    // Szczyrk Mountain Resort's lifts have no heights: the three reaching Skrzyczne's top, by LiftRadar's names.
+    expect(Object.fromEntries(catalogue.spots.flatMap((s) => (s.topLifts ? [[s.id, s.topLifts]] : [])))).toEqual({
+      skrzyczne: ['COS Jaworzyna - Skrzyczne', 'COS DOLINY - Skrzyczne', 'Hala Skrzyczeńska - Małe Skrzyczne'],
+    });
   });
 });
 

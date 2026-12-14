@@ -96,7 +96,7 @@ describe('lift powder with what’s open (#252)', () => {
     );
   });
 
-  it('without top lifts known: out only when no lift runs, and no bonus (Szczyrk)', () => {
+  it('without top lifts known: out only when no lift runs, and no bonus (Špindlerův Mlýn, Ramzová)', () => {
     const unknownTop = (o: Parameters<typeof resort>[0]): LiftStatus => {
       const r = resort(o);
       return { ...r, lifts: { ...r.lifts, list: r.lifts.list.map((l) => ({ ...l, top: false })) } };

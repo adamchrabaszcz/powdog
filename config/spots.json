@@ -233,6 +233,7 @@
       "lifts": true,
       "pisteKm": 40,
       "liftradar": "pl/szczyrk-mountain-resort",
+      "topLifts": ["COS Jaworzyna - Skrzyczne", "COS DOLINY - Skrzyczne", "Hala Skrzyczeńska - Małe Skrzyczne"],
       "avalanche": null,
       "dogs": "allowed",
       "ground": "grassy",
