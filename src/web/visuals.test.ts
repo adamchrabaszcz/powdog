@@ -221,6 +221,15 @@ describe('reason icons', () => {
     expect(reasonIcon('a weekday')).toBe('dot');
   });
 
+  it('puts lift powder’s light, a missing temperature and the surface with the weather and the snow, so they group there (#255)', () => {
+    expect(reasonIcon('clear')).toBe('sun');
+    expect(reasonIcon('overcast, flat light')).toBe('sun');
+    expect(reasonIcon('no temperature data')).toBe('temp');
+    expect(reasonIcon('surface: old')).toBe('fresh');
+    // About the crowd, not the snow: with the rest.
+    expect(reasonIcon('a weekday: fewer people on the fresh snow')).toBe('dot');
+  });
+
   it('gives what’s open its lift icon, the untracked bonus its own, and leaves piste’s size without a status a dot (#255)', () => {
     for (const r of ['no lift to the top running', 'no lifts running', 'resort closed', 'no lifts running, status of Mon 14 Dec', '2.1 of 12 km open, 4 of 9 lifts', '~2.1 of 12 km open (3 of 17 routes), 4 of 9 lifts']) {
       expect(reasonIcon(r), r).toBe('lift');

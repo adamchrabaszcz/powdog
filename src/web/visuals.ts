@@ -134,12 +134,16 @@ export function reasonIcon(reason: string, safety = false): Icon {
   // The snow at the top (#241): the top's icon, with the stake when a station's reading it runs forward from.
   if (TOP_DEPTH_WORDS.test(reason)) return /run forward from/.test(reason) ? 'top-measured' : 'top';
   if (/drive|from home/i.test(reason)) return 'car';
-  if (/sun|cloud|calm|visib/i.test(reason)) return 'sun';
+  // "a weekday: fewer people on the fresh snow" is about the crowd, not the snow: the rest (#255).
+  if (/weekday/i.test(reason)) return 'dot';
+  // Lift powder's light ("clear", "overcast, flat light") is the sky too, so it joins the weather group (#255).
+  if (/sun|cloud|calm|visib|^clear$|overcast|flat light/i.test(reason)) return 'sun';
   if (/wind|gust/i.test(reason)) return 'breeze';
   // A crust as the icon row draws it (#175 review), before the cold.
   if (/crust/i.test(reason)) return 'crust';
-  if (/°C|cold|warm|frozen|soft|icy/i.test(reason)) return 'temp';
-  if (/snow|cm|powder|depth/i.test(reason)) return 'fresh';
+  if (/°C|cold|warm|frozen|soft|icy|temperature/i.test(reason)) return 'temp';
+  // The surface ("surface: old") is the snow's, as the new snow is (#255).
+  if (/snow|cm|powder|depth|surface/i.test(reason)) return 'fresh';
   return 'dot';
 }
 /** The icon of a score's reason `i`: its safety notes are the avalanche line. */
