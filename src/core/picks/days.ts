@@ -2,6 +2,7 @@
 // Plain TypeScript: no fetch, no clock (the caller passes `now`), no Cloudflare (ADR 0010, 0011).
 
 import { dayAfter } from '../labels.ts';
+import { type LiftStatus, statusOn } from '../lift-status.ts';
 import type { ForecastQuery, Model, SpotSeries, Variable } from '../open-meteo.ts';
 import {
   type AvalancheLevel,
@@ -403,6 +404,8 @@ export function spotDays(
   noLevel: string[] = [],
   /** The stations' readings for this spot, per height (#234, `pickReadings`); absent: none, model-only. */
   stations: ByHeight<StationPick> = {},
+  /** Its resort's current open status (#252, `currentStatuses`); absent: none, as before. */
+  liftStatus?: LiftStatus,
 ): SpotDay[] {
   // Snow water first (#46) and our rain/snow split (#122), so the stand-in decides per hour on the water
   // each model really has.
@@ -430,6 +433,8 @@ export function spotDays(
   return dates.flatMap((date) => {
     const morning = local.findIndex((h) => h.date === date && h.hour === s.daytime.fromHour);
     if (morning < 0) return [];
+    // What's open applies on its own date, carried a few days after, never before (#252).
+    const open = statusOn(liftStatus, date, s);
     const shared = {
       spot: {
         id: spot.id,
@@ -454,6 +459,7 @@ export function spotDays(
       ...(noLevel.includes(date) && { avalancheNoLevel: true }),
       ...(base && { base: base.at(date, morning) }),
       ...(Object.keys(notes).length > 0 && { stations: notes }),
+      ...(open && { liftStatus: open }),
     };
     // Anchored from the reading's hour on: a morning before it is ours alone, as today (#234).
     const anchored = top.anchor !== undefined && top.anchor.hour < morning;

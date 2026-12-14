@@ -137,6 +137,30 @@ describe('checkRun', () => {
     }
   });
 
+  it('takes a run with or without lift status (#252), but not a broken one', () => {
+    const st = {
+      at: '2026-12-14T07:12:00.000Z',
+      reportAt: null,
+      status: 'open',
+      lifts: { open: 1, total: 9, list: [{ name: 'Luxtorpeda', open: true, top: true }] },
+      routes: { open: 0, total: 17, openKm: 2.1, totalKm: null, list: [{ name: 'Trasa A', open: false, difficulty: 'difficult' }, { name: 'FIS', open: false, difficulty: 'other', high: true }] },
+    };
+    const at = (liftStatus: unknown) => (x: Record<string, any>) => (x.liftStatus = liftStatus);
+    expect(problem(() => {})).toBeNull(); // a run from before it
+    expect(problem(at({ a: st, b: { ...st, status: 'closed', reportAt: '2026-12-14T07:12:00.000Z' } }))).toBeNull();
+    for (const broken of [
+      { a: { ...st, status: 'no_report' } },
+      { a: { ...st, at: 'today' } },
+      { a: { ...st, lifts: { open: 1, total: 9 } } },
+      { a: { ...st, lifts: { ...st.lifts, list: [{ name: 'Luxtorpeda', open: 'yes', top: true }] } } },
+      { a: { ...st, routes: { ...st.routes, openKm: -1 } } },
+      { a: { ...st, routes: { ...st.routes, list: [{ name: 'Trasa A', open: false, difficulty: 'black' }] } } },
+      [st],
+    ]) {
+      expect(problem(at(broken))).toBe('a broken lift status table');
+    }
+  });
+
   it('takes a run with or without the short-range summary (#102), but not a broken one', () => {
     const good = { days: { a: { '2026-12-07': { hi: 13, chancePct: 50, runs: 60 } } }, twoDays: { a: { '2026-12-07': { chancePct: 40, runs: 60 } } } };
     expect(problem((x) => (x.shortRange = good))).toBeNull();

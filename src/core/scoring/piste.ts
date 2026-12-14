@@ -2,6 +2,7 @@
 // temperature that keeps the snow firm but not icy, a frozen night before a sunny day, a little fresh
 // snow, no ice, fewer people.
 
+import { type DayLiftStatus, OPEN_WORDS, carriedNote, liftsRunning } from '../lift-status.ts';
 import { add, avalancheNote, exclude, fraction, hhmm, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
@@ -59,12 +60,41 @@ export function scorePiste(d: SpotDay, s: ScoringSettings): Tally {
   if (d.snowpack.flags.rainOnSnow && min !== null && min < 0) add(t, -c.icePenalty, 'rain on the snow, then frost: icy pistes');
   if (d.weekday >= 1 && d.weekday <= 5) add(t, c.weights.weekday, 'a weekday: fewer people on the pistes');
 
-  // Size with diminishing returns: 10 km more counts a lot at a small hill, little at a big one.
-  const { pisteKm: km, liftCount: lifts } = d.spot;
-  if (km === undefined) add(t, 0, 'resort size unknown');
-  else add(t, c.weights.size * Math.sqrt(fraction(km, c.sizeFullKm)), `${km} km of pistes${lifts === undefined ? '' : `, ${lifts} lifts`}`);
-
+  // Size with diminishing returns: 10 km more counts a lot at a small hill, little at a big one. What's open
+  // that day (#252) when its status says; without one, the resort's whole size, and a reminder to check.
+  const size = d.liftStatus ? openSize(d, d.liftStatus, s) : null;
+  if (size) add(t, c.weights.size * Math.sqrt(fraction(size.km, c.sizeFullKm)), size.reason);
+  else {
+    const { pisteKm: km, liftCount: lifts } = d.spot;
+    if (km === undefined) add(t, 0, 'resort size unknown');
+    else add(t, c.weights.size * Math.sqrt(fraction(km, c.sizeFullKm)), `${km} km of pistes${lifts === undefined ? '' : `, ${lifts} lifts`}`);
+  }
+  if (d.liftStatus) openRule(t, d.liftStatus, s);
   // Resorts make and groom their own snow: our natural-snow depth can't say what's open.
-  add(t, 0, 'check which pistes and lifts are open');
+  else add(t, 0, 'check which pistes and lifts are open');
   return t;
+}
+
+/** A closed resort, or one with no lift running, is out that day (#252); not a fact, so it can show as a near miss. */
+function openRule(t: Tally, open: DayLiftStatus, s: ScoringSettings): void {
+  const carried = carriedNote(open, s);
+  if (open.status.status === 'closed') exclude(t, `${OPEN_WORDS.closed}${carried}`);
+  else if (!liftsRunning(open.status)) exclude(t, `${OPEN_WORDS.noLifts}${carried}`);
+}
+
+/**
+ * The pistes open that day, km (#252): LiftRadar's open km; else the share of routes open of the resort's km;
+ * null when neither is known, so the size stays the resort's. "2.1 of 12 km open, 4 of 9 lifts".
+ */
+function openSize(d: SpotDay, open: DayLiftStatus, s: ScoringSettings): { km: number; reason: string } | null {
+  const { lifts, routes } = open.status;
+  const total = routes.totalKm ?? d.spot.pisteKm;
+  const of = total === undefined || total === null ? '' : ` of ${total}`;
+  const tail = `, ${lifts.open} of ${lifts.total} lifts${carriedNote(open, s)}`;
+  if (routes.openKm !== null) return { km: routes.openKm, reason: `${routes.openKm}${of} km open${tail}` };
+  if (routes.total > 0 && d.spot.pisteKm !== undefined) {
+    const km = Math.round((routes.open / routes.total) * d.spot.pisteKm * 10) / 10;
+    return { km, reason: `~${km} of ${d.spot.pisteKm} km open (${routes.open} of ${routes.total} routes)${tail}` };
+  }
+  return null;
 }

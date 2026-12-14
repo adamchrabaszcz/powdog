@@ -1,5 +1,6 @@
 // Shapes for scoring a spot on a day for one riding mode (#23, rules on the issue).
 
+import type { DayLiftStatus } from '../lift-status.ts';
 import type { Model } from '../open-meteo.ts';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { DogRule, Exposure, Ground } from '../spots.ts';
@@ -118,6 +119,11 @@ export interface SpotDay {
    * saying whether it anchors our snowpack there. Scoring reads `depth` instead. Absent: none usable.
    */
   stations?: ByHeight<StationNote>;
+  /**
+   * What's open at the spot's resort that day (#252, ADR 0018): the status on its own date, or carried from it
+   * (`carried`) for `openStatus.carryDays`. Lift powder and Piste read it. Absent: no status for that day.
+   */
+  liftStatus?: DayLiftStatus;
 }
 
 export interface Score {

@@ -5,6 +5,7 @@ import type { Coverage } from '../coverage.ts';
 import { dayFacts } from '../day-facts.ts';
 import { type HomeBase, driveTable } from '../drive.ts';
 import { localDate } from '../labels.ts';
+import { type LiftStatusTable, currentStatuses } from '../lift-status.ts';
 import { personalise } from '../personal.ts';
 import type { EnsembleSeries, SpotSeries } from '../open-meteo.ts';
 import { snowWindows } from '../plan-ahead.ts';
@@ -69,6 +70,8 @@ export function picks(
     shortRange?: ShortRangeRuns;
     /** The stations' usable readings per spot and height (#234, `pickReadings`); absent: none read, model-only. */
     stations?: StationPicks;
+    /** Each mapped resort's open status (#252, `liftStatus`); absent: none read, as before. One too old is left out here. */
+    liftStatus?: LiftStatusTable;
   },
   s: ScoringSettings = DEFAULT_SCORING,
 ): PicksReport {
@@ -85,8 +88,11 @@ export function picks(
   // `levels` alone can't tell it from no reading at all, nor from a partly rated one (#188), which stays
   // not available. Never a not-out-yet day, which has no reading; a run's readings from before it lack the flag.
   const noLevel = (spot: Spot) => (opts.avalanche && spot.avalanche ? dates.filter((d) => opts.avalanche?.[spot.id]?.[d]?.noLevel === true) : []);
+  const spotNames = Object.fromEntries(spots.map((spot) => [spot.id, spot.name]));
+  // What's open (#252): never a status over `openStatus.maxAgeHours` old as current; each left out is a problem line.
+  const open = currentStatuses(opts.liftStatus, Date.parse(opts.now), spotNames, s);
   const days = withData.flatMap((spot) =>
-    spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id), notOutYet(spot), noLevel(spot), opts.stations?.[spot.id]),
+    spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id), notOutYet(spot), noLevel(spot), opts.stations?.[spot.id], open.table[spot.id]),
   );
   // How each reading was used (#234): the same on every day of a spot, so the first day's.
   const stations: StationNotes = {};
@@ -103,14 +109,15 @@ export function picks(
   const derived = series.flatMap(snowWaterFallbacks);
   return {
     generatedAt: opts.now,
-    spotNames: Object.fromEntries(spots.map((spot) => [spot.id, spot.name])),
+    spotNames,
     ranked,
-    problems: [...opts.problems, ...derived, ...missing],
+    problems: [...opts.problems, ...open.problems, ...derived, ...missing],
     coverage: opts.coverage ?? [],
     top: opts.top,
     homeBase: home !== null,
     facts: dayFacts(days, s),
     ...(Object.keys(stations).length > 0 && { stations }),
+    ...(Object.keys(open.table).length > 0 && { liftStatus: open.table }),
     ...(drive && { nearby: { driveHours: drive, maxDriveHours: s.nearby.maxDriveHours } }),
     ...(opts.ensembles === undefined
       ? {}

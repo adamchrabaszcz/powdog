@@ -1,5 +1,6 @@
 // Lift-served powder (rule 5): fresh snow and its quality first, a base, lifts able to run.
 
+import { type DayLiftStatus, OPEN_WORDS, carriedNote, liftsRunning, topKnown, topLiftRunning, untracked } from '../lift-status.ts';
 import { add, avalancheNote, baseReason, exclude, fraction, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
@@ -9,6 +10,7 @@ export function scoreLift(d: SpotDay, s: ScoringSettings): Tally {
   const t = tally();
   note(t, avalancheNote(d.avalancheLevel, d.avalancheNotOutYet, d.avalancheNoLevel));
   if (!d.spot.lifts) exclude(t, 'no lifts here', { fact: true });
+  if (d.liftStatus) openRules(t, d.liftStatus, d.snowpack.newSnow72hCm, s);
 
   const p = d.snowpack;
   // Snow from the last 24 h counts fully; snow one to three days old half, as it's been ridden and settled.
@@ -26,6 +28,21 @@ export function scoreLift(d: SpotDay, s: ScoringSettings): Tally {
     add(t, -c.avalanchePenalty, levelRule(level, 'stay on the pistes'));
   }
   return t;
+}
+
+/**
+ * What's open (#252): with top lifts known, the day is out unless one runs, and a top lift running above a route
+ * still closed is untracked snow, worth `untrackedBonus` on a day with `untrackedFromCm` or more new in 72 h.
+ * Without top lifts known, only a resort with no lift running is out. Not facts: a near miss can still show.
+ */
+function openRules(t: Tally, open: DayLiftStatus, newSnow72hCm: number, s: ScoringSettings): void {
+  const carried = carriedNote(open, s);
+  if (!topKnown(open.status)) {
+    if (!liftsRunning(open.status)) exclude(t, `${OPEN_WORDS.noLifts}${carried}`);
+    return;
+  }
+  if (!topLiftRunning(open.status)) exclude(t, `${OPEN_WORDS.noTopLift}${carried}`);
+  else if (newSnow72hCm >= s.lift.untrackedFromCm && untracked(open.status)) add(t, s.lift.untrackedBonus, `${OPEN_WORDS.untracked}${carried}`);
 }
 
 const visibilityReason = (cloud: number | null) =>

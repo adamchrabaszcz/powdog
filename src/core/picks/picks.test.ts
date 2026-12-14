@@ -3,6 +3,7 @@ import catalogueJson from '../../../config/spots.json' with { type: 'json' };
 import { type AvalancheReading, type AvalancheTable, parseBulletins, readingFor } from '../avalanche.ts';
 import pl from '../fixtures/eaws-pl-2026-12-06.json' with { type: 'json' };
 import fixture from '../fixtures/open-meteo-forecast-past.json' with { type: 'json' };
+import type { LiftStatus, LiftStatusTable } from '../lift-status.ts';
 import { type ForecastQuery, type SpotSeries, parseForecast } from '../open-meteo.ts';
 import { type Score, type ScoringSettings, localise, DEFAULT_SCORING, rank, scoreDay, snowSpreadMm, withOverrides, withStandIns } from '../scoring/index.ts';
 import { isNoLevelNote, isNotOutYetNote } from '../scoring/parts.ts';
@@ -1199,6 +1200,39 @@ describe('measured snow depth anchors our snowpack (#234, ADR 0017)', () => {
       '       measured 30 cm · Praděd 1490 m · Sun 29 Nov (SYNOP)',
       '       measured 18 cm · Karlova Studánka 795 m · Fri 27 Nov (ČHMÚ) · far from our model',
     ]);
+  });
+});
+
+describe('what’s open at a resort, through the pipeline (#252, ADR 0018)', () => {
+  // Kasprowy closed, as on 14 Dec, read the afternoon before the recorded run (Fri 27 Nov, local).
+  const closed: LiftStatus = {
+    at: '2026-11-27T12:00:00.000Z',
+    reportAt: null,
+    status: 'closed',
+    lifts: { open: 0, total: 3, list: [{ name: 'Kolej linowa Kasprowy Wierch', open: false, top: true }] },
+    routes: { open: 0, total: 3, openKm: 0, totalKm: 7, list: [] },
+  };
+  const run = (liftStatus?: LiftStatusTable) => picks(two, series, { now: NOW, days: 3, top: 3, problems, coverage, ...(liftStatus && { liftStatus }) });
+  const kasprowy = (r: ReturnType<typeof run>, mode: 'lift' | 'piste', date: string) => r.ranked[mode][date]!.find((x) => x.spotId === 'kasprowy-wierch')!;
+
+  it('applies a status carried from its day for two days, marked so, then nothing', () => {
+    const r = run({ 'kasprowy-wierch': closed });
+    expect(kasprowy(r, 'lift', '2026-11-28').reasons[0]).toBe('no lift to the top running (status of Fri 27 Nov)');
+    expect(kasprowy(r, 'piste', '2026-11-29').reasons[0]).toBe('resort closed (status of Fri 27 Nov)');
+    // The third day is past the carry: scored as without a status.
+    expect(kasprowy(r, 'lift', '2026-11-30')).toEqual(kasprowy(run(), 'lift', '2026-11-30'));
+    expect(r.liftStatus).toEqual({ 'kasprowy-wierch': closed });
+  });
+
+  it('leaves out a status over 24 h old, never shown as current, with a problem line', () => {
+    const r = run({ 'kasprowy-wierch': { ...closed, at: '2026-11-27T10:00:00.000Z' } });
+    expect(r.ranked).toEqual(run().ranked);
+    expect(r.liftStatus).toBeUndefined();
+    expect(r.problems).toContain('LiftRadar Kasprowy Wierch: status of Fri 27 Nov, over 24 h old or ahead of the run: left out');
+  });
+
+  it('changes nothing without a status: the recorded run ranks exactly as before', () => {
+    expect(run({})).toEqual(run());
   });
 });
 
