@@ -87,6 +87,17 @@ describe('lines that open a submenu', () => {
   });
 });
 
+describe('what’s open, only as the reasons say it (#252)', () => {
+  it('shows the lift gate on a near miss and the untracked bonus on a pick, as words, nothing else', () => {
+    const miss: Score = { ...score('snieznik', 0, 'lift'), excluded: true, scoreIfAllowed: 70, failedRules: 1, reasons: ['no lift to the top running (status of Mon 30 Nov)'] };
+    const pick = score('praded', 80, 'lift', { reasons: ['avalanche level not available: check the bulletin before going', 'routes still closed under a running top lift: untracked'] });
+    const menu = renderMenu(view({ modes: { ...view().modes, lift: [{ date: '2026-11-30', picks: [pick], nearMisses: [miss], best: 'praded' }] } }), 'live', NOW);
+    expect(menu).toContain('no lift to the top running (status of Mon 30 Nov)');
+    expect(menu).toContain('routes still closed under a running top lift: untracked');
+    expect(menu).not.toContain('liftradar');
+  });
+});
+
 describe('renderMenu', () => {
   it('puts the best pick’s day, score and confidence circle in the title, no mode emoji next to the icon', () => {
     const [title, , runLine] = lines(renderMenu(view(), 'live', NOW));

@@ -24,6 +24,7 @@ import {
   gauge,
   hasTopLine,
   icon,
+  liftBlock,
   readingNotes,
   reasonIconOf,
   reasonOrder,
@@ -87,9 +88,11 @@ function why(s: Score, v: LatestView): string {
     rest.push(`<li${n.anchored ? '' : ' class="muted"'}>${icon('stake', 18)}<span>${esc(measuredWords(n))}</span></li>`);
   }
   const shown = `${chipRow(chipsFor(s, v))}<span class="reasons icons">${safety.join('')}</span>`;
-  if (!rest.length) return `<p class="card why">${shown}</p>`;
+  // What's open that day at the resort (#252), as on a mode's card.
+  const open = liftBlock(s, v);
+  if (!rest.length && !open) return `<p class="card why">${shown}</p>`;
   const more = `<span class="more muted">Reasons<span class="chev" aria-hidden="true">›</span></span>`;
-  return `<details class="card why"><summary>${shown}${more}</summary><ul class="reasons icons">${rest.join('')}</ul></details>`;
+  return `<details class="card why"><summary>${shown}${more}</summary>${rest.length ? `<ul class="reasons icons">${rest.join('')}</ul>` : ''}${open}</details>`;
 }
 
 /** Each mode's best day over the days the run has: its lead pick with the highest score. */

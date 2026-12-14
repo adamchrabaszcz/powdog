@@ -4,6 +4,7 @@
 
 import { ASPECTS, type Aspect, PROBLEM_NAMES, READ_THE_BULLETIN, bandLabel, bandWords, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
 import type { BaseFacts, DayFacts, SnowFacts } from '../core/day-facts.ts';
+import { type DayLiftStatus, LIFTRADAR_URL, countsWords, isUntrackedReason, reportWords, statusOfWords, statusOn } from '../core/lift-status.ts';
 import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type DepthState, type Score, TOP_DEPTH_WORDS, isAvalancheLine, isSafetyNote } from '../core/scoring/index.ts';
 import { isNoLevelNote, isNotOutYetNote } from '../core/scoring/parts.ts';
 import type { LatestView } from '../core/serve.ts';
@@ -70,6 +71,8 @@ const PATHS = {
   'mark-enough': `${snowDown('3.64 15.5 10 5.5l3.5 5 2.5-3 4.89 8')}${MOUNTAIN}${HUT}<path d="M17.6 3.4l1.7 1.7L23 1.4" stroke="var(--high)"/>`,
   'mark-thin': `${snowDown('6.18 11.5 10 5.5l3.5 5 2.5-3 2.44 4')}${MOUNTAIN}${HUT}<path d="M21 .9v3.6M21 6.6v.2" stroke="var(--medium)"/>`,
   'mark-out': `${MOUNTAIN}${HUT}<path d="M18.6 1.2l3.8 3.8M22.4 1.2l-3.8 3.8" stroke="var(--low)"/>`,
+  // Untracked (#252): a slope under a smooth blanket of new snow, a sparkle over it, no track in it.
+  untracked: '<path d="M2 21 21 8"/><path d="M2 17.5c6-1.8 11.5-5.6 17-11" stroke="var(--snow)"/><path d="M7 2.5v4.5M4.75 4.75h4.5" stroke="var(--snow)"/>',
   // A station's measured depth (#234): a snow stake, a pole with tick marks standing in the snow.
   stake: '<path d="M12 2.5v16"/><path d="M12 5.5h3.5M12 8.5h2.5M12 11.5h3.5M12 14.5h2.5"/><path d="M2.5 19.5c3.2-1.6 6.3-1.6 9.5-.6s6.3 1 9.5-.6" stroke="var(--snow)"/>',
   car: '<path d="M5 17H3.5v-3.5l2.5-1 3-4h6.5l3.5 4 1.5.6V17H19"/><path d="M9 17h6"/><circle cx="7" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/><path d="M9.6 9.5v3M6.5 12.5h12"/>',
@@ -162,6 +165,8 @@ export interface Chip {
   unit?: string;
   /** What a screen reader hears. */
   said: string;
+  /** Not today's: a lift status carried from an earlier day (#252), drawn grey. */
+  stale?: boolean;
 }
 
 /** A fact's icon size on a chip, px: seven still fit one phone line with the 11 px text (#234, #239). */
@@ -242,7 +247,8 @@ export function bottomWords(b: BaseFacts, measured?: StationNote): string {
  * `stale`: why the level isn't current ("not current", or an expired bulletin, #186): drawn grey, said so.
  * `notOutYet`: the day's bulletin isn't out yet (#206), said so; `noLevel`: it's out but gives no level (#222), said so.
  * `topReading`: the top station's reading (#234), its stake on the mark when it anchors. `mark`: false in piste
- * mode, where depth isn't scored (resorts make their own snow).
+ * mode, where depth isn't scored (resorts make their own snow). `open` (#252): the lift chip in the mark's place
+ * (`liftChip`), and the untracked mark right after the fresh snow, with what it says.
  */
 export function factChips(
   level: AvalancheLevel,
@@ -254,6 +260,7 @@ export function factChips(
   noLevel = false,
   topReading?: StationNote,
   mark = true,
+  open: { lift?: Chip | null; untracked?: string | null } = {},
 ): Chip[] {
   const n = typeof level === 'number' ? level : null;
   const missing = notOutYet ? 'avalanche level not out yet' : noLevel ? 'avalanche level not given yet' : 'avalanche level not available';
@@ -285,6 +292,7 @@ export function factChips(
     else if (snow.freshCm > 0) chips.push({ mark: ico(snow.quality === 'light' ? 'light' : 'fresh'), value: `${snow.freshCm}`, unit: 'cm', said: `${snow.freshCm} cm fresh${snow.quality ? `, ${snow.quality}` : ''}` });
     else if (snow.crust || snow.rainOnSnow) chips.push({ mark: ico('crust'), value: '', said: 'a crust on top' });
   }
+  if (open.untracked) chips.push({ mark: ico('untracked'), value: '', said: open.untracked });
   if (f) {
     if (f.windKmh !== null) {
       const gusty = f.gustKmh !== null && f.gustKmh >= WIND.gustFrom;
@@ -297,7 +305,7 @@ export function factChips(
       chips.push({ mark: ico(kind), value: deg(f.tempMinC), said: `${Math.round(f.tempMinC)} to ${Math.round(f.tempMaxC)} °C` });
     }
   }
-  const depth = mark && snow ? markChip(snow, topReading) : null;
+  const depth = mark && snow ? markChip(snow, topReading) : (open.lift ?? null);
   if (depth) chips.push(depth);
   if (driveHours !== undefined) chips.push({ mark: ico('car'), value: hm(driveHours), said: `${hm(driveHours).replace(':', ' h ')} min drive` });
   return chips;
@@ -308,9 +316,12 @@ export function factChips(
  * a score without one reads `flat`, then any side), the user's drive. Empty facts (a run before #176): only
  * the avalanche chip, and the reasons carry the rest.
  */
-export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 'avalanche' | 'stations'> & { outOfDate?: boolean }): Chip[] {
+export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 'avalanche' | 'stations' | 'liftStatus'> & { outOfDate?: boolean }): Chip[] {
   const f = v.facts?.[s.spotId]?.[s.date];
   const snow = f ? (f.snow[s.side ?? 'flat'] ?? Object.values(f.snow)[0]) : undefined;
+  // What's open (#252): piste's lift chip from the day's status; lift powder's untracked mark only where the score gave the bonus.
+  const day = s.mode === 'piste' ? statusOn(v.liftStatus?.[s.spotId], s.date) : null;
+  const untrackedReason = s.mode === 'lift' ? (s.reasons.find(isUntrackedReason) ?? null) : null;
   // Not out yet, or out with no level (#222), as the score's own avalanche line says (#206 review), so the chip never disagrees with it.
   return factChips(
     s.avalancheLevel,
@@ -322,7 +333,45 @@ export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 
     s.reasons.some(isNoLevelNote),
     v.stations?.[s.spotId]?.top,
     s.mode !== 'piste',
+    { lift: day && liftChip(day), untracked: untrackedReason },
   );
+}
+
+/**
+ * Piste's lift chip (#252), in the snowpack mark's place: the lift icon, the lifts open of all ("4/9") and the km
+ * open when LiftRadar gives them; grey when the status is carried from an earlier day, which the words say.
+ */
+export function liftChip(day: DayLiftStatus): Chip {
+  const { lifts, routes } = day.status;
+  const km = routes.openKm;
+  const total = routes.totalKm === null ? '' : ` of ${routes.totalKm}`;
+  return {
+    mark: icon('lift', CHIP_ICON),
+    value: `${lifts.open}/${lifts.total}`,
+    ...(km !== null && { unit: `${km} km` }),
+    said: `${lifts.open} of ${lifts.total} lifts open${km === null ? '' : `, ${km}${total} km of pistes`} (LiftRadar)${day.carried ? `, ${statusOfWords(day.status)}` : ''}`,
+    ...(day.carried && { stale: true }),
+  };
+}
+
+/**
+ * What's open, for an opened card in every mode (#252), on the day the score is for: the counts ("Lifts 4/9 ·
+ * routes 3/17", with the day it's from when carried), the open lifts and routes by name, then the closed ones
+ * muted, then the source linked with the resort's report time. Empty without a status that day.
+ */
+export function liftBlock(s: Pick<Score, 'spotId' | 'date'>, v: Pick<LatestView, 'liftStatus'>): string {
+  const day = statusOn(v.liftStatus?.[s.spotId], s.date);
+  if (!day) return '';
+  const { lifts, routes } = day.status;
+  const item = (kind: Icon, text: string, muted = false) => `<li${muted ? ' class="muted"' : ''}>${icon(kind, 18)}<span>${text}</span></li>`;
+  const names = (xs: { name: string }[]) => esc(xs.map((x) => x.name).join(', '));
+  const carried = day.carried ? ` <span class="muted">(${esc(statusOfWords(day.status))})</span>` : '';
+  const by = (open: boolean) => [
+    ...(lifts.list.some((l) => l.open === open) ? [item('lift', names(lifts.list.filter((l) => l.open === open)), !open)] : []),
+    ...(routes.list.some((r) => r.open === open) ? [item('piste', names(routes.list.filter((r) => r.open === open)), !open)] : []),
+  ];
+  const source = item('dot', `<a href="${LIFTRADAR_URL}" target="_blank" rel="noopener">${esc(reportWords(day.status))} ↗</a>`, true);
+  return `<ul class="reasons icons lifts">${[item('lift', `${esc(countsWords(day.status))}${carried}`), ...by(true), ...by(false), source].join('')}</ul>`;
 }
 
 /**
@@ -426,7 +475,7 @@ const levelStale = (s: Score, v: Pick<LatestView, 'avalanche'> & { outOfDate?: b
  */
 export const chipRow = (chips: Chip[]) =>
   `<span class="facts cols">${chips
-    .map((c) => `<span class="fact" role="img" aria-label="${esc(c.said)}">${c.mark}${c.value ? chipValue(c) : ''}</span>`)
+    .map((c) => `<span class="fact${c.stale ? ' muted' : ''}" role="img" aria-label="${esc(c.said)}">${c.mark}${c.value ? chipValue(c) : ''}</span>`)
     .join('')}</span>`;
 
 /** A chip's number, its unit small after it on the same line (#234). */

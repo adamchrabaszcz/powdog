@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
+import type { LiftStatus } from '../core/lift-status.ts';
 import type { Score } from '../core/scoring/index.ts';
 import { likelyCm } from './snow-screen.ts';
 import {
@@ -11,6 +12,7 @@ import {
   chipsFor,
   factChips,
   gauge,
+  liftBlock,
   problemRow,
   readingNotes,
   reasonIcon,
@@ -288,5 +290,84 @@ describe('the bulletin’s avalanche problems (#186)', () => {
     expect(problemRow(s, at([]))).toBe('');
     expect(problemRow(s, { avalanche: {} })).toBe('');
     expect(problemRow(s, {})).toBe('');
+  });
+});
+
+describe('what’s open (#252)', () => {
+  // Czarna Góra's status of Mon 14 Dec, 08:12, cut down.
+  const st: LiftStatus = {
+    at: '2026-12-14T07:12:00.000Z',
+    reportAt: '2026-12-14T07:12:00.000Z',
+    status: 'open',
+    lifts: {
+      open: 4,
+      total: 9,
+      list: [
+        { name: 'Luxtorpeda', open: true, top: true },
+        { name: 'Żmija', open: false, top: true },
+        { name: 'Baba', open: true, top: false },
+      ],
+    },
+    routes: {
+      open: 3,
+      total: 17,
+      openKm: 2.1,
+      totalKm: 12,
+      list: [
+        { name: 'Trasa A', open: false, difficulty: 'difficult' },
+        { name: 'Trasa B', open: true, difficulty: 'intermediate' },
+      ],
+    },
+  };
+  const v = { facts: { czarna: { '2026-12-14': facts(), '2026-12-15': facts() } }, liftStatus: { czarna: st } };
+  const score = (mode: Score['mode'], date = '2026-12-14', reasons: string[] = []) => ({ spotId: 'czarna', date, mode, avalancheLevel: null, reasons }) as unknown as Score;
+
+  it('gives piste the lift chip in the snowpack mark’s place: lifts open of all, the km open', () => {
+    const chips = chipsFor(score('piste'), v);
+    const lift = chips.at(-1)!;
+    expect(lift.mark).toContain('ico-lift');
+    expect([lift.value, lift.unit, lift.stale]).toEqual(['4/9', '2.1 km', undefined]);
+    expect(lift.said).toBe('4 of 9 lifts open, 2.1 of 12 km of pistes (LiftRadar)');
+    expect(chipRow([lift])).toContain('<span class="fact" role="img"');
+  });
+
+  it('greys a carried status’s chip and says its day; none past the carry, nor without a status', () => {
+    const carried = chipsFor(score('piste', '2026-12-15'), v).at(-1)!;
+    expect(carried.stale).toBe(true);
+    expect(carried.said).toBe('4 of 9 lifts open, 2.1 of 12 km of pistes (LiftRadar), status of Mon 14 Dec');
+    expect(chipRow([carried])).toContain('<span class="fact muted" role="img"');
+    expect(said(chipsFor(score('piste', '2026-12-17'), v)).join(' ')).not.toMatch(/lifts open/);
+    expect(said(chipsFor(score('piste'), { facts: v.facts })).join(' ')).not.toMatch(/lifts open/);
+    // No km given: the count alone.
+    expect(chipsFor(score('piste'), { ...v, liftStatus: { czarna: { ...st, routes: { ...st.routes, openKm: null } } } }).at(-1)!.unit).toBeUndefined();
+  });
+
+  it('marks lift powder untracked, right after the fresh snow, only where the score gave the bonus', () => {
+    const reason = 'routes still closed under a running top lift: untracked';
+    const withSnow = { ...v, facts: { czarna: { '2026-12-14': facts({ snow: { flat: snow() } }) } } };
+    const chips = chipsFor(score('lift', '2026-12-14', [reason]), withSnow);
+    expect(chips[3]!.mark).toContain('ico-untracked');
+    expect(chips[3]!.said).toBe(reason);
+    expect(chips[2]!.said).toBe('12 cm fresh, medium');
+    expect(chipsFor(score('lift'), withSnow).some((c) => c.mark.includes('ico-untracked'))).toBe(false);
+    // Not in lift powder: no lift chip either.
+    expect(chipsFor(score('lift', '2026-12-14', [reason]), withSnow).some((c) => c.mark.includes('ico-lift'))).toBe(false);
+  });
+
+  it('lists the lifts and routes in an opened card: the counts, the open ones, the closed ones muted, the source and its time', () => {
+    const block = liftBlock(score('dog'), v);
+    expect(block).toMatch(/^<ul class="reasons icons lifts"><li><svg class="ico ico-lift"[^>]*>.*<\/svg><span>Lifts 4\/9 · routes 3\/17<\/span><\/li>/);
+    expect(block).toContain('<span>Luxtorpeda, Baba</span></li><li><svg class="ico ico-piste"');
+    expect(block).toContain('<span>Trasa B</span></li><li class="muted"><svg class="ico ico-lift"');
+    expect(block).toContain('<span>Żmija</span></li><li class="muted"><svg class="ico ico-piste"');
+    expect(block).toContain('<span>Trasa A</span></li>');
+    expect(block).toContain('<li class="muted"><svg class="ico ico-dot" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/></svg><span><a href="https://liftradar.eu" target="_blank" rel="noopener">LiftRadar 08:12 ↗</a></span></li></ul>');
+  });
+
+  it('says a carried status’s day, a missing report time, and draws nothing without a status that day', () => {
+    expect(liftBlock(score('splitboard', '2026-12-16'), v)).toContain('<span>Lifts 4/9 · routes 3/17 <span class="muted">(status of Mon 14 Dec)</span></span>');
+    expect(liftBlock(score('dog'), { liftStatus: { czarna: { ...st, reportAt: null } } })).toContain('>LiftRadar, no report time ↗</a>');
+    expect(liftBlock(score('dog', '2026-12-17'), v)).toBe('');
+    expect(liftBlock(score('dog'), {})).toBe('');
   });
 });

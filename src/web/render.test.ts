@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type { LiftStatus } from '../core/lift-status.ts';
 import type { Mode, Score } from '../core/scoring/index.ts';
 import { type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import type { Storm } from '../core/storms.ts';
@@ -815,6 +816,63 @@ describe('renderPage', () => {
         'base: 20 cm at the bottom, 800 m: run forward from Karlova Studánka’s 18 cm, Sat 28 Nov (ČHMÚ)',
         'stake: measured 45 cm · Praděd 1490 m · Mon 30 Nov (SYNOP)',
       ]);
+    });
+
+    describe('what’s open at the resort (#252)', () => {
+      const st: LiftStatus = {
+        at: '2026-11-30T07:12:00.000Z',
+        reportAt: '2026-11-30T07:12:00.000Z',
+        status: 'open',
+        lifts: { open: 1, total: 2, list: [{ name: 'Luxtorpeda', open: true, top: true }, { name: 'Żmija', open: false, top: true }] },
+        routes: { open: 1, total: 2, openKm: 2.1, totalKm: 12, list: [{ name: 'Trasa A', open: false, difficulty: 'difficult' }, { name: 'Trasa B', open: true, difficulty: 'intermediate' }] },
+      };
+      const f = { cloudPct: 10, sunFrom: 9, sunTo: 13, windKmh: 12, gustKmh: 20, tempMinC: -8, tempMaxC: -3, snowingCm: 0, rainMm: 0, snow: { flat: { freshCm: 12, quality: 'light' as const, surface: 'powder' as const, crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false } } };
+      const untracked = 'routes still closed under a running top lift: untracked';
+      const open = (over: Partial<LatestView> = {}) =>
+        view({
+          spotNames: { czarna: 'Czarna Góra' },
+          modes: {
+            lift: [day('2026-11-30', [score('czarna', 80, 'lift', { reasons: ['avalanche level not available: check the bulletin before going', untracked] })])],
+            splitboard: [day('2026-11-30', [score('czarna', 50, 'splitboard')])],
+            dog: [day('2026-11-30', [])],
+            piste: [day('2026-11-30', [score('czarna', 60, 'piste', { reasons: ['avalanche level not available: check the bulletin before going', '2.1 of 12 km open, 1 of 2 lifts'] })])],
+          },
+          facts: { czarna: { '2026-11-30': f } },
+          liftStatus: { czarna: st },
+          ...over,
+        });
+
+      it('piste: the lift chip on the main row, where the snowpack mark would be', () => {
+        const piste = screen(renderPage(open(), NOW), 'piste');
+        const summary = piste.slice(piste.indexOf('<summary>'), piste.indexOf('</summary>'));
+        expect(summary).toContain('aria-label="1 of 2 lifts open, 2.1 of 12 km of pistes (LiftRadar)"><svg class="ico ico-lift"');
+        expect(summary).toContain('<span class="num"><b>1/2</b><small>2.1 km</small></span>');
+      });
+
+      it('lift powder: the untracked mark on the main row; no lift chip', () => {
+        const lift = screen(renderPage(open(), NOW), 'lift');
+        const summary = lift.slice(lift.indexOf('<summary>'), lift.indexOf('</summary>'));
+        expect(summary).toContain(`aria-label="${untracked}"><svg class="ico ico-untracked"`);
+        expect(summary).not.toContain('lifts open');
+      });
+
+      it('every mode’s opened card, and Best’s, lists the lifts and routes with the source', () => {
+        const page = renderPage(open(), NOW);
+        for (const id of ['lift', 'splitboard', 'piste', 'best']) {
+          const s = screen(page, id);
+          expect(s, id).toContain('<span>Lifts 1/2 · routes 1/2</span>');
+          expect(s, id).toContain('<a href="https://liftradar.eu" target="_blank" rel="noopener">LiftRadar 08:12 ↗</a>');
+        }
+        expect(screen(page, 'splitboard')).toContain('<span>Luxtorpeda</span></li><li><svg class="ico ico-piste"');
+      });
+
+      it('draws none of it from a run without a status, and keeps the check line', () => {
+        const { liftStatus: _dropped, ...before } = open();
+        const page = renderPage(before, NOW);
+        expect(page).not.toContain('Lifts 1/2');
+        expect(page).not.toContain('liftradar.eu');
+        expect(screen(page, 'piste')).not.toContain('lifts open');
+      });
     });
 
     it('marks a near miss the level put out, in its row, when the bulletin has ended (#190 review)', () => {
