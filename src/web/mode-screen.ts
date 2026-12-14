@@ -51,7 +51,8 @@ function reasonList(s: Score, v: LatestView, mark: string | null, from = 0): str
   const top = hasTopLine(s);
   const lines = reasonOrder(s).flatMap((i): Line[] => {
     if (i < from) return [];
-    const line: Line = { kind: reasonIconOf(s, i), html: reasonText(s, i, mark, v) };
+    // A rule that put it out leads the card, above the groups (#255 review).
+    const line: Line = { kind: reasonIconOf(s, i), html: reasonText(s, i, mark, v), ...(i < s.failedRules && { lead: true }) };
     return bottom && TOP_DEPTH_WORDS.test(s.reasons[i]!) ? [line, { kind: 'base', html: esc(bottom) }] : [line];
   });
   // No top line (piste, a run from before #241): the bottom's after the reasons (#242 review).

@@ -254,6 +254,12 @@ describe('an opened card’s groups (#255)', () => {
     expect(groupedLines([line('sun', 'x'), line('car', 'y')], '<ul>block</ul>')).toMatch(/^<ul class="reasons icons"><li>.*<span>x<\/span><\/li><\/ul><ul>block<\/ul><ul class="reasons icons"><li>.*<span>y<\/span><\/li><\/ul>$/);
     expect(groupedLines([])).toBe('');
   });
+
+  it('puts the rules that put the spot out first, in a list of their own, whatever their icon (#255 review)', () => {
+    const html = groupedLines([line('fresh', 'a'), { kind: 'temp', html: 'b', lead: true }, line('avalanche', 'c'), { kind: 'dot', html: 'd', lead: true }]);
+    expect([...html.matchAll(/<span>(\w)<\/span>/g)].map((m) => m[1])).toEqual(['b', 'd', 'c', 'a']);
+    expect(html).toMatch(/^<ul class="reasons icons"><li>.*<span>b<\/span><\/li><li>.*<span>d<\/span><\/li><\/ul><ul/);
+  });
 });
 
 describe('the gauge', () => {

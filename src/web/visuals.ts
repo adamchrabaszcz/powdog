@@ -176,6 +176,8 @@ export interface Line {
   kind: Icon;
   html: string;
   cls?: string;
+  /** A rule that put the spot out (#255 review): it leads the card, above the groups, whatever its icon. */
+  lead?: boolean;
 }
 
 /** A line as a list item; the kind is on the icon only, so it can't meet another rule (#174 review). */
@@ -187,10 +189,11 @@ export const lineItem = ({ kind, html, cls }: Line) => `<li${cls ? ` class="${cl
  * when no line is a lift's. A group without lines is left out.
  */
 export function groupedLines(lines: Line[], lifts = ''): string {
-  return GROUPS.map((g) => {
-    const items = lines.filter((l) => (GROUP_OF[l.kind] ?? 'rest') === g).map(lineItem);
-    return `${items.length ? `<ul class="reasons icons">${items.join('')}</ul>` : ''}${g === 'lifts' ? lifts : ''}`;
-  }).join('');
+  const list = (items: Line[]) => (items.length ? `<ul class="reasons icons">${items.map(lineItem).join('')}</ul>` : '');
+  // The rules that put the spot out first, in their own list: why it's out is what a near miss needs most (#225).
+  const lead = list(lines.filter((l) => l.lead));
+  const rest = lines.filter((l) => !l.lead);
+  return lead + GROUPS.map((g) => `${list(rest.filter((l) => (GROUP_OF[l.kind] ?? 'rest') === g))}${g === 'lifts' ? lifts : ''}`).join('');
 }
 
 /**

@@ -898,6 +898,16 @@ describe('renderPage', () => {
         expect(kinds(best.slice(best.indexOf('</summary>')))).toEqual(['fresh', 'sun', 'temp', ...lifts, 'car', 'dot', 'dot']);
       });
 
+      it('keeps the rule that put a spot out at the top of its opened card, not in its group (#255 review)', () => {
+        // A dog day out on the cold: "too cold for the dog" first, then the groups.
+        const reasons = ['−14 °C: too cold for the dog', 'avalanche danger 2', '12 cm new in 24 h', 'sunny'];
+        const dog = [day('2026-11-30', [score('czarna', 0, 'dog', { excluded: true, scoreIfAllowed: 74, failedRules: 1, avalancheLevel: 2, notes: 1, reasons })])];
+        const card = screen(renderPage(open({ modes: { ...open().modes, dog } }), NOW), 'dog');
+        const opened = card.slice(card.indexOf('</summary>'));
+        const kinds = [...opened.matchAll(/<li(?: class="muted")?><svg class="ico ico-([\w-]+)" width="18"[^]*?<span>([^<]*)/g)].map((m) => m[2]);
+        expect(kinds.slice(0, 4)).toEqual(['−14 °C: too cold for the dog', 'avalanche danger 2', '12 cm new in 24 h', 'sunny']);
+      });
+
       it('draws none of it from a run without a status, and keeps the check line', () => {
         const { liftStatus: _dropped, ...before } = open();
         const page = renderPage(before, NOW);
