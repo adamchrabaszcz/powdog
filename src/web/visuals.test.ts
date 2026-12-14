@@ -367,6 +367,11 @@ describe('what’s open (#252)', () => {
   it('says a carried status’s day, a missing report time, and draws nothing without a status that day', () => {
     expect(liftBlock(score('splitboard', '2026-12-16'), v)).toContain('<span>Lifts 4/9 · routes 3/17 <span class="muted">(status of Mon 14 Dec)</span></span>');
     expect(liftBlock(score('dog'), { liftStatus: { czarna: { ...st, reportAt: null } } })).toContain('>LiftRadar, no report time ↗</a>');
+    // The sources LiftRadar's licence asks to credit, linked by host after it (#252 review).
+    const credited = { liftStatus: { czarna: { ...st, credits: ['https://www.kitzsteinhorn.at/', 'https://www.intermaps.com/'] } } };
+    expect(liftBlock(score('dog'), credited)).toContain(
+      'LiftRadar 08:12 ↗</a> · data: <a href="https://www.kitzsteinhorn.at/" target="_blank" rel="noopener">kitzsteinhorn.at</a>, <a href="https://www.intermaps.com/" target="_blank" rel="noopener">intermaps.com</a></span>',
+    );
     expect(liftBlock(score('dog', '2026-12-17'), v)).toBe('');
     expect(liftBlock(score('dog'), {})).toBe('');
   });

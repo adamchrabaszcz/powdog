@@ -870,7 +870,8 @@ describe('renderPage', () => {
         const { liftStatus: _dropped, ...before } = open();
         const page = renderPage(before, NOW);
         expect(page).not.toContain('Lifts 1/2');
-        expect(page).not.toContain('liftradar.eu');
+        // Only More's data sources name it (#252 review): no card does.
+        for (const mode of ['lift', 'splitboard', 'dog', 'piste']) expect(screen(page, mode)).not.toContain('liftradar.eu');
         expect(screen(page, 'piste')).not.toContain('lifts open');
       });
     });
@@ -1023,6 +1024,13 @@ describe('renderPage', () => {
         '<p class="muted note">We never log your email, home base or topic. A failed alert logs only your account id. Cloudflare keeps its own sign-in and request logs.</p></details>',
     );
     expect(more).toContain('<span>powdog · <a href="https://github.com/adamchrabaszcz/powdog#readme">How it works</a> · <a href="/cdn-cgi/access/logout">Sign out</a></span>');
+  });
+
+  it('credits every data source on More, linked, LiftRadar and OpenStreetMap too (#252 review)', () => {
+    const more = screen(renderPage(view(), NOW), 'more');
+    expect(more).toContain('<details class="row"><summary>Data sources</summary><ul><li><a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>');
+    expect(more).toContain('<a href="https://liftradar.eu" target="_blank" rel="noopener">LiftRadar (liftradar.eu)</a> <span class="muted">lifts and routes open, CC BY 4.0, from the resorts and Intermaps</span>');
+    expect(more).toContain('<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>');
   });
 });
 

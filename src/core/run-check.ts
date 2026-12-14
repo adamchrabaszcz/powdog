@@ -177,6 +177,7 @@ const isLiftStatus = (v: unknown) =>
   isTimeString(v.at) &&
   (v.reportAt === null || isTimeString(v.reportAt)) &&
   (v.status === 'open' || v.status === 'closed') &&
+  (v.credits === undefined || (Array.isArray(v.credits) && v.credits.every((c) => typeof c === 'string'))) &&
   isOpenCount(v.lifts) &&
   isObject(v.lifts) &&
   Array.isArray(v.lifts.list) &&

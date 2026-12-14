@@ -8,6 +8,8 @@ import szDetails from './fixtures/liftradar-szrenica-2026-12-14.details.json' wi
 import {
   type LiftStatus,
   countsWords,
+  creditHost,
+  creditsOf,
   currentStatuses,
   liftStatus,
   liftradarDetailsUrl,
@@ -45,10 +47,15 @@ const unknownTop = () => status('pl/czarna-gora', noHeights);
 
 describe('LiftRadar’s files', () => {
   it('reads the index by "<country>/<id>", with the status, counts and km', () => {
-    expect(entries['pl/czarna-gora']).toEqual({ status: 'open', lifts: { open: 4, total: 9 }, routes: { open: 3, total: 17, openKm: 2.1, totalKm: 12 } });
+    expect(entries['pl/czarna-gora']).toEqual({
+      status: 'open',
+      lifts: { open: 4, total: 9 },
+      routes: { open: 3, total: 17, openKm: 2.1, totalKm: 12 },
+      credits: ['https://czarnagora.pl/'],
+    });
     expect(entries['pl/szklarska-poreba-szrenica']!.routes).toEqual({ open: 1, total: 5, openKm: null, totalKm: 11 });
     expect(entries['cz/ramzova']!.status).toBe('closed');
-    expect(entries['at/gschwandtkopflifte']).toEqual({ status: 'no_report', lifts: null, routes: null });
+    expect(entries['at/gschwandtkopflifte']).toEqual({ status: 'no_report', lifts: null, routes: null, credits: [] });
     expect(Object.keys(entries)).toHaveLength(15);
     expect(parseIndex({ resorts: 'nope' })).toBeNull();
     expect(parseIndex('<html>404</html>')).toBeNull();
@@ -68,6 +75,24 @@ describe('LiftRadar’s files', () => {
     expect(parseResort(cgResort)).toEqual({ statusFrom: null, liftsUpdatedAt: '2026-12-14T07:12:00.000Z' });
     expect(parseResort({ id: 'x', status_from: '2026-12-13T09:40:00+01:00' })).toEqual({ statusFrom: '2026-12-13T08:40:00.000Z', liftsUpdatedAt: null });
     expect(parseResort([])).toBeNull();
+  });
+
+  it('keeps the sources its licence asks to credit: attribution required or not given, never false, web links only', () => {
+    expect(entries['at/kitzsteinhorn']!.credits).toEqual(['https://www.kitzsteinhorn.at/', 'https://www.intermaps.com/', 'https://www.openstreetmap.org/copyright']);
+    expect(
+      creditsOf({
+        conditions: [
+          { url: 'https://a.example.com/', attribution_required: false },
+          { url: 'javascript:alert(1)', attribution_required: true },
+          { url: 'https://b.example.com/', attribution_required: true },
+          { url: 'https://b.example.com/' },
+        ],
+      }),
+    ).toEqual(['https://b.example.com/']);
+    expect(creditsOf(null)).toEqual([]);
+    expect(creditHost('https://www.intermaps.com/')).toBe('intermaps.com');
+    expect(creditHost('not a url')).toBe('not a url');
+    expect(status('at/kitzsteinhorn', cgDetails).credits).toEqual(entries['at/kitzsteinhorn']!.credits);
   });
 
   it('asks for the index, a resort’s file and its details', () => {

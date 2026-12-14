@@ -94,6 +94,20 @@ The Worker checks Access's signed token on every request itself, so a request th
 - [`docs/adr/`](docs/adr/README.md): why it's built this way
 - Planned work: [GitHub issues](https://github.com/adamchrabaszcz/powdog/issues)
 
+## Data sources
+
+powdog is built on free, open data. Thanks to:
+
+- [Open-Meteo](https://open-meteo.com): the forecasts (ECMWF, GFS, ICON, HARMONIE), CC BY 4.0
+- [EAWS, through avalanche.report](https://avalanche.report): the avalanche bulletins
+- [OGIMET](https://www.ogimet.com): WMO SYNOP snow reports
+- [ČHMÚ](https://opendata.chmi.cz): snow depth, CC BY 4.0
+- [GeoSphere Austria](https://data.hub.geosphere.at): snow depth, CC BY 4.0
+- [LiftRadar (liftradar.eu)](https://liftradar.eu): which lifts and routes are open, CC BY 4.0, from the resorts' own reports and [Intermaps](https://www.intermaps.com); each resort's card links the sources LiftRadar asks to credit
+- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright): the lifts' heights, through OpenSkiData and LiftRadar, ODbL
+
+The phone page lists the same under More, "Data sources".
+
 ## Licence
 
 The code is under the [MIT licence](LICENSE). The powdog name and the logo (the files in `docs/brand/`) are not covered by it: please don't use them for your own copy or fork.

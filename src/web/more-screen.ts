@@ -1,7 +1,8 @@
 // The phone page's last screen (#150): the home base (#170), notifications (#172), data problems, model
-// coverage, what's stored about you, a link to how it works and Sign out (#224). Plain TypeScript, no I/O.
+// coverage, the data sources (#252), what's stored about you, a link to how it works and Sign out (#224). Plain TypeScript, no I/O.
 
 import { coverageLines } from '../core/coverage.ts';
+import { LIFTRADAR_CREDIT, LIFTRADAR_URL } from '../core/lift-status.ts';
 import type { LatestView } from '../core/serve.ts';
 import { copyable, homeButton, notifyButton } from './home-script.ts';
 import { ZONE, esc, logo, where } from './html.ts';
@@ -60,6 +61,25 @@ const STORED = [
   'Whether you hid the welcome card',
 ];
 
+/**
+ * Where the data comes from, each credited with a link and its licence (#252 review): the README's "Data sources"
+ * says the same. A new source goes on this list.
+ */
+export const SOURCES: { name: string; url: string; what: string }[] = [
+  { name: 'Open-Meteo', url: 'https://open-meteo.com', what: 'forecasts, CC BY 4.0' },
+  { name: 'EAWS (avalanche.report)', url: 'https://avalanche.report', what: 'avalanche bulletins' },
+  { name: 'OGIMET', url: 'https://www.ogimet.com', what: 'WMO SYNOP snow reports' },
+  { name: 'ČHMÚ', url: 'https://opendata.chmi.cz', what: 'snow depth, CC BY 4.0' },
+  { name: 'GeoSphere Austria', url: 'https://data.hub.geosphere.at', what: 'snow depth, CC BY 4.0' },
+  { name: LIFTRADAR_CREDIT, url: LIFTRADAR_URL, what: 'lifts and routes open, CC BY 4.0, from the resorts and Intermaps' },
+  { name: 'OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright', what: 'lift heights through OpenSkiData, ODbL' },
+];
+
+const sources = () =>
+  `<details class="row"><summary>Data sources</summary><ul>${SOURCES.map(
+    (s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a> <span class="muted">${esc(s.what)}</span></li>`,
+  ).join('')}</ul></details>`;
+
 const stored = () =>
   `<details class="row"><summary>What’s stored about you</summary><ul>${STORED.map((s) => `<li>${s}</li>`).join('')}</ul>` +
   '<p class="muted note">We never log your email, home base or topic. A failed alert logs only your account id. Cloudflare keeps its own sign-in and request logs.</p></details>';
@@ -70,7 +90,7 @@ const SIGN_OUT = '/cdn-cgi/access/logout';
 export function moreScreen(v: LatestView, n: NotificationsView): string {
   const coverage = coverageLines(v.coverage ?? [], v.spotNames, ZONE);
   return `<section class="screen" id="more" aria-label="More"><div class="content">
-${where('More')}${home(v)}${notifications(n)}<div class="card list">${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}${stored()}</div>
+${where('More')}${home(v)}${notifications(n)}<div class="card list">${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}${sources()}${stored()}</div>
 <p class="about">${logo(28)}<span>powdog · <a href="${README}">How it works</a> · <a href="${SIGN_OUT}">Sign out</a></span></p>
 </div></section>`;
 }

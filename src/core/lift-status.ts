@@ -48,6 +48,11 @@ export interface LiftStatus {
   /** The resort's own report time, ISO UTC; null when it gives none. */
   reportAt: string | null;
   status: 'open' | 'closed';
+  /**
+   * The sources LiftRadar's terms ask to credit with a link (its `attribution_required` true or not given): the resort's
+   * own site, Intermaps, OpenStreetMap. Optional: a run before it has none.
+   */
+  credits?: string[];
   lifts: { open: number; total: number; list: LiftEntry[] };
   /** Routes open and in all, and their km where LiftRadar gives them. */
   routes: { open: number; total: number; openKm: number | null; totalKm: number | null; list: RouteEntry[] };
@@ -67,7 +72,26 @@ export interface IndexEntry {
   status: ResortState;
   lifts: { open: number; total: number } | null;
   routes: { open: number; total: number; openKm: number | null; totalKm: number | null } | null;
+  /** The sources to credit, by URL (`creditsOf`). */
+  credits: string[];
 }
+
+/**
+ * The sources a resort's line asks to credit (#252 review, LiftRadar's licence): every URL in its `source_details`
+ * whose `attribution_required` is true or not given; one marked false needs none. In order, each once.
+ */
+export function creditsOf(sourceDetails: unknown): string[] {
+  if (!isObject(sourceDetails)) return [];
+  const urls = [sourceDetails.conditions, sourceDetails.resort_info]
+    .flatMap((xs) => (Array.isArray(xs) ? xs : []))
+    // Only web links: the page links them, so never a javascript: or data: one from the feed.
+    .filter((x): x is Record<string, unknown> => isObject(x) && typeof x.url === 'string' && /^https?:\/\//.test(x.url) && x.attribution_required !== false)
+    .map((x) => x.url as string);
+  return [...new Set(urls)];
+}
+
+/** A credit's link text: its host without "www." ("intermaps.com"), or the URL as it is when it isn't one. */
+export const creditHost = (url: string) => /^https?:\/\/(?:www\.)?([^/?#:]+)/.exec(url)?.[1] ?? url;
 
 /** A resort's lift or route as its details file gives it: the top's height from the map, m, or null. */
 export interface DetailLift {
@@ -114,6 +138,7 @@ export function parseIndex(json: unknown): Record<string, IndexEntry> | null {
       status: r.status as ResortState,
       lifts: countOf(r.lifts),
       routes: slopes && isObject(r.slopes) ? { ...slopes, openKm: km(r.slopes.open_km), totalKm: km(r.slopes.total_km) } : null,
+      credits: creditsOf(r.source_details),
     };
   }
   return out;
@@ -174,6 +199,7 @@ export function liftStatus(entry: IndexEntry, details: Details, resort: ResortFi
     at: resort.statusFrom ?? reportAt ?? details.fetchedAt,
     reportAt,
     status: entry.status,
+    ...(entry.credits.length > 0 && { credits: entry.credits }),
     lifts: { ...(entry.lifts ?? counted(details.lifts)), list: details.lifts.map((l) => ({ name: l.name, open: l.open, top: top.has(l.name) })) },
     routes: {
       ...(entry.routes ?? { ...counted(details.routes), openKm: null, totalKm: null }),

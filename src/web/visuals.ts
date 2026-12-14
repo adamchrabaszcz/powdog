@@ -4,7 +4,7 @@
 
 import { ASPECTS, type Aspect, PROBLEM_NAMES, READ_THE_BULLETIN, bandLabel, bandWords, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
 import type { BaseFacts, DayFacts, SnowFacts } from '../core/day-facts.ts';
-import { type DayLiftStatus, LIFTRADAR_URL, countsWords, isUntrackedReason, reportWords, statusOfWords, statusOn } from '../core/lift-status.ts';
+import { type DayLiftStatus, LIFTRADAR_URL, countsWords, creditHost, isUntrackedReason, reportWords, statusOfWords, statusOn } from '../core/lift-status.ts';
 import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type DepthState, type Score, TOP_DEPTH_WORDS, isAvalancheLine, isSafetyNote } from '../core/scoring/index.ts';
 import { isNoLevelNote, isNotOutYetNote } from '../core/scoring/parts.ts';
 import type { LatestView } from '../core/serve.ts';
@@ -370,7 +370,10 @@ export function liftBlock(s: Pick<Score, 'spotId' | 'date'>, v: Pick<LatestView,
     ...(lifts.list.some((l) => l.open === open) ? [item('lift', names(lifts.list.filter((l) => l.open === open)), !open)] : []),
     ...(routes.list.some((r) => r.open === open) ? [item('piste', names(routes.list.filter((r) => r.open === open)), !open)] : []),
   ];
-  const source = item('dot', `<a href="${LIFTRADAR_URL}" target="_blank" rel="noopener">${esc(reportWords(day.status))} ↗</a>`, true);
+  // LiftRadar, then the sources its licence asks to credit with a link (#252 review): the resort's site, Intermaps, OpenStreetMap.
+  const link = (href: string, text: string) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+  const credits = day.status.credits?.length ? ` · data: ${day.status.credits.map((u) => link(u, creditHost(u))).join(', ')}` : '';
+  const source = item('dot', `${link(LIFTRADAR_URL, `${reportWords(day.status)} ↗`)}${credits}`, true);
   return `<ul class="reasons icons lifts">${[item('lift', `${esc(countsWords(day.status))}${carried}`), ...by(true), ...by(false), source].join('')}</ul>`;
 }
 
