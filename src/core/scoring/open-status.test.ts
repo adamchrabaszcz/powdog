@@ -89,8 +89,29 @@ describe('lift powder with what’s open (#252)', () => {
     expect(scoreDay(day('a', { liftStatus: today(resort({ status: 'closed', top: false, low: false })) }), 'lift').reasons[0]).toBe('no lift to the top running');
   });
 
-  it('marks a carried status with its day, gate and bonus alike', () => {
-    expect(scoreDay(day('a', { liftStatus: carried(resort({ top: false })) }), 'lift').reasons[0]).toBe('no lift to the top running (status of Mon 14 Dec)');
+  it('fixed case: a top lift stopped by the wind rules out only its own day; the day after, often the powder day, keeps its place (#252 review)', () => {
+    const stopped = resort({ top: false });
+    const other = (open?: DayLiftStatus) => day('other', { depth: { cm: 10, source: null }, ...(open && { liftStatus: open }) });
+    // Its own day: out, a near miss.
+    expect(rank([day('windy', { liftStatus: today(stopped) }), other()], 'lift').map((s) => [s.spotId, s.excluded])).toEqual([
+      ['other', false],
+      ['windy', true],
+    ]);
+    // The next day, carried: still first, scored as without a status, the stop said in its reasons.
+    const next = rank([day('windy', { liftStatus: carried(stopped) }), other()], 'lift');
+    expect(next.map((s) => [s.spotId, s.excluded])).toEqual([
+      ['windy', false],
+      ['other', false],
+    ]);
+    expect(next[0]!.score).toBe(scoreDay(day('windy'), 'lift').score);
+    expect(next[0]!.reasons).toContain('no lift to the top running (status of Mon 14 Dec)');
+  });
+
+  it('keeps a resort closed for the season out on carried days too, and the bonus with its day', () => {
+    expect(scoreDay(day('a', { liftStatus: carried(resort({ status: 'closed', top: false, low: false })) }), 'lift')).toMatchObject({
+      excluded: true,
+      reasons: ['no lift to the top running (status of Mon 14 Dec)', 'avalanche danger 2'],
+    });
     expect(scoreDay(day('a', { liftStatus: carried(resort({ high: false })) }), 'lift').reasons).toContain(
       'routes still closed under a running top lift: untracked (status of Mon 14 Dec)',
     );
@@ -135,7 +156,14 @@ describe('piste with what’s open (#252)', () => {
     const closed = scoreDay(day('a', { liftStatus: today(resort({ status: 'closed', top: false, low: false })) }), 'piste');
     expect(closed).toMatchObject({ excluded: true, facts: 0, reasons: ['resort closed', 'avalanche danger 2'] });
     expect(closed.scoreIfAllowed).toBeGreaterThan(0);
-    expect(scoreDay(day('a', { liftStatus: carried(resort({ top: false, low: false })) }), 'piste').reasons[0]).toBe('no lifts running (status of Mon 14 Dec)');
+    expect(scoreDay(day('a', { liftStatus: today(resort({ top: false, low: false })) }), 'piste').reasons[0]).toBe('no lifts running');
+    // Carried (#252 review): no lift running at an open resort is a line, not out; a closed resort stays out.
+    const stopped = scoreDay(day('a', { liftStatus: carried(resort({ top: false, low: false })) }), 'piste');
+    expect(stopped.excluded).toBe(false);
+    expect(stopped.reasons).toContain('no lifts running (status of Mon 14 Dec)');
+    expect(scoreDay(day('a', { liftStatus: carried(resort({ status: 'closed', top: false, low: false })) }), 'piste').reasons[0]).toBe(
+      'resort closed (status of Mon 14 Dec)',
+    );
   });
 
   it('keeps the reminder to check what’s open only without a status', () => {

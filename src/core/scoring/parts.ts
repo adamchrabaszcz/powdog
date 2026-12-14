@@ -1,5 +1,6 @@
 // Small helpers every mode uses: turning measurements into points, collecting reasons, confidence.
 
+import type { DayLiftStatus } from '../lift-status.ts';
 import { MODEL_LABELS } from '../open-meteo.ts';
 import type { Ground } from '../spots.ts';
 import { SOURCE_LABELS, readingDay } from '../stations.ts';
@@ -33,6 +34,14 @@ export const add = (t: Tally, points: number, reason: string) => void t.parts.pu
 export const note = (t: Tally, text: string) => void t.notes.push(text);
 export const exclude = (t: Tally, reason: string, opts: { fact?: boolean } = {}) =>
   void (opts.fact ? t.facts : t.excludedBecause).push(reason);
+
+/**
+ * What's open (#252) rules a day out, or only says so (#252 review): a stop at an open resort (wind, a storm) says
+ * nothing about the next day, often the best powder day, so a carried one is a line that keeps the score. A resort
+ * closed for the season stays out on carried days too: that doesn't change overnight.
+ */
+export const outOrNote = (t: Tally, open: DayLiftStatus) => (why: string) =>
+  open.carried && open.status.status === 'open' ? add(t, 0, why) : exclude(t, why);
 
 /**
  * 0–100. Reasons: every failed rule (if any), facts first, then the rest in the order checked; then

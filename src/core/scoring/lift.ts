@@ -1,7 +1,7 @@
 // Lift-served powder (rule 5): fresh snow and its quality first, a base, lifts able to run.
 
 import { type DayLiftStatus, OPEN_WORDS, carriedNote, liftsRunning, topKnown, topLiftRunning, untracked } from '../lift-status.ts';
-import { add, avalancheNote, baseReason, exclude, fraction, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
+import { add, avalancheNote, baseReason, exclude, fraction, knownLevel, levelRule, note, outOrNote, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -37,13 +37,13 @@ export function scoreLift(d: SpotDay, s: ScoringSettings): Tally {
  */
 function openRules(t: Tally, open: DayLiftStatus, newSnow72hCm: number, s: ScoringSettings): void {
   const carried = carriedNote(open, s);
+  const out = outOrNote(t, open);
   if (!topKnown(open.status)) {
-    if (!liftsRunning(open.status)) exclude(t, `${OPEN_WORDS.noLifts}${carried}`);
+    if (!liftsRunning(open.status)) out(`${OPEN_WORDS.noLifts}${carried}`);
     return;
   }
-  if (!topLiftRunning(open.status)) exclude(t, `${OPEN_WORDS.noTopLift}${carried}`);
+  if (!topLiftRunning(open.status)) out(`${OPEN_WORDS.noTopLift}${carried}`);
   else if (newSnow72hCm >= s.lift.untrackedFromCm && untracked(open.status)) add(t, s.lift.untrackedBonus, `${OPEN_WORDS.untracked}${carried}`);
 }
-
 const visibilityReason = (cloud: number | null) =>
   cloud === null ? 'no cloud data' : cloud <= 30 ? 'clear' : cloud <= 70 ? 'some cloud' : 'overcast, flat light';

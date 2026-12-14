@@ -3,7 +3,7 @@
 // snow, no ice, fewer people.
 
 import { type DayLiftStatus, OPEN_WORDS, carriedNote, liftsRunning } from '../lift-status.ts';
-import { add, avalancheNote, exclude, fraction, hhmm, note, sunniness, type Tally, tally } from './parts.ts';
+import { add, avalancheNote, exclude, fraction, hhmm, note, outOrNote, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -75,11 +75,14 @@ export function scorePiste(d: SpotDay, s: ScoringSettings): Tally {
   return t;
 }
 
-/** A closed resort, or one with no lift running, is out that day (#252); not a fact, so it can show as a near miss. */
+/**
+ * A closed resort, or one with no lift running, is out that day (#252); not a fact, so it can show as a near miss.
+ * Carried, only a closed resort stays out; no lift running at an open one is a note (`outOrNote`).
+ */
 function openRule(t: Tally, open: DayLiftStatus, s: ScoringSettings): void {
   const carried = carriedNote(open, s);
   if (open.status.status === 'closed') exclude(t, `${OPEN_WORDS.closed}${carried}`);
-  else if (!liftsRunning(open.status)) exclude(t, `${OPEN_WORDS.noLifts}${carried}`);
+  else if (!liftsRunning(open.status)) outOrNote(t, open)(`${OPEN_WORDS.noLifts}${carried}`);
 }
 
 /**
