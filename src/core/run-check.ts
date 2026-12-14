@@ -3,6 +3,7 @@
 // gzip is checked by the Worker.
 
 import { ASPECTS, PROBLEM_TYPES } from './avalanche.ts';
+import { ROUTE_DIFFICULTIES } from './lift-status.ts';
 import { MODES } from './scoring/index.ts';
 import { HEIGHTS, STATION_ROLES, STATION_SOURCES } from './stations.ts';
 import type { SharedRun } from './store.ts';
@@ -167,6 +168,34 @@ const isStations = (v: unknown) =>
   isObject(v) &&
   Object.values(v).every((byHeight) => isObject(byHeight) && Object.entries(byHeight).every(([h, n]) => (HEIGHTS as readonly string[]).includes(h) && isStationNote(n)));
 
+const isTimeString = (v: unknown) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+const isOpenCount = (v: unknown) => isObject(v) && isCount(v.open) && isCount(v.total);
+const isKm = (v: unknown) => v === null || isCount(v);
+/** A resort's open status (#252): a time, open or closed, the counts and each lift and route by name. */
+const isLiftStatus = (v: unknown) =>
+  isObject(v) &&
+  isTimeString(v.at) &&
+  (v.reportAt === null || isTimeString(v.reportAt)) &&
+  (v.status === 'open' || v.status === 'closed') &&
+  (v.credits === undefined || (Array.isArray(v.credits) && v.credits.every((c) => typeof c === 'string'))) &&
+  isOpenCount(v.lifts) &&
+  isObject(v.lifts) &&
+  Array.isArray(v.lifts.list) &&
+  v.lifts.list.every((l) => isObject(l) && typeof l.name === 'string' && typeof l.open === 'boolean' && typeof l.top === 'boolean') &&
+  isOpenCount(v.routes) &&
+  isObject(v.routes) &&
+  isKm(v.routes.openKm) &&
+  isKm(v.routes.totalKm) &&
+  Array.isArray(v.routes.list) &&
+  v.routes.list.every(
+    (r) =>
+      isObject(r) &&
+      typeof r.name === 'string' &&
+      typeof r.open === 'boolean' &&
+      (ROUTE_DIFFICULTIES as readonly unknown[]).includes(r.difficulty) &&
+      (r.high === undefined || typeof r.high === 'boolean'),
+  );
+
 /** The run, or what's wrong with it: the first problem found, worded for the collector's log. */
 export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (!isObject(v)) return { problem: 'not a run' };
@@ -202,5 +231,6 @@ export function checkRun(v: unknown): { run: SharedRun } | { problem: string } {
   if (v.avalanche !== undefined && !isAvalancheTable(v.avalanche)) return { problem: 'a broken avalanche table' };
   if (v.shortRange !== undefined && !isShortRange(v.shortRange)) return { problem: 'a broken short-range summary' };
   if (v.stations !== undefined && !isStations(v.stations)) return { problem: 'a broken station readings table' };
+  if (v.liftStatus !== undefined && !(isObject(v.liftStatus) && Object.values(v.liftStatus).every(isLiftStatus))) return { problem: 'a broken lift status table' };
   return { run: v as unknown as SharedRun };
 }

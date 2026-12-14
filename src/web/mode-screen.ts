@@ -18,6 +18,7 @@ import {
   gauge,
   hasTopLine,
   icon,
+  liftBlock,
   problemRow,
   readingNotes,
   reasonIconOf,
@@ -41,7 +42,7 @@ const reasonText = (s: Score, i: number, mark: string | null, v: LatestView) =>
  * A score's reasons, the avalanche line first, marked as the menu bar marks them on an out-of-date run, an
  * icon each (#174); then the snow at the top and right after it the bottom's (#241, `reasonOrder`,
  * `bottomLine`), then the rest. Then why confidence isn't high; then the stations' readings that don't anchor,
- * with their source and date, muted (#234, `readingNotes`).
+ * with their source and date, muted (#234, `readingNotes`); then what's open at the resort (#252, `liftBlock`).
  */
 function reasonList(s: Score, v: LatestView, mark: string | null, from = 0): string {
   const item = (kind: Icon, text: string, cls = '') =>
@@ -58,7 +59,8 @@ function reasonList(s: Score, v: LatestView, mark: string | null, from = 0): str
   if (bottom && !top) items.push(item('base', esc(bottom)));
   if (s.confidenceWhy) items.push(item('dot', `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, 'muted'));
   for (const n of readingNotes(s, v, { top, bottom: bottom !== null })) items.push(item('stake', esc(measuredWords(n)), n.anchored ? '' : 'muted'));
-  return items.length ? `<ul class="reasons icons">${items.join('')}</ul>` : '';
+  // What's open that day at the spot's resort, in every mode (#252).
+  return `${items.length ? `<ul class="reasons icons">${items.join('')}</ul>` : ''}${liftBlock(s, v)}`;
 }
 
 /**

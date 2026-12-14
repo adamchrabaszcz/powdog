@@ -4,6 +4,7 @@
 import type { AvalancheTable } from './avalanche.ts';
 import type { Coverage } from './coverage.ts';
 import type { DayFactsTable } from './day-facts.ts';
+import type { LiftStatusTable } from './lift-status.ts';
 import type { PlanAhead } from './plan-ahead.ts';
 import type { Ranking } from './scoring/index.ts';
 import type { ShortRange } from './short-range.ts';
@@ -41,6 +42,11 @@ export interface SharedRun {
    * snowpack. Optional: runs before it, and runs without a usable reading, have none.
    */
   stations?: StationNotes;
+  /**
+   * Each mapped resort's open status (#252, ADR 0018), from LiftRadar, at most `openStatus.maxAgeHours` old at the
+   * run. Optional: runs before it, and runs where LiftRadar couldn't be read, have none.
+   */
+  liftStatus?: LiftStatusTable;
 }
 
 /** What the Worker serves: the latest run without its history rows, which only go to D1. */

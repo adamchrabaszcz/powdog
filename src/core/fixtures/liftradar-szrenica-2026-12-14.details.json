@@ -1,0 +1,25 @@
+{
+  "$schema": "https://liftradar.eu/schema/resort-details.schema.json",
+  "id": "szklarska-poreba-szrenica",
+  "country": "pl",
+  "fetched_at": "2026-12-14T13:41:27.707381+01:00",
+  "updated_at": null,
+  "source": "https://skiarenaszrenica.pl/",
+  "lifts": [
+    {"name":"Szrenica I","type":"chairlift","status":"open","top_m":null,"map_bottom_m":708,"map_top_m":880},
+    {"name":"Szrenica II","type":"chairlift","status":"open","top_m":null,"map_bottom_m":877,"map_top_m":1304},
+    {"name":"Karkonosz Express","type":"chairlift","status":"closed","top_m":null,"map_bottom_m":713,"map_top_m":1222},
+    {"name":"Ściana","type":"drag_lift","status":"closed","top_m":null,"map_bottom_m":879,"map_top_m":1312},
+    {"name":"Świąteczny Kamień","type":"drag_lift","status":"closed","top_m":null,"map_bottom_m":1139,"map_top_m":1306},
+    {"name":"Hala Szrenicka I","type":"drag_lift","status":"closed","top_m":null,"map_bottom_m":1160,"map_top_m":1278},
+    {"name":"Hala Szrenicka II","type":"drag_lift","status":"closed","top_m":null,"map_bottom_m":1160,"map_top_m":1278},
+    {"name":"Baby lift","type":"carpet","status":"closed","top_m":null,"map_bottom_m":null,"map_top_m":null}
+  ],
+  "slopes": [
+    {"name":"FIS","difficulty":"other","status":"closed","map_top_m":1302,"map_bottom_m":801,"length_m":null,"map_length_m":1940},
+    {"name":"LOLOBRYGIDA","difficulty":"other","status":"closed","map_top_m":1306,"map_bottom_m":713,"length_m":null,"map_length_m":4260},
+    {"name":"ŚNIEŻYNKA","difficulty":"other","status":"closed","map_top_m":1173,"map_bottom_m":866,"length_m":null,"map_length_m":2070},
+    {"name":"PUCHATEK","difficulty":"other","status":"open","map_top_m":889,"map_bottom_m":707,"length_m":null,"map_length_m":1720},
+    {"name":"HALA SZRENICKA","difficulty":"other","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":null,"map_length_m":null}
+  ]
+}

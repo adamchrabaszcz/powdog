@@ -51,6 +51,30 @@ describe('config/spots.json', () => {
       }
     }
   });
+
+  it('reads what’s open at every resort LiftRadar has, and names the top lifts where the heights don’t say (#252)', () => {
+    const mapped = Object.fromEntries(catalogue.spots.flatMap((s) => (s.liftradar ? [[s.id, s.liftradar]] : [])));
+    expect(mapped).toEqual({
+      szrenica: 'pl/szklarska-poreba-szrenica',
+      'spindleruv-mlyn': 'cz/spindleruv-mlyn',
+      'pec-pod-snezkou': 'cz/pec-pod-snezkou',
+      destne: 'cz/destne-v-orlickych-horach',
+      'cervenohorske-sedlo': 'cz/cervenohorske-sedlo',
+      ramzova: 'cz/ramzova',
+      'czarna-gora': 'pl/czarna-gora',
+      pilsko: 'pl/pilsko',
+      skrzyczne: 'pl/szczyrk-mountain-resort',
+      'kasprowy-wierch': 'pl/kasprowy-wierch',
+      'jasna-chopok': 'sk/jasna',
+      kitzsteinhorn: 'at/kitzsteinhorn',
+      'stubai-glacier': 'at/stubaier-gletscher',
+      hintertux: 'at/hintertux',
+    });
+    // Szczyrk Mountain Resort's lifts have no heights: the three reaching Skrzyczne's top, by LiftRadar's names.
+    expect(Object.fromEntries(catalogue.spots.flatMap((s) => (s.topLifts ? [[s.id, s.topLifts]] : [])))).toEqual({
+      skrzyczne: ['COS Jaworzyna - Skrzyczne', 'COS DOLINY - Skrzyczne', 'Hala Skrzyczeńska - Małe Skrzyczne'],
+    });
+  });
 });
 
 describe('exposures the owner confirmed (#92)', () => {
@@ -119,6 +143,12 @@ describe('the schema', () => {
     expect(validate({ spots: [noGround] })).toBe(false);
   });
 
+  it('takes a LiftRadar file as <country>/<id> and top lifts as names, nothing else (#252)', () => {
+    expect(validate({ spots: [spot({ liftradar: 'pl/czarna-gora', topLifts: ['Luxtorpeda', 'Żmija'] })] })).toBe(true);
+    for (const liftradar of ['czarna-gora', 'PL/czarna-gora', 'pl/czarna-gora.json', 'pl/czarna gora']) expect(validate({ spots: [spot({ liftradar })] }), liftradar).toBe(false);
+    for (const topLifts of [[], ['Proca', 'Proca'], ['']]) expect(validate({ spots: [spot({ liftradar: 'pl/czarna-gora', topLifts })] })).toBe(false);
+  });
+
   it('rejects webcam links that are not https', () => {
     expect(validate({ spots: [spot({ webcams: ['http://example.com/cam.jpg'] })] })).toBe(false);
   });
@@ -148,6 +178,13 @@ describe('catalogueProblems', () => {
 
   it('does not accept inherited names in verify', () => {
     expect(catalogueProblems({ spots: [spot({ verify: ['toString', 'constructor'] })] })).toHaveLength(2);
+  });
+
+  it('finds a LiftRadar resort on a spot without lifts, and top lifts without a resort (#252)', () => {
+    const touring = catalogue.spots.find((s) => !s.lifts)!;
+    expect(catalogueProblems({ spots: [{ ...touring, liftradar: 'pl/czarna-gora' }] })).toEqual([`${touring.id}: a LiftRadar resort but no lifts`]);
+    const { liftradar: _dropped, ...noResort } = spot();
+    expect(catalogueProblems({ spots: [{ ...noResort, topLifts: ['Szrenica II'] }] })).toEqual([`${spot().id}: top lifts without a LiftRadar resort`]);
   });
 
   it('finds a base point farther than 20 km from its spot: the next range, not its valley (#236)', () => {

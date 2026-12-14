@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { LiftStatus } from './lift-status.ts';
 import type { Ranking, Score } from './scoring/index.ts';
 import { latestView } from './serve.ts';
 import type { Spot } from './spots.ts';
@@ -188,6 +189,25 @@ describe('latestView: each named spot’s station readings (#234)', () => {
 
   it('is empty for a run from before it', () => {
     expect(view([score('near', 60)]).stations).toEqual({});
+  });
+});
+
+describe('latestView: each named spot’s open status (#252)', () => {
+  const st: LiftStatus = {
+    at: '2026-11-27T07:12:00.000Z',
+    reportAt: '2026-11-27T07:12:00.000Z',
+    status: 'open',
+    lifts: { open: 1, total: 2, list: [{ name: 'Top chair', open: true, top: true }] },
+    routes: { open: 0, total: 1, openKm: null, totalKm: null, list: [{ name: 'Top run', open: false, difficulty: 'difficult' }] },
+  };
+  const withStatus = { ...run([score('near', 60), score('far', 50)]), liftStatus: { near: st, elsewhere: st } };
+
+  it('passes the status of the spots the view names, and nothing else', () => {
+    expect(latestView(withStatus, { now: hoursAfter(1), home: null, spots, top: 3 }).liftStatus).toEqual({ near: st });
+  });
+
+  it('is empty for a run from before it', () => {
+    expect(view([score('near', 60)]).liftStatus).toEqual({});
   });
 });
 

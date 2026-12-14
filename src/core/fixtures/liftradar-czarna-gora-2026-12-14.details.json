@@ -1,0 +1,38 @@
+{
+  "$schema": "https://liftradar.eu/schema/resort-details.schema.json",
+  "id": "czarna-gora",
+  "country": "pl",
+  "fetched_at": "2026-12-14T13:41:27.707290+01:00",
+  "updated_at": "2026-12-14T08:12:00+01:00",
+  "source": "https://czarnagora.pl/",
+  "lifts": [
+    {"name":"Luxtorpeda","type":"chairlift","status":"open","top_m":null,"map_bottom_m":791,"map_top_m":1160},
+    {"name":"Żmija","type":"chairlift","status":"closed","top_m":null,"map_bottom_m":813,"map_top_m":1078},
+    {"name":"Proca","type":"drag_lift","status":"closed","top_m":null,"map_bottom_m":871,"map_top_m":1095},
+    {"name":"Baba","type":"drag_lift","status":"open","top_m":null,"map_bottom_m":795,"map_top_m":822},
+    {"name":"Jaga","type":"drag_lift","status":"closed","top_m":null,"map_bottom_m":795,"map_top_m":822},
+    {"name":"Bartuś","type":"drag_lift","status":"closed","top_m":null,"map_bottom_m":790,"map_top_m":844},
+    {"name":"Efka","type":"chairlift","status":"open","top_m":null,"map_bottom_m":786,"map_top_m":845},
+    {"name":"Biba","type":"drag_lift","status":"open","top_m":null,"map_bottom_m":800,"map_top_m":888},
+    {"name":"Jędruś","type":"drag_lift","status":"closed","top_m":null,"map_bottom_m":789,"map_top_m":822}
+  ],
+  "slopes": [
+    {"name":"Trasa A","difficulty":"difficult","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":1600,"map_length_m":null},
+    {"name":"Trasa B","difficulty":"intermediate","status":"open","map_top_m":null,"map_bottom_m":null,"length_m":1680,"map_length_m":null},
+    {"name":"Trasa C","difficulty":"intermediate","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":1250,"map_length_m":null},
+    {"name":"Trasa D","difficulty":"intermediate","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":1250,"map_length_m":null},
+    {"name":"Trasa E","difficulty":"intermediate","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":1050,"map_length_m":null},
+    {"name":"Trasa F","difficulty":"intermediate","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":1020,"map_length_m":null},
+    {"name":"Trasa G","difficulty":"easy","status":"open","map_top_m":null,"map_bottom_m":null,"length_m":230,"map_length_m":null},
+    {"name":"Trasa H","difficulty":"easy","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":200,"map_length_m":null},
+    {"name":"Trasa I","difficulty":"easy","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":350,"map_length_m":null},
+    {"name":"Trasa J","difficulty":"easy","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":400,"map_length_m":null},
+    {"name":"Trasa K","difficulty":"easy","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":450,"map_length_m":null},
+    {"name":"Trasa L","difficulty":"easy","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":450,"map_length_m":null},
+    {"name":"Trasa M","difficulty":"easy","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":450,"map_length_m":null},
+    {"name":"Trasa N","difficulty":"easy","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":260,"map_length_m":null},
+    {"name":"Bartusiowa","difficulty":"easy","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":420,"map_length_m":null},
+    {"name":"Czarodziejska","difficulty":"easy","status":"open","map_top_m":null,"map_bottom_m":null,"length_m":200,"map_length_m":null},
+    {"name":"Misiowa","difficulty":"easy","status":"closed","map_top_m":null,"map_bottom_m":null,"length_m":100,"map_length_m":null}
+  ]
+}

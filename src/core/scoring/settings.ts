@@ -57,6 +57,12 @@ export interface ScoringSettings {
     gustPenalty: number;
     avalanchePenaltyFromLevel: number;
     avalanchePenalty: number;
+    /**
+     * Untracked (#252): a top lift running above a route still closed (`untracked` in lift-status.ts) adds
+     * `untrackedBonus` points, only on a day with `untrackedFromCm` or more of new snow in 72 h.
+     */
+    untrackedBonus: number;
+    untrackedFromCm: number;
   };
   splitboard: {
     weights: { newSnow: number; quality: number; sun: number; base: number; calm: number };
@@ -176,6 +182,13 @@ export interface ScoringSettings {
    * drift) doesn't anchor: it's shown, marked far from our model.
    */
   stations: { maxReadingAgeDays: number; maxAnchorGapCm: number };
+  /**
+   * What's open at a resort (#252, ADR 0018), from LiftRadar: a status more than `maxAgeHours` old at the run's
+   * time is left out, never shown as current. It applies on its own local date, and is carried, marked so, to the
+   * next `carryDays` dates. The top lifts are those whose top is within `topLiftWithinM` of the highest lift's
+   * (unless the spot names them), and a route ending that high is in the high terrain.
+   */
+  openStatus: { maxAgeHours: number; carryDays: number; topLiftWithinM: number };
   /** The drive-time estimate until real routing (#43): straight-line km × `roadFactor` ÷ `averageKmh`. */
   drive: { roadFactor: number; averageKmh: number };
   /**

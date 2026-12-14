@@ -39,6 +39,13 @@ export interface Spot {
   pisteKm?: number;
   /** The resort's lifts and cable cars, as it publishes them (#106). */
   liftCount?: number;
+  /** The resort's LiftRadar file, "<country>/<id>" (#252, ADR 0018), for which lifts and routes are open; lift spots only. */
+  liftradar?: string;
+  /**
+   * The lifts that reach the top or the high terrain, by their LiftRadar names exactly (#252). Overrides the
+   * heights; absent: the lifts whose top is within `openStatus.topLiftWithinM` of the highest lift's.
+   */
+  topLifts?: string[];
   /** null where no avalanche bulletin exists for the area (ADR 0004). */
   avalanche: AvalancheRegion | null;
   dogs: DogRule;
@@ -66,7 +73,7 @@ export interface Catalogue {
 /** Every field of a spot, checked against the schema's properties in the tests. */
 export const SPOT_FIELDS = [
   'id', 'name', 'country', 'range', 'lat', 'lon', 'topElevationM', 'baseElevationM',
-  'lifts', 'pisteKm', 'liftCount', 'avalanche', 'dogs', 'ground', 'exposure', 'webcams', 'basePoint', 'verify',
+  'lifts', 'pisteKm', 'liftCount', 'liftradar', 'topLifts', 'avalanche', 'dogs', 'ground', 'exposure', 'webcams', 'basePoint', 'verify',
 ] as const satisfies readonly (keyof Spot)[];
 
 // Compile-time check the other way round: a field added to `Spot` but not to the list fails here.
@@ -90,6 +97,9 @@ export function catalogueProblems(catalogue: Catalogue): string[] {
     if (spot.exposure.includes('flat') && spot.exposure.length > 1) {
       problems.push(`${spot.id}: exposure "flat" can't be combined with sides`);
     }
+    // What's open comes from a resort's lifts (#252): a spot without lifts has no resort to read.
+    if (spot.liftradar && !spot.lifts) problems.push(`${spot.id}: a LiftRadar resort but no lifts`);
+    if (spot.topLifts && !spot.liftradar) problems.push(`${spot.id}: top lifts without a LiftRadar resort`);
     if (spot.basePoint) {
       const km = distanceKm(spot, spot.basePoint);
       if (km > BASE_POINT_MAX_KM) problems.push(`${spot.id}: base point is ${km.toFixed(1)} km away`);

@@ -6,6 +6,7 @@
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { collect, send } from '../collector/collect.ts';
 import { coverageLines } from '../core/coverage.ts';
+import { statusLine, topKnown } from '../core/lift-status.ts';
 import { DEFAULT_SCORING } from '../core/scoring/index.ts';
 import type { Catalogue } from '../core/spots.ts';
 
@@ -20,6 +21,11 @@ const scores = Object.values(run.ranking).reduce((n, byDate) => n + Object.value
 const size = new TextEncoder().encode(JSON.stringify(run)).byteLength;
 console.log(`run ${run.runAt}: ${run.history.length} of ${spots.length} spots, ${scores} scores, ${(size / 1024).toFixed(0)} kB`);
 for (const c of coverageLines(run.coverage ?? [], run.spotNames, DEFAULT_SCORING.daytime.timeZone)) console.log(`  coverage: ${c}`);
+// What's open at each resort (#252), and the mapped ones whose top lifts aren't known (no heights, no names).
+const open = run.liftStatus ?? {};
+for (const [id, st] of Object.entries(open)) console.log(`  lifts: ${statusLine(run.spotNames[id] ?? id, st)}`);
+const noTop = spots.filter((s) => s.liftradar && (!open[s.id] || !topKnown(open[s.id]!))).map((s) => `${s.name}${open[s.id] ? '' : ' (no status)'}`);
+if (noTop.length) console.log(`  no top lifts known: ${noTop.join(', ')}`);
 for (const p of run.problems.slice(0, 20)) console.log(`  problem: ${p}`);
 if (run.problems.length > 20) console.log(`  … and ${run.problems.length - 20} more problems`);
 

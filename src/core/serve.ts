@@ -6,6 +6,7 @@ import type { Coverage } from './coverage.ts';
 import { type DayFactsTable, factsFor } from './day-facts.ts';
 import { type HomeBase, driveTable } from './drive.ts';
 import { localDate } from './labels.ts';
+import { type LiftStatusTable, statusesFor } from './lift-status.ts';
 import type { PlanAhead } from './plan-ahead.ts';
 import type { ShortRange } from './short-range.ts';
 import { personalise } from './personal.ts';
@@ -96,6 +97,11 @@ export interface LatestView {
    * it anchors our snowpack: only the spots in `modes`, as `facts`. Empty from a run before it; absent from a Worker before it.
    */
   stations?: StationNotes;
+  /**
+   * The named spots' open status (#252, ADR 0018), each applying on its own date and carried after it (`statusOn`):
+   * only the spots in `modes`, as `facts`. Empty from a run before it; absent from a Worker before it.
+   */
+  liftStatus?: LiftStatusTable;
 }
 
 /** Plan ahead while it's young enough to plan with; null when there's none or it's too old. */
@@ -212,6 +218,7 @@ export function latestView(
     forecastDays,
     avalanche: servedBulletins(run.avalanche, named, opts.now),
     stations: notesFor(run.stations, named),
+    liftStatus: statusesFor(run.liftStatus, named),
     shortRange: outOfDate ? { days: {}, twoDays: {} } : { days: kept(run.shortRange?.days, snowSpots, today), twoDays: kept(run.shortRange?.twoDays, snowSpots, today) },
     storms: rangeStorms(run, snow, fresh, outOfDate, today, s),
     ...(drive && { driveHours: Object.fromEntries(Object.keys(facts).flatMap((id) => (drive[id] === undefined ? [] : [[id, drive[id]]]))) }),

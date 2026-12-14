@@ -4,6 +4,7 @@
 import { type Coverage, coverageLines } from '../coverage.ts';
 import { type DayFactsTable, baseWords } from '../day-facts.ts';
 import { daysLabel } from '../labels.ts';
+import type { LiftStatusTable } from '../lift-status.ts';
 import type { SnowWindow } from '../plan-ahead.ts';
 import { DEFAULT_SCORING, type Mode, type Ranking, type Score } from '../scoring/index.ts';
 import { type StationNotes, stationLines } from '../stations.ts';
@@ -27,6 +28,8 @@ export interface PicksReport {
   facts?: DayFactsTable;
   /** The stations' readings per spot and height, and whether each anchors our snowpack (#234); absent: none usable. */
   stations?: StationNotes;
+  /** Each mapped resort's open status that's current enough to use (#252, ADR 0018); absent: none. */
+  liftStatus?: LiftStatusTable;
   /**
    * For the nearby line (#248): the estimated drive per spot from the home base, hours, and the limit from the
    * settings `picks()` ran with (`nearby.maxDriveHours`); absent without a home base.
