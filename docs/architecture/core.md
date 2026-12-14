@@ -50,6 +50,15 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
   - Built by `serve.ts` per range at serve time (`view.storms`), never stored.
   - It also holds which spots a range's strip reads (`snowRanges`, `daySpots`), so the strip and its storms agree.
 
+## What's open
+
+- `lift-status.ts` is what's open at a resort (#252, ADR 0018), no I/O:
+  - LiftRadar's URLs and its files read (`parseIndex`, `parseResort`, `parseDetails`), combined into a lean status per spot (`liftStatus`): when it held (`status_from`, else the resort's report time, else the fetch), open or closed, the lifts and routes counted and by name, km open;
+  - the top lifts (`topLiftNames`: the spot's `topLifts`, else within `openStatus.topLiftWithinM` of the highest lift's top), a route's `high`, `untracked`;
+  - which statuses a run may use (`currentStatuses`: at most `openStatus.maxAgeHours` old, the others a problem line) and on which day one applies (`statusOn`: its own local date, carried `openStatus.carryDays` after, marked "status of Mon 14 Dec");
+  - the words every surface shares (`OPEN_WORDS`, `isUntrackedReason`, `countsWords`, `reportWords`, `statusLine`).
+  - `picks()` keeps the current ones and `spotDays` puts each day's into `SpotDay.liftStatus`; the run's optional `liftStatus`, checked by `run-check.ts`, passed by `serve.ts` for the named spots.
+
 ## Plan ahead and the short-range runs
 
 - `plan-ahead.ts` turns ECMWF's ensemble (51 runs, 15 days, `planAheadQuery`) into snow chances per range for days 4–15, each run's snow by our split and density (#142).
@@ -86,6 +95,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 - Each mode scores in its own file in `scoring/`: `lift.ts`, `splitboard.ts`, `dog.ts`, and `piste.ts` (#106, for sunny groomed-run days, which reads the side's snowpack for a frozen night before a sunny day, #138). `POWDER_MODES` are the other three.
 - `withOurSplit` in `picks/days.ts` splits each model's precipitation into snow and rain at the summit by its freezing level, before anything reads them (`split`, #122, ADR 0014); at the base without `dropColdRain` (#231).
 - `withStandIns` in `scoring/day.ts` keeps ICON-EU only where ICON-D2 has no value (`standIns`, #114), so the two never count together.
+- What's open (#252, ADR 0018): lift powder is out without a top lift running (with top lifts known; else only without any lift running) and gets `lift.untrackedBonus` for untracked snow on a snowy day; piste is out when the resort is closed or no lift runs, and its size is the km open. Neither is a fact, so both can be near misses. Splitboard and dog don't read it.
 - Piste skips the depth check (resorts make their own snow) and checks the sun instead: `sunConfidence` in `scoring/parts.ts`, how far apart the models' cloud is over the sunniest stretch (`modelCloudPct` on the window from `bestWindow`, #140).
 - For the other modes the depth check in `scoring/parts.ts` trusts the models in `confidence.depthTrusted`:
   - ICON-D2, or ICON-EU outside its area, and KNMI, whose depth comes in its own request (`picksDepthQuery`, merged per spot by `mergeSeries`, #119).

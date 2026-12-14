@@ -13,6 +13,7 @@ GitHub Actions ─► collect()   (+ once a day: past weather and ensemble)
                              ├─ Open-Meteo: forecast from ECMWF (9 km), GFS, ICON-D2 and DMI HARMONIE (~2 km), ICON-EU (7 km, ICON-D2's stand-in), KNMI HARMONIE snow depth (a second request), ensemble, past weather, pressure levels (batched, summit elevation)
                              ├─ EAWS feed: avalanche danger per region, with each bulletin's validity
                              ├─ snow stations: measured depth from SYNOP (OGIMET), ČHMÚ and GeoSphere (ADR 0017)
+                             ├─ LiftRadar: what's open, each lift and route by name, per resort (ADR 0018)
                              ├─ core: snowpack model, front detection, shared scoring per riding mode
                              └─ one signed POST ─► Worker /api/ingest (outside Access)
 Worker /api/ingest ─► store(): checks the signature, keeps only a newer run, then

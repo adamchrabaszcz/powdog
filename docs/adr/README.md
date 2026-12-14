@@ -47,3 +47,4 @@ What becomes easier, what becomes harder, what we now have to keep doing.
 - [0015. Settings per user: stored as changes, saved by one small script](0015-settings-per-user.md)
 - [0016. Snow at the base: from the top's weather, shown as approximate](0016-snow-at-the-base.md)
 - [0017. Measured snow depth: stations anchor our snowpack where they stand for a spot](0017-measured-snow-depth.md)
+- [0018. What's open: lifts and routes by name, from LiftRadar](0018-liftradar-lift-status.md)
