@@ -16,7 +16,7 @@ import type { DayPicks, LatestView } from '../core/serve.ts';
 import type { Settings } from '../core/settings.ts';
 import { WORTH_GOING_FROM, bestScreen } from './best-screen.ts';
 import { HOME_SCRIPT } from './home-script.ts';
-import { BRAND, type Screen, ZONE, esc, logo } from './html.ts';
+import { BRAND, type Screen, ZONE, esc, head, logo } from './html.ts';
 import { modeScreen } from './mode-screen.ts';
 import { type NotificationsView, moreScreen } from './more-screen.ts';
 import { snowScreen } from './snow-screen.ts';
@@ -69,19 +69,7 @@ export function renderPage(v: LatestView, now: number, notifications: Notificati
   const best = v.outOfDate ? null : bestPick(days, WORTH_GOING_FROM);
   return `<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#15181c" media="(prefers-color-scheme: dark)">
-<meta name="apple-mobile-web-app-title" content="powdog">
-<link rel="icon" href="${BRAND.icon}">
-<link rel="apple-touch-icon" href="${BRAND.touchIcon}">
-<link rel="manifest" href="${BRAND.manifest}">
-<title>powdog</title>
-<style>${CSS}${motionCss(SCREENS)}</style>
-</head>
+${head(CSS + motionCss(SCREENS))}
 <body class="app">
 ${STRIPES}
 ${topBar(best?.mode ?? null)}

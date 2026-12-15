@@ -1087,7 +1087,8 @@ describe('the brand files the page links (#156)', () => {
   it('all exist, and so do the icons the manifest names', () => {
     for (const path of Object.values(BRAND)) expect(read(path).length).toBeGreaterThan(0);
     const manifest = JSON.parse(read(BRAND.manifest)) as { start_url: string; display: string; icons: { src: string; sizes: string }[] };
-    expect(manifest).toMatchObject({ start_url: '/', display: 'standalone' });
+    // The home-screen icon opens the app itself (#259); the scope stays the whole host, the landing page in it.
+    expect(manifest).toMatchObject({ start_url: '/app', scope: '/', display: 'standalone' });
     expect(manifest.icons.map((i) => i.sizes)).toEqual(['192x192', '512x512']);
     for (const icon of manifest.icons) expect(read(icon.src).length).toBeGreaterThan(0);
   });

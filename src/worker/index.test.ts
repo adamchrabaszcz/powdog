@@ -29,9 +29,14 @@ const setup = (now = NOW) => {
   }) as unknown as typeof fetch;
   const w = worker({ now: () => now, keys: () => team.keyFor, fetch: fetchFn });
   /** A write sends the page's own Origin and JSON, as the home script does (ADR 0015); null leaves a header out. */
-  const call = async (method: string, path: string, opts: { token?: string | null; body?: unknown; origin?: string | null; type?: string | null } = {}) => {
+  const call = async (
+    method: string,
+    path: string,
+    opts: { token?: string | null; body?: unknown; origin?: string | null; type?: string | null; cookie?: string } = {},
+  ) => {
     const token = opts.token === undefined ? await team.token(now) : opts.token;
     const headers: Record<string, string> = token ? { 'Cf-Access-Jwt-Assertion': token } : {};
+    if (opts.cookie !== undefined) headers['Cookie'] = opts.cookie;
     const write = method !== 'GET';
     const origin = opts.origin === undefined ? (write ? ORIGIN : null) : opts.origin;
     const type = opts.type === undefined ? (write ? 'application/json' : null) : opts.type;
@@ -121,14 +126,14 @@ describe('worker', () => {
     expect((await call('OPTIONS', '/api/me/home', { origin: 'https://other.example' })).status).toBe(405);
   });
 
-  it('serves the phone page (#150) behind Access, never cached, with only the home script allowed (ADR 0015)', async () => {
+  it('serves the phone page (#150) at /app (#259) behind Access, never cached, with only the home script allowed (ADR 0015)', async () => {
     const { call, store } = setup();
-    expect((await call('GET', '/', { token: null })).status).toBe(403);
-    const empty = await call('GET', '/');
+    expect((await call('GET', '/app', { token: null })).status).toBe(403);
+    const empty = await call('GET', '/app');
     expect(empty.status).toBe(503);
     expect(empty.text).toContain('No run stored yet');
     await store();
-    const res = await call('GET', '/');
+    const res = await call('GET', '/app');
     expect(res).toMatchObject({ status: 200, cache: 'private, no-store' });
     expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
     // One script, by its hash, sending only home; images and the manifest only from its own address (the brand files, #156).
@@ -148,8 +153,85 @@ describe('worker', () => {
   it('answers 404 for other paths and 405 for other methods, before any sign-in check', async () => {
     const { call } = setup();
     expect((await call('GET', '/nope', { token: null })).status).toBe(404);
+    expect((await call('GET', '/app/', { token: null })).status).toBe(404);
     expect((await call('POST', '/', { token: null })).status).toBe(405);
+    expect((await call('POST', '/app', { token: null })).status).toBe(405);
     expect((await call('POST', '/api/latest.json', { token: null })).status).toBe(405);
+  });
+
+  describe('the landing page at / (#259, ADR 0019)', () => {
+    /** GET / with a raw Cookie header, as a browser outside Access sends it; null sends none. */
+    const landing = async (cookie: string | null, w = setup()) => {
+      const res = await w.call('GET', '/', { token: null, ...(cookie !== null && { cookie }) });
+      return { ...res, location: res.headers.get('location') };
+    };
+    const cookieOf = (claims: Record<string, unknown> = {}) => team.token(NOW, claims);
+
+    it('shows anyone without a login cookie the landing page: public HTML, never cached, no script, the button to /app', async () => {
+      const res = await landing(null);
+      expect(res).toMatchObject({ status: 200, cache: 'private, no-store', location: null });
+      expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
+      expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(res.text).toMatch(/^<!doctype html>/);
+      expect(res.text).toContain('<a class="cta" href="/app">Open powdog</a>');
+      expect(res.text).not.toContain('<script');
+    });
+
+    it('sends a person with a valid login cookie to /app, among other cookies, the cookie anywhere in the header', async () => {
+      const token = await cookieOf();
+      for (const cookie of [`CF_Authorization=${token}`, `theme=dark; CF_Authorization=${token}; other=1`, `a=b;CF_Authorization= ${token} `]) {
+        const res = await landing(cookie);
+        expect(res).toMatchObject({ status: 302, location: '/app', cache: 'private, no-store', text: '' });
+      }
+    });
+
+    it('shows the landing page for any cookie that isn’t a person’s valid login: expired, another app, another issuer, a service token, junk', async () => {
+      const cookies = [
+        `CF_Authorization=${await cookieOf({ exp: NOW / 1000 - 1 })}`,
+        `CF_Authorization=${await cookieOf({ aud: ['other-app'] })}`,
+        `CF_Authorization=${await cookieOf({ iss: 'https://evil.cloudflareaccess.com' })}`,
+        `CF_Authorization=${await cookieOf({ nbf: NOW / 1000 + 60 })}`,
+        `CF_Authorization=${await cookieOf({ email: undefined, common_name: 'menubar.access' })}`,
+        `CF_Authorization="${await cookieOf()}"`, // only the raw value counts
+        `XCF_Authorization=${await cookieOf()}`, // another cookie's name
+        `other=${await cookieOf()}`,
+        'CF_Authorization=not.a.token',
+        'CF_Authorization=',
+        'CF_Authorization',
+        ';;=',
+        '',
+      ];
+      for (const cookie of cookies) expect(await landing(cookie), cookie).toMatchObject({ status: 200, location: null });
+    });
+
+    it('never touches D1 or KV and creates no user, signed in or not', async () => {
+      const untouchable = new Proxy({}, { get: () => { throw new Error('touched'); } });
+      const w = worker({ now: () => NOW, keys: () => team.keyFor });
+      const env = { DB: untouchable, POWDOG: untouchable, ACCESS_TEAM_DOMAIN: CFG.teamDomain, ACCESS_AUD: CFG.aud } as unknown as Env;
+      const get = (headers: Record<string, string>) => w.fetch(new Request(`${ORIGIN}/`, { headers }), env);
+      expect((await get({})).status).toBe(200);
+      expect((await get({ Cookie: `CF_Authorization=${await cookieOf()}` })).status).toBe(302);
+      // The fake env: no user row either.
+      const s = setup();
+      await landing(`CF_Authorization=${await cookieOf()}`, s);
+      expect(s.users()).toEqual([]);
+    });
+
+    it('shows the landing page when the team’s keys can’t be fetched, never an error', async () => {
+      const w = worker({
+        now: () => NOW,
+        keys: () => async () => {
+          throw new Error('Access keys: HTTP 500');
+        },
+      });
+      const { d1 } = fakeD1();
+      const env: Env = { POWDOG: fakeKV(), DB: d1, ACCESS_TEAM_DOMAIN: CFG.teamDomain, ACCESS_AUD: CFG.aud };
+      const res = await w.fetch(new Request(`${ORIGIN}/`, { headers: { Cookie: `CF_Authorization=${await cookieOf()}` } }), env);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain('Open powdog');
+    });
   });
 
   it('serves a linked service token (the menu bar) its user’s picks, home base included', async () => {
@@ -191,7 +273,7 @@ describe('worker', () => {
       expect(topic()).toBeNull();
       const answers = [start.text];
       // The page shows it while connecting, the user's own page only.
-      expect((await call('GET', '/')).text).toContain(`<code>${pending}</code>`);
+      expect((await call('GET', '/app')).text).toContain(`<code>${pending}</code>`);
       for (const step of ['test', 'confirm', 'test', 'off'] as const) {
         const res = await call('PUT', '/api/me/notifications', { body: { step } });
         expect(res.status).toBe(200);
@@ -209,7 +291,7 @@ describe('worker', () => {
       await call('PUT', '/api/me/notifications', { body: { step: 'start' } });
       const pending = [...kv.data.values()].find((v) => v.startsWith('powdog-'))!;
       await call('PUT', '/api/me/notifications', { body: { step: 'confirm' } });
-      expect((await call('GET', '/')).text).toContain(`<code>${pending}</code>`);
+      expect((await call('GET', '/app')).text).toContain(`<code>${pending}</code>`);
       expect((await call('GET', '/api/latest.json')).text).not.toContain(pending);
       link('menubar.access');
       const menuBar = await call('GET', '/api/latest.json', { token: await serviceToken('menubar.access') });
@@ -246,11 +328,11 @@ describe('worker', () => {
     it('hides the welcome card for good: saved on the user, gone from the next page', async () => {
       const { call, store, settings } = setup();
       await store();
-      expect((await call('GET', '/')).text).toContain('Welcome to powdog');
+      expect((await call('GET', '/app')).text).toContain('Welcome to powdog');
       const res = await call('PUT', '/api/me/settings', { body: { welcomeHidden: true } });
       expect(res).toMatchObject({ status: 200, cache: 'private, no-store', json: { settings: { welcomeHidden: true } } });
       expect(settings.get()).toBe('{"welcomeHidden":true}');
-      const page = (await call('GET', '/')).text;
+      const page = (await call('GET', '/app')).text;
       expect(page).not.toContain('Welcome to powdog');
       expect(page).toContain('No home base');
       // Settings stay on the page: never in the JSON view.
@@ -282,10 +364,10 @@ describe('worker', () => {
     it('reads stored junk as the defaults: the page still loads, with the card', async () => {
       const { call, store, settings } = setup();
       await store();
-      await call('GET', '/'); // creates the owner
+      await call('GET', '/app'); // creates the owner
       for (const raw of ['not json {', '[1,2]', '{"welcomeHidden":"yes","theme":"dark"}', 'null']) {
         settings.set(raw);
-        const res = await call('GET', '/');
+        const res = await call('GET', '/app');
         expect(res.status).toBe(200);
         expect(res.text).toContain('Welcome to powdog');
       }

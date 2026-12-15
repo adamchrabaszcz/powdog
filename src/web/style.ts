@@ -202,6 +202,31 @@ p.why,.why summary .reasons{display:flex;flex-direction:column;gap:8px;margin:0}
 .legend{display:block;margin:8px 0 0;font-size:12px;color:var(--muted)}
 `;
 
+/**
+ * The landing page's own look (#259), on top of `CSS`: one column that scrolls as a whole, the big button,
+ * a numbered card per step. The app's colours, so it follows the phone's light or dark setting too.
+ */
+export const LANDING_CSS = `
+.land{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:14px}
+.land>h2{margin:10px 0 0;font-size:20px;font-weight:800}
+.intro{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px 18px 84px;text-align:center}
+.intro .name{font-size:40px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.intro p{margin:0;font-size:16px;color:var(--muted)}
+.cta{display:block;width:100%;margin-top:8px;padding:14px 18px;border-radius:14px;background:var(--snow);color:var(--card);font-size:18px;font-weight:700;text-align:center;text-decoration:none}
+.sample .modeline{text-transform:none;letter-spacing:0}
+.what{margin:0;padding:16px 18px}
+.modes{display:inline-flex;gap:2px}
+.setup{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.setup li{display:flex;gap:12px;align-items:flex-start}
+.setup .num{flex:none;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:14px;background:var(--snow);color:var(--card);font-weight:800}
+.setup h3{display:flex;align-items:center;gap:8px;margin:2px 0 4px;font-size:16px}
+.setup p{margin:0;font-size:14px}
+.setup p+p{margin-top:4px}
+.land a{color:var(--snow)}
+.land .cta{color:var(--card)}
+.land .about{flex-direction:column;gap:6px;margin:12px 0 0;text-align:center}
+`;
+
 /** A swipe position as a keyframe percentage: screen `i` of `n` is at i ÷ (n − 1). */
 const at = (i: number, n: number) => `${n > 1 ? Math.round((i / (n - 1)) * 1000) / 10 : 0}%`;
 
