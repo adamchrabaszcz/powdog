@@ -20,10 +20,12 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { appUrl } from '../src/core/app-address.ts';
 import type { LatestView } from '../src/core/serve.ts';
 import { renderMenu as menu, renderProblem as problem } from '../src/menubar/render.ts';
 
-const URL_BASE = process.env.POWDOG_URL ?? 'https://app.powdog.workers.dev';
+// The app's own address (config/app.json, #257) unless POWDOG_URL names another.
+const URL_BASE = appUrl(process.env.POWDOG_URL);
 const KEYCHAIN_SERVICE = 'powdog-menubar';
 
 /**

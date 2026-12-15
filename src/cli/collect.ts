@@ -1,10 +1,12 @@
 // `npm run collect`: one collector run (#76, ADR 0012). A dry run by default: fetches, scores and says
-// what it would send. With `--post` it signs and sends the run to INGEST_URL with INGEST_KEY (the
+// what it would send. With `--post` it signs and sends the run to the app's address (config/app.json,
+// or INGEST_URL) with INGEST_KEY (the
 // scheduled workflow); with `--ensemble` it reads plan ahead's ensemble at any
 // hour (#180). The Node-only part; the work is in src/collector, on web-standard APIs.
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { collect, send } from '../collector/collect.ts';
+import { ingestUrl } from '../core/app-address.ts';
 import { coverageLines } from '../core/coverage.ts';
 import { statusLine, topKnown } from '../core/lift-status.ts';
 import { DEFAULT_SCORING } from '../core/scoring/index.ts';
@@ -32,9 +34,10 @@ if (run.problems.length > 20) console.log(`  … and ${run.problems.length - 20}
 if (!post) {
   console.log('dry run: nothing sent (add --post to send it)');
 } else {
-  const url = process.env.INGEST_URL;
+  // The app's own address (config/app.json, #257) unless INGEST_URL names another.
+  const url = ingestUrl(process.env.INGEST_URL);
   const key = process.env.INGEST_KEY;
-  if (!url || !key) throw new Error('--post needs INGEST_URL and INGEST_KEY');
+  if (!key) throw new Error('--post needs INGEST_KEY');
   const res = await send(fetch, url, key, run, new Date());
   console.log(`ingest: HTTP ${res.status} ${res.text}`);
   if (!res.ok) process.exitCode = 1;

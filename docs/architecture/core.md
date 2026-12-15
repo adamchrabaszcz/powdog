@@ -52,6 +52,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 
 ## What's open
 
+- `app-address.ts` is the app's own address (#257), from `config/app.json`: the menu bar's default and where the collector sends its runs, each with its override.
 - `lift-status.ts` is what's open at a resort (#252, ADR 0018), no I/O:
   - LiftRadar's URLs and its files read (`parseIndex`, `parseResort`, `parseDetails`), combined into a lean status per spot (`liftStatus`): when it held (`status_from`, else the resort's report time, else the fetch), open or closed, the lifts and routes counted and by name, km open;
   - the top lifts (`topLiftNames`: the spot's `topLifts`, else within `openStatus.topLiftWithinM` of the highest lift's top), a route's `high`, `untracked`;
