@@ -26,6 +26,24 @@ export const BRAND = {
   manifest: '/brand/manifest.webmanifest',
 };
 
+/**
+ * A page's head (#259): the phone's viewport, light and dark, the brand files linked and the page's own CSS
+ * inline; the app page and the landing page share it.
+ */
+export const head = (css: string) => `<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15181c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="powdog">
+<link rel="icon" href="${BRAND.icon}">
+<link rel="apple-touch-icon" href="${BRAND.touchIcon}">
+<link rel="manifest" href="${BRAND.manifest}">
+<title>powdog</title>
+<style>${css}</style>
+</head>`;
+
 /** The logo; decorative next to the written name, so no alternative text. */
 export const logo = (size: number) => `<img class="logo" src="${BRAND.logo}" width="${size}" height="${size}" alt="">`;
 

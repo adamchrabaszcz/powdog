@@ -1,6 +1,6 @@
-// The Worker (#64, ADR 0002, 0012): serves each signed-in user their picks from the latest shared run, as
-// JSON and as the phone page (#150), lets them set their home base, turn their notifications on and hide
-// the welcome card from that page (#170, #172, #224, ADR 0015), takes the collector's signed runs (#75),
+// The Worker (#64, ADR 0002, 0012): serves the public landing page at / (#259, ADR 0019), each signed-in
+// user their picks from the latest shared run, as JSON and as the phone page at /app (#150), lets them set
+// their home base, turn their notifications on and hide the welcome card from that page (#170, #172, #224, ADR 0015), takes the collector's signed runs (#75),
 // starts the collector (#87) and watches for missed runs (#77).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
@@ -9,7 +9,7 @@ import { TOP_PICKS, latestView } from '../core/serve.ts';
 import { mergeSettings, parseSettingsChange } from '../core/settings.ts';
 import type { Catalogue } from '../core/spots.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
-import { type IdentityEnv, identity } from './identity.ts';
+import { type IdentityEnv, accessFor, identity, signedIn } from './identity.ts';
 import { ingest } from './ingest.ts';
 import { notificationStep, notificationsOf, parseStep } from './notifications.ts';
 import { cloudflareStore } from './store.ts';
@@ -17,6 +17,7 @@ import { startCollector } from './start-collector.ts';
 import { saveSettings, setHome, settingsOf } from './users.ts';
 import { watchRuns } from './watch.ts';
 import { HOME_SCRIPT_HASH } from '../web/home-script.ts';
+import { APP_PATH, renderLanding } from '../web/landing.ts';
 import { renderNoRun, renderPage } from '../web/render.ts';
 import { sendAvalancheAlerts, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
 
@@ -32,7 +33,7 @@ export interface Env extends IdentityEnv {
   GITHUB_DISPATCH_TOKEN?: string;
 }
 
-const ROUTES = ['GET /', 'GET /api/latest.json', 'PUT /api/me/home', 'PUT /api/me/notifications', 'PUT /api/me/settings', 'POST /api/ingest'];
+const ROUTES = ['GET /', 'GET /app', 'GET /api/latest.json', 'PUT /api/me/home', 'PUT /api/me/notifications', 'PUT /api/me/settings', 'POST /api/ingest'];
 
 const { spots } = catalogue as Catalogue;
 
@@ -44,23 +45,24 @@ const reply = (status: number, body: unknown) =>
   });
 
 /**
- * The phone page (#150): personal like the JSON, so never cached. The policy lets in one script, the
- * home script by its hash, sending only to its own address (ADR 0015), and the page's own inline styles,
+ * The phone page's headers (#150): personal like the JSON, so never cached. The policy lets in one script,
+ * the home script by its hash, sending only to its own address (ADR 0015), and the page's own inline styles,
  * images and the manifest from its own address only (the brand files, #156); no form posts, no one may
- * frame it. Only the page itself may ask for the phone's location.
+ * frame it. Only the page itself may ask for the phone's location. The landing page (#259) has the same.
  */
-const page = (status: number, html: string) =>
-  new Response(html, {
-    status,
-    headers: {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'private, no-store',
-      'content-security-policy': `default-src 'none'; script-src ${HOME_SCRIPT_HASH}; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
-      'permissions-policy': 'geolocation=(self)',
-      'x-content-type-options': 'nosniff',
-      'referrer-policy': 'no-referrer',
-    },
-  });
+const PAGE_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'private, no-store',
+  'content-security-policy': `default-src 'none'; script-src ${HOME_SCRIPT_HASH}; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+  'permissions-policy': 'geolocation=(self)',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+};
+
+const page = (status: number, html: string) => new Response(html, { status, headers: PAGE_HEADERS });
+
+/** A signed-in person at `/` goes straight to the app (#259): old home-screen icons and a typed address too. */
+const toApp = () => new Response(null, { status: 302, headers: { ...PAGE_HEADERS, location: APP_PATH } });
 
 /**
  * A write to the user's own settings comes from the page itself, as JSON (ADR 0015): its Origin must be
@@ -79,7 +81,10 @@ export function sameOriginJson(request: Request): { status: number; error: strin
 export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch } = {}) {
   const now = deps.now ?? (() => Date.now());
   const fetchFn = deps.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
-  const getUser = identity(deps.keys ? { now, keys: deps.keys } : { now });
+  // One key cache for the token and the cookie.
+  const access = accessFor(deps.keys ? { now, keys: deps.keys } : { now });
+  const getUser = identity({ now, access });
+  const isSignedIn = signedIn({ now, access });
 
   return {
     async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
@@ -87,6 +92,10 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       const route = `${request.method} ${pathname}`;
       if (!ROUTES.some((r) => r.endsWith(` ${pathname}`))) return reply(404, { error: 'not found' });
       if (!ROUTES.includes(route)) return reply(405, { error: 'method not allowed' });
+
+      // Outside Access (ADR 0019): the landing page, public; the cookie only sends a signed-in person on to the
+      // app. Nothing read from D1 or KV, no user created.
+      if (route === 'GET /') return (await isSignedIn(request, env)) ? toApp() : page(200, renderLanding());
 
       // Outside Access (ADR 0012): the signature is the gate, checked in ingest().
       if (route === 'POST /api/ingest') {
@@ -147,7 +156,7 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       }
 
       const run = await cloudflareStore(env.DB, env.POWDOG).latest();
-      if (route === 'GET /') {
+      if (route === 'GET /app') {
         if (!run) return page(503, renderNoRun());
         // The notifications and settings go to the page only, apart from the view: never into the JSON.
         const notifications = await notificationsOf(env.DB, env.POWDOG, user.id);
