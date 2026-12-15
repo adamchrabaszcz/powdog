@@ -11,11 +11,11 @@
   // Still served while phones and the menu bar move to the app's own address (#257)
   "workers_dev": true,
   // The app's own address (#257): the host in config/app.json, which the collector and the menu bar read;
-  // a test checks they agree. The deploy makes its DNS record and certificate. Access covers it like the
-  // workers.dev address (the three Access applications each name both hosts)
+  // a test checks they agree. The deploy makes its DNS record and certificate. On it Access covers
+  // /app and /api only; / and /brand are public, the Worker the gate (ADR 0019)
   "routes": [{ "pattern": "powdog.app", "custom_domain": true }],
   // The brand files as plain files at /brand/… (#156): the logo, the app icons, the web app manifest.
-  // Only docs/brand/ is served (docs/.assetsignore); public through an Access Bypass for /brand/*
+  // Only docs/brand/ is served (docs/.assetsignore); public, outside Access (ADR 0019)
   "assets": { "directory": "./docs" },
   // Version preview addresses sit outside the Access app; not used
   "preview_urls": false,

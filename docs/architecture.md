@@ -23,9 +23,10 @@ Worker /api/ingest ─► store(): checks the signature, keeps only a newer run,
                              └─ AI digest, once or twice a day (Workers AI)
 Worker: scheduled() ─► hourly: at 04, 10, 16 and 22 UTC starts the collector; alerts the owner when the latest run is over 8 h old
 Worker: fetch()   ─► /api/latest.json: shared result + the user's personal step, flagged out of date after 8 h (behind Cloudflare Access)
-                  ─► /: the phone page, the same view as HTML the Worker builds, one hash-pinned script for saving settings (#150, ADR 0015, behind Cloudflare Access)
+                  ─► /app: the phone page, the same view as HTML the Worker builds, one hash-pinned script for saving settings (#150, ADR 0015, behind Cloudflare Access)
+                  ─► /: the public landing page, no script; signed in, on to /app (#259, ADR 0019)
                     D1: users, home base, favourites, trips, ratings
-Static assets     ─► /brand/…: docs/brand/ as plain files, the logo, app icons and web app manifest (#156; public, an Access Bypass)
+Static assets     ─► /brand/…: docs/brand/ as plain files, the logo, app icons and web app manifest (#156; public, outside Access, ADR 0019)
                     later, parts of the dashboard that need a script, like the fronts map (#8; behind Cloudflare Access)
 macOS             ─► a SwiftBar script that reads /api/latest.json with a read-only Access service token from the Keychain
 ```

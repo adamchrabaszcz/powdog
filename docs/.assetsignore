@@ -1,5 +1,5 @@
 # The Worker serves this folder as files (wrangler.jsonc "assets", #156), but only docs/brand/: the
-# logo, the app icons and the web app manifest, public through an Access Bypass for /brand/*. Nothing
+# logo, the app icons and the web app manifest, public, outside Access (ADR 0019). Nothing
 # else in docs/ is served.
 *
 !brand/
