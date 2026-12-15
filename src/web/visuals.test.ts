@@ -4,6 +4,9 @@ import type { LiftStatus } from '../core/lift-status.ts';
 import type { Score } from '../core/scoring/index.ts';
 import { likelyCm } from './snow-screen.ts';
 import {
+  type Chip,
+  type Icon,
+  type Line,
   aspectRose,
   avalancheMark,
   bandLabel,
@@ -12,6 +15,8 @@ import {
   chipsFor,
   factChips,
   gauge,
+  groupedLines,
+  icon,
   liftBlock,
   problemRow,
   readingNotes,
@@ -215,6 +220,46 @@ describe('reason icons', () => {
     expect(reasonIcon('about 2 h drive: a long day trip')).toBe('car');
     expect(reasonIcon('a weekday')).toBe('dot');
   });
+
+  it('puts lift powder’s light, a missing temperature and the surface with the weather and the snow, so they group there (#255)', () => {
+    expect(reasonIcon('clear')).toBe('sun');
+    expect(reasonIcon('overcast, flat light')).toBe('sun');
+    expect(reasonIcon('no temperature data')).toBe('temp');
+    expect(reasonIcon('surface: old')).toBe('fresh');
+    // About the crowd, not the snow: with the rest.
+    expect(reasonIcon('a weekday: fewer people on the fresh snow')).toBe('dot');
+  });
+
+  it('gives what’s open its lift icon, the untracked bonus its own, and leaves piste’s size without a status a dot (#255)', () => {
+    for (const r of ['no lift to the top running', 'no lifts running', 'resort closed', 'no lifts running, status of Mon 14 Dec', '2.1 of 12 km open, 4 of 9 lifts', '~2.1 of 12 km open (3 of 17 routes), 4 of 9 lifts']) {
+      expect(reasonIcon(r), r).toBe('lift');
+    }
+    expect(reasonIcon('routes still closed under a running top lift: untracked')).toBe('untracked');
+    expect(reasonIcon('routes still closed under a running top lift: untracked, status of Mon 14 Dec')).toBe('untracked');
+    expect(reasonIcon('12 km of pistes, 9 lifts')).toBe('dot');
+    expect(reasonIcon('check which pistes and lifts are open')).toBe('dot');
+  });
+});
+
+describe('an opened card’s groups (#255)', () => {
+  const line = (kind: Icon, html: string): Line => ({ kind, html });
+  it('lists safety, snow, weather, lifts, the rest, a list each, the lift block ending the lifts, each group in the order given', () => {
+    const lines = [line('dot', 'a'), line('car', 'b'), line('lift', 'c'), line('temp', 'd'), line('fresh', 'e'), line('avalanche', 'f'), line('top', 'g'), line('sun', 'h'), line('untracked', 'i')];
+    const html = groupedLines(lines, '<ul class="lifts">block</ul>');
+    expect([...html.matchAll(/<span>(\w)<\/span>|(block)/g)].map((m) => m[1] ?? m[2])).toEqual(['f', 'e', 'g', 'd', 'h', 'c', 'i', 'block', 'a', 'b']);
+    expect(html.match(/<ul class="reasons icons">/g)).toHaveLength(5);
+  });
+
+  it('leaves a group without lines out, and puts the lift block where the lifts would be', () => {
+    expect(groupedLines([line('sun', 'x'), line('car', 'y')], '<ul>block</ul>')).toMatch(/^<ul class="reasons icons"><li>.*<span>x<\/span><\/li><\/ul><ul>block<\/ul><ul class="reasons icons"><li>.*<span>y<\/span><\/li><\/ul>$/);
+    expect(groupedLines([])).toBe('');
+  });
+
+  it('puts the rules that put the spot out first, in a list of their own, whatever their icon (#255 review)', () => {
+    const html = groupedLines([line('fresh', 'a'), { kind: 'temp', html: 'b', lead: true }, line('avalanche', 'c'), { kind: 'dot', html: 'd', lead: true }]);
+    expect([...html.matchAll(/<span>(\w)<\/span>/g)].map((m) => m[1])).toEqual(['b', 'd', 'c', 'a']);
+    expect(html).toMatch(/^<ul class="reasons icons"><li>.*<span>b<\/span><\/li><li>.*<span>d<\/span><\/li><\/ul><ul/);
+  });
 });
 
 describe('the gauge', () => {
@@ -322,44 +367,69 @@ describe('what’s open (#252)', () => {
   const v = { facts: { czarna: { '2026-12-14': facts(), '2026-12-15': facts() } }, liftStatus: { czarna: st } };
   const score = (mode: Score['mode'], date = '2026-12-14', reasons: string[] = []) => ({ spotId: 'czarna', date, mode, avalancheLevel: null, reasons }) as unknown as Score;
 
-  it('gives piste the lift chip in the snowpack mark’s place: lifts open of all, the km open', () => {
+  it('gives piste a lift chip in the snowpack mark’s place, lifts open of all only, then a routes chip with the km open', () => {
     const chips = chipsFor(score('piste'), v);
-    const lift = chips.at(-1)!;
+    const [lift, routes] = chips.slice(-2) as [Chip, Chip];
     expect(lift.mark).toContain('ico-lift');
-    expect([lift.value, lift.unit, lift.stale]).toEqual(['4/9', '2.1 km', undefined]);
-    expect(lift.said).toBe('4 of 9 lifts open, 2.1 of 12 km of pistes (LiftRadar)');
-    expect(chipRow([lift])).toContain('<span class="fact" role="img"');
+    expect([lift.value, lift.unit, lift.stale]).toEqual(['4/9', undefined, undefined]);
+    expect(lift.said).toBe('4 of 9 lifts open (LiftRadar)');
+    expect(routes.mark).toContain('ico-piste');
+    expect([routes.value, routes.unit, routes.stale]).toEqual(['2.1', 'km', undefined]);
+    expect(routes.said).toBe('2.1 of 12 km of pistes open (LiftRadar)');
+    expect(chipRow([lift, routes])).toContain('<span class="num"><b>2.1</b><small>km</small></span>');
   });
 
-  it('greys a carried status’s chip and says its day; none past the carry, nor without a status', () => {
-    const carried = chipsFor(score('piste', '2026-12-15'), v).at(-1)!;
-    expect(carried.stale).toBe(true);
-    expect(carried.said).toBe('4 of 9 lifts open, 2.1 of 12 km of pistes (LiftRadar), status of Mon 14 Dec');
-    expect(chipRow([carried])).toContain('<span class="fact muted" role="img"');
-    expect(said(chipsFor(score('piste', '2026-12-17'), v)).join(' ')).not.toMatch(/lifts open/);
-    expect(said(chipsFor(score('piste'), { facts: v.facts })).join(' ')).not.toMatch(/lifts open/);
-    // No km given: the count alone.
-    expect(chipsFor(score('piste'), { ...v, liftStatus: { czarna: { ...st, routes: { ...st.routes, openKm: null } } } }).at(-1)!.unit).toBeUndefined();
+  it('leaves the temperature off piste’s row, and only there', () => {
+    expect(said(chipsFor(score('piste'), v)).join(' ')).not.toMatch(/°C/);
+    expect(said(chipsFor(score('piste'), { facts: v.facts })).join(' ')).not.toMatch(/°C/);
+    for (const mode of ['lift', 'splitboard', 'dog'] as const) expect(said(chipsFor(score(mode), v)).join(' ')).toContain('-6 to -2 °C');
   });
 
-  it('marks lift powder untracked, right after the fresh snow, only where the score gave the bonus', () => {
+  it('gives the routes chip routes open of all when no km is given', () => {
+    const noKm = { ...v, liftStatus: { czarna: { ...st, routes: { ...st.routes, openKm: null, open: 1, total: 5 } } } };
+    const routes = chipsFor(score('piste'), noKm).at(-1)!;
+    expect([routes.value, routes.unit]).toEqual(['1/5', undefined]);
+    expect(routes.said).toBe('1 of 5 routes open (LiftRadar)');
+    // No total km: the km alone.
+    const noTotal = { ...v, liftStatus: { czarna: { ...st, routes: { ...st.routes, totalKm: null } } } };
+    expect(chipsFor(score('piste'), noTotal).at(-1)!.said).toBe('2.1 km of pistes open (LiftRadar)');
+  });
+
+  it('greys a carried status’s chips and says its day; none past the carry, nor without a status', () => {
+    const [lift, routes] = chipsFor(score('piste', '2026-12-15'), v).slice(-2) as [Chip, Chip];
+    for (const chip of [lift, routes]) {
+      expect(chip.stale).toBe(true);
+      expect(chip.said).toMatch(/\(LiftRadar\), status of Mon 14 Dec$/);
+      expect(chipRow([chip])).toContain('<span class="fact muted" role="img"');
+    }
+    expect(said(chipsFor(score('piste', '2026-12-17'), v)).join(' ')).not.toMatch(/LiftRadar/);
+    expect(said(chipsFor(score('piste'), { facts: v.facts })).join(' ')).not.toMatch(/LiftRadar/);
+  });
+
+  it('puts no untracked chip on lift powder’s row, nor a lift chip; its reason line has the icon instead', () => {
     const reason = 'routes still closed under a running top lift: untracked';
     const withSnow = { ...v, facts: { czarna: { '2026-12-14': facts({ snow: { flat: snow() } }) } } };
     const chips = chipsFor(score('lift', '2026-12-14', [reason]), withSnow);
-    expect(chips[3]!.mark).toContain('ico-untracked');
-    expect(chips[3]!.said).toBe(reason);
-    expect(chips[2]!.said).toBe('12 cm fresh, medium');
-    expect(chipsFor(score('lift'), withSnow).some((c) => c.mark.includes('ico-untracked'))).toBe(false);
-    // Not in lift powder: no lift chip either.
-    expect(chipsFor(score('lift', '2026-12-14', [reason]), withSnow).some((c) => c.mark.includes('ico-lift'))).toBe(false);
+    expect(chips.some((c) => c.mark.includes('ico-untracked') || c.mark.includes('ico-lift'))).toBe(false);
+    expect(reasonIcon(reason)).toBe('untracked');
+  });
+
+  it('tells open from closed by the icon: a tick on the open, a cross on the closed, the counts keep the plain icon (#255)', () => {
+    const block = liftBlock(score('dog'), v);
+    expect(block).toContain('ico-lift"');
+    expect(block).toMatch(/<li><svg class="ico ico-lift-open"[^>]*>.*<\/svg><span>Luxtorpeda, Baba<\/span><\/li>/);
+    expect(block).toMatch(/<li><svg class="ico ico-piste-open"[^>]*>.*<\/svg><span>Trasa B<\/span><\/li>/);
+    expect(block).toMatch(/<li class="muted"><svg class="ico ico-lift-closed"[^>]*>.*<\/svg><span>Żmija<\/span><\/li>/);
+    expect(block).toMatch(/<li class="muted"><svg class="ico ico-piste-closed"[^>]*>.*<\/svg><span>Trasa A<\/span><\/li>/);
+    expect(icon('lift-open')).not.toBe(icon('lift-closed'));
   });
 
   it('lists the lifts and routes in an opened card: the counts, the open ones, the closed ones muted, the source and its time', () => {
     const block = liftBlock(score('dog'), v);
     expect(block).toMatch(/^<ul class="reasons icons lifts"><li><svg class="ico ico-lift"[^>]*>.*<\/svg><span>Lifts 4\/9 · routes 3\/17<\/span><\/li>/);
-    expect(block).toContain('<span>Luxtorpeda, Baba</span></li><li><svg class="ico ico-piste"');
-    expect(block).toContain('<span>Trasa B</span></li><li class="muted"><svg class="ico ico-lift"');
-    expect(block).toContain('<span>Żmija</span></li><li class="muted"><svg class="ico ico-piste"');
+    expect(block).toContain('<span>Luxtorpeda, Baba</span></li><li><svg class="ico ico-piste-open"');
+    expect(block).toContain('<span>Trasa B</span></li><li class="muted"><svg class="ico ico-lift-closed"');
+    expect(block).toContain('<span>Żmija</span></li><li class="muted"><svg class="ico ico-piste-closed"');
     expect(block).toContain('<span>Trasa A</span></li>');
     expect(block).toContain('<li class="muted"><svg class="ico ico-dot" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/></svg><span><a href="https://liftradar.eu" target="_blank" rel="noopener">LiftRadar 08:12 ↗</a></span></li></ul>');
   });

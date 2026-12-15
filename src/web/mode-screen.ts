@@ -9,13 +9,14 @@ import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve
 import { measuredWords } from '../core/stations.ts';
 import { ZONE, esc } from './html.ts';
 import {
-  type Icon,
+  type Line,
   bottomLine,
   bulletinNote,
   chipRow,
   chipsFor,
   confidenceDots,
   gauge,
+  groupedLines,
   hasTopLine,
   icon,
   liftBlock,
@@ -39,28 +40,26 @@ const reasonText = (s: Score, i: number, mark: string | null, v: LatestView) =>
   `${mark && isLevelReason(s, i) ? `${esc(s.reasons[i]!)} <span class="muted">(${esc(mark)})</span>` : esc(s.reasons[i]!)}${bulletinNote(s, i, v)}`;
 
 /**
- * A score's reasons, the avalanche line first, marked as the menu bar marks them on an out-of-date run, an
- * icon each (#174); then the snow at the top and right after it the bottom's (#241, `reasonOrder`,
- * `bottomLine`), then the rest. Then why confidence isn't high; then the stations' readings that don't anchor,
- * with their source and date, muted (#234, `readingNotes`); then what's open at the resort (#252, `liftBlock`).
+ * A score's reasons, an icon each (#174), marked as the menu bar marks them on an out-of-date run: the snow at
+ * the top and right after it the bottom's (#241, `reasonOrder`, `bottomLine`), then the rest, then why
+ * confidence isn't high, then the stations' readings that don't anchor, with their source and date, muted
+ * (#234, `readingNotes`). Listed in groups (#255, `groupedLines`): safety, snow, weather, the lifts (what's open at
+ * the resort, #252, `liftBlock`, ends them), the rest.
  */
 function reasonList(s: Score, v: LatestView, mark: string | null, from = 0): string {
-  const item = (kind: Icon, text: string, cls = '') =>
-    // The kind is on the icon only: as a class on the line it could meet another rule (a "snow" reason drew as the Snow card, #174 review).
-    `<li${cls ? ` class="${cls}"` : ''}>${icon(kind, 18)}<span>${text}</span></li>`;
   const bottom = bottomLine(s, v);
   const top = hasTopLine(s);
-  const items = reasonOrder(s).flatMap((i) => {
+  const lines = reasonOrder(s).flatMap((i): Line[] => {
     if (i < from) return [];
-    const line = item(reasonIconOf(s, i), reasonText(s, i, mark, v));
-    return bottom && TOP_DEPTH_WORDS.test(s.reasons[i]!) ? [line, item('base', esc(bottom))] : [line];
+    // A rule that put it out leads the card, above the groups (#255 review).
+    const line: Line = { kind: reasonIconOf(s, i), html: reasonText(s, i, mark, v), ...(i < s.failedRules && { lead: true }) };
+    return bottom && TOP_DEPTH_WORDS.test(s.reasons[i]!) ? [line, { kind: 'base', html: esc(bottom) }] : [line];
   });
   // No top line (piste, a run from before #241): the bottom's after the reasons (#242 review).
-  if (bottom && !top) items.push(item('base', esc(bottom)));
-  if (s.confidenceWhy) items.push(item('dot', `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, 'muted'));
-  for (const n of readingNotes(s, v, { top, bottom: bottom !== null })) items.push(item('stake', esc(measuredWords(n)), n.anchored ? '' : 'muted'));
-  // What's open that day at the spot's resort, in every mode (#252).
-  return `${items.length ? `<ul class="reasons icons">${items.join('')}</ul>` : ''}${liftBlock(s, v)}`;
+  if (bottom && !top) lines.push({ kind: 'base', html: esc(bottom) });
+  if (s.confidenceWhy) lines.push({ kind: 'dot', html: `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, cls: 'muted' });
+  for (const n of readingNotes(s, v, { top, bottom: bottom !== null })) lines.push({ kind: 'stake', html: esc(measuredWords(n)), ...(!n.anchored && { cls: 'muted' }) });
+  return groupedLines(lines, liftBlock(s, v));
 }
 
 /**

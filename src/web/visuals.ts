@@ -4,7 +4,7 @@
 
 import { ASPECTS, type Aspect, PROBLEM_NAMES, READ_THE_BULLETIN, bandLabel, bandWords, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
 import type { BaseFacts, DayFacts, SnowFacts } from '../core/day-facts.ts';
-import { type DayLiftStatus, LIFTRADAR_URL, countsWords, creditHost, isUntrackedReason, reportWords, statusOfWords, statusOn } from '../core/lift-status.ts';
+import { type DayLiftStatus, LIFTRADAR_URL, OPEN_WORDS, countsWords, creditHost, isUntrackedReason, reportWords, statusOfWords, statusOn } from '../core/lift-status.ts';
 import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type DepthState, type Score, TOP_DEPTH_WORDS, isAvalancheLine, isSafetyNote } from '../core/scoring/index.ts';
 import { isNoLevelNote, isNotOutYetNote } from '../core/scoring/parts.ts';
 import type { LatestView } from '../core/serve.ts';
@@ -36,15 +36,19 @@ const snowDown = (points: string) => `<path d="M${points}Z" fill="var(--snow)" f
 /** A measuring stake on the peak (#241): drawn on the top's icons when a station measured it. */
 export const STAKE_ON_PEAK = '<path d="M10 5.5V1M10 2h1.7M10 3.7h1.2" stroke-width="1.3"/>';
 
+// The lift and the piste, drawn bare and again with a ✓ or ✕ in a corner (#255).
+const LIFT = '<path d="M1.5 3.5l21 3.5"/><path d="M12 5.3V9.5"/><rect x="6" y="9.5" width="12" height="11" rx="2.5"/><path d="M6 14.5h12"/>';
+const PISTE = '<path d="M1.5 20.5 9.5 5l5 7.5 2.5-3.5 5.5 11.5Z"/><path d="M8.5 17l2.4-2.4 2.4 1.8 2.4-2.4"/>';
+
 /**
  * Line icons on a 24 px grid (design round 4), in the text's colour; colour only where it means something:
  * the sun, cold or thaw, snow, no dogs.
  */
 const PATHS = {
-  lift: '<path d="M1.5 3.5l21 3.5"/><path d="M12 5.3V9.5"/><rect x="6" y="9.5" width="12" height="11" rx="2.5"/><path d="M6 14.5h12"/>',
+  lift: LIFT,
   splitboard: '<rect x="2.5" y="9.5" width="19" height="5.5" rx="2.75" transform="rotate(-25 12 12)"/><path d="M8 14l1.2 2M14.4 11l1.2 2"/>',
   dog: '<ellipse cx="12" cy="16" rx="4.6" ry="3.6"/><circle cx="5.6" cy="10.6" r="1.8"/><circle cx="9.6" cy="6.6" r="1.8"/><circle cx="14.4" cy="6.6" r="1.8"/><circle cx="18.4" cy="10.6" r="1.8"/>',
-  piste: '<path d="M1.5 20.5 9.5 5l5 7.5 2.5-3.5 5.5 11.5Z"/><path d="M8.5 17l2.4-2.4 2.4 1.8 2.4-2.4"/>',
+  piste: PISTE,
   sun: `<circle cx="12" cy="12" r="4.2" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(12, 12, 4.2)}" stroke="var(--sun)"/>`,
   partly: `<circle cx="9" cy="9" r="3.4" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(9, 9, 3.4)}" stroke="var(--sun)"/><path d="${cloud(2, 1)}" fill="var(--card)"/>`,
   cloudy: `<path d="${cloud(0, -1)}"/><path d="M4 21h16" opacity=".5"/>`,
@@ -71,6 +75,11 @@ const PATHS = {
   'mark-enough': `${snowDown('3.64 15.5 10 5.5l3.5 5 2.5-3 4.89 8')}${MOUNTAIN}${HUT}<path d="M17.6 3.4l1.7 1.7L23 1.4" stroke="var(--high)"/>`,
   'mark-thin': `${snowDown('6.18 11.5 10 5.5l3.5 5 2.5-3 2.44 4')}${MOUNTAIN}${HUT}<path d="M21 .9v3.6M21 6.6v.2" stroke="var(--medium)"/>`,
   'mark-out': `${MOUNTAIN}${HUT}<path d="M18.6 1.2l3.8 3.8M22.4 1.2l-3.8 3.8" stroke="var(--low)"/>`,
+  // What's open and what's closed (#255): the lift or the route with a ✓ or ✕ in a corner, as the snowpack marks draw theirs.
+  'lift-open': `${LIFT}<path d="M19 19.2l1.5 1.5 2.8-3.2" stroke="var(--high)"/>`,
+  'lift-closed': `${LIFT}<path d="M19.5 17.5l3.5 3.5M23 17.5l-3.5 3.5" stroke="var(--low)"/>`,
+  'piste-open': `${PISTE}<path d="M17.6 3.4l1.7 1.7L23 1.4" stroke="var(--high)"/>`,
+  'piste-closed': `${PISTE}<path d="M18.6 1.2l3.8 3.8M22.4 1.2l-3.8 3.8" stroke="var(--low)"/>`,
   // Untracked (#252): a slope under a smooth blanket of new snow, a sparkle over it, no track in it.
   untracked: '<path d="M2 21 21 8"/><path d="M2 17.5c6-1.8 11.5-5.6 17-11" stroke="var(--snow)"/><path d="M7 2.5v4.5M4.75 4.75h4.5" stroke="var(--snow)"/>',
   // A station's measured depth (#234): a snow stake, a pole with tick marks standing in the snow.
@@ -110,25 +119,82 @@ export function avalancheMark(level: AvalancheLevel, size = 24, stale = false): 
   return `<svg class="ava" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 22 20.5H2Z" fill="${fill}" stroke="${fill === 'none' ? 'var(--muted)' : fill}" stroke-width="1.7" stroke-linejoin="round"/><text x="12" y="18" text-anchor="middle" class="${fill === 'none' ? 'plain' : n! >= 4 ? 'on-dark' : 'on-light'}">${text}</text></svg>`;
 }
 
+/** The reasons scoring gives when what's open puts a resort out or leaves it without a lift (carried or not). */
+const OPEN_GATES = [OPEN_WORDS.noTopLift, OPEN_WORDS.noLifts, OPEN_WORDS.closed];
+
 /**
  * A reason's icon. A safety note is always the avalanche line, whatever its words (#175 review: "considerable
  * danger: choose low-angle terrain" got a plain dot); otherwise from its words, a plain dot when unknown.
  */
 export function reasonIcon(reason: string, safety = false): Icon {
   if (safety || /avalanche|danger/i.test(reason)) return 'avalanche';
+  // What's open (#255): the untracked bonus its own icon, the gate and the "km open" size the lift's. Piste's size without a status ("12 km of pistes") isn't one.
+  if (isUntrackedReason(reason)) return 'untracked';
+  if (OPEN_GATES.some((w) => reason.startsWith(w)) || /\bkm open\b/.test(reason)) return 'lift';
   // The snow at the top (#241): the top's icon, with the stake when a station's reading it runs forward from.
   if (TOP_DEPTH_WORDS.test(reason)) return /run forward from/.test(reason) ? 'top-measured' : 'top';
   if (/drive|from home/i.test(reason)) return 'car';
-  if (/sun|cloud|calm|visib/i.test(reason)) return 'sun';
+  // "a weekday: fewer people on the fresh snow" is about the crowd, not the snow: the rest (#255).
+  if (/weekday/i.test(reason)) return 'dot';
+  // Lift powder's light ("clear", "overcast, flat light") is the sky too, so it joins the weather group (#255).
+  if (/sun|cloud|calm|visib|^clear$|overcast|flat light/i.test(reason)) return 'sun';
   if (/wind|gust/i.test(reason)) return 'breeze';
   // A crust as the icon row draws it (#175 review), before the cold.
   if (/crust/i.test(reason)) return 'crust';
-  if (/°C|cold|warm|frozen|soft|icy/i.test(reason)) return 'temp';
-  if (/snow|cm|powder|depth/i.test(reason)) return 'fresh';
+  if (/°C|cold|warm|frozen|soft|icy|temperature/i.test(reason)) return 'temp';
+  // The surface ("surface: old") is the snow's, as the new snow is (#255).
+  if (/snow|cm|powder|depth|surface/i.test(reason)) return 'fresh';
   return 'dot';
 }
 /** The icon of a score's reason `i`: its safety notes are the avalanche line. */
 export const reasonIconOf = (s: Score, i: number) => reasonIcon(s.reasons[i]!, isSafetyNote(s, i));
+
+/** The groups an opened card lists its lines in (#255), top to bottom. */
+const GROUPS = ['safety', 'snow', 'weather', 'lifts', 'rest'] as const;
+type Group = (typeof GROUPS)[number];
+
+/** The group of a line, from its icon: the one classifier, so a line's picture and its place agree. Any other icon is the rest. */
+const GROUP_OF: Partial<Record<Icon, Group>> = {
+  avalanche: 'safety',
+  top: 'snow',
+  'top-measured': 'snow',
+  base: 'snow',
+  fresh: 'snow',
+  light: 'snow',
+  crust: 'snow',
+  loaded: 'snow',
+  stake: 'snow',
+  sun: 'weather',
+  breeze: 'weather',
+  temp: 'weather',
+  lift: 'lifts',
+  untracked: 'lifts',
+};
+
+/** A line of an opened card: its icon, its html and a class (muted). */
+export interface Line {
+  kind: Icon;
+  html: string;
+  cls?: string;
+  /** A rule that put the spot out (#255 review): it leads the card, above the groups, whatever its icon. */
+  lead?: boolean;
+}
+
+/** A line as a list item; the kind is on the icon only, so it can't meet another rule (#174 review). */
+export const lineItem = ({ kind, html, cls }: Line) => `<li${cls ? ` class="${cls}"` : ''}>${icon(kind, 18)}<span>${html}</span></li>`;
+
+/**
+ * An opened card's lines in groups (#255), one list under the other: safety, snow, weather, lifts, the rest,
+ * each in the order given. `lifts` (the lift block, `liftBlock`) ends the lifts group, or stands in its place
+ * when no line is a lift's. A group without lines is left out.
+ */
+export function groupedLines(lines: Line[], lifts = ''): string {
+  const list = (items: Line[]) => (items.length ? `<ul class="reasons icons">${items.map(lineItem).join('')}</ul>` : '');
+  // The rules that put the spot out first, in their own list: why it's out is what a near miss needs most (#225).
+  const lead = list(lines.filter((l) => l.lead));
+  const rest = lines.filter((l) => !l.lead);
+  return lead + GROUPS.map((g) => `${list(rest.filter((l) => (GROUP_OF[l.kind] ?? 'rest') === g))}${g === 'lifts' ? lifts : ''}`).join('');
+}
 
 /**
  * The score as a gauge: a 270° arc filled to the score, green from `WORTH_GOING_FROM` (marked by a tick),
@@ -248,7 +314,7 @@ export function bottomWords(b: BaseFacts, measured?: StationNote): string {
  * `notOutYet`: the day's bulletin isn't out yet (#206), said so; `noLevel`: it's out but gives no level (#222), said so.
  * `topReading`: the top station's reading (#234), its stake on the mark when it anchors. `mark`: false in piste
  * mode, where depth isn't scored (resorts make their own snow). `open` (#252): the lift chip in the mark's place
- * (`liftChip`), and the untracked mark right after the fresh snow, with what it says.
+ * (`liftChip`) and the routes chip after it (`routesChip`, #255); `temperature: false` leaves the temperature out (piste).
  */
 export function factChips(
   level: AvalancheLevel,
@@ -260,7 +326,7 @@ export function factChips(
   noLevel = false,
   topReading?: StationNote,
   mark = true,
-  open: { lift?: Chip | null; untracked?: string | null } = {},
+  open: { lift?: Chip | null; routes?: Chip | null; temperature?: boolean } = {},
 ): Chip[] {
   const n = typeof level === 'number' ? level : null;
   const missing = notOutYet ? 'avalanche level not out yet' : noLevel ? 'avalanche level not given yet' : 'avalanche level not available';
@@ -292,7 +358,6 @@ export function factChips(
     else if (snow.freshCm > 0) chips.push({ mark: ico(snow.quality === 'light' ? 'light' : 'fresh'), value: `${snow.freshCm}`, unit: 'cm', said: `${snow.freshCm} cm fresh${snow.quality ? `, ${snow.quality}` : ''}` });
     else if (snow.crust || snow.rainOnSnow) chips.push({ mark: ico('crust'), value: '', said: 'a crust on top' });
   }
-  if (open.untracked) chips.push({ mark: ico('untracked'), value: '', said: open.untracked });
   if (f) {
     if (f.windKmh !== null) {
       const gusty = f.gustKmh !== null && f.gustKmh >= WIND.gustFrom;
@@ -300,13 +365,14 @@ export function factChips(
       const value = gusty ? f.gustKmh! : f.windKmh;
       chips.push({ mark: ico(kind), value: String(value), unit: 'km/h', said: gusty ? `gusts ${value} km/h` : `wind ${value} km/h` });
     }
-    if (f.tempMinC !== null && f.tempMaxC !== null) {
+    if (open.temperature !== false && f.tempMinC !== null && f.tempMaxC !== null) {
       const kind: Icon = f.tempMinC < TEMP.coldUnder ? 'cold' : f.tempMaxC > TEMP.thawOver ? 'thaw' : 'temp';
       chips.push({ mark: ico(kind), value: deg(f.tempMinC), said: `${Math.round(f.tempMinC)} to ${Math.round(f.tempMaxC)} °C` });
     }
   }
   const depth = mark && snow ? markChip(snow, topReading) : (open.lift ?? null);
   if (depth) chips.push(depth);
+  if (open.routes) chips.push(open.routes);
   if (driveHours !== undefined) chips.push({ mark: ico('car'), value: hm(driveHours), said: `${hm(driveHours).replace(':', ' h ')} min drive` });
   return chips;
 }
@@ -319,9 +385,8 @@ export function factChips(
 export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 'avalanche' | 'stations' | 'liftStatus'> & { outOfDate?: boolean }): Chip[] {
   const f = v.facts?.[s.spotId]?.[s.date];
   const snow = f ? (f.snow[s.side ?? 'flat'] ?? Object.values(f.snow)[0]) : undefined;
-  // What's open (#252): piste's lift chip from the day's status; lift powder's untracked mark only where the score gave the bonus.
+  // What's open (#252): piste's lift and routes chips from the day's status, and no temperature, to keep its row light (#255).
   const day = s.mode === 'piste' ? statusOn(v.liftStatus?.[s.spotId], s.date) : null;
-  const untrackedReason = s.mode === 'lift' ? (s.reasons.find(isUntrackedReason) ?? null) : null;
   // Not out yet, or out with no level (#222), as the score's own avalanche line says (#206 review), so the chip never disagrees with it.
   return factChips(
     s.avalancheLevel,
@@ -333,23 +398,40 @@ export function chipsFor(s: Score, v: Pick<LatestView, 'facts' | 'driveHours' | 
     s.reasons.some(isNoLevelNote),
     v.stations?.[s.spotId]?.top,
     s.mode !== 'piste',
-    { lift: day && liftChip(day), untracked: untrackedReason },
+    { lift: day && liftChip(day), routes: day && routesChip(day), temperature: s.mode !== 'piste' },
   );
 }
 
 /**
- * Piste's lift chip (#252), in the snowpack mark's place: the lift icon, the lifts open of all ("4/9") and the km
- * open when LiftRadar gives them; grey when the status is carried from an earlier day, which the words say.
+ * Piste's lift chip (#252), in the snowpack mark's place: the lift icon and the lifts open of all ("4/9", #255);
+ * grey when the status is carried from an earlier day, which the words say.
  */
 export function liftChip(day: DayLiftStatus): Chip {
-  const { lifts, routes } = day.status;
-  const km = routes.openKm;
-  const total = routes.totalKm === null ? '' : ` of ${routes.totalKm}`;
+  const { lifts } = day.status;
   return {
     mark: icon('lift', CHIP_ICON),
     value: `${lifts.open}/${lifts.total}`,
-    ...(km !== null && { unit: `${km} km` }),
-    said: `${lifts.open} of ${lifts.total} lifts open${km === null ? '' : `, ${km}${total} km of pistes`} (LiftRadar)${day.carried ? `, ${statusOfWords(day.status)}` : ''}`,
+    said: `${lifts.open} of ${lifts.total} lifts open (LiftRadar)${carriedSaid(day)}`,
+    ...(day.carried && { stale: true }),
+  };
+}
+
+/** What a carried status's chip says after its source: the day it's from; nothing for today's. */
+const carriedSaid = (day: DayLiftStatus) => (day.carried ? `, ${statusOfWords(day.status)}` : '');
+
+/**
+ * Piste's routes chip (#255), after the lift chip: the piste icon and the km open ("2.1" km), or, when LiftRadar
+ * gives no km, the routes open of all ("1/5"); grey when carried, as the lift chip.
+ */
+export function routesChip(day: DayLiftStatus): Chip {
+  const { routes } = day.status;
+  const km = routes.openKm;
+  const of = routes.totalKm === null ? ' km' : ` of ${routes.totalKm} km`;
+  return {
+    mark: icon('piste', CHIP_ICON),
+    value: km === null ? `${routes.open}/${routes.total}` : `${km}`,
+    ...(km !== null && { unit: 'km' }),
+    said: `${km === null ? `${routes.open} of ${routes.total} routes open` : `${km}${of} of pistes open`} (LiftRadar)${carriedSaid(day)}`,
     ...(day.carried && { stale: true }),
   };
 }
@@ -363,12 +445,12 @@ export function liftBlock(s: Pick<Score, 'spotId' | 'date'>, v: Pick<LatestView,
   const day = statusOn(v.liftStatus?.[s.spotId], s.date);
   if (!day) return '';
   const { lifts, routes } = day.status;
-  const item = (kind: Icon, text: string, muted = false) => `<li${muted ? ' class="muted"' : ''}>${icon(kind, 18)}<span>${text}</span></li>`;
+  const item = (kind: Icon, html: string, muted = false) => lineItem({ kind, html, ...(muted && { cls: 'muted' }) });
   const names = (xs: { name: string }[]) => esc(xs.map((x) => x.name).join(', '));
   const carried = day.carried ? ` <span class="muted">(${esc(statusOfWords(day.status))})</span>` : '';
   const by = (open: boolean) => [
-    ...(lifts.list.some((l) => l.open === open) ? [item('lift', names(lifts.list.filter((l) => l.open === open)), !open)] : []),
-    ...(routes.list.some((r) => r.open === open) ? [item('piste', names(routes.list.filter((r) => r.open === open)), !open)] : []),
+    ...(lifts.list.some((l) => l.open === open) ? [item(open ? 'lift-open' : 'lift-closed', names(lifts.list.filter((l) => l.open === open)), !open)] : []),
+    ...(routes.list.some((r) => r.open === open) ? [item(open ? 'piste-open' : 'piste-closed', names(routes.list.filter((r) => r.open === open)), !open)] : []),
   ];
   // LiftRadar, then the sources its licence asks to credit with a link (#252 review): the resort's site, Intermaps, OpenStreetMap.
   const link = (href: string, text: string) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
