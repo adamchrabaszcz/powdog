@@ -50,7 +50,7 @@ jobs:
         env:
           FAIL_FIRST: ${{ inputs.fail_first }}
           ENSEMBLE: ${{ inputs.ensemble }}
-          INGEST_URL: https://app.powdog.workers.dev/api/ingest
+          # The run goes to the app's address in config/app.json (#257).
           INGEST_KEY: ${{ secrets.INGEST_KEY }}
       - name: What this runner can reach
         if: steps.collect.outcome == 'failure'
@@ -80,7 +80,6 @@ jobs:
       - run: npm run collect -- --post $([ "$ENSEMBLE" = true ] && echo --ensemble)
         env:
           ENSEMBLE: ${{ inputs.ensemble }}
-          INGEST_URL: https://app.powdog.workers.dev/api/ingest
           INGEST_KEY: ${{ secrets.INGEST_KEY }}
       - name: What this runner can reach
         if: failure()

@@ -2,13 +2,18 @@
 // with its own (README).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // The backend and, later, the dashboard (#8): app.<account subdomain>.workers.dev
+  // The backend and the phone page: powdog.app (#257), and app.<account subdomain>.workers.dev
   "name": "app",
   // powdog's own Cloudflare account: deploys and migrations can't land anywhere else
   "account_id": "b6f442b7e2c422ed23945e1a382487cf",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-29",
+  // Still served while phones and the menu bar move to the app's own address (#257)
   "workers_dev": true,
+  // The app's own address (#257): the host in config/app.json, which the collector and the menu bar read;
+  // a test checks they agree. The deploy makes its DNS record and certificate. Access covers it like the
+  // workers.dev address (the three Access applications each name both hosts)
+  "routes": [{ "pattern": "powdog.app", "custom_domain": true }],
   // The brand files as plain files at /brand/… (#156): the logo, the app icons, the web app manifest.
   // Only docs/brand/ is served (docs/.assetsignore); public through an Access Bypass for /brand/*
   "assets": { "directory": "./docs" },
