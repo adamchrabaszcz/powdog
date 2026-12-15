@@ -26,7 +26,9 @@ const MENU_BAR = `${REPO}#the-menu-bar-macos`;
  */
 const SAMPLE = {
   spot: 'Czarna Góra',
-  day: 'Saturday',
+  // Shown as an example, never as a day (#261 review): on a public page with no run behind it, a weekday and a
+  // level could read as a current forecast and a current avalanche rating.
+  day: 'Example',
   score: 82,
   confidence: 'medium',
   avalancheLevel: 1,
@@ -38,7 +40,11 @@ const SAMPLE = {
 const sampleCard = () =>
   `<div class="card day sample" aria-label="An example day"><span class="kicker"><span class="modeline">${icon('lift', 16)}${MODE_TITLE.lift} · ${SAMPLE.day}</span>${confidenceDots(SAMPLE.confidence)}</span>` +
   `<span class="headline"><span><b class="spot">${esc(SAMPLE.spot)}</b></span>${gauge(SAMPLE.score, 72)}</span>` +
-  `${chipRow(factChips(SAMPLE.avalancheLevel, { ...SAMPLE.facts, snow: { flat: SAMPLE.snow } }, SAMPLE.snow, undefined))}</div>`;
+  `${chipRow(factChips(SAMPLE.avalancheLevel, { ...SAMPLE.facts, snow: { flat: SAMPLE.snow } }, SAMPLE.snow, undefined))}` +
+  `<p class="muted example">${EXAMPLE_NOTE}</p></div>`;
+
+/** Said on the sample card, in view: it's made up (#261 review). */
+export const EXAMPLE_NOTE = 'An example day, not a forecast';
 
 /** What powdog does, a picture and a line each. */
 const WHAT = [
@@ -48,9 +54,12 @@ const WHAT = [
   [icon('fresh'), 'Free, from open forecasts and data'],
 ] as const;
 
+/** Sign-ups are closed until who may sign in is decided (#260): said on the sign-in step, so a stranger knows why no code comes. */
+const SIGN_UP_NOTE = '<span class="muted">For now by invitation.</span>';
+
 /** The steps to set it up, in order: a picture, a title and a line or two each. */
 const STEPS = [
-  { pic: logo(20), title: 'Sign in', lines: ['Tap <b>Open powdog</b>, enter your email, type the code you get.'] },
+  { pic: logo(20), title: 'Sign in', lines: ['Tap <b>Open powdog</b>, enter your email, type the code you get.', SIGN_UP_NOTE] },
   {
     pic: icon('addhome'),
     title: 'Add to your home screen',

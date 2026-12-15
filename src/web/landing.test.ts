@@ -41,6 +41,10 @@ describe('renderLanding', () => {
     expect(card).toContain('aria-label="avalanche danger 1"'); // the level, first chip
     expect(card).toContain('aria-label="18 cm fresh, light"');
     expect(card).toContain('Lift powder');
+    // Never mistaken for a forecast (#261 review): marked an example in view, no weekday.
+    expect(card).toContain('Lift powder · Example');
+    expect(card).toContain('<p class="muted example">An example day, not a forecast</p>');
+    expect(card).not.toMatch(/Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday/);
     for (const words of ['Lift powder, splitboard, dog tours and sunny piste days', 'how sure the forecast is', 'The avalanche bulletin, always shown', 'Free, from open forecasts and data'])
       expect(page).toContain(words);
   });
@@ -49,6 +53,8 @@ describe('renderLanding', () => {
     const titles = [...page.matchAll(/<li class="card"><span class="num">(\d)<\/span><div><h3>(?:<svg[^]*?<\/svg>|<img[^>]*>)([^<]+)<\/h3>/g)].map((m) => `${m[1]} ${m[2]}`);
     expect(titles).toEqual(['1 Sign in', '2 Add to your home screen', '3 Set your home base', '4 Notifications']);
     expect(page).toContain('enter your email, type the code you get');
+    // Sign-ups are closed until #260: the step says so.
+    expect(page).toContain('For now by invitation.');
     expect(page).toContain('iPhone, Safari: Share → <b>Add to Home Screen</b>');
     expect(page).toContain('Android, Chrome: ⋮ → <b>Install app</b>');
     expect(page).toContain('<b>Set home from my location</b>. Saved rounded to about 1 km.');
