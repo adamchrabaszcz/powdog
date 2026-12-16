@@ -23,7 +23,20 @@ describe('config/spots.json', () => {
     const noBulletin = catalogue.spots.filter((s) => s.avalanche === null).map((s) => s.id);
     // ADR 0004: Śnieżnik and the Beskids have no bulletin. The Czech one covers Krkonoše and Jeseníky
     // only, not Orlické hory.
-    expect(noBulletin).toEqual(expect.arrayContaining(['destne', 'czarna-gora', 'snieznik', 'pilsko', 'skrzyczne']));
+    expect(noBulletin).toEqual(expect.arrayContaining(['destne', 'czarna-gora', 'snieznik', 'pilsko', 'rysianka', 'romanka', 'skrzyczne']));
+  });
+
+  it('has Rysianka and Romanka, the touring hills by Pilsko, with no lifts and a forest descent (#251)', () => {
+    const pick = (id: string) => {
+      const s = catalogue.spots.find((x) => x.id === id)!;
+      return { range: s.range, lifts: s.lifts, avalanche: s.avalanche, dogs: s.dogs, ground: s.ground, top: s.topElevationM };
+    };
+    // Mostly forest on the way down (the owner's tour): mixed ground, so it needs more snow than a meadow.
+    expect(pick('rysianka')).toEqual({ range: 'Beskid Żywiecki', lifts: false, avalanche: null, dogs: 'allowed', ground: 'mixed', top: 1290 });
+    // The Romanka nature reserve on its top forbids dogs.
+    expect(pick('romanka')).toEqual({ range: 'Beskid Żywiecki', lifts: false, avalanche: null, dogs: 'banned', ground: 'mixed', top: 1366 });
+    // Not ridden to check yet: the start and the sides stay to verify.
+    for (const id of ['rysianka', 'romanka']) expect(catalogue.spots.find((s) => s.id === id)!.verify, id).toEqual(expect.arrayContaining(['baseElevationM', 'exposure']));
   });
 
   it('gives the Alpine spots their exact micro-region (#31)', () => {
