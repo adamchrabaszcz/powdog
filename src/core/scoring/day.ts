@@ -4,6 +4,7 @@
 
 import type { Model, SpotSeries, Variable } from '../open-meteo.ts';
 import { blendedSnowCm } from '../snow-cm.ts';
+import { sunSharePct } from '../units.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { DaytimeWeather, DogWindow } from './types.ts';
 
@@ -98,6 +99,37 @@ export function blend(series: SpotSeries, variable: Variable, s: ScoringSettings
   });
 }
 
+/** A series of seconds of sun per hour as the share of each hour in sun, % (the one conversion, units.ts). */
+const asSunShare = (v: Values | undefined): Values | undefined => v?.map((x) => (typeof x === 'number' ? sunSharePct(x) : null));
+
+/**
+ * Per hour, the share of it in sun, % (#264): each model's from its `sunshine_duration`, blended (`blend`, equal
+ * weights unless the settings say). Total cloud counts valley fog under the summit and thin high cloud, so it's only
+ * the fallback: an hour no model has minutes of sun for counts 100 − its blended cloud (runs and recorded responses
+ * from before). null where neither.
+ */
+export function sunShare(series: SpotSeries, s: ScoringSettings): Values {
+  const values = Object.fromEntries(
+    (Object.keys(series.values) as Model[]).map((m) => [m, { sunshine_duration: asSunShare(series.values[m]?.sunshine_duration) }]),
+  );
+  const sun = blend({ ...series, values }, 'sunshine_duration', s);
+  const cloud = blend(series, 'cloud_cover', s);
+  return series.times.map((_, i) => sun[i] ?? (typeof cloud[i] === 'number' ? 100 - cloud[i]! : null));
+}
+
+/**
+ * Each model's own sun share per hour, % (#264): from its minutes of sun, or in an hour without them 100 − its own
+ * cloud; models with neither left out.
+ */
+function modelSunShares(series: SpotSeries): Values[] {
+  return (Object.keys(series.values) as Model[]).flatMap((m) => {
+    const v = series.values[m];
+    if (!v?.sunshine_duration && !v?.cloud_cover) return [];
+    const sun = asSunShare(v.sunshine_duration);
+    return [series.times.map((_, i) => sun?.[i] ?? (typeof v.cloud_cover?.[i] === 'number' ? 100 - v.cloud_cover[i]! : null))];
+  });
+}
+
 /** Indices of the hours in the daytime window of `date`. */
 export function daytimeHours(local: LocalHour[], date: string, s: ScoringSettings): number[] {
   const idx: number[] = [];
@@ -119,6 +151,7 @@ export function daytimeWeather(series: SpotSeries, local: LocalHour[], date: str
     windMaxKmh: max(pick(blend(series, 'wind_speed_10m', s), idx)),
     gustMaxKmh: max(pick(blend(series, 'wind_gusts_10m', s), idx)),
     cloudMeanPct: mean(pick(blend(series, 'cloud_cover', s), idx)),
+    sunMeanPct: mean(pick(sunShare(series, s), idx)),
     tempMinC: min(pick(blend(series, 'temperature_2m', s), idx)),
     tempMaxC: max(pick(blend(series, 'temperature_2m', s), idx)),
   };
@@ -140,33 +173,37 @@ export function daytimePrecip(series: SpotSeries, local: LocalHour[], date: stri
 }
 
 /**
- * The sunniest `hours` in a row inside the daytime window (#42), with their wind, gusts and lowest and
- * highest temperature, so a clear morning isn't averaged away by a cloudy afternoon. Ties go to the earlier
- * window; a day shorter than `hours` is one window. null when no hour has cloud data.
+ * The sunniest `hours` in a row inside the daytime window (#42): the most sun (#264, `sunShare`), not the least
+ * cloud, so a top above a sea of cloud or under thin high cloud still has its sunny stretch. With their wind, gusts,
+ * lowest and highest temperature and low cloud, so a clear morning isn't averaged away by a cloudy afternoon. Ties go
+ * to the earlier window; a day shorter than `hours` is one window. null when no hour has sun or cloud data.
  */
 export function bestWindow(series: SpotSeries, local: LocalHour[], date: string, hours: number, s: ScoringSettings): DogWindow | null {
   const idx = daytimeHours(local, date, s);
   if (idx.length === 0) return null;
-  const [wind, gust, cloud, temp] = (['wind_speed_10m', 'wind_gusts_10m', 'cloud_cover', 'temperature_2m'] as const).map((v) => blend(series, v, s));
+  const [wind, gust, cloud, low, temp] = (['wind_speed_10m', 'wind_gusts_10m', 'cloud_cover', 'cloud_cover_low', 'temperature_2m'] as const).map((v) => blend(series, v, s));
+  const sun = sunShare(series, s);
   const n = Math.min(hours, idx.length);
-  let best: { at: number; cloud: number } | null = null;
+  let best: { at: number; sun: number } | null = null;
   for (let k = 0; k + n <= idx.length; k++) {
-    const c = mean(pick(cloud!, idx.slice(k, k + n)));
-    if (c !== null && (best === null || c < best.cloud)) best = { at: k, cloud: c };
+    const c = mean(pick(sun, idx.slice(k, k + n)));
+    if (c !== null && (best === null || c > best.sun)) best = { at: k, sun: c };
   }
   if (best === null) return null;
   const w = idx.slice(best.at, best.at + n);
   const fromHour = local[w[0]!]!.hour;
-  // Each model's own cloud there, for Piste's confidence (#140); only models with every hour count, as for the snow spread.
-  const modelCloudPct = modelSeries(series, 'cloud_cover')
+  // Each model's own sun there, for Piste's confidence (#140); only models with every hour count, as for the snow spread.
+  const modelSunPct = modelSunShares(series)
     .map((v) => w.map((i) => v[i]))
     .filter((xs): xs is number[] => xs.every((x) => typeof x === 'number'))
     .map((xs) => mean(xs)!);
   return {
     fromHour,
     toHour: fromHour + n,
-    cloudMeanPct: best.cloud,
-    modelCloudPct,
+    cloudMeanPct: mean(pick(cloud!, w)),
+    sunMeanPct: best.sun,
+    modelSunPct,
+    lowCloudMeanPct: mean(pick(low!, w)),
     windMaxKmh: max(pick(wind!, w)),
     gustMaxKmh: max(pick(gust!, w)),
     tempMinC: min(pick(temp!, w)),

@@ -5,7 +5,7 @@
 import { ASPECTS, type Aspect, PROBLEM_NAMES, READ_THE_BULLETIN, bandLabel, bandWords, bulletinEnded, bulletinWords, expiredWords, problemWords } from '../core/avalanche.ts';
 import type { BaseFacts, DayFacts, SnowFacts } from '../core/day-facts.ts';
 import { type DayLiftStatus, LIFTRADAR_URL, OPEN_WORDS, countsWords, creditHost, isUntrackedReason, reportWords, statusOfWords, statusOn } from '../core/lift-status.ts';
-import { type AvalancheLevel, type Confidence, DEFAULT_SCORING, type DepthState, type Score, TOP_DEPTH_WORDS, isAvalancheLine, isSafetyNote } from '../core/scoring/index.ts';
+import { ABOVE_THE_CLOUDS, type AvalancheLevel, type Confidence, DEFAULT_SCORING, type DepthState, type Score, TOP_DEPTH_WORDS, isAvalancheLine, isSafetyNote } from '../core/scoring/index.ts';
 import { isNoLevelNote, isNotOutYetNote } from '../core/scoring/parts.ts';
 import type { LatestView } from '../core/serve.ts';
 import { SOURCE_LABELS, type StationNote, readingDay } from '../core/stations.ts';
@@ -52,6 +52,8 @@ const PATHS = {
   sun: `<circle cx="12" cy="12" r="4.2" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(12, 12, 4.2)}" stroke="var(--sun)"/>`,
   partly: `<circle cx="9" cy="9" r="3.4" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(9, 9, 3.4)}" stroke="var(--sun)"/><path d="${cloud(2, 1)}" fill="var(--card)"/>`,
   cloudy: `<path d="${cloud(0, -1)}"/><path d="M4 21h16" opacity=".5"/>`,
+  // Above the clouds (#264): the sun over a low bank of cloud, a sea of cloud under a sunny top.
+  'above-clouds': `<circle cx="12" cy="8" r="3" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(12, 8, 3)}" stroke="var(--sun)"/><path d="M3 20.5c0-2 2-3 3.5-2.5 1-2 4-2.2 5.5-.5 1.5-1.6 4.5-1.4 5.5 1 1.8-.3 3.5.6 3.5 2Z" fill="var(--card)"/>`,
   snowing: `<path d="${cloud(0, -5)}"/><g stroke="var(--snow)" stroke-width="1.5"><path d="M8 17v4M6.3 18l3.4 2M6.3 20l3.4-2"/><path d="M15.5 17v4M13.8 18l3.4 2M13.8 20l3.4-2"/></g>`,
   rain: `<path d="${cloud(0, -4)}"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" stroke="var(--snow)"/>`,
   calm: '<path d="M4 12h12"/>',
@@ -136,8 +138,9 @@ export function reasonIcon(reason: string, safety = false): Icon {
   if (/drive|from home/i.test(reason)) return 'car';
   // "a weekday: fewer people on the fresh snow" is about the crowd, not the snow: the rest (#255).
   if (/weekday/i.test(reason)) return 'dot';
-  // Lift powder's light ("clear", "overcast, flat light") is the sky too, so it joins the weather group (#255).
-  if (/sun|cloud|calm|visib|^clear$|overcast|flat light/i.test(reason)) return 'sun';
+  // Lift powder's light ("clear", "overcast, flat light") is the sky too, so it joins the weather group (#255), as
+  // does "above the clouds" (#264).
+  if (reason === ABOVE_THE_CLOUDS || /sun|cloud|calm|visib|^clear$|overcast|flat light/i.test(reason)) return 'sun';
   if (/wind|gust/i.test(reason)) return 'breeze';
   // A crust as the icon row draws it (#175 review), before the cold.
   if (/crust/i.test(reason)) return 'crust';
@@ -238,8 +241,10 @@ export interface Chip {
 /** A fact's icon size on a chip, px: seven still fit one phone line with the 11 px text (#234, #239). */
 const CHIP_ICON = 24;
 
-/** The sky's icon from cloud % (design round 4): sunny under 25, some cloud to 60, cloudy above. */
+/** The sky's icon from cloud % (design round 4): sunny under 25, some cloud to 60, cloudy above. Runs from before #264. */
 const SKY = { sunUnder: 25, cloudyOver: 60 };
+/** The sky's icon from the share of sun on the sunniest stretch (#264): sunny from 75, some cloud from 40, cloudy below. */
+const SUN_SKY = { sunFrom: 75, partlyFrom: 40 };
 /** Wind (km/h): calm under 20, a breeze to 40, strong above; gusts from 50 get their own icon. */
 const WIND = { calmUnder: 20, strongOver: 40, gustFrom: 50 };
 /** Temperature (°C): very cold under −10, thaw above 0. */
@@ -295,6 +300,40 @@ const markChip = (snow: SnowFacts, top?: StationNote): Chip | null => {
   };
 };
 
+type Sky = 'sun' | 'partly' | 'cloudy' | 'above-clouds';
+const SKY_WORDS: Record<Sky, string> = { sun: 'sunny', partly: 'some cloud', cloudy: 'cloudy', 'above-clouds': 'sunny above the clouds' };
+
+/** The sky's icon: from the share of sun (`sun`, #264) where the run has it, else from the daytime's cloud; null without either. */
+function skyKind(f: DayFacts, sun: number | null): Sky | null {
+  if (sun !== null) {
+    if (f.aboveClouds) return 'above-clouds';
+    return sun >= SUN_SKY.sunFrom ? 'sun' : sun >= SUN_SKY.partlyFrom ? 'partly' : 'cloudy';
+  }
+  if (f.cloudPct === null) return null;
+  return f.cloudPct < SKY.sunUnder ? 'sun' : f.cloudPct <= SKY.cloudyOver ? 'partly' : 'cloudy';
+}
+
+/**
+ * The sky as a chip: from the share of sun on the sunniest stretch (#264, `sunPct`), its own icon above the clouds;
+ * a run from before it from the daytime's cloud. A sunny or partly sunny day shows its sunniest hours, a cloudy one
+ * its figure. null without either.
+ */
+function skyChip(f: DayFacts): Chip | null {
+  const sun = typeof f.sunPct === 'number' ? f.sunPct : null;
+  const kind = skyKind(f, sun);
+  if (kind === null) return null;
+  const mark = icon(kind, CHIP_ICON);
+  if (kind !== 'cloudy' && f.sunFrom !== null && f.sunTo !== null) {
+    const [from, to] = [clock(f.sunFrom), clock(f.sunTo)];
+    // Whole hours on the chip, so it fits its column (#234): each end to the nearest, never more than half an
+    // hour off, so the window isn't stretched (#238 review): "11–14" for 10:30–13:45, one hour when both meet.
+    const [a, b] = [Math.round(f.sunFrom), Math.round(f.sunTo)];
+    return { mark, value: a === b ? `${a}` : `${a}–${b}`, said: `${SKY_WORDS[kind]}, sunniest ${fullTime(from)}–${fullTime(to)}` };
+  }
+  if (sun !== null) return { mark, value: `${sun}%`, said: kind === 'above-clouds' ? SKY_WORDS[kind] : `${SKY_WORDS[kind]}, ${sun}% sun` };
+  return { mark, value: `${f.cloudPct}%`, said: `${SKY_WORDS[kind]}, ${f.cloudPct}% cloud` };
+}
+
 /**
  * The snow at the bottom in words, for the opened card (#231, #241): "~20 cm at the bottom, 690 m", or where a
  * station anchors it, "20 cm at the bottom, 690 m: run forward from Harrachov’s 14 cm, Wed 9 Dec (ČHMÚ)".
@@ -336,20 +375,9 @@ export function factChips(
   if (f) {
     if ((f.snowingCm ?? 0) >= FALLS.snowFromCm) chips.push({ mark: ico('snowing'), value: `${Math.round(f.snowingCm!)}`, unit: 'cm', said: `snowing, ${Math.round(f.snowingCm!)} cm in the day` });
     else if ((f.rainMm ?? 0) >= FALLS.rainFromMm) chips.push({ mark: ico('rain'), value: `${Math.round(f.rainMm!)}`, unit: 'mm', said: `rain, ${Math.round(f.rainMm!)} mm` });
-    else if (f.cloudPct !== null) {
-      const kind: Icon = f.cloudPct < SKY.sunUnder ? 'sun' : f.cloudPct <= SKY.cloudyOver ? 'partly' : 'cloudy';
-      const sky = { sun: 'sunny', partly: 'some cloud', cloudy: 'cloudy' }[kind as 'sun' | 'partly' | 'cloudy'];
-      if (kind !== 'cloudy' && f.sunFrom !== null && f.sunTo !== null) {
-        const [from, to] = [clock(f.sunFrom), clock(f.sunTo)];
-        // Whole hours on the chip, so it fits its column (#234): each end to the nearest, never more than half an
-        // hour off, so the window isn't stretched (#238 review): "11–14" for 10:30–13:45, one hour when both meet.
-        const [a, b] = [Math.round(f.sunFrom), Math.round(f.sunTo)];
-        chips.push({
-          mark: ico(kind),
-          value: a === b ? `${a}` : `${a}–${b}`,
-          said: `${sky}, sunniest ${fullTime(from)}–${fullTime(to)}`,
-        });
-      } else chips.push({ mark: ico(kind), value: `${f.cloudPct}%`, said: `${sky}, ${f.cloudPct}% cloud` });
+    else {
+      const sky = skyChip(f);
+      if (sky) chips.push(sky);
     }
   }
   if (snow) {

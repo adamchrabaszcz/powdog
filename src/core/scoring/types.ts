@@ -37,23 +37,37 @@ export type AvalancheLevel = number | null | 'unknown';
 export interface DaytimeWeather {
   windMaxKmh: number | null;
   gustMaxKmh: number | null;
+  /** Total cloud, every layer, %: the day facts' cloud; the sun is read from `sunMeanPct`. */
   cloudMeanPct: number | null;
+  /**
+   * The share of each hour in sun, %, its mean (#264): each model's from its minutes of sun, blended; an hour
+   * no model has them for counts 100 − its blended cloud. null where neither.
+   */
+  sunMeanPct: number | null;
   tempMinC: number | null;
   /** The warmest hour, for slush on the pistes (#106). */
   tempMaxC: number | null;
 }
 
-/** The dog's best stretch of the day (#42): the sunniest `windowHours` in a row, local hours, and its weather. */
+/**
+ * The day's best stretch (#42): the `windowHours` in a row with the most sun (#264), local hours, and its weather.
+ * The dog, splitboard and piste score their sun on it.
+ */
 export interface DogWindow extends DaytimeWeather {
   /** Local hour the window starts, e.g. 8 for 08:00. */
   fromHour: number;
   /** Local hour it ends, e.g. 12 for 12:00. */
   toHour: number;
   /**
-   * Each model's mean cloud over the window, %, for Piste's confidence (#140): only models with a value
-   * for every hour of it. Optional: absent means none.
+   * Each model's mean sun share over the window, %, for Piste's confidence (#140, #264): only models with a
+   * value for every hour of it; a model without minutes of sun counts 100 − its cloud. Optional: absent means none.
    */
-  modelCloudPct?: number[];
+  modelSunPct?: number[];
+  /**
+   * The low cloud over the window, %, models blended (#264): with sun at the top, a sea of cloud below it ("above
+   * the clouds"). Optional: absent or null means no data.
+   */
+  lowCloudMeanPct?: number | null;
 }
 
 /** Everything scoring needs about one spot on one day. Built by the pipeline; scoring only reads it. */
@@ -70,7 +84,7 @@ export interface SpotDay {
   daytime: DaytimeWeather;
   /** What falls in the daytime window (#176), for the phone page's icons; scoring doesn't read it. Optional: absent means unknown. */
   precip?: { snowCm: number | null; rainMm: number | null };
-  /** The dog's sunniest stretch of the day and its weather (#42); null when no hour has cloud data. */
+  /** The sunniest stretch of the day and its weather (#42, #264); null when no hour has sun or cloud data. */
   dogWindow: DogWindow | null;
   /**
    * How far apart the models are on the snow the score counts: the 72 h up to 08:00 that morning,

@@ -10,12 +10,12 @@ import { DEFAULT_SCORING, type ScoringSettings } from './settings.ts';
 import { scoreSplitboard } from './splitboard.ts';
 import type { Mode, Score, SpotDay } from './types.ts';
 
-export { SPREAD_WINDOW_HOURS, bestWindow, blend, daytimeHours, daytimePrecip, daytimeWeather, localise, localTime, modelWeight, snowSpreadMm, withStandIns } from './day.ts';
+export { SPREAD_WINDOW_HOURS, bestWindow, blend, daytimeHours, daytimePrecip, daytimeWeather, localise, localTime, modelWeight, snowSpreadMm, sunShare, withStandIns } from './day.ts';
 export type { LocalHour } from './day.ts';
 export { DEFAULT_SCORING, withOverrides } from './settings.ts';
 export type { ScoringSettings } from './settings.ts';
 export { MODES, POWDER_MODES } from './types.ts';
-export { TOP_DEPTH_WORDS, depthState } from './parts.ts';
+export { ABOVE_THE_CLOUDS, TOP_DEPTH_WORDS, depthState, isAboveClouds } from './parts.ts';
 export type { DepthState } from './parts.ts';
 export type { AvalancheLevel, Confidence, DaytimeWeather, DepthStation, DogWindow, Mode, Ranking, Score, SpotDay } from './types.ts';
 
@@ -38,7 +38,7 @@ const byMode: Record<Mode, (d: SpotDay, s: ScoringSettings) => Tally> = {
 export function scoreDay(d: SpotDay, mode: Mode, s: ScoringSettings = DEFAULT_SCORING): Score {
   const check =
     mode === 'piste'
-      ? sunConfidence(d.dogWindow?.modelCloudPct ?? [], s)
+      ? sunConfidence(d.dogWindow?.modelSunPct ?? [], s)
       : depthConfidence(d.snowpack.depthCm, d.modelDepthsCm, s, d.trustedDepthCm ?? null, d.trustedSpreadCm ?? 0, isStationDepth(d));
   // The short-range ensembles' runs (#102), for the snow modes: Piste's snow is the resort's own.
   const runs = mode === 'piste' ? runsConfidence(null, s) : runsConfidence(d.runsAgree, s);

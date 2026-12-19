@@ -32,7 +32,7 @@ const SAMPLE = {
   score: 82,
   confidence: 'medium',
   avalancheLevel: 1,
-  facts: { cloudPct: 10, sunFrom: 9.5, sunTo: 13.5, windKmh: 12, gustKmh: 25, tempMinC: -7, tempMaxC: -3, snowingCm: 0, rainMm: 0, snow: {} },
+  facts: { cloudPct: 10, sunFrom: 9.5, sunTo: 13.5, sunPct: 90, windKmh: 12, gustKmh: 25, tempMinC: -7, tempMaxC: -3, snowingCm: 0, rainMm: 0, snow: {} },
   snow: { freshCm: 18, quality: 'light', surface: 'powder', crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false, depthCm: 45, depthState: 'enough' },
 } as const satisfies { spot: string; day: string; score: number; confidence: Confidence; avalancheLevel: AvalancheLevel; facts: DayFacts; snow: SnowFacts };
 

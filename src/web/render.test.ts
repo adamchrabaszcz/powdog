@@ -151,6 +151,13 @@ describe('renderPage', () => {
     expect(why).toContain('<span class="num"><b>15</b><small>cm</small></span>');
   });
 
+  it('draws a day above the clouds with its own sky icon, from the run’s sun share (#264)', () => {
+    const f = { cloudPct: 95, sunFrom: 10, sunTo: 14, sunPct: 75, aboveClouds: true, windKmh: 12, gustKmh: 20, tempMinC: -8, tempMaxC: -3, snowingCm: 0, rainMm: 0, snow: {} };
+    const why = screen(renderPage(view({ facts: { czarna: { '2026-11-30': f } } }), NOW), 'best').match(/<details class="card why">[^]*?<\/details>/)![0];
+    expect(why).toContain('<svg class="ico ico-above-clouds"');
+    expect(why).toContain('aria-label="sunny above the clouds, sunniest 10:00–14:00"');
+  });
+
   it('lets a powder pick worth going for win over a higher Piste score', () => {
     const v = view();
     v.modes.dog = [day('2026-11-30', [score('czarna', 72, 'dog')])];

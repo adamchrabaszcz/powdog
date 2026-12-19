@@ -26,7 +26,7 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
   - `src/cli/conventions.test.ts` keeps the density table, and Open-Meteo's 0.7 outside turning its own snowfall back into water, out of every other file.
 - `snowfall.ts` sums new snow per spot and day through it, which the run carries.
 - `day-facts.ts` gives each spot's day as numbers (#176), in the run's optional `facts`, checked by `run-check.ts`, for the phone page's icons:
-  - cloud, the sun window, wind and gust, min and max temperature;
+  - cloud, the sun window, its share of sun (`sunPct`, optional) and whether it's above the clouds (`aboveClouds`, optional, #264), wind and gust, min and max temperature;
   - what falls in the daytime, `daytimePrecip` in `scoring/day.ts`, once per day;
   - fresh snow, its quality, the surface and the crust flags per side, as each score names its side in `Score.side`;
   - the snow at the base (`base`, #231, optional), and `baseWords`, its one wording for the menu bar and the report ("~ bottom 12 cm (690 m)", #241);
@@ -97,7 +97,8 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 - `withOurSplit` in `picks/days.ts` splits each model's precipitation into snow and rain at the summit by its freezing level, before anything reads them (`split`, #122, ADR 0014); at the base without `dropColdRain` (#231).
 - `withStandIns` in `scoring/day.ts` keeps ICON-EU only where ICON-D2 has no value (`standIns`, #114), so the two never count together.
 - What's open (#252, ADR 0018): lift powder is out without a top lift running (with top lifts known; else only without any lift running) and gets `lift.untrackedBonus` for untracked snow on a snowy day; piste is out when the resort is closed or no lift runs, and its size is the km open. Neither is a fact, so both can be near misses. Splitboard and dog don't read it.
-- Piste skips the depth check (resorts make their own snow) and checks the sun instead: `sunConfidence` in `scoring/parts.ts`, how far apart the models' cloud is over the sunniest stretch (`modelCloudPct` on the window from `bestWindow`, #140).
+- The sun is the share of each hour in sun (#264), not total cloud, which counts valley fog under the summit and thin high cloud: `sunShare` in `scoring/day.ts`, each model's `sunshine_duration` through `sunSharePct` in `units.ts`, blended, and 100 − the blended cloud in an hour no model has it for. `bestWindow` takes the stretch with the most sun; dog (its sun rule, `dog.gates.minSunPct`), splitboard and piste score their sun on it, lift and piste their light (`visibilityWords` in `scoring/parts.ts`). With enough sun over a sea of low cloud (`sky`, `isAboveClouds`) every mode adds "above the clouds", 0 points. The snowpack's sun warming stays on total cloud.
+- Piste skips the depth check (resorts make their own snow) and checks the sun instead: `sunConfidence` in `scoring/parts.ts`, how far apart the models' sun share is over the sunniest stretch (`modelSunPct` on the window from `bestWindow`, #140, #264).
 - For the other modes the depth check in `scoring/parts.ts` trusts the models in `confidence.depthTrusted`:
   - ICON-D2, or ICON-EU outside its area, and KNMI, whose depth comes in its own request (`picksDepthQuery`, merged per spot by `mergeSeries`, #119).
   - Confidence is the worse of how well our snowpack agrees with their mean and how well they agree with each other; the other models can only cap it at medium (#99).

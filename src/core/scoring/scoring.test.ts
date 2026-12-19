@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { SpotSeries } from '../open-meteo.ts';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { Ground } from '../spots.ts';
-import { type SpotDay, isLevelReason, isSafetyNote, rank, scoreDay, withOverrides } from './index.ts';
+import { DEFAULT_SCORING, MODES, type SpotDay, bestWindow, daytimeWeather, isLevelReason, isSafetyNote, localise, rank, scoreDay, withOverrides } from './index.ts';
 import { exclude, isNoLevelNote, isNotOutYetNote, note, result, tally } from './parts.ts';
 
 // Fixed days, one rule at a time (AGENTS.md: scoring changes come with a ranking test).
@@ -30,7 +31,7 @@ const day = (id: string, over: Partial<Omit<SpotDay, 'spot'>> & { spot?: Partial
   snowpack: over.snowpack ?? snowpack(),
   // The depth scoring uses follows our snowpack unless a test lifts it with a model's (#55).
   depth: over.depth ?? { cm: (over.snowpack ?? snowpack()).depthCm, source: null },
-  daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 20, tempMinC: -6, tempMaxC: -3, ...over.daytime },
+  daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 20, sunMeanPct: 80, tempMinC: -6, tempMaxC: -3, ...over.daytime },
 });
 
 const powder = snowpack({ newSnow24hCm: 30, newSnow72hCm: 30, newSnowQuality: 'light', surface: 'powder' });
@@ -53,6 +54,18 @@ describe('lift mode', () => {
     expect(gusty.reasons.join(' ')).toMatch(/lifts may close/);
   });
 
+  it('words the light from the sunniest stretch’s sun, the daytime’s without one (#264)', () => {
+    const window = { fromHour: 10, toHour: 14, windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 95, tempMinC: -6, tempMaxC: -3 };
+    const light = (sunMeanPct: number) => scoreDay(day('a', { snowpack: powder, dogWindow: { ...window, sunMeanPct } }), 'lift').reasons;
+    expect(light(70)).toContain('clear'); // 95% total cloud: valley fog under a sunny top
+    expect(light(30)).toContain('some cloud');
+    expect(light(29)).toContain('overcast, flat light');
+    expect(scoreDay(day('a', { snowpack: powder, daytime: { sunMeanPct: 10 } as SpotDay['daytime'] }), 'lift').reasons).toContain('overcast, flat light');
+    expect(scoreDay(day('a', { snowpack: powder, dogWindow: { ...window, sunMeanPct: 90 } }), 'lift').score).toBeGreaterThan(
+      scoreDay(day('a', { snowpack: powder, dogWindow: { ...window, sunMeanPct: 10 } }), 'lift').score,
+    );
+  });
+
   it('gives a weekday a small edge', () => {
     const sat = scoreDay(day('a', { snowpack: powder, weekday: 6 }), 'lift');
     const tue = scoreDay(day('a', { snowpack: powder, weekday: 2 }), 'lift');
@@ -63,10 +76,20 @@ describe('lift mode', () => {
 describe('splitboard mode', () => {
   it('prefers deep light snow in the sun over the same snow in the clouds', () => {
     const ranked = rank(
-      [day('cloudy', { snowpack: powder, daytime: { cloudMeanPct: 95 } as SpotDay['daytime'] }), day('sunny', { snowpack: powder })],
+      [day('cloudy', { snowpack: powder, daytime: { sunMeanPct: 5 } as SpotDay['daytime'] }), day('sunny', { snowpack: powder })],
       'splitboard',
     );
     expect(ranked[0]!.spotId).toBe('sunny');
+  });
+
+  it('scores the sun on the day’s sunniest stretch and names its hours, as the dog does (#264)', () => {
+    const morning = { fromHour: 8, toHour: 12, windMaxKmh: 10, gustMaxKmh: 15, cloudMeanPct: 10, sunMeanPct: 90, tempMinC: -8, tempMaxC: -6 };
+    // A short December day: no sun at 08:00 or 16:00, so the daytime's mean is low even on a sunny day.
+    const short = { daytime: { sunMeanPct: 45 } as SpotDay['daytime'], snowpack: powder };
+    const s = scoreDay(day('a', { ...short, dogWindow: morning }), 'splitboard');
+    expect(s.reasons).toContain('90% sun 08:00–12:00');
+    expect(s.score).toBeGreaterThan(scoreDay(day('a', short), 'splitboard').score);
+    expect(scoreDay(day('a', short), 'splitboard').reasons).toContain('45% sun'); // no stretch: the daytime, no hours
   });
 
   it('marks new snow on a crust down and says why', () => {
@@ -101,7 +124,7 @@ describe('dog mode', () => {
   it.each([
     ['dogs banned', { spot: { dogs: 'banned' as const } }, /not allowed/],
     ['avalanche 3', { avalancheLevel: 3 }, /too high for the dog/],
-    ['cloudy', { daytime: { cloudMeanPct: 70 } as SpotDay['daytime'] }, /not sunny enough/],
+    ['cloudy', { daytime: { sunMeanPct: 30 } as SpotDay['daytime'] }, /^30% sun: not sunny enough$/],
     ['windy', { daytime: { windMaxKmh: 35 } as SpotDay['daytime'] }, /too windy/],
     ['very cold', { daytime: { tempMinC: -20 } as SpotDay['daytime'] }, /too cold/],
     ['no temperature data', { daytime: { tempMinC: null } as SpotDay['daytime'] }, /no temperature data/],
@@ -116,7 +139,7 @@ describe('dog mode', () => {
   });
 
   it('keeps the score a day would have had without the rule, for the closest misses (#54)', () => {
-    const cloudy = scoreDay(good('a', { daytime: { cloudMeanPct: 70 } as SpotDay['daytime'] }), 'dog');
+    const cloudy = scoreDay(good('a', { daytime: { sunMeanPct: 30 } as SpotDay['daytime'] }), 'dog');
     expect(cloudy.score).toBe(0);
     expect(cloudy.scoreIfAllowed).toBeGreaterThan(0);
     expect(scoreDay(good('a'), 'dog').scoreIfAllowed).toBeNull(); // not excluded
@@ -126,31 +149,31 @@ describe('dog mode', () => {
     expect(scoreDay(good('a', { spot: { dogs: 'banned' } }), 'dog').scoreIfAllowed).toBeNull();
     expect(scoreDay(day('a', { spot: { lifts: false } }), 'lift').scoreIfAllowed).toBeNull();
     // A fact anywhere among the failed rules wins, even when another rule failed first.
-    const both = good('a', { spot: { dogs: 'banned' }, daytime: { cloudMeanPct: 70 } as SpotDay['daytime'] });
+    const both = good('a', { spot: { dogs: 'banned' }, daytime: { sunMeanPct: 30 } as SpotDay['daytime'] });
     expect(scoreDay(both, 'dog').scoreIfAllowed).toBeNull();
   });
 
   it('puts facts first among the failed rules, whatever order they were checked in, and counts them (#66 review)', () => {
     const t = tally();
-    exclude(t, '70% cloud: not sunny enough');
+    exclude(t, '30% sun: not sunny enough');
     exclude(t, 'dogs are not allowed here', { fact: true });
     note(t, 'avalanche danger 2');
     expect(result(t)).toMatchObject({
       failedRules: 2,
       facts: 1,
       scoreIfAllowed: null,
-      reasons: ['dogs are not allowed here', '70% cloud: not sunny enough', 'avalanche danger 2'],
+      reasons: ['dogs are not allowed here', '30% sun: not sunny enough', 'avalanche danger 2'],
     });
-    const both = good('a', { spot: { dogs: 'banned' }, daytime: { cloudMeanPct: 70 } as SpotDay['daytime'] });
+    const both = good('a', { spot: { dogs: 'banned' }, daytime: { sunMeanPct: 30 } as SpotDay['daytime'] });
     expect(scoreDay(both, 'dog')).toMatchObject({ facts: 1, failedRules: 2 });
     expect(scoreDay(good('a'), 'dog').facts).toBe(0);
   });
 
   it('keeps every failed rule, first one first, and counts them (#56 review)', () => {
-    const bad = good('a', { daytime: { cloudMeanPct: 80, windMaxKmh: 45, tempMinC: -16 } as SpotDay['daytime'] });
+    const bad = good('a', { daytime: { sunMeanPct: 20, windMaxKmh: 45, tempMinC: -16 } as SpotDay['daytime'] });
     const s = scoreDay(bad, 'dog');
     expect(s.failedRules).toBe(3);
-    expect(s.reasons.slice(0, 3)).toEqual(['80% cloud: not sunny enough', 'wind 45 km/h: too windy for the dog', '-16 °C: too cold for the dog']);
+    expect(s.reasons.slice(0, 3)).toEqual(['20% sun: not sunny enough', 'wind 45 km/h: too windy for the dog', '-16 °C: too cold for the dog']);
     expect(s.reasons[3]).toMatch(/avalanche/); // the avalanche note right after the failed rules
     expect(scoreDay(good('a'), 'dog').failedRules).toBe(0);
   });
@@ -170,9 +193,9 @@ describe('dog mode', () => {
   });
 
   describe('the best sunny stretch, not the daytime average (#42)', () => {
-    // Szrenica-like: 53% cloud on average, but clear 08:00–12:00 and cloudy after.
-    const average = { windMaxKmh: 30, gustMaxKmh: 40, cloudMeanPct: 53, tempMinC: -18, tempMaxC: -6 };
-    const morning = { fromHour: 8, toHour: 12, windMaxKmh: 10, gustMaxKmh: 15, cloudMeanPct: 10, tempMinC: -8, tempMaxC: -6 };
+    // Szrenica-like: 47% sun on average, but clear 08:00–12:00 and cloudy after.
+    const average = { windMaxKmh: 30, gustMaxKmh: 40, cloudMeanPct: 53, sunMeanPct: 47, tempMinC: -18, tempMaxC: -6 };
+    const morning = { fromHour: 8, toHour: 12, windMaxKmh: 10, gustMaxKmh: 15, cloudMeanPct: 10, sunMeanPct: 90, tempMinC: -8, tempMaxC: -6 };
     const clearMorning = good('morning', { daytime: average, dogWindow: morning });
 
     it('takes a sunny morning with a cloudy afternoon, and names the hours', () => {
@@ -186,13 +209,14 @@ describe('dog mode', () => {
       expect(scoreDay(clearMorning, 'dog').reasons.join(' ')).not.toMatch(/too windy|too cold/);
     });
 
-    it('still excludes cloud all day, and says even the best stretch was cloudy', () => {
-      const grey = good('grey', { dogWindow: { ...morning, cloudMeanPct: 70 } });
-      expect(scoreDay(grey, 'dog').reasons[0]).toBe('70% cloud even at its best, 08:00–12:00: not sunny enough');
+    it('still excludes a day without enough sun, and says even the best stretch was too little (#264: 60% sun)', () => {
+      const grey = good('grey', { dogWindow: { ...morning, sunMeanPct: 50 } });
+      expect(scoreDay(grey, 'dog').reasons[0]).toBe('50% sun even at its best, 08:00–12:00: not sunny enough');
+      expect(scoreDay(good('a', { dogWindow: { ...morning, sunMeanPct: 60 } }), 'dog').excluded).toBe(false);
     });
 
     it('ranks a clear morning above a day that is a bit cloudy throughout', () => {
-      const hazy = good('hazy', { dogWindow: { ...morning, cloudMeanPct: 35 } });
+      const hazy = good('hazy', { dogWindow: { ...morning, sunMeanPct: 65 } });
       expect(rank([hazy, clearMorning], 'dog').map((x) => x.spotId)).toEqual(['morning', 'hazy']);
     });
   });
@@ -214,8 +238,70 @@ describe('dog mode', () => {
     expect(s.reasons.join(' ')).not.toMatch(/gentle terrain/);
   });
 
-  it('refuses to guess the sun: no cloud data excludes', () => {
-    expect(scoreDay(good('a', { daytime: { cloudMeanPct: null } as SpotDay['daytime'] }), 'dog').reasons[0]).toMatch(/can’t confirm/);
+  it('refuses to guess the sun: no sun or cloud data excludes', () => {
+    const none = scoreDay(good('a', { daytime: { cloudMeanPct: null, sunMeanPct: null } as SpotDay['daytime'] }), 'dog');
+    expect(none.excluded).toBe(true);
+    expect(none.reasons[0]).toBe('no sun data: can’t confirm a sunny day');
+  });
+
+  describe('sun measured in minutes of sun, not total cloud (#264)', () => {
+    // Mon 14 Dec 2026, UTC hours 0–23; local (UTC+1) 08:00–16:00 is UTC 07–14. Szrenica-like: a sea of cloud under
+    // the top all day, the top in sun 10:00–13:00 and in the cloud 13:00–14:00.
+    const times = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(2026, 11, 14, i)).toISOString());
+    const local = localise(times, DEFAULT_SCORING);
+    const at = (f: (localHour: number) => number) => times.map((_, i) => f(i + 1));
+    const series = (cloud: number, low: number, sunSeconds: ((h: number) => number) | null): SpotSeries => ({
+      id: 'szrenica',
+      times,
+      values: {
+        icon_d2: {
+          cloud_cover: at(() => cloud),
+          cloud_cover_low: at(() => low),
+          ...(sunSeconds && { sunshine_duration: at(sunSeconds) }),
+          wind_speed_10m: at(() => 10),
+          wind_gusts_10m: at(() => 15),
+          temperature_2m: at(() => -5),
+        },
+      },
+    });
+    const dayOf = (s: SpotSeries) =>
+      good('szrenica', {
+        date: '2026-12-14',
+        daytime: daytimeWeather(s, local, '2026-12-14', DEFAULT_SCORING),
+        dogWindow: bestWindow(s, local, '2026-12-14', DEFAULT_SCORING.dog.windowHours, DEFAULT_SCORING),
+      });
+    const inversion = (h: number) => (h >= 10 && h < 13 ? 3600 : 0);
+
+    it('lets the dog go on 14 Dec: 95% cloud below, 3 of 4 hours in sun at the top, above the clouds', () => {
+      const s = scoreDay(dayOf(series(95, 95, inversion)), 'dog');
+      expect(s.excluded).toBe(false);
+      expect(s.reasons).toContain('75% sun 09:00–13:00');
+      expect(s.reasons).toContain('above the clouds');
+    });
+
+    it('ruled the same day out with the old measure: total cloud only', () => {
+      const s = scoreDay(dayOf(series(95, 95, null)), 'dog');
+      expect(s.excluded).toBe(true);
+      expect(s.reasons[0]).toBe('5% sun even at its best, 08:00–12:00: not sunny enough');
+    });
+
+    it('lets a day under thin high cloud go too, without saying above the clouds', () => {
+      const s = scoreDay(dayOf(series(90, 0, () => 3240)), 'dog');
+      expect(s.excluded).toBe(false);
+      expect(s.reasons).toContain('90% sun 08:00–12:00');
+      expect(s.reasons).not.toContain('above the clouds');
+    });
+
+    it('says above the clouds in every mode, as a note that never changes the score', () => {
+      const above = dayOf(series(95, 95, inversion));
+      const clear = { ...above, dogWindow: { ...above.dogWindow!, lowCloudMeanPct: 0 } };
+      for (const mode of MODES) {
+        const s = scoreDay(above, mode);
+        expect(s.reasons).toContain('above the clouds');
+        expect(s.score).toBe(scoreDay(clear, mode).score);
+        expect(scoreDay(clear, mode).reasons).not.toContain('above the clouds');
+      }
+    });
   });
 });
 
@@ -313,7 +399,7 @@ describe('avalanche information is never dropped', () => {
     const notes = (s: ReturnType<typeof scoreDay>) => s.reasons.filter((_, i) => isSafetyNote(s, i));
     expect(notes(scoreDay(day('a', { snowpack: powder, avalancheLevel: 2 }), 'lift'))).toEqual(['avalanche danger 2']);
     expect(notes(scoreDay(day('a', { spot: { lifts: false }, avalancheLevel: 3 }), 'lift'))).toEqual(['avalanche danger 3']);
-    const twoRules = scoreDay(day('a', { spot: { dogs: 'banned' }, daytime: { cloudMeanPct: 70 } as SpotDay['daytime'], avalancheLevel: 2 }), 'dog');
+    const twoRules = scoreDay(day('a', { spot: { dogs: 'banned' }, daytime: { sunMeanPct: 30 } as SpotDay['daytime'], avalancheLevel: 2 }), 'dog');
     expect(twoRules.failedRules).toBe(2);
     expect(notes(twoRules)).toEqual(['avalanche danger 2']);
   });
@@ -578,16 +664,22 @@ describe('the depth scoring uses (#55)', () => {
 });
 
 describe('piste mode (#106)', () => {
-  const window = { fromHour: 9, toHour: 13, windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 5, tempMinC: -6, tempMaxC: -3 };
+  const window = { fromHour: 9, toHour: 13, windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 5, sunMeanPct: 95, tempMinC: -6, tempMaxC: -3 };
   const sunny = (id: string, over: Partial<Omit<SpotDay, 'spot'>> = {}) =>
-    day(id, { dogWindow: window, daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, tempMinC: -6, tempMaxC: -3 }, weekday: 2, spot: { pisteKm: 50, liftCount: 20 }, ...over });
+    day(id, { dogWindow: window, daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, sunMeanPct: 90, tempMinC: -6, tempMaxC: -3 }, weekday: 2, spot: { pisteKm: 50, liftCount: 20 }, ...over });
 
   it('ranks sunny, cold and calm above cloudy and windy', () => {
-    const grey = sunny('grey', { dogWindow: { ...window, cloudMeanPct: 90 }, daytime: { windMaxKmh: 45, gustMaxKmh: 45, cloudMeanPct: 95, tempMinC: -6, tempMaxC: -3 } });
+    const grey = sunny('grey', { dogWindow: { ...window, sunMeanPct: 10 }, daytime: { windMaxKmh: 45, gustMaxKmh: 45, cloudMeanPct: 95, sunMeanPct: 5, tempMinC: -6, tempMaxC: -3 } });
     const ranked = rank([grey, sunny('bluebird')], 'piste');
     expect(ranked.map((s) => s.spotId)).toEqual(['bluebird', 'grey']);
     expect(ranked[0]!.score).toBeGreaterThanOrEqual(70); // worth an alert, even without a frozen night (#138)
     expect(ranked[1]!.reasons.join(' · ')).toMatch(/overcast, flat light/);
+  });
+
+  it('reads visibility from the sunniest stretch’s sun, not the daytime’s cloud (#264)', () => {
+    const light = (sunMeanPct: number) => scoreDay(sunny('a', { dogWindow: { ...window, sunMeanPct } }), 'piste').reasons;
+    expect(light(30)).toContain('good visibility');
+    expect(light(29)).toContain('overcast, flat light');
   });
 
   it('marks ice after rain down, and says so', () => {
@@ -598,7 +690,7 @@ describe('piste mode (#106)', () => {
   });
 
   it('keeps the sweet spot: very cold and slushy both score less than firm', () => {
-    const at = (tempMinC: number, tempMaxC: number) => scoreDay(sunny('a', { daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, tempMinC, tempMaxC } }), 'piste');
+    const at = (tempMinC: number, tempMaxC: number) => scoreDay(sunny('a', { daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, sunMeanPct: 90, tempMinC, tempMaxC } }), 'piste');
     const firm = at(-6, -3);
     expect(at(-16, -12).score).toBeLessThan(firm.score);
     expect(at(1, 4).score).toBeLessThan(firm.score);
@@ -631,14 +723,14 @@ describe('piste mode (#106)', () => {
 
   it('never lets size beat a clearly better weather day', () => {
     const smallBluebird = sunny('small', { spot: { pisteKm: 5 } } as never);
-    const bigGrey = sunny('big', { dogWindow: { ...window, cloudMeanPct: 80 }, daytime: { windMaxKmh: 30, gustMaxKmh: 40, cloudMeanPct: 85, tempMinC: -6, tempMaxC: -3 } });
+    const bigGrey = sunny('big', { dogWindow: { ...window, sunMeanPct: 20 }, daytime: { windMaxKmh: 30, gustMaxKmh: 40, cloudMeanPct: 85, sunMeanPct: 15, tempMinC: -6, tempMaxC: -3 } });
     expect(rank([bigGrey, smallBluebird], 'piste').map((s) => s.spotId)).toEqual(['small', 'big']);
   });
 
   describe('frost then sun (#138)', () => {
     const FROST = 'frozen overnight, softening in the sun: firm early, best mid-morning';
     const frozen = snowpack({ surface: 'crust', flags: { crust: true, newSnowOnCrust: false, rainOnSnow: false, windPacked: false } });
-    const softening = { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, tempMinC: -6, tempMaxC: -1 };
+    const softening = { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, sunMeanPct: 90, tempMinC: -6, tempMaxC: -1 };
     const at = (id: string, over: Partial<Omit<SpotDay, 'spot'>> = {}) => scoreDay(sunny(id, { daytime: softening, ...over }), 'piste');
 
     it('scores the same sunny day higher after a frozen night, and says why', () => {
@@ -654,17 +746,17 @@ describe('piste mode (#106)', () => {
     });
 
     it('needs the sun and a day warm enough to soften it', () => {
-      expect(at('a', { snowpack: frozen, dogWindow: { ...window, cloudMeanPct: 70 } }).reasons).not.toContain(FROST);
+      expect(at('a', { snowpack: frozen, dogWindow: { ...window, sunMeanPct: 30 } }).reasons).not.toContain(FROST);
       expect(at('a', { snowpack: frozen, daytime: { ...softening, tempMaxC: -5 } }).reasons).not.toContain(FROST);
     });
 
-    it('grows with the sun, without a step: full with no cloud, nothing from 50% (#139 review)', () => {
-      const bonus = (cloudMeanPct: number) => {
-        const w = { dogWindow: { ...window, cloudMeanPct } };
+    it('grows with the sun, without a step: full at 100% sun, nothing at 50% or less (#139 review, #264)', () => {
+      const bonus = (sunMeanPct: number) => {
+        const w = { dogWindow: { ...window, sunMeanPct } };
         return at('a', { snowpack: frozen, ...w }).score - at('a', w).score;
       };
-      expect([bonus(0), bonus(25), bonus(50)]).toEqual([10, 5, 0]);
-      expect(at('a', { snowpack: frozen, dogWindow: { ...window, cloudMeanPct: 50 } }).reasons).not.toContain(FROST);
+      expect([bonus(100), bonus(75), bonus(50), bonus(40)]).toEqual([10, 5, 0, 0]);
+      expect(at('a', { snowpack: frozen, dogWindow: { ...window, sunMeanPct: 50 } }).reasons).not.toContain(FROST);
     });
 
     it('keeps the side that refroze, of a spot’s two, and names it (#68)', () => {
@@ -676,30 +768,30 @@ describe('piste mode (#106)', () => {
   });
 
   describe('confidence from the sun, not the natural snow (#140)', () => {
-    const clouds = (modelCloudPct: number[], over: Partial<Omit<SpotDay, 'spot'>> = {}) => scoreDay(sunny('a', { dogWindow: { ...window, modelCloudPct }, ...over }), 'piste');
+    const clouds = (modelSunPct: number[], over: Partial<Omit<SpotDay, 'spot'>> = {}) => scoreDay(sunny('a', { dogWindow: { ...window, modelSunPct }, ...over }), 'piste');
 
     it('is high when the models agree on the sun', () => {
-      expect(clouds([5, 10, 20])).toMatchObject({ confidence: 'high', confidenceWhy: null });
+      expect(clouds([95, 90, 80])).toMatchObject({ confidence: 'high', confidenceWhy: null });
     });
 
-    it('drops when they disagree, and says why', () => {
-      expect(clouds([10, 40])).toMatchObject({ confidence: 'medium', confidenceWhy: 'models disagree on the sun: 10–40% cloud' });
-      expect(clouds([10, 70])).toMatchObject({ confidence: 'low', confidenceWhy: 'models disagree on the sun: 10–70% cloud' });
+    it('drops when they disagree on the sun share, and says why (#264)', () => {
+      expect(clouds([60, 90])).toMatchObject({ confidence: 'medium', confidenceWhy: 'models disagree on the sun: 60–90% sun' });
+      expect(clouds([20, 90])).toMatchObject({ confidence: 'low', confidenceWhy: 'models disagree on the sun: 20–90% sun' });
     });
 
     it('is low with one model or none: nothing to check against', () => {
-      expect(clouds([10])).toMatchObject({ confidence: 'low', confidenceWhy: 'too few models for the sun to be sure' });
+      expect(clouds([90])).toMatchObject({ confidence: 'low', confidenceWhy: 'too few models for the sun to be sure' });
       expect(scoreDay(sunny('a', { dogWindow: null }), 'piste').confidence).toBe('low');
     });
 
     it('ignores the natural-snow depth check, which still counts for the powder modes', () => {
       const disagree = { modelDepthsCm: [5, 40] };
-      expect(clouds([5, 10], disagree)).toMatchObject({ confidence: 'high', confidenceWhy: null });
+      expect(clouds([95, 90], disagree)).toMatchObject({ confidence: 'high', confidenceWhy: null });
       expect(scoreDay(sunny('a', disagree), 'lift').confidence).toBe('low');
     });
 
     it('still counts the snowfall spread: fresh snow and ice depend on it', () => {
-      expect(clouds([5, 10], { snowSpreadMm: 30 }).confidence).toBe('low');
+      expect(clouds([95, 90], { snowSpreadMm: 30 }).confidence).toBe('low');
     });
   });
 

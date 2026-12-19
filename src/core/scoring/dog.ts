@@ -2,7 +2,7 @@
 // little wind, not too cold, snow the dog can move in), then the best of what's left:
 // sunny, calm, a base, and two or three days after a storm. Missing data never passes a rule.
 
-import { add, avalancheNote, baseReason, exclude, fraction, groundRule, hhmm, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
+import { aboveCloudsNote, add, avalancheNote, baseReason, exclude, fraction, groundRule, hhmm, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -20,8 +20,9 @@ export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
   // The drive limit (#43) is personal: it's applied per user after the shared scores (personal.ts, #61).
   const level = knownLevel(d.avalancheLevel);
   if (level !== null && level > g.maxAvalancheLevel) exclude(t, levelRule(level, 'too high for the dog'));
-  if (w.cloudMeanPct === null) exclude(t, 'no cloud data: can’t confirm a sunny day');
-  else if (w.cloudMeanPct > g.maxCloudPct) exclude(t, `${Math.round(w.cloudMeanPct)}% cloud${when ? ` even at its best,${when}` : ''}: not sunny enough`);
+  // The share of sun (#264), not total cloud: a top above a sea of cloud is a sunny day.
+  if (w.sunMeanPct === null) exclude(t, 'no sun data: can’t confirm a sunny day');
+  else if (w.sunMeanPct < g.minSunPct) exclude(t, `${Math.round(w.sunMeanPct)}% sun${when ? ` even at its best,${when}` : ''}: not sunny enough`);
   if (w.windMaxKmh === null) exclude(t, 'no wind data: can’t confirm a calm day');
   else if (w.windMaxKmh > g.maxWindKmh) exclude(t, `wind ${Math.round(w.windMaxKmh)} km/h: too windy for the dog`);
   if (w.tempMinC === null) exclude(t, 'no temperature data: can’t confirm it’s warm enough');
@@ -33,7 +34,8 @@ export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
   // Shallow snow suits the dog (rule 7); whether it's enough to ride on depends on the ground (#41).
   groundRule(t, d, s);
 
-  add(t, c.weights.sun * sunniness(w.cloudMeanPct), w.cloudMeanPct === null ? 'no cloud data' : `${Math.round(100 - w.cloudMeanPct)}% sun${when}`);
+  add(t, c.weights.sun * sunniness(w.sunMeanPct), w.sunMeanPct === null ? 'no sun data' : `${Math.round(w.sunMeanPct)}% sun${when}`);
+  aboveCloudsNote(t, d, s);
   add(t, c.weights.calm * (1 - fraction(w.windMaxKmh ?? g.maxWindKmh, g.maxWindKmh)), `wind ${Math.round(w.windMaxKmh ?? 0)} km/h`);
   add(t, c.weights.base * fraction(d.depth.cm, c.baseFullCm), baseReason(d));
 

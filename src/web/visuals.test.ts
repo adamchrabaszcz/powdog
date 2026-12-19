@@ -150,6 +150,32 @@ describe('a day as icons (design round 4)', () => {
     expect(kinds(facts({ rainMm: 2 }))).toEqual(['ava', 'rain', 'breeze', 'temp']);
   });
 
+  it('picks the sky from the sunniest stretch’s share of sun where the run has it, not the cloud (#264)', () => {
+    const sky = (over: Partial<DayFacts>) => factChips(1, facts(over), undefined, undefined)[1]!;
+    // 95% total cloud, 80% sun at the top: sunny.
+    expect(sky({ cloudPct: 95, sunPct: 80 }).mark).toContain('ico-sun"');
+    expect(sky({ cloudPct: 95, sunPct: 80 }).said).toBe('sunny, sunniest 10:00–14:00');
+    expect(sky({ cloudPct: 10, sunPct: 75 }).mark).toContain('ico-sun"');
+    expect(sky({ cloudPct: 10, sunPct: 74 }).mark).toContain('ico-partly"');
+    expect(sky({ cloudPct: 10, sunPct: 40 }).mark).toContain('ico-partly"');
+    // Cloudy: the figure, said as sun.
+    const grey = sky({ cloudPct: 10, sunPct: 39 });
+    expect([grey.mark.includes('ico-cloudy"'), grey.value, grey.said]).toEqual([true, '39%', 'cloudy, 39% sun']);
+    // A run from before it, or a day without sun data: the cloud as before.
+    expect(sky({ cloudPct: 90 }).said).toBe('cloudy, 90% cloud');
+    expect(sky({ cloudPct: 90, sunPct: null }).said).toBe('cloudy, 90% cloud');
+  });
+
+  it('draws above the clouds with its own icon and says so, with the sunniest hours when there are some (#264)', () => {
+    const chip = factChips(1, facts({ cloudPct: 95, sunPct: 75, aboveClouds: true, sunFrom: 10, sunTo: 13 }), undefined, undefined)[1]!;
+    expect(chip.mark).toContain('ico-above-clouds');
+    expect([chip.value, chip.said]).toEqual(['10–13', 'sunny above the clouds, sunniest 10:00–13:00']);
+    const noHours = factChips(1, facts({ cloudPct: 95, sunPct: 75, aboveClouds: true, sunFrom: null, sunTo: null }), undefined, undefined)[1]!;
+    expect([noHours.mark.includes('ico-above-clouds'), noHours.said]).toEqual([true, 'sunny above the clouds']);
+    // The note groups with the sun on an opened card.
+    expect(reasonIcon('above the clouds')).toBe('sun');
+  });
+
   it('shows a loaded crust before any fresh snow: an avalanche warning sign, never hidden (#177 review)', () => {
     // The side's snow is the third chip (#241), after the avalanche level and the sky.
     expect(factChips(2, facts(), snow({ newSnowOnCrust: true }), undefined)[2]!.said).toBe('12 cm of new snow on a crust: poor bonding');

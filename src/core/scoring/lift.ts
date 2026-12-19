@@ -1,7 +1,7 @@
 // Lift-served powder (rule 5): fresh snow and its quality first, a base, lifts able to run.
 
 import { type DayLiftStatus, OPEN_WORDS, carriedNote, liftsRunning, topKnown, topLiftRunning, untracked } from '../lift-status.ts';
-import { add, avalancheNote, baseReason, exclude, fraction, knownLevel, levelRule, note, outOrNote, sunniness, type Tally, tally } from './parts.ts';
+import { aboveCloudsNote, add, avalancheNote, baseReason, exclude, fraction, knownLevel, levelRule, note, outOrNote, sunniness, type Tally, tally, visibilityWords } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -18,7 +18,10 @@ export function scoreLift(d: SpotDay, s: ScoringSettings): Tally {
   add(t, c.weights.newSnow * fraction(fresh, c.newSnowFullCm), `${p.newSnow24hCm} cm new in 24 h, ${p.newSnow72hCm} cm in 72 h`);
   if (p.newSnowQuality) add(t, c.weights.quality * s.quality[p.newSnowQuality], `new snow is ${p.newSnowQuality}`);
   add(t, c.weights.base * fraction(d.depth.cm, c.baseFullCm), baseReason(d));
-  add(t, c.weights.visibility * sunniness(d.daytime.cloudMeanPct), visibilityReason(d.daytime.cloudMeanPct));
+  // The light on the day's sunniest stretch (#264), from its share of sun.
+  const sun = d.dogWindow?.sunMeanPct ?? d.daytime.sunMeanPct;
+  add(t, c.weights.visibility * sunniness(sun), visibilityWords(sun, s));
+  aboveCloudsNote(t, d, s);
   if (d.weekday >= 1 && d.weekday <= 5) add(t, c.weights.weekday, 'a weekday: fewer people on the fresh snow');
 
   const gust = d.daytime.gustMaxKmh;
@@ -45,5 +48,3 @@ function openRules(t: Tally, open: DayLiftStatus, newSnow72hCm: number, s: Scori
   if (!topLiftRunning(open.status)) out(`${OPEN_WORDS.noTopLift}${carried}`);
   else if (newSnow72hCm >= s.lift.untrackedFromCm && untracked(open.status)) add(t, s.lift.untrackedBonus, `${OPEN_WORDS.untracked}${carried}`);
 }
-const visibilityReason = (cloud: number | null) =>
-  cloud === null ? 'no cloud data' : cloud <= 30 ? 'clear' : cloud <= 70 ? 'some cloud' : 'overcast, flat light';

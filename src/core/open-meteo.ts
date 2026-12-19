@@ -48,9 +48,10 @@ export type Variable =
   | 'wind_speed_10m' // km/h
   | 'wind_gusts_10m' // km/h
   | 'freezing_level_height' // m above sea level
-  | 'cloud_cover' // %
+  | 'cloud_cover' // %, every layer: valley fog under the summit and thin high cloud too
+  | 'cloud_cover_low' // %, the low layer only: a sea of cloud under a sunny top (#264)
   | 'snow_depth' // METRES, not cm: convert with metresToCm (units.ts)
-  | 'sunshine_duration'; // seconds per hour
+  | 'sunshine_duration'; // seconds of sun in the hour: a share with sunSharePct (units.ts, #264)
 
 export interface Location {
   id: string;
