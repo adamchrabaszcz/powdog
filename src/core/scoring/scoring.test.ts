@@ -270,7 +270,8 @@ describe('dog mode', () => {
         daytime: daytimeWeather(s, local, '2026-12-14', DEFAULT_SCORING),
         dogWindow: bestWindow(s, local, '2026-12-14', DEFAULT_SCORING.dog.windowHours, DEFAULT_SCORING),
       });
-    const inversion = (h: number) => (h >= 10 && h < 13 ? 3600 : 0);
+    // Stamped at each hour's end, as Open-Meteo gives it: 11:00, 12:00 and 13:00 are the hours 10:00–13:00.
+    const inversion = (h: number) => (h > 10 && h <= 13 ? 3600 : 0);
 
     it('lets the dog go on 14 Dec: 95% cloud below, 3 of 4 hours in sun at the top, above the clouds', () => {
       const s = scoreDay(dayOf(series(95, 95, inversion)), 'dog');

@@ -99,8 +99,17 @@ export function blend(series: SpotSeries, variable: Variable, s: ScoringSettings
   });
 }
 
-/** A series of seconds of sun per hour as the share of each hour in sun, % (the one conversion, units.ts). */
-const asSunShare = (v: Values | undefined): Values | undefined => v?.map((x) => (typeof x === 'number' ? sunSharePct(x) : null));
+/**
+ * A model's seconds of sun as the share of each hour in sun, % (the one conversion, units.ts), on our hours: hour i
+ * is i:00–i+1:00, but Open-Meteo's `sunshine_duration` sums the hour before its stamp (the value at 12:00 is
+ * 11:00–12:00; cloud is an instant), so hour i takes the value stamped i+1. The series' last hour has none: null,
+ * and it falls back as any missing hour does.
+ */
+const asSunShare = (v: Values | undefined): Values | undefined =>
+  v?.map((_, i) => {
+    const seconds = v[i + 1];
+    return typeof seconds === 'number' ? sunSharePct(seconds) : null;
+  });
 
 /**
  * Per hour, the share of it in sun, % (#264): each model's from its `sunshine_duration`, blended (`blend`, equal

@@ -195,7 +195,8 @@ describe('bestWindow: the dog’s sunniest stretch (#42)', () => {
   it('picks the window with the most sun, not the least cloud (#264): a top above the afternoon’s sea of cloud', () => {
     // Morning: 40% cloud but fog at the top, 10 min of sun an hour. Afternoon: 95% cloud below, 54 min of sun an hour.
     const s = day((h) => (h < 12 ? 40 : 95));
-    s.values.icon_d2!.sunshine_duration = byLocalHour((h) => (h < 12 ? 600 : 3240));
+    // Stamped at an hour's end: the value at 13:00 is the hour 12:00–13:00.
+    s.values.icon_d2!.sunshine_duration = byLocalHour((h) => (h <= 12 ? 600 : 3240));
     s.values.icon_d2!.cloud_cover_low = byLocalHour((h) => (h < 12 ? 20 : 90));
     const w = bestWindow(s, local, '2026-11-29', 4, DEFAULT_SCORING)!;
     expect(w.fromHour).toBe(12);
@@ -221,10 +222,19 @@ describe('bestWindow: the dog’s sunniest stretch (#42)', () => {
     expect(bestWindow(day(() => 30), local, '2026-11-29', 4, DEFAULT_SCORING)?.fromHour).toBe(8);
   });
 
+  it('reads the minutes of sun stamped at an hour’s end as that hour’s (#264 review): 13:00’s value is 12:00–13:00', () => {
+    const s = day(() => 100);
+    s.values.icon_d2!.sunshine_duration = byLocalHour((h) => (h === 13 ? 3600 : 0));
+    const hours = sunShare(s, DEFAULT_SCORING);
+    const at = (localHour: number) => hours[localHour - 1];
+    expect([at(12), at(13)]).toEqual([100, 0]);
+    expect(bestWindow(s, local, '2026-11-29', 1, DEFAULT_SCORING)?.fromHour).toBe(12);
+  });
 });
 
 describe('sunShare: the share of each hour in sun (#264)', () => {
-  const times = ['2026-12-14T09:00Z', '2026-12-14T10:00Z', '2026-12-14T11:00Z'];
+  // Each value of sunshine_duration sums the hour before its stamp: the first stamp, 09:00, is 08:00–09:00, before the series.
+  const times = ['2026-12-14T09:00Z', '2026-12-14T10:00Z', '2026-12-14T11:00Z', '2026-12-14T12:00Z'];
   const EQUAL: ScoringSettings = { ...DEFAULT_SCORING, modelWeights: {} };
 
   it('comes from each model’s minutes of sun, blended, not from total cloud', () => {
@@ -233,19 +243,20 @@ describe('sunShare: the share of each hour in sun (#264)', () => {
       id: 'x',
       times,
       values: {
-        gfs_seamless: { sunshine_duration: [2700, 3600, 0], cloud_cover: [95, 95, 95] },
-        icon_d2: { sunshine_duration: [900, 3600, 0], cloud_cover: [95, 95, 95] },
+        gfs_seamless: { sunshine_duration: [null, 2700, 3600, 0], cloud_cover: [95, 95, 95, 95] },
+        icon_d2: { sunshine_duration: [null, 900, 3600, 0], cloud_cover: [95, 95, 95, 95] },
       },
     };
-    expect(sunShare(s, EQUAL)).toEqual([50, 100, 0]);
+    // The last hour has no later stamp: its sun isn't known yet, so it falls back to 100 − the cloud.
+    expect(sunShare(s, EQUAL)).toEqual([50, 100, 0, 5]);
   });
 
   it('falls back to 100 − the blended cloud in an hour no model has minutes of sun for, and is null with neither', () => {
     const s: SpotSeries = {
       id: 'x',
-      times,
+      times: times.slice(0, 3),
       values: {
-        gfs_seamless: { sunshine_duration: [3600, null, null], cloud_cover: [90, 20, null] },
+        gfs_seamless: { sunshine_duration: [null, 3600, null], cloud_cover: [90, 20, null] },
         icon_d2: { cloud_cover: [10, 40, null] },
       },
     };
