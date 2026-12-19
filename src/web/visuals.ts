@@ -52,8 +52,8 @@ const PATHS = {
   sun: `<circle cx="12" cy="12" r="4.2" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(12, 12, 4.2)}" stroke="var(--sun)"/>`,
   partly: `<circle cx="9" cy="9" r="3.4" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(9, 9, 3.4)}" stroke="var(--sun)"/><path d="${cloud(2, 1)}" fill="var(--card)"/>`,
   cloudy: `<path d="${cloud(0, -1)}"/><path d="M4 21h16" opacity=".5"/>`,
-  // Above the clouds (#264): the sun over a low bank of cloud, a sea of cloud under a sunny top.
-  'above-clouds': `<circle cx="12" cy="8" r="3" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(12, 8, 3)}" stroke="var(--sun)"/><path d="M3 20.5c0-2 2-3 3.5-2.5 1-2 4-2.2 5.5-.5 1.5-1.6 4.5-1.4 5.5 1 1.8-.3 3.5.6 3.5 2Z" fill="var(--card)"/>`,
+  // Above the clouds (#264): the sun over a wide bank of cloud, the box's lower part, its lower rays behind it.
+  'above-clouds': `<circle cx="12" cy="8" r="3.2" fill="var(--sun)" stroke="var(--sun)"/><path d="${rays(12, 8, 3.2)}" stroke="var(--sun)"/><path d="M2 20V17.5A3.5 3.5 0 0 1 7.5 14.6A6 6 0 0 1 15.8 14.4A4 4 0 0 1 22 17.5V20Z" fill="var(--card)"/>`,
   snowing: `<path d="${cloud(0, -5)}"/><g stroke="var(--snow)" stroke-width="1.5"><path d="M8 17v4M6.3 18l3.4 2M6.3 20l3.4-2"/><path d="M15.5 17v4M13.8 18l3.4 2M13.8 20l3.4-2"/></g>`,
   rain: `<path d="${cloud(0, -4)}"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" stroke="var(--snow)"/>`,
   calm: '<path d="M4 12h12"/>',
