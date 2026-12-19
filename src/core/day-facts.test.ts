@@ -18,9 +18,9 @@ const day = (id: string, date: string, over: Partial<SpotDay> = {}): SpotDay => 
     gaps: { temperature: 0, snowfall: 0, rain: 0, wind: 0, cloud: 0 },
   },
   hoursSinceSnowfall: 10,
-  daytime: { windMaxKmh: 22.4, gustMaxKmh: 41.6, cloudMeanPct: 38.7, tempMinC: -6.04, tempMaxC: -1.96 },
+  daytime: { windMaxKmh: 22.4, gustMaxKmh: 41.6, cloudMeanPct: 38.7, sunMeanPct: 52.4, tempMinC: -6.04, tempMaxC: -1.96 },
   precip: { snowCm: 1.2, rainMm: 0 },
-  dogWindow: { fromHour: 10, toHour: 14, cloudMeanPct: 12, windMaxKmh: 15, gustMaxKmh: 20, tempMinC: -5, tempMaxC: -2 },
+  dogWindow: { fromHour: 10, toHour: 14, cloudMeanPct: 12, sunMeanPct: 87.6, windMaxKmh: 15, gustMaxKmh: 20, tempMinC: -5, tempMaxC: -2 },
   snowSpreadMm: 2,
   modelDepthsCm: [],
   depth: { cm: 60, source: null },
@@ -34,6 +34,8 @@ describe('factsOf', () => {
       cloudPct: 39,
       sunFrom: 10,
       sunTo: 14,
+      // The sunniest stretch's share of sun, whole % (#264); not above the clouds, so no flag.
+      sunPct: 88,
       windKmh: 22,
       gustKmh: 42,
       tempMinC: -6,
@@ -76,9 +78,19 @@ describe('factsOf', () => {
     expect([state(14, 'glacier').depthState, state(15, 'glacier').depthState]).toEqual(['out', 'enough']);
   });
 
-  it('leaves out what it doesn’t know: no sun window without cloud, no sums from an older SpotDay', () => {
+  it('leaves out what it doesn’t know: no sun window without sun or cloud, no sums from an older SpotDay', () => {
     const { precip: _, ...older } = day('praded', '2026-11-30', { dogWindow: null });
-    expect(factsOf(older)).toMatchObject({ sunFrom: null, sunTo: null, snowingCm: null, rainMm: null });
+    expect(factsOf(older)).toMatchObject({ sunFrom: null, sunTo: null, sunPct: null, snowingCm: null, rainMm: null });
+    expect(factsOf(older)).not.toHaveProperty('aboveClouds');
+  });
+
+  it('says when the sunniest stretch is above the clouds (#264): sun at the top over a sea of low cloud', () => {
+    const window = day('x', 'x').dogWindow!;
+    const at = (sunMeanPct: number, lowCloudMeanPct: number | null) => factsOf(day('praded', '2026-12-14', { dogWindow: { ...window, sunMeanPct, lowCloudMeanPct } }));
+    expect(at(75, 95)).toMatchObject({ sunPct: 75, aboveClouds: true });
+    expect(at(75, 30)).not.toHaveProperty('aboveClouds'); // thin high cloud: sunny, not above the clouds
+    expect(at(50, 95)).not.toHaveProperty('aboveClouds'); // in the cloud
+    expect(at(75, null)).not.toHaveProperty('aboveClouds'); // no low cloud data: never guessed
   });
 
   it('carries the base’s snow when the day has it, and nothing for a spot without a base (#231)', () => {

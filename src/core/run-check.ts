@@ -91,7 +91,10 @@ const isSnowFacts = (v: unknown) =>
 /** The snow at the base (#231): its height, its depth (never below 0) and, on a day with new snow, where it falls down to. */
 const isBaseFacts = (v: unknown) =>
   isObject(v) && typeof v.heightM === 'number' && isCount(v.depthCm) && (v.snowFromM === undefined || typeof v.snowFromM === 'number');
-/** Each spot's day as numbers (#176): optional, as runs from before it have none. spot → date → facts, snow per side, the base (#231) optional too. */
+/**
+ * Each spot's day as numbers (#176): optional, as runs from before it have none. spot → date → facts, snow per side;
+ * the base (#231), the sun share and above the clouds (#264) optional too.
+ */
 const isFacts = (v: unknown) =>
   isObject(v) &&
   Object.values(v).every(
@@ -101,6 +104,9 @@ const isFacts = (v: unknown) =>
         (d) =>
           isObject(d) &&
           ['cloudPct', 'sunFrom', 'sunTo', 'windKmh', 'gustKmh', 'tempMinC', 'tempMaxC', 'snowingCm', 'rainMm'].every((k) => k in d && isNumberOrNull(d[k])) &&
+          // The sun share and above the clouds (#264): optional, runs before it have neither.
+          (d.sunPct === undefined || isNumberOrNull(d.sunPct)) &&
+          (d.aboveClouds === undefined || typeof d.aboveClouds === 'boolean') &&
           isObject(d.snow) &&
           Object.values(d.snow).every(isSnowFacts) &&
           (d.base === undefined || isBaseFacts(d.base)),

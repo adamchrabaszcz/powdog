@@ -14,6 +14,7 @@ import {
   localise,
   modelWeight,
   snowSpreadMm,
+  sunShare,
   withStandIns,
 } from './index.ts';
 
@@ -167,15 +168,46 @@ describe('bestWindow: the dog’s sunniest stretch (#42)', () => {
   });
 
   it('finds a clear morning before a cloudy afternoon, like Szrenica on Sunday', () => {
+    // Cloud only, as runs from before #264: the sun share is 100 − the cloud.
     const w = bestWindow(day((h) => (h < 12 ? 10 : 90)), local, '2026-11-29', 4, DEFAULT_SCORING);
-    expect(w).toEqual({ fromHour: 8, toHour: 12, cloudMeanPct: 10, windMaxKmh: 10, gustMaxKmh: 10, tempMinC: -8, tempMaxC: -8, modelCloudPct: [10] });
+    expect(w).toEqual({
+      fromHour: 8,
+      toHour: 12,
+      cloudMeanPct: 10,
+      sunMeanPct: 90,
+      modelSunPct: [90],
+      lowCloudMeanPct: null,
+      windMaxKmh: 10,
+      gustMaxKmh: 10,
+      tempMinC: -8,
+      tempMaxC: -8,
+    });
   });
 
-  it('keeps each model’s own cloud over the window, only from models with every hour (#140)', () => {
+  it('keeps each model’s own sun over the window, only from models with every hour (#140, #264)', () => {
     const two = day((h) => (h < 12 ? 10 : 90));
-    two.values.ecmwf_ifs ={ cloud_cover: byLocalHour((h) => (h < 12 ? 50 : 90)) };
+    // ECMWF with its minutes of sun (30 of 60: 50%), GFS without one hour of anything: left out.
+    two.values.ecmwf_ifs = { sunshine_duration: byLocalHour(() => 1800), cloud_cover: byLocalHour(() => 95) };
     two.values.gfs_seamless = { cloud_cover: byLocalHour((h) => (h === 9 ? NaN : 0)).map((x) => (Number.isNaN(x) ? null : x)) };
-    expect(bestWindow(two, local, '2026-11-29', 4, DEFAULT_SCORING)?.modelCloudPct).toEqual([10, 50]);
+    expect(bestWindow(two, local, '2026-11-29', 4, DEFAULT_SCORING)?.modelSunPct).toEqual([90, 50]);
+  });
+
+  it('picks the window with the most sun, not the least cloud (#264): a top above the afternoon’s sea of cloud', () => {
+    // Morning: 40% cloud but fog at the top, 10 min of sun an hour. Afternoon: 95% cloud below, 54 min of sun an hour.
+    const s = day((h) => (h < 12 ? 40 : 95));
+    // Stamped at an hour's end: the value at 13:00 is the hour 12:00–13:00.
+    s.values.icon_d2!.sunshine_duration = byLocalHour((h) => (h <= 12 ? 600 : 3240));
+    s.values.icon_d2!.cloud_cover_low = byLocalHour((h) => (h < 12 ? 20 : 90));
+    const w = bestWindow(s, local, '2026-11-29', 4, DEFAULT_SCORING)!;
+    expect(w.fromHour).toBe(12);
+    expect(w.sunMeanPct).toBe(90);
+    expect(w.cloudMeanPct).toBe(95);
+    expect(w.lowCloudMeanPct).toBe(90); // the low cloud over that window, blended
+  });
+
+  it('is null without sun or cloud data', () => {
+    const none: SpotSeries = { id: 'x', times, values: { icon_d2: { cloud_cover: times.map(() => null), sunshine_duration: times.map(() => null) } } };
+    expect(bestWindow(none, local, '2026-11-29', 4, DEFAULT_SCORING)).toBeNull();
   });
 
   it('judges wind and cold inside the window only', () => {
@@ -190,9 +222,53 @@ describe('bestWindow: the dog’s sunniest stretch (#42)', () => {
     expect(bestWindow(day(() => 30), local, '2026-11-29', 4, DEFAULT_SCORING)?.fromHour).toBe(8);
   });
 
-  it('is null without cloud data', () => {
-    const none: SpotSeries = { id: 'x', times, values: { icon_d2: { cloud_cover: times.map(() => null) } } };
-    expect(bestWindow(none, local, '2026-11-29', 4, DEFAULT_SCORING)).toBeNull();
+  it('reads the minutes of sun stamped at an hour’s end as that hour’s (#264 review): 13:00’s value is 12:00–13:00', () => {
+    const s = day(() => 100);
+    s.values.icon_d2!.sunshine_duration = byLocalHour((h) => (h === 13 ? 3600 : 0));
+    const hours = sunShare(s, DEFAULT_SCORING);
+    const at = (localHour: number) => hours[localHour - 1];
+    expect([at(12), at(13)]).toEqual([100, 0]);
+    expect(bestWindow(s, local, '2026-11-29', 1, DEFAULT_SCORING)?.fromHour).toBe(12);
+  });
+});
+
+describe('sunShare: the share of each hour in sun (#264)', () => {
+  // Each value of sunshine_duration sums the hour before its stamp: the first stamp, 09:00, is 08:00–09:00, before the series.
+  const times = ['2026-12-14T09:00Z', '2026-12-14T10:00Z', '2026-12-14T11:00Z', '2026-12-14T12:00Z'];
+  const EQUAL: ScoringSettings = { ...DEFAULT_SCORING, modelWeights: {} };
+
+  it('comes from each model’s minutes of sun, blended, not from total cloud', () => {
+    // Szrenica, 14 Dec: 95% total cloud, the top in sun 45 and 15 min of the hour.
+    const s: SpotSeries = {
+      id: 'x',
+      times,
+      values: {
+        gfs_seamless: { sunshine_duration: [null, 2700, 3600, 0], cloud_cover: [95, 95, 95, 95] },
+        icon_d2: { sunshine_duration: [null, 900, 3600, 0], cloud_cover: [95, 95, 95, 95] },
+      },
+    };
+    // The last hour has no later stamp: its sun isn't known yet, so it falls back to 100 − the cloud.
+    expect(sunShare(s, EQUAL)).toEqual([50, 100, 0, 5]);
+  });
+
+  it('falls back to 100 − the blended cloud in an hour no model has minutes of sun for, and is null with neither', () => {
+    const s: SpotSeries = {
+      id: 'x',
+      times: times.slice(0, 3),
+      values: {
+        gfs_seamless: { sunshine_duration: [null, 3600, null], cloud_cover: [90, 20, null] },
+        icon_d2: { cloud_cover: [10, 40, null] },
+      },
+    };
+    // Hour 1: GFS's sun alone, the cloud not counted; hour 2: 100 − (20 + 40) / 2; hour 3: nothing.
+    expect(sunShare(s, EQUAL)).toEqual([100, 70, null]);
+  });
+
+  it('gives the daytime’s mean sun share next to its cloud', () => {
+    const local = localise(praded.times, DEFAULT_SCORING);
+    const w = daytimeWeather(praded, local, '2026-11-27', DEFAULT_SCORING);
+    // The recorded response has no minutes of sun: 100 − its cloud.
+    expect(w.sunMeanPct).toBeCloseTo(100 - w.cloudMeanPct!, 5);
   });
 });
 

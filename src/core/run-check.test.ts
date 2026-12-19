@@ -205,6 +205,17 @@ describe('checkRun', () => {
     expect(problem(facts({ ...f, base: 12 }))).toBe('a broken day facts table');
   });
 
+  it('takes day facts with or without the sun share and above the clouds (#264), but not broken ones', () => {
+    const snow = { freshCm: 0, quality: null, surface: 'none', crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false };
+    const f = { cloudPct: 95, sunFrom: 10, sunTo: 14, windKmh: 22, gustKmh: null, tempMinC: -6, tempMaxC: -2, snowingCm: 0, rainMm: null, snow: { N: snow } };
+    const facts = (d: unknown) => (r: Record<string, any>) => (r.facts = { a: { '2026-12-14': d } });
+    expect(problem(facts({ ...f, sunPct: 75, aboveClouds: true }))).toBeNull();
+    expect(problem(facts({ ...f, sunPct: null }))).toBeNull(); // no sun data that day
+    expect(problem(facts(f))).toBeNull(); // a run from before it
+    expect(problem(facts({ ...f, sunPct: '75%' }))).toBe('a broken day facts table');
+    expect(problem(facts({ ...f, sunPct: 75, aboveClouds: 'yes' }))).toBe('a broken day facts table');
+  });
+
   it('takes a side’s snow with or without the top’s depth and its state (#241), but not a broken one', () => {
     const snow = { freshCm: 0, quality: null, surface: 'none', crust: false, newSnowOnCrust: false, rainOnSnow: false, windPacked: false };
     const f = { cloudPct: 20, sunFrom: 10, sunTo: 14, windKmh: 22, gustKmh: null, tempMinC: -6, tempMaxC: -2, snowingCm: 0, rainMm: null };

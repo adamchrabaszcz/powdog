@@ -25,12 +25,12 @@ const day = (id: string, over: Partial<Omit<SpotDay, 'spot'>> & { spot?: Partial
   avalancheLevel: 2,
   snowSpreadMm: 2,
   modelDepthsCm: [],
-  dogWindow: { fromHour: 9, toHour: 13, windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 5, tempMinC: -6, tempMaxC: -3 },
+  dogWindow: { fromHour: 9, toHour: 13, windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 5, sunMeanPct: 95, tempMinC: -6, tempMaxC: -3 },
   ...over,
   spot: { id, name: id, lifts: true, dogs: 'leash', ground: 'grassy', pisteKm: 12, liftCount: 9, ...over.spot },
   snowpack: over.snowpack ?? powder,
   depth: over.depth ?? { cm: 60, source: null },
-  daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, tempMinC: -6, tempMaxC: -3, ...over.daytime },
+  daytime: { windMaxKmh: 10, gustMaxKmh: 20, cloudMeanPct: 10, sunMeanPct: 90, tempMinC: -6, tempMaxC: -3, ...over.daytime },
 });
 
 /** A resort's status: a top lift and a low lift, a high route and a low one, each open or not. */

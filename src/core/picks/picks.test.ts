@@ -17,6 +17,7 @@ import {
   PICKS_PAST_DAYS,
   PICKS_VARIABLES,
   avalancheFor,
+  basePointQuery,
   firstScoredDate,
   forecastDates,
   formatPicks,
@@ -105,6 +106,14 @@ describe('modelDepthsCm (#40)', () => {
 
   it('asks for snow depth in the one picks request', () => {
     expect(PICKS_VARIABLES).toContain('snow_depth');
+  });
+
+  it('asks for the minutes of sun and the low cloud in the main request only, not the depth or base ones (#264)', () => {
+    expect(PICKS_VARIABLES).toEqual(expect.arrayContaining(['sunshine_duration', 'cloud_cover_low']));
+    for (const q of [picksDepthQuery(spots), basePointQuery(spots)]) {
+      expect(q.variables).not.toContain('sunshine_duration');
+      expect(q.variables).not.toContain('cloud_cover_low');
+    }
   });
 
   it('gives the trusted model’s depth, carried past its horizon with our change, or null without one (#99)', () => {
@@ -1016,6 +1025,11 @@ describe('summaries', () => {
   it('drops the measurement when the reason has times in it, never one spot’s numbers for all (#90)', () => {
     const why = whyNothing(['35% cloud even at its best, 12:00–16:00: not sunny enough', '71% cloud even at its best, 08:00–12:00: not sunny enough']);
     expect(why).toEqual(['not sunny enough (2 spots)']);
+  });
+
+  it('groups the sun-share wording the same way (#264)', () => {
+    const why = whyNothing(['45% sun even at its best, 10:00–14:00: not sunny enough', '12% sun even at its best, 08:00–12:00: not sunny enough', 'dogs are not allowed here']);
+    expect(why).toEqual(['not sunny enough (2 spots)', 'dogs are not allowed here (1 spot)']);
   });
 });
 

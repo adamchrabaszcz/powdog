@@ -2,7 +2,7 @@
 // spot and day, carried once per spot and day in the run, so a picture never has to be guessed from the
 // words of a reason. Shared for everyone, nothing personal. Plain TypeScript, no I/O.
 
-import { DEFAULT_SCORING, type DepthState, type ScoringSettings, type SpotDay, depthState } from './scoring/index.ts';
+import { DEFAULT_SCORING, type DepthState, type ScoringSettings, type SpotDay, depthState, isAboveClouds } from './scoring/index.ts';
 import type { Quality, Surface } from './snowpack/types.ts';
 import type { Exposure } from './spots.ts';
 
@@ -29,11 +29,21 @@ export interface SnowFacts {
 
 /** One spot's day: the daytime window's weather, its sunniest stretch, what falls, and the snow per side. */
 export interface DayFacts {
-  /** The daytime window's mean cloud, %. */
+  /** The daytime window's mean cloud, %, every layer. */
   cloudPct: number | null;
-  /** The sunniest stretch of the day (`dog.windowHours` long), local hours; null without cloud data. */
+  /** The sunniest stretch of the day (`dog.windowHours` long), local hours; null without sun or cloud data. */
   sunFrom: number | null;
   sunTo: number | null;
+  /**
+   * The share of sun over that stretch, whole % (#264); null without data. Absent: a run from before it, whose sky
+   * is read from `cloudPct`.
+   */
+  sunPct?: number | null;
+  /**
+   * That stretch is above the clouds (#264, `isAboveClouds`): sun at the top over a sea of low cloud. Only ever set
+   * true; absent: not, or a run from before it.
+   */
+  aboveClouds?: boolean;
   /** The daytime window's strongest wind and gust, km/h. */
   windKmh: number | null;
   gustKmh: number | null;
@@ -98,6 +108,8 @@ export function factsOf(d: SpotDay, s: ScoringSettings = DEFAULT_SCORING): DayFa
     cloudPct: whole(d.daytime.cloudMeanPct),
     sunFrom: d.dogWindow?.fromHour ?? null,
     sunTo: d.dogWindow?.toHour ?? null,
+    sunPct: whole(d.dogWindow?.sunMeanPct ?? null),
+    ...(isAboveClouds(d.dogWindow, s) && { aboveClouds: true }),
     windKmh: whole(d.daytime.windMaxKmh),
     gustKmh: whole(d.daytime.gustMaxKmh),
     tempMinC: one(d.daytime.tempMinC),

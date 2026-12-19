@@ -1,7 +1,7 @@
 // Splitboard touring (rule 6): deep light snow, sun, little ridge wind, a sound snowpack;
 // avalanche danger weighs heavily.
 
-import { add, avalancheNote, baseReason, exclude, fraction, groundRule, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
+import { aboveCloudsNote, add, avalancheNote, baseReason, exclude, fraction, groundRule, hhmm, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -19,7 +19,11 @@ export function scoreSplitboard(d: SpotDay, s: ScoringSettings): Tally {
 
   add(t, c.weights.newSnow * fraction(p.newSnow72hCm, c.newSnowFullCm), `${p.newSnow72hCm} cm new in 72 h`);
   if (p.newSnowQuality) add(t, c.weights.quality * s.quality[p.newSnowQuality], `new snow is ${p.newSnowQuality}`);
-  add(t, c.weights.sun * sunniness(d.daytime.cloudMeanPct), d.daytime.cloudMeanPct === null ? 'no cloud data' : `${Math.round(100 - d.daytime.cloudMeanPct)}% sun`);
+  // Sun on the day's sunniest stretch, as for the dog (#42, #264): December's short days have none at 08:00 or 16:00.
+  const sun = d.dogWindow?.sunMeanPct ?? d.daytime.sunMeanPct;
+  const when = d.dogWindow ? ` ${hhmm(d.dogWindow.fromHour)}–${hhmm(d.dogWindow.toHour)}` : '';
+  add(t, c.weights.sun * sunniness(sun), sun === null ? 'no sun data' : `${Math.round(sun)}% sun${when}`);
+  aboveCloudsNote(t, d, s);
   add(t, c.weights.base * fraction(d.depth.cm, c.baseFullCm), baseReason(d));
 
   const wind = d.daytime.windMaxKmh;

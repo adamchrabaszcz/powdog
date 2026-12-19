@@ -44,10 +44,10 @@ export interface ScoringSettings {
     depthOthersCapFromCm: number;
     /**
      * Piste (#140) skips the depth check (resorts make their own snow) and checks the sun instead: the
-     * models' cloud on the sunniest stretch, max − min in percentage points, high below
-     * `highBelowCloudSpreadPct`, low from `lowFromCloudSpreadPct`. The snowfall spread still counts.
+     * models' sun share on the sunniest stretch (#264), max − min in percentage points, high below
+     * `highBelowSunSpreadPct`, low from `lowFromSunSpreadPct`. The snowfall spread still counts.
      */
-    piste: { highBelowCloudSpreadPct: number; lowFromCloudSpreadPct: number };
+    piste: { highBelowSunSpreadPct: number; lowFromSunSpreadPct: number };
   };
   lift: {
     weights: { newSnow: number; quality: number; base: number; visibility: number; weekday: number };
@@ -85,9 +85,10 @@ export interface ScoringSettings {
     drivePenaltyPerHour: number;
   };
   dog: {
+    /** The hard rules. `minSunPct` (#264): the least share of sun over the day's sunniest stretch, %. */
     gates: {
       maxAvalancheLevel: number;
-      maxCloudPct: number;
+      minSunPct: number;
       maxWindKmh: number;
       minTempC: number;
       maxFreshCm: number;
@@ -99,22 +100,25 @@ export interface ScoringSettings {
     /** Days since the snowfall that score best: from `from` (inclusive) until `until` (exclusive), so 2–4 means days 2 and 3. */
     bestDaysAfterStorm: { from: number; until: number };
     noBulletinPenalty: number;
-    /** Length of the dog's tour window, hours (#42): sun, wind and cold are judged on the sunniest such stretch. */
+    /**
+     * Length of the day's best stretch, hours (#42): the dog's sun, wind and cold are judged on the sunniest such
+     * stretch, and splitboard's and piste's sun (#264).
+     */
     windowHours: number;
     /** Longest drive from the home base for a dog day, hours (#43); farther spots are out. */
     maxDriveHours: number;
   };
   /**
    * Piste (#106): lift-served, on the groomed runs, for the days without powder. Sun on the day's sunniest
-   * stretch (the dog's window, #42), the day's cloud as visibility, light wind (none at `calmUntilKmh`
+   * stretch (the dog's window, #42), its sun share as visibility too (#264), light wind (none at `calmUntilKmh`
    * and above), the temperature sweet spot (full from `coldFullC` up to `warmFullC`, nothing at
    * `coldZeroC` or `warmZeroC`: hard and icy, or slush), a little fresh snow (`freshFromCm` to
    * `freshUntilCm` in 24 h; more is a powder day), a weekday and the resort's size: its piste km with
    * diminishing returns, √(km ÷ `sizeFullKm`), so 10 km more counts a lot at a small hill and little at a
    * big one. Rain on the snow, then frost, is ice. Frost then sun (#138): the side's snowpack refroze
    * overnight (surface crust at 08:00) and a sunny day warms to `softenFromC` or more, so it softens by
-   * mid-morning; scaled by the cloud on the sunniest stretch: full with none, nothing from
-   * `frostSunMaxCloudPct`, so the bonus has no step.
+   * mid-morning; scaled by the sun on the sunniest stretch (#264): full at 100%, nothing at or below
+   * `frostSunMinSunPct`, so the bonus has no step.
    */
   piste: {
     weights: { sun: number; visibility: number; calm: number; temperature: number; frostThenSun: number; freshSnow: number; weekday: number; size: number };
@@ -125,7 +129,7 @@ export interface ScoringSettings {
     warmFullC: number;
     warmZeroC: number;
     softenFromC: number;
-    frostSunMaxCloudPct: number;
+    frostSunMinSunPct: number;
     freshFromCm: number;
     freshUntilCm: number;
     gustCloseKmh: number;
@@ -140,6 +144,12 @@ export interface ScoringSettings {
     drivePenaltyPerHour: number;
     maxDriveHours: number;
   };
+  /**
+   * The sky, from the sun share on the day's sunniest stretch (#264). Above the clouds: `aboveCloudsMinSunPct` % sun
+   * or more with `aboveCloudsMinLowCloudPct` % low cloud or more, a note in every mode that never changes a score.
+   * Visibility: 'clear' from `clearFromSunPct` % sun, 'some cloud' from `someCloudFromSunPct` %, else flat light.
+   */
+  sky: { aboveCloudsMinSunPct: number; aboveCloudsMinLowCloudPct: number; clearFromSunPct: number; someCloudFromSunPct: number };
   /**
    * What's under the snow (#41): the least depth, cm, to tour and ride on each kind of ground.
    * Splitboard and dog modes exclude a spot below it; lift mode keeps its own base weight.

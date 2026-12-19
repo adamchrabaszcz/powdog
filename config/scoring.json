@@ -14,7 +14,7 @@
     "depthOffMedianCm": 15,
     "depthTrusted": ["icon_d2", "icon_eu", "knmi_harmonie_arome_europe"],
     "depthOthersCapFromCm": 25,
-    "piste": { "highBelowCloudSpreadPct": 25, "lowFromCloudSpreadPct": 50 }
+    "piste": { "highBelowSunSpreadPct": 25, "lowFromSunSpreadPct": 50 }
   },
   "lift": {
     "weights": { "newSnow": 50, "quality": 15, "base": 20, "visibility": 10, "weekday": 5 },
@@ -45,7 +45,7 @@
   "dog": {
     "gates": {
       "maxAvalancheLevel": 2,
-      "maxCloudPct": 40,
+      "minSunPct": 60,
       "maxWindKmh": 25,
       "minTempC": -15,
       "maxFreshCm": 15,
@@ -68,7 +68,7 @@
     "warmFullC": -1,
     "warmZeroC": 3,
     "softenFromC": -2,
-    "frostSunMaxCloudPct": 50,
+    "frostSunMinSunPct": 50,
     "freshFromCm": 2,
     "freshUntilCm": 10,
     "gustCloseKmh": 50,
@@ -78,6 +78,7 @@
     "drivePenaltyPerHour": 10,
     "maxDriveHours": 5
   },
+  "sky": { "aboveCloudsMinSunPct": 60, "aboveCloudsMinLowCloudPct": 60, "clearFromSunPct": 70, "someCloudFromSunPct": 30 },
   "ground": {
     "minDepthCm": { "grassy": 10, "mixed": 25, "rocky": 50, "glacier": 15 }
   },

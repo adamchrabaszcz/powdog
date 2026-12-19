@@ -3,7 +3,7 @@
 // snow, no ice, fewer people.
 
 import { type DayLiftStatus, OPEN_WORDS, carriedNote, liftsRunning } from '../lift-status.ts';
-import { add, avalancheNote, exclude, fraction, hhmm, note, outOrNote, sunniness, type Tally, tally } from './parts.ts';
+import { aboveCloudsNote, add, avalancheNote, exclude, fraction, hhmm, note, outOrNote, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
 import type { SpotDay } from './types.ts';
 
@@ -29,13 +29,14 @@ export function scorePiste(d: SpotDay, s: ScoringSettings): Tally {
   note(t, avalancheNote(d.avalancheLevel, d.avalancheNotOutYet, d.avalancheNoLevel));
   if (!d.spot.lifts) exclude(t, 'no lifts here', { fact: true });
 
-  // Sun on the day's sunniest stretch, as for the dog (#42); the rest over the whole daytime.
+  // Sun and light on the day's sunniest stretch, as for the dog (#42), from its share of sun (#264); the rest over
+  // the whole daytime.
   const w = d.dogWindow;
-  const sunCloud = w ? w.cloudMeanPct : d.daytime.cloudMeanPct;
+  const sunPct = w ? w.sunMeanPct : d.daytime.sunMeanPct;
   const when = w ? ` ${hhmm(w.fromHour)}–${hhmm(w.toHour)}` : '';
-  add(t, c.weights.sun * sunniness(sunCloud), sunCloud === null ? 'no cloud data' : `${Math.round(100 - sunCloud)}% sun${when}`);
-  const cloud = d.daytime.cloudMeanPct;
-  add(t, c.weights.visibility * sunniness(cloud), cloud === null ? 'no cloud data' : cloud > 70 ? 'overcast, flat light' : 'good visibility');
+  add(t, c.weights.sun * sunniness(sunPct), sunPct === null ? 'no sun data' : `${Math.round(sunPct)}% sun${when}`);
+  add(t, c.weights.visibility * sunniness(sunPct), sunPct === null ? 'no sun data' : sunPct >= s.sky.someCloudFromSunPct ? 'good visibility' : 'overcast, flat light');
+  aboveCloudsNote(t, d, s);
 
   const wind = d.daytime.windMaxKmh;
   add(t, c.weights.calm * (1 - fraction(wind ?? c.calmUntilKmh, c.calmUntilKmh)), wind === null ? 'no wind data' : `wind ${Math.round(wind)} km/h`);
@@ -48,9 +49,9 @@ export function scorePiste(d: SpotDay, s: ScoringSettings): Tally {
 
   // Frost then sun (#138): this side refroze overnight (its snowpack at 08:00, #68) and a sunny day warms
   // it enough to soften: firm corduroy early, best by mid-morning. A side the sun already softened is wet,
-  // not crust, so it gets nothing; ranking keeps the spot's best side and names it. Full with no cloud,
-  // nothing from `frostSunMaxCloudPct`, so a little more cloud never makes the bonus jump.
-  const sun = sunCloud === null ? 0 : fraction(c.frostSunMaxCloudPct - sunCloud, c.frostSunMaxCloudPct);
+  // not crust, so it gets nothing; ranking keeps the spot's best side and names it. Full at 100% sun, nothing at
+  // or below `frostSunMinSunPct` (#264), so a little less sun never makes the bonus jump.
+  const sun = sunPct === null ? 0 : fraction(sunPct - c.frostSunMinSunPct, 100 - c.frostSunMinSunPct);
   if (d.snowpack.surface === 'crust' && sun > 0 && max !== null && max >= c.softenFromC) {
     add(t, c.weights.frostThenSun * sun, 'frozen overnight, softening in the sun: firm early, best mid-morning');
   }

@@ -40,6 +40,10 @@ export const PICKS_VARIABLES: Variable[] = [
   'wind_gusts_10m',
   'cloud_cover',
   'snow_depth',
+  // The sun at the top (#264): total cloud counts valley fog and thin high cloud, so scoring reads the sun's own
+  // minutes, and the low cloud says when the top is above a sea of cloud.
+  'sunshine_duration',
+  'cloud_cover_low',
 ];
 /**
  * Two global models and two high-resolution ones (#104): ECMWF at 9 km and GFS everywhere; ICON-D2 (~2 km)

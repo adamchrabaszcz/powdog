@@ -4,7 +4,7 @@ import type { DayLiftStatus } from '../lift-status.ts';
 import { MODEL_LABELS } from '../open-meteo.ts';
 import type { Ground } from '../spots.ts';
 import { SOURCE_LABELS, readingDay } from '../stations.ts';
-import type { AvalancheLevel, Confidence, SpotDay } from './types.ts';
+import type { AvalancheLevel, Confidence, DogWindow, SpotDay } from './types.ts';
 import type { ScoringSettings } from './settings.ts';
 
 /** "09:00" for a local hour. */
@@ -79,16 +79,16 @@ export function confidenceOf(snowSpreadMm: number | null, s: ScoringSettings): C
 }
 
 /**
- * Piste's confidence in the sun (#140): how far apart the models are on cloud over the day's sunniest
- * stretch, max − min of their means, percentage points. One model or none can't be checked: low. The
+ * Piste's confidence in the sun (#140): how far apart the models are on the sun share over the day's sunniest
+ * stretch (#264), max − min of their means, percentage points. One model or none can't be checked: low. The
  * reason names the range when it lowers confidence.
  */
-export function sunConfidence(modelCloudPct: number[], s: ScoringSettings): { confidence: Confidence; reason: string | null } {
-  if (modelCloudPct.length < 2) return { confidence: 'low', reason: 'too few models for the sun to be sure' };
-  const [lo, hi] = [Math.round(Math.min(...modelCloudPct)), Math.round(Math.max(...modelCloudPct))];
+export function sunConfidence(modelSunPct: number[], s: ScoringSettings): { confidence: Confidence; reason: string | null } {
+  if (modelSunPct.length < 2) return { confidence: 'low', reason: 'too few models for the sun to be sure' };
+  const [lo, hi] = [Math.round(Math.min(...modelSunPct)), Math.round(Math.max(...modelSunPct))];
   const c = s.confidence.piste;
-  if (hi - lo < c.highBelowCloudSpreadPct) return { confidence: 'high', reason: null };
-  return { confidence: hi - lo >= c.lowFromCloudSpreadPct ? 'low' : 'medium', reason: `models disagree on the sun: ${lo}–${hi}% cloud` };
+  if (hi - lo < c.highBelowSunSpreadPct) return { confidence: 'high', reason: null };
+  return { confidence: hi - lo >= c.lowFromSunSpreadPct ? 'low' : 'medium', reason: `models disagree on the sun: ${lo}–${hi}% sun` };
 }
 
 const RANK: Record<Confidence, number> = { high: 2, medium: 1, low: 0 };
@@ -137,8 +137,32 @@ export function depthConfidence(
   return { confidence, reason: confidence === 'high' ? null : `snow on the ground uncertain: models say ${range}, ours ${oursCm} cm` };
 }
 
-/** How sunny the day is, 0–1, from mean cloud; unknown counts as half. */
-export const sunniness = (cloudPct: number | null) => (cloudPct === null ? 0.5 : 1 - fraction(cloudPct, 100));
+/** How sunny the day is, 0–1, from the share of sun (#264); unknown counts as half. */
+export const sunniness = (sunPct: number | null) => (sunPct === null ? 0.5 : fraction(sunPct, 100));
+
+/** The light from the share of sun (#264, `sky`): 'clear', 'some cloud', else flat light; without data it says so. */
+export function visibilityWords(sunPct: number | null, s: ScoringSettings): string {
+  if (sunPct === null) return 'no sun data';
+  return sunPct >= s.sky.clearFromSunPct ? 'clear' : sunPct >= s.sky.someCloudFromSunPct ? 'some cloud' : 'overcast, flat light';
+}
+
+/** The above-the-clouds note (#264): the one wording, which the phone's icons find. */
+export const ABOVE_THE_CLOUDS = 'above the clouds';
+
+/**
+ * Whether the day's sunniest stretch is above the clouds (#264, `sky`): sun at the top with a sea of low cloud
+ * under it, as an inversion has. Never without both numbers.
+ */
+export function isAboveClouds(w: DogWindow | null, s: ScoringSettings): boolean {
+  const low = w?.lowCloudMeanPct ?? null;
+  const sun = w?.sunMeanPct ?? null;
+  return sun !== null && low !== null && sun >= s.sky.aboveCloudsMinSunPct && low >= s.sky.aboveCloudsMinLowCloudPct;
+}
+
+/** Above the clouds as a line in every mode (#264): 0 points and never a rule, so it never changes a score. */
+export function aboveCloudsNote(t: Tally, d: SpotDay, s: ScoringSettings): void {
+  if (isAboveClouds(d.dogWindow, s)) add(t, 0, ABOVE_THE_CLOUDS);
+}
 
 /** The level when there is one; null for "no bulletin" and for "not available" alike. */
 export const knownLevel = (a: AvalancheLevel): number | null => (typeof a === 'number' ? a : null);
