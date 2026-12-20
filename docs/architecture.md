@@ -24,6 +24,7 @@ Worker /api/ingest ─► store(): checks the signature, keeps only a newer run,
 Worker: scheduled() ─► hourly: at 04, 10, 16 and 22 UTC starts the collector; alerts the owner when the latest run is over 8 h old
 Worker: fetch()   ─► /api/latest.json: shared result + the user's personal step, flagged out of date after 8 h (behind Cloudflare Access)
                   ─► /app: the phone page, the same view as HTML the Worker builds, one hash-pinned script for saving settings (#150, ADR 0015, behind Cloudflare Access)
+                  ─► /app/spot/<id>: one catalogue spot's scores in every mode, no script (#230, behind Cloudflare Access)
                   ─► /: the public landing page, no script; signed in, on to /app (#259, ADR 0019)
                     D1: users, home base, favourites, trips, ratings
 Static assets     ─► /brand/…: docs/brand/ as plain files, the logo, app icons and web app manifest (#156; public, outside Access, ADR 0019)

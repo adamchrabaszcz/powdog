@@ -1,0 +1,246 @@
+import { describe, expect, it } from 'vitest';
+import type { Mode, Score } from '../core/scoring/index.ts';
+import { OUT_OF_DATE_HOURS } from '../core/serve.ts';
+import type { SpotView } from '../core/spot-view.ts';
+import { renderSpotNotFound, renderSpotPage } from './spot-page.ts';
+
+// A spot's page (#230): made-up scores for one spot, the page read back as text.
+
+const NOW = Date.parse('2026-11-30T12:00:00Z');
+const score = (mode: Mode, value: number, over: Partial<Score> = {}): Score => ({
+  spotId: 'praded',
+  date: '2026-11-30',
+  mode,
+  score: value,
+  excluded: false,
+  scoreIfAllowed: null,
+  failedRules: 0,
+  facts: 0,
+  notes: 1,
+  confidence: 'high',
+  confidenceWhy: null,
+  avalancheLevel: 2,
+  reasons: ['avalanche danger 2', 'sunny <and> calm'],
+  ...over,
+});
+const outInPiste = score('piste', 0, { excluded: true, scoreIfAllowed: 74, failedRules: 1, reasons: ['gusts 60 km/h: lifts may close', 'avalanche danger 2', 'firm snow'] });
+const view = (over: Partial<SpotView> = {}): SpotView => ({
+  spot: { id: 'praded', name: 'Praděd <top>', range: 'Jeseníky', exposure: ['N'] },
+  days: [
+    { date: '2026-11-29', scores: [score('lift', 91, { date: '2026-11-29' })] },
+    { date: '2026-11-30', scores: [score('lift', 62), score('dog', 48, { confidence: 'low' }), outInPiste] },
+    { date: '2026-12-01', scores: [score('dog', 55, { date: '2026-12-01' })] },
+  ],
+  runAt: '2026-11-30T10:17:00.000Z',
+  ageHours: 1.7,
+  outOfDate: false,
+  homeBase: false,
+  spotNames: { praded: 'Praděd <top>' },
+  facts: {},
+  avalanche: {},
+  stations: {},
+  liftStatus: {},
+  snow: [],
+  planAhead: null,
+  forecastDays: {},
+  shortRange: { days: {}, twoDays: {} },
+  storms: {},
+  ...over,
+});
+/** One day's card. */
+const card = (page: string, label: string) => page.slice(page.indexOf(`<span>${label}`)).split('</section>')[0]!;
+/** The aria-labels of a card's chip row, in order. */
+const chips = (html: string) =>
+  [...html.slice(html.indexOf('<span class="facts cols">'), html.indexOf('<div class="')).matchAll(/class="fact( muted)?" role="img" aria-label="([^"]+)"/g)].map((m) => m[2]);
+
+describe('renderSpotPage', () => {
+  it('is a whole page in the app’s look, no script: back to More, the spot’s name and range, escaped', () => {
+    const page = renderSpotPage(view(), NOW);
+    expect(page).toMatch(/^<!doctype html>/);
+    expect(page).not.toContain('<script');
+    expect(page).toContain('<link rel="manifest" href="/brand/manifest.webmanifest">');
+    expect(page).toContain('<main class="spot">\n<a class="back" href="/app#more">‹ More</a>');
+    expect(page).toContain('<header class="spothead"><h1>Praděd &lt;top&gt;</h1><p class="muted">Jeseníky</p></header>');
+    expect(page).not.toContain('class="warn"');
+  });
+
+  it('has a card per day from today, its day as icons and the bulletin’s problems once, then a row per mode with its gauge', () => {
+    const problems = [{ type: 'wind_slab', aspects: ['E'], lower: 1200, upper: null }];
+    const page = renderSpotPage(view({ avalanche: { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, problems } } } } as Partial<SpotView>), NOW);
+    expect(page).not.toContain('Sun 29 Nov'); // yesterday's left out
+    expect(page.indexOf('Mon 30 Nov')).toBeLessThan(page.indexOf('Tue 1 Dec'));
+    const today = card(page, 'Mon 30 Nov');
+    expect(today).toMatch(/^<span>Mon 30 Nov<\/span><\/h2><details class="dayinfo"><summary><span class="facts cols">/);
+    expect(today.match(/class="facts cols"/g)).toHaveLength(1);
+    expect(today.match(/<div class="problems">/g)).toHaveLength(1);
+    expect(today).toContain('aria-label="Wind slab, on east slopes, 1200 m and above"');
+    // A row per mode, best first as spotView orders them, its icon and title, how sure, its gauge; opened, its own reasons.
+    const rows = [...today.matchAll(/<details class="row scored( out)?"><summary>(.*?)<\/summary>(.*?)<\/details>/g)];
+    expect(rows.map((r) => r[2]!.match(/<\/svg>([^<]+)/)![1]!.trim())).toEqual(['Lift powder', 'Splitboard with the dog', 'Piste']);
+    expect(rows[0]![2]).toContain('<span class="modeline"><svg class="ico ico-lift" width="18"');
+    expect(rows[0]![2]).toContain('aria-label="high confidence"');
+    expect(rows[0]![2]).toContain('<svg class="gauge" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="score 62 of 100">');
+    expect(rows[1]![2]).toContain('aria-label="score 48 of 100"');
+    // The avalanche line every mode lists is the day's (below); sunny is lift's and dog's, not piste's.
+    expect(rows[0]![3]).toMatch(/^<ul class="reasons icons"><li><svg class="ico ico-sun"[^>]*>.*?<\/svg><span>sunny &lt;and&gt; calm<\/span><\/li><\/ul>$/);
+    expect(rows[1]![3]).toContain('<span>sunny &lt;and&gt; calm</span>');
+    expect(card(page, 'Tue 1 Dec')).toContain('aria-label="score 55 of 100"');
+  });
+
+  it('draws the day’s chips from its best mode: piste’s lift and routes chips and no temperature when piste leads', () => {
+    const f = { cloudPct: 10, sunFrom: 9, sunTo: 13, windKmh: 12, gustKmh: 20, tempMinC: -8, tempMaxC: -3, snowingCm: 0, rainMm: 0, snow: {} };
+    const status = {
+      at: '2026-11-30T07:12:00.000Z',
+      reportAt: '2026-11-30T07:12:00.000Z',
+      status: 'open' as const,
+      lifts: { open: 4, total: 9, list: [] },
+      routes: { open: 3, total: 17, openKm: 2.1, totalKm: 12, list: [] },
+    };
+    const days = [{ date: '2026-11-30', scores: [score('piste', 80), score('lift', 62)] }];
+    const today = card(renderSpotPage(view({ days, facts: { praded: { '2026-11-30': f } }, liftStatus: { praded: status } }), NOW), 'Mon 30 Nov');
+    expect(chips(today)).toEqual(['avalanche danger 2', 'sunny, sunniest 9:00–13:00', 'wind 12 km/h', '4 of 9 lifts open (LiftRadar)', '2.1 of 12 km of pistes open (LiftRadar)']);
+    // Lift leading the same day: its temperature, no lift chips.
+    const lift = card(renderSpotPage(view({ days: [{ date: '2026-11-30', scores: [score('lift', 82), score('piste', 80)] }], facts: { praded: { '2026-11-30': f } }, liftStatus: { praded: status } }), NOW), 'Mon 30 Nov');
+    expect(chips(lift)).toContain('-8 to -3 °C');
+    expect(chips(lift)).not.toContain('4 of 9 lifts open (LiftRadar)');
+  });
+
+  it('names the side the chips are for at a spot ridden on more than one side, from the best mode’s score; none at a one-sided spot', () => {
+    const two = { id: 'praded', name: 'Praděd', range: 'Jeseníky', exposure: ['N', 'SE', 'flat'] } as SpotView['spot'];
+    const at = (side: Score['side'], spot = two) =>
+      card(renderSpotPage(view({ spot, days: [{ date: '2026-11-30', scores: [score('dog', 70, side ? { side } : {}), score('lift', 60, { side: 'N' })] }] }), NOW), 'Mon 30 Nov');
+    expect(at('SE')).toMatch(/^<span>Mon 30 Nov <span class="muted side">SE side<\/span><\/span><\/h2>/);
+    expect(at('flat')).toContain('<span class="muted side">open slopes</span>');
+    expect(at(undefined)).not.toContain('class="muted side"');
+    expect(at('SE', { ...two, exposure: ['SE'] })).not.toContain('class="muted side"');
+  });
+
+  it('shows a mode the spot is out of pale, with why, its would-be score, and opened the rest of its own reasons', () => {
+    const today = card(renderSpotPage(view(), NOW), 'Mon 30 Nov');
+    const out = today.match(/<details class="row scored out"><summary>(.*?)<\/summary>(.*?)<\/details>/)!;
+    expect(out[1]).toContain('<span class="muted outwhy">out: gusts 60 km/h: lifts may close</span>');
+    expect(out[1]).toContain('<svg class="gauge out" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="would score 74">');
+    expect(out[1]).not.toContain('confidence');
+    expect(out[2]).not.toContain('gusts 60 km/h');
+    expect(out[2]).not.toContain('avalanche danger 2'); // the day's, in its conditions
+    expect(out[2]).toContain('<span>firm snow</span>');
+    // A fact put it out: no gauge; alone that day, every line is the day's, so the row doesn't open.
+    const banned = score('dog', 0, { excluded: true, failedRules: 1, facts: 1, reasons: ['dogs are not allowed here', 'avalanche danger 2'] });
+    const page = renderSpotPage(view({ days: [{ date: '2026-11-30', scores: [banned] }] }), NOW);
+    expect(page).toContain('out: dogs are not allowed here</span></span></div>');
+  });
+
+  describe('the day’s conditions once, each mode on its own lines', () => {
+    const status = {
+      at: '2026-11-30T07:12:00.000Z',
+      reportAt: '2026-11-30T07:12:00.000Z',
+      status: 'open' as const,
+      lifts: { open: 1, total: 2, list: [{ name: 'Top chair', open: true, top: true }] },
+      routes: { open: 0, total: 1, openKm: null, totalKm: null, list: [{ name: 'Top run', open: false, difficulty: 'difficult' as const }] },
+    };
+    const crust = 'new snow on a crust: poor bonding, avalanche warning sign';
+    const days = [
+      {
+        date: '2026-11-30',
+        scores: [score('lift', 62), score('splitboard', 58, { notes: 2, reasons: ['avalanche danger 2', crust, 'sunny <and> calm'] }), score('dog', 48, { reasons: ['avalanche danger 2', 'sunny <and> calm', 'dog-friendly ridge'] })],
+      },
+    ];
+    const today = (over: Partial<SpotView> = {}) => card(renderSpotPage(view({ days, liftStatus: { praded: status }, ...over } as Partial<SpotView>), NOW), 'Mon 30 Nov');
+    const dayinfo = (html: string) => html.match(/<details class="dayinfo">.*?<\/details>/)![0];
+    const rows = (html: string) => [...html.matchAll(/<(details|div) class="row scored( out)?">(.*?)<\/\1>/g)].map((m) => m[0]);
+
+    it('lists what’s open once per day, in the day’s conditions, with three modes scored', () => {
+      const html = today();
+      expect(html.match(/<ul class="reasons icons lifts">/g)).toHaveLength(1);
+      expect(dayinfo(html)).toContain('<ul class="reasons icons lifts">');
+      // The icons alone open it, as a mode screen's day card: no opener taking their width.
+      expect(dayinfo(html)).not.toContain('class="chev"');
+    });
+
+    it('puts a line every mode lists in the day’s conditions and in no row; a mode’s own line, a safety note too, in its row only', () => {
+      const html = today();
+      const [info, [lift, split, dog]] = [dayinfo(html), rows(html)];
+      for (const line of ['<span>avalanche danger 2</span>', '<span>sunny &lt;and&gt; calm</span>']) {
+        expect(info).toContain(line);
+        for (const row of [lift, split, dog]) expect(row).not.toContain(line);
+      }
+      expect(split).toContain(`<span>${crust}</span>`);
+      expect(info).not.toContain(crust);
+      expect(dog).toContain('<span>dog-friendly ridge</span>');
+      expect(info).not.toContain('dog-friendly ridge');
+      // Lift has nothing of its own: the same row, not opening.
+      expect(lift).toMatch(/^<div class="row scored"><span class="sname"><span class="modeline"><svg class="ico ico-lift"[^]*aria-label="score 62 of 100"/);
+      expect(split).toMatch(/^<details class="row scored"><summary>/);
+    });
+
+    it('opens the day’s conditions on the bulletin’s problems first, as an opened mode card does; the level stays on the icons', () => {
+      const problems = [{ type: 'wind_slab', aspects: ['E'], lower: 1200, upper: null }];
+      const html = today({ avalanche: { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, problems } } } } as Partial<SpotView>);
+      expect(dayinfo(html)).toContain('</summary><div class="problems">');
+      expect(html.match(/<div class="problems">/g)).toHaveLength(1);
+    });
+
+    it('still opens on the problems when the day has nothing else to list', () => {
+      const problems = [{ type: 'wind_slab', aspects: ['E'], lower: 1200, upper: null }];
+      const alone = [{ date: '2026-11-30', scores: [score('lift', 62, { reasons: [] })] }];
+      const html = today({ days: alone, liftStatus: {}, avalanche: { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, problems } } } } as Partial<SpotView>);
+      expect(dayinfo(html)).toContain('</summary><div class="problems">');
+    });
+  });
+
+  it('marks a level whose bulletin has ended, on the chip and the avalanche line in the day’s conditions (#186)', () => {
+    const avalanche = { praded: { '2026-11-30': { until: '2026-11-30T11:00:00Z', expired: true } } };
+    const today = card(renderSpotPage(view({ avalanche }), NOW), 'Mon 30 Nov');
+    const marked = /<span>avalanche danger 2 <span class="muted">\(bulletin for Mon 30 Nov, expired\)<\/span><\/span>/g;
+    expect(today).toContain('aria-label="avalanche danger 2, bulletin for Mon 30 Nov, expired"');
+    expect(today.match(marked)).toHaveLength(1);
+    expect(today.match(/<details class="dayinfo">.*?<\/details>/)![0]).toMatch(marked);
+  });
+
+  it('marks an out-of-date run as the mode screens do: the warning, the safety notes not current, no green gauge', () => {
+    const page = renderSpotPage(view({ outOfDate: true, ageHours: 9.2 }), NOW);
+    expect(page).toContain(`</header><p class="warn">Out of date: the last run is over ${OUT_OF_DATE_HOURS} h old. No pick is the best, and the safety notes aren’t current.</p>`);
+    expect(page).toContain('<span>avalanche danger 2 <span class="muted">(not current, run of Mon 11:17)</span></span>');
+    expect(page).toContain('aria-label="avalanche danger 2, not current"');
+    expect(page).toContain('aria-label="score 62 of 100, not current"');
+    expect(page).not.toMatch(/stroke="var\(--high\)" stroke-width="8"/);
+  });
+
+  it('shows the range’s card from Snow, with the day axis and the legend, when the range has one', () => {
+    const snow = [{ range: 'Jeseníky', spotId: 'praded', from: '2026-11-30', until: '2026-12-01', cm: 20, lo: 16, hi: 24, byModel: { icon_d2: 22, ecmwf_ifs: 18 } }];
+    const page = renderSpotPage(view({ snow }), NOW);
+    expect(page).toContain('<div class="spotsnow"><div class="strip axis" aria-hidden="true"><i>M<b>30</b></i>');
+    expect(page).toContain('<details class="card range"><summary><span class="head"><b>Jeseníky</b>');
+    expect(page).toContain('<span class="sr">16–24 cm, Mon 30 Nov–Tue 1 Dec</span><svg class="strip"');
+    expect(page).toContain('<p class="snowkey muted"');
+    expect(page).toContain('<pattern id="plan"');
+    expect(page).not.toContain('No big snowfall');
+    // Another range's snowfall isn't this spot's.
+    expect(renderSpotPage(view({ snow: [{ ...snow[0]!, range: 'Karkonosze' }] }), NOW)).toContain('<p class="card">No big snowfall coming in Jeseníky.</p>');
+  });
+
+  it('says no big snowfall is coming to the range, or, from an out-of-date run, that the forecast’s snowfalls aren’t shown', () => {
+    expect(renderSpotPage(view(), NOW)).toContain('<p class="card">No big snowfall coming in Jeseníky.</p>');
+    const old = renderSpotPage(view({ outOfDate: true, ageHours: 9.2 }), NOW);
+    expect(old).toContain('<p class="card">The forecast’s snowfalls aren’t shown.</p>');
+    expect(old).not.toContain('No big snowfall');
+  });
+
+  it('says so for a spot the run didn’t score, or scored only before today', () => {
+    for (const days of [[], [view().days[0]!]]) {
+      const page = renderSpotPage(view({ days }), NOW);
+      expect(page).toContain('<p class="card">Not scored in this run yet.</p>');
+      expect(page).not.toContain('class="row scored');
+    }
+  });
+});
+
+describe('renderSpotNotFound', () => {
+  it('is a page in the same look with the way back, no script', () => {
+    const page = renderSpotNotFound();
+    expect(page).toMatch(/^<!doctype html>/);
+    expect(page).toContain('<a class="back" href="/app#more">‹ More</a>');
+    expect(page).toContain('No such spot');
+    expect(page).not.toContain('<script');
+  });
+});

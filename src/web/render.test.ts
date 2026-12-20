@@ -1075,6 +1075,24 @@ describe('renderPage', () => {
     expect(more).toContain('<span>powdog · <a href="https://github.com/adamchrabaszcz/powdog#readme">How it works</a> · <a href="/cdn-cgi/access/logout">Sign out</a></span>');
   });
 
+  it('lists every catalogue spot on More under “Check a spot”, grouped by range in catalogue order, each a link to its page (#230)', () => {
+    const spots = [
+      { id: 'praded', name: 'Praděd', range: 'Jeseníky' },
+      { id: 'czarna', name: 'Czarna <Góra>', range: 'Masyw Śnieżnika' },
+      { id: 'ramzova', name: 'Ramzová', range: 'Jeseníky' },
+      { id: 'a b', name: 'Odd', range: 'Masyw Śnieżnika' },
+    ];
+    const more = screen(renderPage(view(), NOW, undefined, undefined, spots), 'more');
+    expect(more).toContain(
+      '<details class="row"><summary>Check a spot <span class="chev" aria-hidden="true">›</span></summary><div class="spots">' +
+        '<h3>Jeseníky</h3><ul><li><a href="/app/spot/praded">Praděd</a></li><li><a href="/app/spot/ramzova">Ramzová</a></li></ul>' +
+        '<h3>Masyw Śnieżnika</h3><ul><li><a href="/app/spot/czarna">Czarna &lt;Góra&gt;</a></li><li><a href="/app/spot/a%20b">Odd</a></li></ul></div></details>',
+    );
+    // In More's list card, first; none without a list.
+    expect(more.indexOf('<div class="card list"><details class="row"><summary>Check a spot')).toBeGreaterThan(-1);
+    expect(screen(renderPage(view(), NOW), 'more')).not.toContain('Check a spot');
+  });
+
   it('credits every data source on More, linked, LiftRadar and OpenStreetMap too (#252 review)', () => {
     const more = screen(renderPage(view(), NOW), 'more');
     expect(more).toContain('<details class="row"><summary>Data sources</summary><ul><li><a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>');
