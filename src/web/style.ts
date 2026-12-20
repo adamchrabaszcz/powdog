@@ -239,6 +239,7 @@ export const SPOT_CSS = `
 .back{align-self:flex-start;font-weight:600;color:var(--snow);text-decoration:none}
 .spothead p.muted{margin:4px 0 0}
 .spot .sub{margin-top:8px}
+.spot .side{font-size:12px;text-transform:none;letter-spacing:0}
 .spotsnow{display:flex;flex-direction:column;gap:4px}
 `;
 

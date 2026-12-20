@@ -25,7 +25,7 @@ const score = (mode: Mode, value: number, over: Partial<Score> = {}): Score => (
 });
 const outInPiste = score('piste', 0, { excluded: true, scoreIfAllowed: 74, failedRules: 1, reasons: ['gusts 60 km/h: lifts may close', 'avalanche danger 2', 'firm snow'] });
 const view = (over: Partial<SpotView> = {}): SpotView => ({
-  spot: { id: 'praded', name: 'Praděd <top>', range: 'Jeseníky' },
+  spot: { id: 'praded', name: 'Praděd <top>', range: 'Jeseníky', exposure: ['N'] },
   days: [
     { date: '2026-11-29', scores: [score('lift', 91, { date: '2026-11-29' })] },
     { date: '2026-11-30', scores: [score('lift', 62), score('dog', 48, { confidence: 'low' }), outInPiste] },
@@ -48,7 +48,10 @@ const view = (over: Partial<SpotView> = {}): SpotView => ({
   ...over,
 });
 /** One day's card. */
-const card = (page: string, label: string) => page.slice(page.indexOf(`<span>${label}</span>`)).split('</section>')[0]!;
+const card = (page: string, label: string) => page.slice(page.indexOf(`<span>${label}`)).split('</section>')[0]!;
+/** The aria-labels of a card's chip row, in order. */
+const chips = (html: string) =>
+  [...html.slice(html.indexOf('<span class="facts cols">'), html.indexOf('<div class="')).matchAll(/class="fact( muted)?" role="img" aria-label="([^"]+)"/g)].map((m) => m[2]);
 
 describe('renderSpotPage', () => {
   it('is a whole page in the app’s look, no script: back to More, the spot’s name and range, escaped', () => {
@@ -71,7 +74,7 @@ describe('renderSpotPage', () => {
     expect(today.match(/class="facts cols"/g)).toHaveLength(1);
     expect(today.match(/<div class="problems">/g)).toHaveLength(1);
     expect(today).toContain('aria-label="Wind slab, on east slopes, 1200 m and above"');
-    // A row per mode, in the modes' order, its icon and title, how sure, its gauge; opened, its reasons.
+    // A row per mode, best first as spotView orders them, its icon and title, how sure, its gauge; opened, its reasons.
     const rows = [...today.matchAll(/<details class="row scored( out)?"><summary>(.*?)<\/summary>(.*?)<\/details>/g)];
     expect(rows.map((r) => r[2]!.match(/<\/svg>([^<]+)/)![1]!.trim())).toEqual(['Lift powder', 'Splitboard with the dog', 'Piste']);
     expect(rows[0]![2]).toContain('<span class="modeline"><svg class="ico ico-lift" width="18"');
@@ -81,6 +84,34 @@ describe('renderSpotPage', () => {
     expect(rows[0]![3]).toMatch(/^<ul class="reasons icons"><li><svg class="ico ico-avalanche"[^>]*>.*?<\/svg><span>avalanche danger 2<\/span><\/li>/);
     expect(rows[0]![3]).toContain('<span>sunny &lt;and&gt; calm</span>');
     expect(card(page, 'Tue 1 Dec')).toContain('aria-label="score 55 of 100"');
+  });
+
+  it('draws the day’s chips from its best mode: piste’s lift and routes chips and no temperature when piste leads', () => {
+    const f = { cloudPct: 10, sunFrom: 9, sunTo: 13, windKmh: 12, gustKmh: 20, tempMinC: -8, tempMaxC: -3, snowingCm: 0, rainMm: 0, snow: {} };
+    const status = {
+      at: '2026-11-30T07:12:00.000Z',
+      reportAt: '2026-11-30T07:12:00.000Z',
+      status: 'open' as const,
+      lifts: { open: 4, total: 9, list: [] },
+      routes: { open: 3, total: 17, openKm: 2.1, totalKm: 12, list: [] },
+    };
+    const days = [{ date: '2026-11-30', scores: [score('piste', 80), score('lift', 62)] }];
+    const today = card(renderSpotPage(view({ days, facts: { praded: { '2026-11-30': f } }, liftStatus: { praded: status } }), NOW), 'Mon 30 Nov');
+    expect(chips(today)).toEqual(['avalanche danger 2', 'sunny, sunniest 9:00–13:00', 'wind 12 km/h', '4 of 9 lifts open (LiftRadar)', '2.1 of 12 km of pistes open (LiftRadar)']);
+    // Lift leading the same day: its temperature, no lift chips.
+    const lift = card(renderSpotPage(view({ days: [{ date: '2026-11-30', scores: [score('lift', 82), score('piste', 80)] }], facts: { praded: { '2026-11-30': f } }, liftStatus: { praded: status } }), NOW), 'Mon 30 Nov');
+    expect(chips(lift)).toContain('-8 to -3 °C');
+    expect(chips(lift)).not.toContain('4 of 9 lifts open (LiftRadar)');
+  });
+
+  it('names the side the chips are for at a spot ridden on more than one side, from the best mode’s score; none at a one-sided spot', () => {
+    const two = { id: 'praded', name: 'Praděd', range: 'Jeseníky', exposure: ['N', 'SE', 'flat'] } as SpotView['spot'];
+    const at = (side: Score['side'], spot = two) =>
+      card(renderSpotPage(view({ spot, days: [{ date: '2026-11-30', scores: [score('dog', 70, side ? { side } : {}), score('lift', 60, { side: 'N' })] }] }), NOW), 'Mon 30 Nov');
+    expect(at('SE')).toMatch(/^<span>Mon 30 Nov <span class="muted side">SE side<\/span><\/span><\/h2>/);
+    expect(at('flat')).toContain('<span class="muted side">open slopes</span>');
+    expect(at(undefined)).not.toContain('class="muted side"');
+    expect(at('SE', { ...two, exposure: ['SE'] })).not.toContain('class="muted side"');
   });
 
   it('shows a mode the spot is out of pale, with why, its would-be score, and opened the rest of its reasons, the avalanche line among them', () => {

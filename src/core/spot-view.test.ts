@@ -34,12 +34,13 @@ const f = { cloudPct: 20, sunFrom: 9, sunTo: 13, windKmh: 10, gustKmh: 20, tempM
 const reading = { level: 2 as const, from: '2026-11-28T16:00:00+00:00', until: '2026-11-29T16:00:00+00:00' };
 const note = { source: 'chmi', stationId: 'x', name: 'Hut', elevM: 1300, depthCm: 41, at: '2026-11-27T06:00:00.000Z', role: 'anchor', anchored: true } as const;
 
-// "hill" ranks below the top three in lift on D1, is out in piste, and only dog has D2; splitboard has no score for it.
+// "hill" on D1: below the top three in lift (60), best in dog (66), out in piste though it could have had 74, out
+// in splitboard for a fact (no score it could have had). On D2 lift and dog tie; splitboard and piste have no score for it.
 const run: LatestRun = {
   runAt: RUN_AT,
   ranking: {
-    lift: { [D1]: [score('a', 'lift', D1, 90), score('b', 'lift', D1, 85), score('c', 'lift', D1, 80), score('hill', 'lift', D1, 60)] },
-    splitboard: { [D1]: [score('a', 'splitboard', D1, 70)] },
+    lift: { [D1]: [score('a', 'lift', D1, 90), score('b', 'lift', D1, 85), score('c', 'lift', D1, 80), score('hill', 'lift', D1, 60)], [D2]: [score('hill', 'lift', D2, 40)] },
+    splitboard: { [D1]: [score('a', 'splitboard', D1, 70), score('hill', 'splitboard', D1, 0, { excluded: true, failedRules: 1, facts: 1, reasons: ['closed in winter'] })] },
     dog: { [D1]: [score('hill', 'dog', D1, 66)], [D2]: [score('a', 'dog', D2, 50), score('hill', 'dog', D2, 40)] },
     piste: { [D1]: [score('a', 'piste', D1, 50), score('hill', 'piste', D1, 0, windy)] },
   } as Ranking,
@@ -49,21 +50,28 @@ const run: LatestRun = {
   avalanche: { hill: { [D1]: reading }, a: { [D1]: reading } },
   stations: { hill: { top: note }, a: { top: note } },
 };
-const spot = (id: string, lat: number, lon: number, range = 'Range') => ({ id, name: id.toUpperCase(), range, lat, lon }) as Spot;
+const spot = (id: string, lat: number, lon: number, range = 'Range') => ({ id, name: id.toUpperCase(), range, lat, lon, exposure: ['N', 'SE'] }) as Spot;
 const spots = [spot('a', 50.1, 15.1), spot('b', 50.2, 15), spot('c', 50.3, 15), spot('hill', 47, 11, 'Far Range')];
 const hill = spots[3]!;
 
 describe('spotView (#230)', () => {
-  it('has the spot’s score in every mode the run scored it, on every date, in MODES order, excluded ones kept', () => {
+  it('has the spot’s score in every mode the run scored it, on every date, best first, excluded ones kept after the rest', () => {
     const v = spotView(run, hill, { now: NOW, home: null, spots });
-    expect(v.spot).toEqual({ id: 'hill', name: 'HILL', range: 'Far Range' });
+    expect(v.spot).toEqual({ id: 'hill', name: 'HILL', range: 'Far Range', exposure: ['N', 'SE'] });
     expect(v.days.map((d) => [d.date, d.scores.map((s) => s.mode)])).toEqual([
-      [D1, ['lift', 'dog', 'piste']], // no splitboard score for it: not listed
-      [D2, ['dog']],
+      // By score, then the modes it's out of by the score they could have had (74 after 60), none last.
+      [D1, ['dog', 'lift', 'piste', 'splitboard']],
+      // A tie keeps the modes' order; a mode with no score that day isn't listed.
+      [D2, ['lift', 'dog']],
     ]);
     // Ranked 4th in lift, so no top pick, still here.
-    expect(v.days[0]!.scores[0]).toMatchObject({ spotId: 'hill', score: 60 });
+    expect(v.days[0]!.scores[1]).toMatchObject({ spotId: 'hill', score: 60 });
     expect(v.days[0]!.scores[2]).toMatchObject({ excluded: true, scoreIfAllowed: 74, failedRules: 1 });
+  });
+
+  it('puts piste first on a day it scores best', () => {
+    const pisteDay = { ...run, ranking: { ...run.ranking, piste: { [D1]: [score('hill', 'piste', D1, 80)] } } as Ranking };
+    expect(spotView(pisteDay, hill, { now: NOW, home: null, spots }).days[0]!.scores.map((s) => s.mode)).toEqual(['piste', 'dog', 'lift', 'splitboard']);
   });
 
   it('applies the user’s drive from their home base, as latestView does', () => {

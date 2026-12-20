@@ -2,12 +2,16 @@
 // list of all spots: that spot's score in every mode on each scored day, excluded ones too. Plain TypeScript, no I/O.
 
 import type { HomeBase } from './drive.ts';
-import { DEFAULT_SCORING, MODES, type Score, type ScoringSettings } from './scoring/index.ts';
+import { DEFAULT_SCORING, MODES, type Score, type ScoringSettings, betterSide } from './scoring/index.ts';
 import { type LatestView, type SpotTables, TOP_PICKS, latestView, namedTables, personalRanking } from './serve.ts';
 import type { Spot } from './spots.ts';
 import type { LatestRun } from './store.ts';
 
-/** One scored day of the spot: its score per mode that has one that day, in `MODES` order; excluded ones kept. */
+/**
+ * One scored day of the spot: its score per mode that has one that day, best first (`betterSide`, the ranking's
+ * order): the modes it isn't out of by score, then those it's out of by the score they could have had, none last;
+ * ties in `MODES` order. Excluded ones kept.
+ */
 export interface SpotDayScores {
   date: string;
   scores: Score[];
@@ -20,7 +24,8 @@ export interface SpotDayScores {
 export type SpotView = SpotTables &
   Pick<LatestView, 'runAt' | 'ageHours' | 'outOfDate' | 'homeBase' | 'spotNames'> &
   Required<Pick<LatestView, 'snow' | 'planAhead' | 'forecastDays' | 'shortRange' | 'storms'>> & {
-    spot: Pick<Spot, 'id' | 'name' | 'range'>;
+    /** The spot, with the sides it's ridden on: a page names the side its chips are for where there are several. */
+    spot: Pick<Spot, 'id' | 'name' | 'range' | 'exposure'>;
     /** Every date the run scored the spot in any mode, in date order. Empty for a spot the run didn't score. */
     days: SpotDayScores[];
   };
@@ -33,19 +38,20 @@ export type SpotView = SpotTables &
  */
 export function spotView(
   run: LatestRun,
-  spot: Pick<Spot, 'id' | 'name' | 'range'>,
+  spot: Pick<Spot, 'id' | 'name' | 'range' | 'exposure'>,
   opts: { now: number; home: HomeBase | null; spots: Spot[] },
   s: ScoringSettings = DEFAULT_SCORING,
 ): SpotView {
   const { drive, ranked } = personalRanking(run, opts.home, opts.spots, s);
   const dates = [...new Set(MODES.flatMap((m) => Object.keys(ranked[m] ?? {})))].sort();
   const days = dates.flatMap((date): SpotDayScores[] => {
-    const scores = MODES.flatMap((m) => ranked[m]?.[date]?.filter((x) => x.spotId === spot.id) ?? []);
+    // A stable sort: ties keep MODES order.
+    const scores = MODES.flatMap((m) => ranked[m]?.[date]?.filter((x) => x.spotId === spot.id) ?? []).sort(betterSide);
     return scores.length ? [{ date, scores }] : [];
   });
   const latest = latestView(run, { ...opts, top: TOP_PICKS }, s);
   return {
-    spot: { id: spot.id, name: spot.name, range: spot.range },
+    spot: { id: spot.id, name: spot.name, range: spot.range, exposure: spot.exposure },
     days,
     runAt: latest.runAt,
     ageHours: latest.ageHours,

@@ -42,11 +42,23 @@ function modeRow(s: Score, v: SpotView, stale: string | null): string {
   return `<details class="row scored out"><summary><span class="sname">${mode}${outWhy(s, v, mark)}</span>${g}</summary>${reasonList(s, v, mark, s.failedRules)}</details>`;
 }
 
-/** A day as a card: its day as icons and the bulletin's problems once, from the first mode's score, then a row per mode. */
+/**
+ * The side a day's chips are for, as a small tag after its day: only at a spot ridden on more than one side, from
+ * the top score's `side`; empty otherwise.
+ */
+function sideTag(top: Score, v: SpotView): string {
+  if (v.spot.exposure.length < 2 || !top.side) return '';
+  return ` <span class="muted side">${esc(top.side === 'flat' ? 'open slopes' : `${top.side} side`)}</span>`;
+}
+
+/**
+ * A day as a card: its day as icons and the bulletin's problems once, from its best mode's score (the first, as
+ * `spotView` orders them), then a row per mode, best first.
+ */
 function dayCard(d: SpotDayScores, v: SpotView, stale: string | null): string {
-  const first = d.scores[0]!;
+  const top = d.scores[0]!;
   const rows = d.scores.map((s) => modeRow(s, v, stale)).join('');
-  return `<section class="card day"><h2 class="kicker"><span>${esc(dayLabel(d.date))}</span></h2>${chipRow(chipsFor(first, v))}${problemRow(first, v)}<div class="sub">${rows}</div></section>`;
+  return `<section class="card day"><h2 class="kicker"><span>${esc(dayLabel(d.date))}${sideTag(top, v)}</span></h2>${chipRow(chipsFor(top, v))}${problemRow(top, v)}<div class="sub">${rows}</div></section>`;
 }
 
 /**
