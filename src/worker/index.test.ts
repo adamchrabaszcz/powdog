@@ -151,7 +151,7 @@ describe('worker', () => {
   });
 
   describe('a spot’s page at /app/spot/<id> (#230)', () => {
-    it('serves a catalogue spot’s page to the signed-in user, as /app is served: never cached, the same policy, no script', async () => {
+    it('serves a catalogue spot’s page to the signed-in user, as /app is served: never cached, the same policy, the home script for its star (#268)', async () => {
       const { call, store } = setup();
       await store();
       const [app, res] = [await call('GET', '/app'), await call('GET', '/app/spot/praded')];
@@ -159,9 +159,10 @@ describe('worker', () => {
       expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
       expect(res.headers.get('content-security-policy')).toBe(app.headers.get('content-security-policy'));
       expect(res.text).toMatch(/^<!doctype html>/);
-      expect(res.text).toContain('<h1>Praděd</h1><p class="muted">Jeseníky</p>');
+      expect(res.text).toContain('<h1>Praděd</h1><button type="button" class="star" data-fav="praded" aria-pressed="false"');
+      expect(res.text).toContain('<p class="muted">Jeseníky</p>');
       expect(res.text).toContain('Not scored in this run yet.'); // the fixture's run scores no spot
-      expect(res.text).not.toContain('<script');
+      expect([...res.text.matchAll(/<script>([^]*?)<\/script>/g)].map((m) => m[1])).toEqual([HOME_SCRIPT]);
       // The phone page links it from More, and every other catalogue spot.
       expect(app.text).toContain('<a href="/app/spot/praded">Praděd</a>');
       expect(app.text).toContain('<a href="/app/spot/hintertux">Hintertux Glacier</a>');
@@ -388,6 +389,11 @@ describe('worker', () => {
         { spotId: 'praded', days: [] },
         { spotId: 'hintertux', days: [] },
       ]);
+      // The phone page and the spot's page read them: Your spots has its card, the stars are filled.
+      const app = (await call('GET', '/app')).text;
+      expect(app).toContain('<a class="card day spotcard" href="/app/spot/praded">');
+      expect(app).toContain('data-fav="praded" aria-pressed="true"');
+      expect((await call('GET', '/app/spot/praded')).text).toContain('data-fav="praded" aria-pressed="true"');
       const remove = await call('PUT', '/api/me/favourites', { body: { spotId: 'praded', favourite: false } });
       expect(remove).toMatchObject({ status: 200, json: { favourites: ['hintertux'] } });
       expect((await favourites(call))!.map((f) => f.spotId)).toEqual(['hintertux']);

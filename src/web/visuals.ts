@@ -36,6 +36,9 @@ const snowDown = (points: string) => `<path d="M${points}Z" fill="var(--snow)" f
 /** A measuring stake on the peak (#241): drawn on the top's icons when a station measured it. */
 export const STAKE_ON_PEAK = '<path d="M10 5.5V1M10 2h1.7M10 3.7h1.2" stroke-width="1.3"/>';
 
+/** A star, for a favourite spot (#268): outline, or filled in the text's colour. */
+const STAR = 'M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8Z';
+
 // The lift and the piste, drawn bare and again with a ✓ or ✕ in a corner (#255).
 const LIFT = '<path d="M1.5 3.5l21 3.5"/><path d="M12 5.3V9.5"/><rect x="6" y="9.5" width="12" height="11" rx="2.5"/><path d="M6 14.5h12"/>';
 const PISTE = '<path d="M1.5 20.5 9.5 5l5 7.5 2.5-3.5 5.5 11.5Z"/><path d="M8.5 17l2.4-2.4 2.4 1.8 2.4-2.4"/>';
@@ -92,6 +95,10 @@ const PATHS = {
   // Best's welcome card (#224): notifications, and the page added to the home screen.
   bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   addhome: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
+  // Your spots (#268): a star to add a spot, filled once it's yours; three dots for More's tab.
+  star: `<path d="${STAR}"/>`,
+  starred: `<path d="${STAR}" fill="currentColor"/>`,
+  more: '<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
   avalanche: '<path d="M12 2.5 22 20.5H2Z"/><path d="M12 9v5M12 17v.3"/>',
   // The bulletin's avalanche problems (#186): our own drawings, a slope with what's on it.
   'p-new_snow': '<path d="M2 21 22 10"/><path d="M8 3v8M4.5 5l7 4M4.5 9l7-4" stroke="var(--snow)"/>',
@@ -590,6 +597,15 @@ export const chipRow = (chips: Chip[]) =>
   `<span class="facts cols">${chips
     .map((c) => `<span class="fact${c.stale ? ' muted' : ''}" role="img" aria-label="${esc(c.said)}">${c.mark}${c.value ? chipValue(c) : ''}</span>`)
     .join('')}</span>`;
+
+/**
+ * A score's avalanche level alone (#268), drawn and said as its chip row's first chip (`chipsFor`): grey and said
+ * so when its bulletin has ended or the run is out of date. For a row that leads with its day.
+ */
+export function levelMark(s: Score, v: Parameters<typeof chipsFor>[1]): string {
+  const [level] = chipsFor(s, v);
+  return `<span class="lvl" role="img" aria-label="${esc(level!.said)}">${level!.mark}</span>`;
+}
 
 /** A chip's number, its unit small after it on the same line (#234). */
 const chipValue = (c: Chip) => (c.unit ? `<span class="num"><b>${esc(c.value)}</b><small>${esc(c.unit)}</small></span>` : `<b>${esc(c.value)}</b>`);

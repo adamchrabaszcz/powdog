@@ -10,6 +10,8 @@ export const ZONE = DEFAULT_SCORING.daytime.timeZone;
 export interface Screen {
   id: string;
   label: string;
+  /** A tab drawn as an icon only (#268): the label is then its name for screen readers. */
+  icon?: string;
 }
 
 /** Text into HTML: every name and reason comes from data. */

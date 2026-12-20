@@ -215,7 +215,9 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       }
       if (spot) {
         if (!run) return page(503, renderNoRun());
-        return page(200, renderSpotPage(spotView(run, spot, { now: now(), home: user.home, spots }), now()));
+        // Whether its star is filled (#268).
+        const favourites = new Set(await catalogueFavourites(env.DB, user.id));
+        return page(200, renderSpotPage(spotView(run, spot, { now: now(), home: user.home, spots }), now(), favourites));
       }
       if (!run) return reply(503, { error: 'no run stored yet' });
       // The favourites (#268) go into the JSON too, for the menu bar's section: personal, as the whole view is.

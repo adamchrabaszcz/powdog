@@ -1,21 +1,25 @@
 // A spot's page (#230), picked from More's "Check a spot": that spot's score in every mode on each day from
 // today, excluded ones too, then its range's snow as on Snow. A page of its own in the app's look, built by the
-// Worker. Plain TypeScript, no I/O; no script.
+// Worker. Plain TypeScript, no I/O; the home script for its star (#268), the page reading fully without it.
 
-import { MODE_NAME, dayLabel, localDate } from '../core/labels.ts';
+import { dayLabel, localDate } from '../core/labels.ts';
 import type { Score } from '../core/scoring/index.ts';
 import type { SpotDayScores, SpotView } from '../core/spot-view.ts';
+import { HOME_SCRIPT, starButton } from './home-script.ts';
 import { ZONE, esc, head } from './html.ts';
-import { noteMark, outOfDateWarn, outWhy, reasonLines, staleWords } from './score-detail.ts';
+import { noteMark, outOfDateWarn, reasonLines, scoreRow, staleWords } from './score-detail.ts';
 import { SNOW_LEGEND, byRange, dayAxis, daysRead, rangeCard } from './snow-screen.ts';
 import { CSS, SPOT_CSS } from './style.ts';
-import { type Line, STRIPES, chipRow, chipsFor, confidenceDots, gauge, groupedLines, icon, liftBlock, problemRow } from './visuals.ts';
+import { type Line, STRIPES, chipRow, chipsFor, groupedLines, liftBlock, problemRow } from './visuals.ts';
 
 /** Back to the list the page was picked from. */
 const BACK = '<a class="back" href="/app#more">‹ More</a>';
 
-/** The page around a spot page's content: the app's head and look, one column, no script. */
-const frame = (content: string) => `<!doctype html>
+/**
+ * The page around a spot page's content: the app's head and look, one column; the home script only where there's a
+ * star for it (#268), the page reading fully without it.
+ */
+const frame = (content: string, script = false) => `<!doctype html>
 <html lang="en">
 ${head(CSS + SPOT_CSS)}
 <body>
@@ -24,7 +28,7 @@ ${STRIPES}
 ${BACK}
 ${content}
 </main>
-</body>
+${script ? `<script>${HOME_SCRIPT}</script>\n` : ''}</body>
 </html>
 `;
 
@@ -35,15 +39,11 @@ ${content}
 const linesOf = (s: Score, v: SpotView, stale: string | null) => reasonLines(s, v, noteMark(s, v, stale), s.excluded ? s.failedRules : 0);
 
 /**
- * A mode's row on a day (#230): its icon and title, how sure, the gauge; opened, only its own lines, those the
- * day's conditions don't already list (`own`). A mode the spot is out of: pale as a near miss, a pale gauge to the
- * score it could have had (none when a fact put it out) and why it's out. With no lines of its own, the same row
- * that doesn't open.
+ * A mode's row on a day (#230): the shared score row (`scoreRow`, #268); opened, only its own lines, those the
+ * day's conditions don't already list (`own`). With no lines of its own, the same row that doesn't open.
  */
 function modeRow(s: Score, v: SpotView, stale: string | null, own: Line[]): string {
-  const mode = `<span class="modeline">${icon(s.mode, 18)}${MODE_NAME[s.mode]}${s.excluded ? '' : ` ${confidenceDots(s.confidence)}`}</span>`;
-  const g = s.excluded ? (s.scoreIfAllowed === null ? '' : gauge(s.scoreIfAllowed, 40, stale !== null, true)) : gauge(s.score, 40, stale !== null);
-  const row = `<span class="sname">${mode}${s.excluded ? outWhy(s, v, noteMark(s, v, stale)) : ''}</span>${g}`;
+  const row = scoreRow(s, v, stale);
   const cls = `row scored${s.excluded ? ' out' : ''}`;
   return own.length ? `<details class="${cls}"><summary>${row}</summary>${groupedLines(own, '')}</details>` : `<div class="${cls}">${row}</div>`;
 }
@@ -95,17 +95,22 @@ function rangeSnow(v: SpotView, today: string): string {
 }
 
 /**
- * A spot's page: a back link to More, the spot's name and range, the out-of-date warning as on the mode screens,
- * a card per day from today (Warsaw, as the phone page), then its range's snow.
+ * A spot's page: a back link to More, the spot's name with its star (filled when it's one of the user's
+ * `favourites`, #268) and range, the out-of-date warning as on the mode screens, a card per day from today (Warsaw,
+ * as the phone page), then its range's snow.
  */
-export function renderSpotPage(v: SpotView, now: number): string {
+export function renderSpotPage(v: SpotView, now: number, favourites: ReadonlySet<string> = new Set()): string {
   const today = localDate(now, ZONE);
   const stale = staleWords(v);
   const days = v.days.filter((d) => d.date >= today);
   const cards = days.length ? days.map((d) => dayCard(d, v, stale)).join('\n') : '<p class="card">Not scored in this run yet.</p>';
-  return frame(`<header class="spothead"><h1>${esc(v.spot.name)}</h1><p class="muted">${esc(v.spot.range)}</p></header>${outOfDateWarn(v)}
+  const star = starButton(v.spot.id, favourites.has(v.spot.id), v.spot.name);
+  return frame(
+    `<header class="spothead"><div class="named"><h1>${esc(v.spot.name)}</h1>${star}</div><p class="muted">${esc(v.spot.range)}</p></header>${outOfDateWarn(v)}
 ${cards}
-${rangeSnow(v, today)}`);
+${rangeSnow(v, today)}`,
+    true,
+  );
 }
 
 /** The page for a spot that isn't in the catalogue (404): the same look and the way back. */

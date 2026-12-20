@@ -6,8 +6,8 @@
 // Screens side by side, swiped left and right (CSS scroll snap), in a fixed order: the menu bar's, so a
 // screen is always the same number of swipes away. One frame around them, as in an app (#162): the top
 // bar with the tabs and the bottom bar with the dots stay, only the content slides and scrolls, and the
-// markers follow the finger through scroll-driven animations, with no script. Best, Snow, a screen per
-// mode, More; each screen in its own file, the look in style.ts (#166).
+// markers follow the finger through scroll-driven animations, with no script. Best, Your spots (#268), Snow, a
+// screen per mode, More; each screen in its own file, the look in style.ts (#166).
 
 import { MODE_NAME, localDate, timeLabel } from '../core/labels.ts';
 import { bestPick } from '../core/precedence.ts';
@@ -15,22 +15,27 @@ import { MODES, type Mode } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
 import type { Settings } from '../core/settings.ts';
 import { WORTH_GOING_FROM, bestScreen } from './best-screen.ts';
+import { favScreen } from './fav-screen.ts';
 import { HOME_SCRIPT } from './home-script.ts';
 import { BRAND, type Screen, ZONE, esc, head, logo } from './html.ts';
 import { modeScreen } from './mode-screen.ts';
 import { type NotificationsView, type SpotLink, moreScreen } from './more-screen.ts';
 import { snowScreen } from './snow-screen.ts';
 import { CSS, motionCss } from './style.ts';
-import { STRIPES } from './visuals.ts';
+import { STRIPES, icon } from './visuals.ts';
 
 export { BRAND };
 
-/** A mode's tab (#155): its one name (#268), short, so the tabs fit a phone. */
+/**
+ * The screens in swipe order (#268): Your spots and More as icons, named for screen readers; a mode's tab its one
+ * name, short, so eight tabs fit a phone.
+ */
 const SCREENS: Screen[] = [
   { id: 'best', label: 'Best' },
+  { id: 'fav', label: 'Your spots', icon: icon('star', 18) },
   { id: 'snow', label: 'Snow' },
   ...MODES.map((m) => ({ id: m, label: MODE_NAME[m] })),
-  { id: 'more', label: 'More' },
+  { id: 'more', label: 'More', icon: icon('more', 18) },
 ];
 
 /** The small logo and name. Two copies on top of each other: one shows as you swipe away from Best, one as Best's big header scrolls up. */
@@ -42,9 +47,11 @@ const brand = (copy: 'swipe' | 'fold') =>
  * The tabs jump straight to a screen; the best pick's mode has a dot (#155), "best" for screen readers.
  */
 function topBar(winner: Mode | null): string {
-  const links = SCREENS.map((s, i) =>
-    s.id === winner ? `<a href="#${s.id}" class="t${i} win">${s.label}<span class="sr"> (best)</span></a>` : `<a href="#${s.id}" class="t${i}">${s.label}</a>`,
-  ).join('');
+  const links = SCREENS.map((s, i) => {
+    const label = s.icon ? `${s.icon}<span class="sr">${s.label}</span>` : s.label;
+    const cls = `t${i}${s.icon ? ' icontab' : ''}`;
+    return s.id === winner ? `<a href="#${s.id}" class="${cls} win">${label}<span class="sr"> (best)</span></a>` : `<a href="#${s.id}" class="${cls}">${label}</a>`;
+  }).join('');
   return `<header class="top"><div class="brands">${brand('swipe')}${brand('fold')}</div><nav class="tabs" aria-label="Screens">${links}<span class="line" aria-hidden="true"></span></nav></header>`;
 }
 
@@ -72,6 +79,8 @@ export function renderPage(
     Record<Mode, DayPicks[]>
   >;
   const best = v.outOfDate ? null : bestPick(days, WORTH_GOING_FROM);
+  // The user's favourites (#268), from the view: which stars are filled.
+  const favourites = new Set((v.favourites ?? []).map((f) => f.spotId));
   return `<!doctype html>
 <html lang="en">
 ${head(CSS + motionCss(SCREENS))}
@@ -80,9 +89,10 @@ ${STRIPES}
 ${topBar(best?.mode ?? null)}
 <div class="screens">
 ${bestScreen(v, best, days, today, notifications, settings)}
+${favScreen(v, today)}
 ${snowScreen(v, today)}
-${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v)).join('\n')}
-${moreScreen(v, notifications, spots)}
+${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v, favourites)).join('\n')}
+${moreScreen(v, notifications, spots, favourites)}
 </div>
 ${bottomBar(v)}
 <script>${HOME_SCRIPT}</script>
