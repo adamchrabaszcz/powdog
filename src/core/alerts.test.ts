@@ -39,7 +39,7 @@ describe('pickAlerts', () => {
     expect(rest).toEqual([]); // the best of the day only
     expect(a).toMatchObject({ key: 'dog:2026-12-05:czarna', date: '2026-12-05', title: '🐕 Sat 5 Dec: Czarna Góra 74' });
     expect(a!.message.split('\n')).toEqual([
-      'Splitboard with the dog, Sat 5 Dec: Czarna Góra, score 74, high confidence.',
+      'Dog, Sat 5 Dec: Czarna Góra, score 74, high confidence.',
       'avalanche level not available: check the bulletin before going',
       '24 cm new in 24 h',
       'sunny 10:00–14:00',

@@ -1,10 +1,16 @@
-// How modes and days are named wherever a person reads them: the menu bar (#25) and notifications (#83).
+// How modes and days are named wherever a person reads them: the menu bar (#25), notifications (#83) and the phone page (#268).
 // Plain TypeScript, no I/O.
 
 import type { Mode } from './scoring/index.ts';
 
 export const MODE_ICON: Record<Mode, string> = { lift: '🚡', splitboard: '🏂', dog: '🐕', piste: '⛷' };
-export const MODE_TITLE: Record<Mode, string> = { lift: 'Lift powder', splitboard: 'Splitboard', dog: 'Splitboard with the dog', piste: 'Piste' };
+/**
+ * A mode's one name (#268), shown everywhere a mode is named: the phone page's tabs, titles, tiles and rows, the
+ * spot page, the menu bar, notifications and the picks report. Next to the mode's icon wherever there's one.
+ */
+export const MODE_NAME: Record<Mode, string> = { lift: 'Lift', splitboard: 'Split', dog: 'Dog', piste: 'Piste' };
+/** What a mode means, for screen readers only (an `aria-label`, `.sr` text): the short name says it to the eye. */
+export const MODE_SPOKEN: Record<Mode, string> = { lift: 'Lift powder', splitboard: 'Splitboard', dog: 'Splitboard with the dog', piste: 'Piste' };
 
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 /** "Sat 5 Dec" for a local date (YYYY-MM-DD). */

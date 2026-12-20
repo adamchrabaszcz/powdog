@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeD1 } from './fake-cloudflare.ts';
-import { saveSettings, settingsOf, userFor } from './users.ts';
+import { favouritesOf, saveSettings, setFavourite, settingsOf, userFor } from './users.ts';
 
 // A user's settings on their row (#224, ADR 0015), on the real migration SQL.
 
@@ -30,5 +30,23 @@ describe('settings on the user', () => {
   it('reads an unknown user as the defaults', async () => {
     const { d1 } = await setup();
     expect(await settingsOf(d1, 'nobody')).toEqual({});
+  });
+});
+
+describe('favourite spots (#268)', () => {
+  it('adds and removes a user’s own, each once, and never another user’s', async () => {
+    const { d1 } = fakeD1();
+    const rider = await userFor(d1, 'rider@example.com', Date.parse('2026-12-10T08:00:00Z'));
+    const other = await userFor(d1, 'other@example.com', Date.parse('2026-12-10T08:00:00Z'));
+    expect(await favouritesOf(d1, rider.id)).toEqual([]);
+    await setFavourite(d1, rider.id, 'spot-b', true);
+    await setFavourite(d1, rider.id, 'spot-a', true);
+    await setFavourite(d1, rider.id, 'spot-a', true); // again: no second row, no error
+    await setFavourite(d1, other.id, 'spot-c', true);
+    expect(await favouritesOf(d1, rider.id)).toEqual(['spot-a', 'spot-b']);
+    await setFavourite(d1, rider.id, 'spot-b', false);
+    await setFavourite(d1, rider.id, 'spot-c', false); // the other user's: theirs stays
+    expect(await favouritesOf(d1, rider.id)).toEqual(['spot-a']);
+    expect(await favouritesOf(d1, other.id)).toEqual(['spot-c']);
   });
 });

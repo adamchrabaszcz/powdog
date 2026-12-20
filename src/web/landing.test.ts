@@ -40,9 +40,8 @@ describe('renderLanding', () => {
     expect(card).toContain('aria-label="medium confidence"'); // the dots
     expect(card).toContain('aria-label="avalanche danger 1"'); // the level, first chip
     expect(card).toContain('aria-label="18 cm fresh, light"');
-    expect(card).toContain('Lift powder');
-    // Never mistaken for a forecast (#261 review): marked an example in view, no weekday.
-    expect(card).toContain('Lift powder · Example');
+    // The mode's one name (#268) next to its icon; never mistaken for a forecast (#261 review): marked an example in view, no weekday.
+    expect(card).toContain('</svg>Lift · Example</span>');
     expect(card).toContain('<p class="muted example">An example day, not a forecast</p>');
     expect(card).not.toMatch(/Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday/);
     for (const words of ['Lift powder, splitboard, dog tours and sunny piste days', 'how sure the forecast is', 'The avalanche bulletin, always shown', 'Free, from open forecasts and data'])

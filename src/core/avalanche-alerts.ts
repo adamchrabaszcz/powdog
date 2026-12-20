@@ -3,7 +3,7 @@
 // sent and sends the messages.
 
 import { bulletinEnded, problemWords } from './avalanche.ts';
-import { MODE_TITLE, dayAfter, dayLabel, fitTitle, localDate, timeLabel } from './labels.ts';
+import { MODE_NAME, dayAfter, dayLabel, fitTitle, localDate, timeLabel } from './labels.ts';
 import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings } from './scoring/index.ts';
 import { isLevelRule } from './scoring/parts.ts';
 import type { LatestView } from './serve.ts';
@@ -82,7 +82,7 @@ export function avalancheAlerts(view: LatestView, sent: Readonly<Record<string, 
     if (level < s.alerts.avalancheFrom || (before !== undefined && level <= before)) continue;
     const name = view.spotNames[spotId] ?? spotId;
     const bulletin = view.avalanche?.[spotId]?.[score.date];
-    const modes = (set: Set<Mode> | undefined) => MODES.filter((m) => set?.has(m)).map((m) => MODE_TITLE[m]).join(', ');
+    const modes = (set: Set<Mode> | undefined) => MODES.filter((m) => set?.has(m)).map((m) => MODE_NAME[m]).join(', ');
     const message = [
       `Avalanche danger ${level} (${LEVEL_WORDS[level]}) at ${name}, ${dayLabel(score.date)}${before !== undefined ? `, up from ${before}` : ''}.`,
       ...(bulletin?.problems ?? []).map(problemWords),

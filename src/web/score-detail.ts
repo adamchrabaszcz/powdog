@@ -1,14 +1,31 @@
 // A score in detail, as the phone page opens it (#155, #225): its reasons with an icon each, marked when the
-// bulletin has ended or the run is out of date, and why a near miss is out. Shared by the mode screens and a
-// spot's page (#230). Plain TypeScript, no I/O.
+// bulletin has ended or the run is out of date, why a near miss is out, and a mode's score as a row. Shared by the
+// mode screens, a spot's page (#230) and Your spots (#268). Plain TypeScript, no I/O.
 
 import { expiredWords } from '../core/avalanche.ts';
-import { timeLabel } from '../core/labels.ts';
+import { MODE_NAME, timeLabel } from '../core/labels.ts';
 import { type Score, TOP_DEPTH_WORDS, isLevelReason } from '../core/scoring/index.ts';
 import { type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import { measuredWords } from '../core/stations.ts';
 import { ZONE, esc } from './html.ts';
-import { type Line, bottomLine, bulletinNote, chipRow, chipsFor, groupedLines, hasTopLine, liftBlock, problemRow, readingNotes, reasonIconOf, reasonOrder } from './visuals.ts';
+import {
+  type Line,
+  bottomLine,
+  bulletinNote,
+  chipRow,
+  chipsFor,
+  confidenceDots,
+  gauge,
+  groupedLines,
+  hasTopLine,
+  icon,
+  levelMark,
+  liftBlock,
+  problemRow,
+  readingNotes,
+  reasonIconOf,
+  reasonOrder,
+} from './visuals.ts';
 
 /** What a score's detail reads from the view: the tables of its spot, and whether the run is out of date. */
 export type DetailView = Pick<LatestView, 'facts' | 'driveHours' | 'avalanche' | 'stations' | 'liftStatus' | 'outOfDate'>;
@@ -72,4 +89,20 @@ export const opened = (s: Score, v: DetailView, mark: string | null, from = 0) =
 export function outWhy(s: Score, v: DetailView, mark: string | null): string {
   const why = s.reasons.slice(0, s.failedRules).map((_, i) => reasonText(s, i, mark, v)).join(' · ');
   return `<span class="muted outwhy">out: ${why}</span>`;
+}
+
+/**
+ * A mode's score as a row (#268), one look wherever a row names a mode: its icon and name, how sure, the gauge
+ * (stale when the run is out of date). A mode the spot is out of: pale as a near miss, a pale gauge to the score it
+ * could have had (none when a fact put it out), and why it's out. With a `day` in front (Your spots): the day and its
+ * avalanche level (`levelMark`) lead, and out is said in one word, the row staying one line; `best` marks it "Best".
+ * The row's content only: the caller wraps it (`row scored`, `out` when excluded).
+ */
+export function scoreRow(s: Score, v: DetailView, stale: string | null, opts: { day?: string; best?: boolean } = {}): string {
+  const lead = opts.day === undefined ? '' : `<span class="when">${esc(opts.day)}</span>${levelMark(s, v)}`;
+  const sure = s.excluded ? (opts.day === undefined ? '' : ' <span class="muted">out</span>') : ` ${confidenceDots(s.confidence)}`;
+  const mode = `<span class="modeline">${lead}${icon(s.mode, 18)}${MODE_NAME[s.mode]}${sure}${opts.best ? ' <b class="chip">Best</b>' : ''}</span>`;
+  const why = s.excluded && opts.day === undefined ? outWhy(s, v, noteMark(s, v, stale)) : '';
+  const g = s.excluded ? (s.scoreIfAllowed === null ? '' : gauge(s.scoreIfAllowed, 40, stale !== null, true)) : gauge(s.score, 40, stale !== null);
+  return `<span class="sname">${mode}${why}</span>${g}`;
 }

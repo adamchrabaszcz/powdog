@@ -3,7 +3,7 @@
 // what; for a new user, a welcome card with the first steps (#224). Plain TypeScript, no I/O.
 
 import { expiredWords } from '../core/avalanche.ts';
-import { MODE_TITLE, dayLabel } from '../core/labels.ts';
+import { MODE_NAME, dayLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
 import { MODES, type Mode, type Score, TOP_DEPTH_WORDS, isSafetyNote } from '../core/scoring/index.ts';
 import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
@@ -34,9 +34,6 @@ import {
 
 export { WORTH_GOING_FROM };
 
-/** A mode's name on a tile or a row: short, as on its tab. */
-export const MODE_SHORT: Record<Mode, string> = { lift: 'Lift', splitboard: 'Splitboard', dog: 'Dog', piste: 'Piste' };
-
 /** A day's lead pick: the spot to go to, or the top score when none is worth it. */
 export const leadOf = (day: DayPicks): Score | undefined => day.picks.find((s) => s.spotId === day.best) ?? day.picks[0];
 
@@ -52,7 +49,7 @@ function hero(best: Best | null, v: LatestView): string {
   }
   const s = best.score;
   return `<article class="hero card best">${RIDGE}${top}
-<p class="kicker"><span class="modeline">${icon(best.mode, 18)}Best · ${esc(MODE_TITLE[best.mode])}</span></p>
+<p class="kicker"><span class="modeline">${icon(best.mode, 18)}Best · ${esc(MODE_NAME[best.mode])}</span></p>
 <div class="answer"><div><h1>${esc(v.spotNames[s.spotId] ?? s.spotId)}</h1><p class="muted">${esc(dayLabel(best.date))} · ${confidenceDots(s.confidence)}</p></div>${gauge(s.score, 88)}</div>
 </article>
 ${why(s, v)}`;
@@ -113,7 +110,7 @@ function tiles(days: Partial<Record<Mode, DayPicks[]>>, best: Best | null, v: La
     const body = top
       ? `<span class="ts"><span><span class="spot">${esc(v.spotNames[top.lead.spotId] ?? top.lead.spotId)}</span><span class="day">${esc(dayLabel(top.day.date))}</span></span>${gauge(top.lead.score, 48, v.outOfDate)}</span>`
       : '<span class="ts"><span class="day">Nothing worth going for</span></span>';
-    return `<a class="tile${isBest ? ' best' : ''}" href="#${m}"><span class="tm"><span>${MODE_SHORT[m]}</span>${icon(m)}</span>${body}</a>`;
+    return `<a class="tile${isBest ? ' best' : ''}" href="#${m}"><span class="tm"><span>${MODE_NAME[m]}</span>${icon(m)}</span>${body}</a>`;
   };
   return `<nav class="tiles" aria-label="Best per way of riding">${MODES.map(tile).join('')}</nav>`;
 }
@@ -151,7 +148,7 @@ function weekGrid(days: Partial<Record<Mode, DayPicks[]>>, best: Best | null, ou
       // An out-of-date run is never worth going (#175 review): no green.
       return `<a class="cell${!outOfDate && lead.score >= WORTH_GOING_FROM ? ' worth' : ''}${isBest ? ' best' : ''}" href="#${m}">${lead.score}</a>`;
     });
-    return `<span class="m">${icon(m, 16)}${MODE_SHORT[m]}</span>${cells.join('')}`;
+    return `<span class="m">${icon(m, 16)}${MODE_NAME[m]}</span>${cells.join('')}`;
   });
   return `<section class="card week" aria-label="Which day is good for what"><h2>Which day is good for what</h2><div class="grid" style="--days:${dates.length}"><span></span>${head.join('')}${rows.join('')}</div></section>`;
 }

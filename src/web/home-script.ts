@@ -1,8 +1,12 @@
 // The phone page's one script (#170, ADR 0015): a button asks the phone where it is and saves that, rounded
 // to about 1 km, as the home base; the notification buttons (#172) send their step, Copy puts the topic
-// on the clipboard, and Hide saves the welcome card hidden (#224). Plain ES2017, no framework; the page
-// reads fully without it. The CSP lets in this exact text only, by its hash, so the two change together
+// on the clipboard, Hide saves the welcome card hidden (#224), and a star adds a spot to the user's favourites or
+// removes it (#268), flipping every star of that spot in place. Plain ES2017, no framework; the page reads fully
+// without it. The CSP lets in this exact text only, by its hash, so the two change together
 // (home-script.test.ts checks it). It never writes the place or the topic into the page or the console.
+
+import { esc } from './html.ts';
+import { icon } from './visuals.ts';
 
 /** The script, exactly as it goes between `<script>` and `</script>`. */
 export const HOME_SCRIPT = `(() => {
@@ -14,9 +18,15 @@ export const HOME_SCRIPT = `(() => {
   const COPIED = "Copied.";
   const COPY_BY_HAND = "Copy it by hand: press and hold the name.";
   const round = (x) => Math.round(x * 100) / 100;
-  const say = (button, text) => {
-    const status = button.parentElement.querySelector("[data-home-status], [data-notify-status], [data-settings-status]");
+  const show = (status, text) => {
     if (status) status.textContent = text;
+  };
+  const say = (button, text) => show(button.parentElement.querySelector("[data-home-status], [data-notify-status], [data-settings-status]"), text);
+  let pageTimer = 0;
+  const pageSay = (text) => {
+    clearTimeout(pageTimer);
+    show(document.querySelector("[data-page-status]"), text);
+    if (text) pageTimer = setTimeout(() => pageSay(""), 5000);
   };
   const failed = (button, text) => {
     say(button, text);
@@ -83,6 +93,39 @@ export const HOME_SCRIPT = `(() => {
         .catch(() => failed(button, NOT_SAVED));
     });
   });
+  const starred = (star, on) => {
+    const label = star.getAttribute("aria-label") || "";
+    star.setAttribute("aria-pressed", on ? "true" : "false");
+    star.setAttribute("aria-label", on ? label.replace(/^Add (.*) to your spots$/, "Remove $1 from your spots") : label.replace(/^Remove (.*) from your spots$/, "Add $1 to your spots"));
+    star.classList.toggle("on", on);
+  };
+  document.querySelectorAll("button[data-fav]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const id = button.getAttribute("data-fav");
+      const on = button.getAttribute("aria-pressed") !== "true";
+      button.disabled = true;
+      fetch("/api/me/favourites", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ spotId: id, favourite: on }),
+        credentials: "same-origin",
+      })
+        .then((res) => {
+          if (!res.ok || !(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(NOT_SAVED);
+          document.querySelectorAll("button[data-fav]").forEach((star) => {
+            if (star.getAttribute("data-fav") === id) starred(star, on);
+          });
+          button.disabled = false;
+          pageSay("");
+        })
+        .catch(() => {
+          button.disabled = false;
+          pageSay(NOT_SAVED);
+        });
+    });
+  });
   document.querySelectorAll("button[data-copy]").forEach((button) => {
     button.addEventListener("click", () => {
       const code = button.parentElement.querySelector("code");
@@ -110,9 +153,25 @@ export const notifyButton = (step: 'start' | 'test' | 'confirm' | 'off', label: 
 export const hideWelcomeButton = (label: string) =>
   `<span class="act"><button type="button" data-hide-welcome>${label}</button><span class="muted" data-settings-status role="status"></span></span>`;
 
+/**
+ * A spot's star (#268): `data-fav` is the spot it adds or removes, `aria-pressed` whether it's one of the user's
+ * now. Both icons are drawn and the pressed state shows one (CSS), so the script flips it in place by its
+ * attributes and class only, every star of that spot on the page at once. A `<button>`, so never inside an `<a>`.
+ */
+export const starButton = (spotId: string, on: boolean, name: string) =>
+  `<button type="button" class="star${on ? ' on' : ''}" data-fav="${esc(spotId)}" aria-pressed="${on}" aria-label="${
+    on ? `Remove ${esc(name)} from your spots` : `Add ${esc(name)} to your spots`
+  }">${icon('star', 20)}${icon('starred', 20)}</button>`;
+
+/**
+ * The page's one status line (#268): where a star says it couldn't save, as a star has no line of its own beside
+ * it. One per page, empty (and taking no space) until the script writes to it, which clears it again.
+ */
+export const PAGE_STATUS = '<p class="pagestatus" data-page-status role="status" aria-live="polite"></p>';
+
 /** The topic, already escaped, with a Copy button that reads it from the `<code>` beside it (#172). */
 export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-2EMssGcVXSSk2ctTyI46Jv5vkyEnE0SMxYHUo+Neum8='";
+export const HOME_SCRIPT_HASH = "'sha256-EH7wW14xR6hVBq7y0L8xEXQba1je42NoKq3+pwfBr9E='";

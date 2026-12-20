@@ -24,6 +24,8 @@ body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .tabs{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;font-size:13px;text-align:center}
 .tabs a{padding:10px 2px;color:var(--muted);text-decoration:none;font-weight:600}
 .tabs .line{position:absolute;left:0;bottom:-1px;height:2px;background:var(--ink)}
+.tabs a.icontab{display:flex;align-items:center;justify-content:center}
+.tabs .ico{color:inherit}
 .screens{flex:1 1 auto;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none}
 .screens::-webkit-scrollbar{display:none}
 .screen{flex:0 0 100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scroll-snap-align:start;scroll-snap-stop:always}
@@ -203,6 +205,19 @@ p.why,.why summary .reasons{display:flex;flex-direction:column;gap:8px;margin:0}
 .cell.worth{background:color-mix(in srgb,var(--high) 30%,var(--card))}
 .cell.best{box-shadow:inset 0 0 0 2px var(--accent)}
 .legend{display:block;margin:8px 0 0;font-size:12px;color:var(--muted)}
+.star{display:inline-flex;flex:none;padding:4px;border-radius:8px;background:none;color:var(--muted);line-height:0}
+.star .ico{color:inherit}
+.star.on{color:var(--accent)}
+.star[aria-pressed="true"] .ico-star,.star[aria-pressed="false"] .ico-starred{display:none}
+.named{display:flex;align-items:center;gap:4px;min-width:0}
+li.starred{display:flex;justify-content:space-between;align-items:center;gap:8px}
+div.row.scored{display:flex;justify-content:space-between;align-items:center;gap:10px}
+a.spotcard{display:block;color:inherit;text-decoration:none}
+.spotcard .modeline{font-weight:600}
+.modeline .when{width:34px;font-size:13px;color:var(--muted)}
+.lvl{display:inline-flex;line-height:0}
+.pagestatus{flex:none;width:calc(100% - 32px);max-width:448px;margin:0 auto 8px;padding:10px 14px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;text-align:center}
+.pagestatus:empty{display:none}
 `;
 
 /**
@@ -242,8 +257,8 @@ export const SPOT_CSS = `
 .spot .side{font-size:12px;text-transform:none;letter-spacing:0}
 .dayinfo summary{list-style:none;display:block;font-weight:400;cursor:pointer}
 .dayinfo summary::-webkit-details-marker{display:none}
-div.row.scored{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .spotsnow{display:flex;flex-direction:column;gap:4px}
+.spot .pagestatus{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 16px);margin:0 auto}
 `;
 
 /** A swipe position as a keyframe percentage: screen `i` of `n` is at i ÷ (n − 1). */

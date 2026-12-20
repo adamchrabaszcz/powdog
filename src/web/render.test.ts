@@ -4,7 +4,7 @@ import type { LiftStatus } from '../core/lift-status.ts';
 import type { Mode, Score } from '../core/scoring/index.ts';
 import { type LatestView, OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import type { Storm } from '../core/storms.ts';
-import { HOME_SCRIPT } from './home-script.ts';
+import { HOME_SCRIPT, starButton } from './home-script.ts';
 import { BRAND, renderNoRun, renderPage } from './render.ts';
 
 // The phone page (#150): made-up picks, the page read back as text.
@@ -64,18 +64,25 @@ describe('renderPage', () => {
   it('is one app frame: the top bar, the screens that slide, the bottom bar, each once (#162)', () => {
     const page = renderPage(view(), NOW);
     // The plan-ahead stripe is defined once, first, for every striped bar (#174).
-    expect(page).toMatch(/<body class="app">\s*<svg width="0" height="0" class="defs"[^]*?<\/svg>\s*<header class="top">[^]*<div class="screens">[^]*<\/div>\s*<footer class="bottom">[^]*<\/body>/);
+    expect(page).toMatch(/<body class="app">\s*<svg width="0" height="0" class="defs"[^]*?<\/svg>\s*<header class="top">[^]*<div class="screens">[^]*<\/div>\s*<p class="pagestatus"[^>]*><\/p>\s*<footer class="bottom">[^]*<\/body>/);
     expect(page.match(/<pattern id="plan"/g)).toHaveLength(1);
     expect(page.match(/<nav class="tabs"/g)).toHaveLength(1);
     expect(page.match(/class="dots"/g)).toHaveLength(1);
-    // The menu bar's order; short mode tabs so seven fit a phone (#155), the best pick's mode marked.
-    expect(page).toContain(
-      '<a href="#best" class="t0">Best</a><a href="#snow" class="t1">Snow</a><a href="#lift" class="t2">Lift</a><a href="#splitboard" class="t3">Split</a>' +
-        '<a href="#dog" class="t4 win">Dog<span class="sr"> (best)</span></a><a href="#piste" class="t5">Piste</a><a href="#more" class="t6">More</a><span class="line" aria-hidden="true"></span>',
+    // The swipe order; short mode tabs so eight fit a phone (#155, #268), the best pick's mode marked; Your spots and
+    // More as icons, named for screen readers.
+    const tabs = page.match(/<nav class="tabs" aria-label="Screens">(.*?)<span class="line"/)![1]!;
+    expect(tabs.match(/<a /g)).toHaveLength(8);
+    expect(tabs).toMatch(/^<a href="#best" class="t0">Best<\/a><a href="#fav" class="t1 icontab"><svg class="ico ico-star" width="18"[^]*?<\/svg><span class="sr">Your spots<\/span><\/a><a href="#snow" class="t2">Snow<\/a>/);
+    expect(tabs).toContain(
+      '<a href="#lift" class="t3">Lift</a><a href="#splitboard" class="t4">Split</a><a href="#dog" class="t5 win">Dog<span class="sr"> (best)</span></a><a href="#piste" class="t6">Piste</a>',
     );
-    const order = ['best', 'snow', 'lift', 'splitboard', 'dog', 'piste', 'more'].map((id) => page.indexOf(`<section class="screen" id="${id}"`));
+    expect(tabs).toMatch(/<a href="#more" class="t7 icontab"><svg class="ico ico-more" width="18"[^]*?<\/svg><span class="sr">More<\/span><\/a>$/);
+    const order = ['best', 'fav', 'snow', 'lift', 'splitboard', 'dog', 'piste', 'more'].map((id) => page.indexOf(`<section class="screen" id="${id}"`));
     expect(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!))).toBe(true);
-    expect(page.match(/<div class="dots" aria-hidden="true">(<span><\/span>)+/)![0].match(/<span>/g)).toHaveLength(7);
+    expect(page.match(/<div class="dots" aria-hidden="true">(<span><\/span>)+/)![0].match(/<span>/g)).toHaveLength(8);
+    // One status line for the page (#268), outside the screens, just above the bottom bar.
+    expect(page.match(/<[a-z]+ [^>]*data-page-status role="status"/g)).toHaveLength(1);
+    expect(page).toContain('</div>\n<p class="pagestatus" data-page-status role="status" aria-live="polite"></p>\n<footer class="bottom">');
     expect(page).toContain('<p class="run">Run Mon 11:17 · 1.7 h ago</p>');
   });
 
@@ -90,15 +97,15 @@ describe('renderPage', () => {
     const page = renderPage(view(), NOW);
     expect(page).toContain('@supports (animation-timeline: scroll()) and (timeline-scope: none){');
     expect(page).toContain('.screens{scroll-timeline:--swipe x}');
-    // Seven screens: the underline moves six tab widths, the pill six dots (8 px and an 8 px gap each).
-    expect(page).toContain('@keyframes line{from{transform:translateX(0)}to{transform:translateX(600%)}}');
-    expect(page).toContain('@keyframes pill{from{transform:translateX(0)}to{transform:translateX(96px)}}');
+    // Eight screens (#268): the underline moves seven tab widths, the pill seven dots (8 px and an 8 px gap each).
+    expect(page).toContain('@keyframes line{from{transform:translateX(0)}to{transform:translateX(700%)}}');
+    expect(page).toContain('@keyframes pill{from{transform:translateX(0)}to{transform:translateX(112px)}}');
     expect(page).toContain('gap:8px;width:max-content');
     expect(page).toContain('.dots span{width:8px;height:8px;border-radius:4px;');
     expect(page).toContain('.dots .pill{position:absolute;left:-5px;top:0;width:18px;height:8px;border-radius:4px;'); // centred over its dot
-    expect(page).toContain('@keyframes tab0{0%{color:var(--ink)}16.7%{color:var(--muted)}}');
-    expect(page).toContain('@keyframes tab3{33.3%{color:var(--muted)}50%{color:var(--ink)}66.7%{color:var(--muted)}}');
-    expect(page).toContain('@keyframes tab6{83.3%{color:var(--muted)}100%{color:var(--ink)}}');
+    expect(page).toContain('@keyframes tab0{0%{color:var(--ink)}14.3%{color:var(--muted)}}');
+    expect(page).toContain('@keyframes tab3{28.6%{color:var(--muted)}42.9%{color:var(--ink)}57.1%{color:var(--muted)}}');
+    expect(page).toContain('@keyframes tab7{85.7%{color:var(--muted)}100%{color:var(--ink)}}');
     // The small brand: as you swipe away from Best, or as Best's big header scrolls under the bar.
     expect(page).toContain('.brand.swipe{animation:show linear both;animation-timeline:--swipe;');
     expect(page).toContain('.brand.fold{animation:show linear both;animation-timeline:--hero;');
@@ -115,7 +122,7 @@ describe('renderPage', () => {
     expect(best.indexOf('<article class="hero card best">')).toBeLessThan(best.indexOf('<nav class="tiles"'));
     expect(best).toContain('<svg class="ridge"');
     expect(best).toContain('<svg class="ico ico-dog" width="18"');
-    expect(best).toContain('Best · Splitboard with the dog</span>');
+    expect(best).toContain('</svg>Best · Dog</span>');
     // How sure as dots alone, named for screen readers (#174 review).
     expect(best).toContain('<h1>Czarna Góra</h1><p class="muted">Mon 30 Nov · <span class="dots3 low" role="img" aria-label="low confidence"><i class="on"></i><i></i><i></i></span></p>');
     // The gauge says how far from worth going: no sentence for it (#174 review).
@@ -176,7 +183,7 @@ describe('renderPage', () => {
     expect(tiles).toContain('<a class="tile" href="#lift"><span class="tm"><span>Lift</span><svg class="ico ico-lift"');
     expect(tiles).toMatch(/href="#lift">.*?<span class="spot">Śnieżnik<\/span><span class="day">Tue 1 Dec<\/span>.*?aria-label="score 63 of 100"/);
     expect(tiles).toContain('<a class="tile best" href="#dog">');
-    expect(tiles).toContain('href="#splitboard"><span class="tm"><span>Splitboard</span><svg class="ico ico-splitboard" width="20" height="20" viewBox="0 0 24 24"');
+    expect(tiles).toContain('href="#splitboard"><span class="tm"><span>Split</span><svg class="ico ico-splitboard" width="20" height="20" viewBox="0 0 24 24"');
     expect(tiles).toContain('<span class="day">Nothing worth going for</span>');
   });
 
@@ -684,20 +691,21 @@ describe('renderPage', () => {
     ];
     const modeView = (over: Partial<LatestView> = {}) => view({ modes: { ...view().modes, lift: lift() }, ...over });
 
-    it('has its full title, then a card per day: where, the score and how sure, “Best” on the best pick of all', () => {
+    it('has its name (its meaning for screen readers, #268), then a card per day: where, the score and how sure, “Best” on the best pick of all', () => {
       const liftScreen = screen(renderPage(modeView(), NOW), 'lift');
       expect(liftScreen).toContain('id="lift" aria-label="Lift powder"><div class="content">\n<h2 class="title"><svg class="ico ico-lift" width="22"');
-      expect(liftScreen).toContain('</svg>Lift powder</h2>');
+      expect(liftScreen).toContain('</svg>Lift</h2>');
+      expect(screen(renderPage(modeView(), NOW), 'dog')).toContain('id="dog" aria-label="Splitboard with the dog"><div class="content">\n<h2 class="title"><svg class="ico ico-dog" width="22"');
       // The day's spot big, with its gauge; how sure as dots and a word (#174).
       expect(liftScreen).toContain(
         '<summary><span class="kicker"><span>Mon 30 Nov <b class="chip">Best</b></span><span class="dots3 high" role="img" aria-label="high confidence"><i class="on"></i><i class="on"></i><i class="on"></i></span></span>' +
-          '<span class="headline"><span><b class="spot">Praděd</b></span><svg class="gauge" width="72" height="72" viewBox="0 0 84 84" role="img" aria-label="score 82 of 100">',
+          `<span class="headline"><span><span class="named"><b class="spot">Praděd</b>${starButton('praded', false, 'Praděd')}</span></span><svg class="gauge" width="72" height="72" viewBox="0 0 84 84" role="img" aria-label="score 82 of 100">`,
       );
       // A day with nothing to open is a plain card.
       expect(liftScreen).toContain('<div class="card day"><span class="kicker"><span>Tue 1 Dec</span></span><span class="nothing muted">Nothing worth going for</span></div>');
       expect(screen(renderPage(modeView(), NOW), 'dog')).not.toContain('chip');
       // The best pick's tab is marked, here Lift.
-      expect(renderPage(modeView(), NOW)).toContain('<a href="#lift" class="t2 win">Lift<span class="sr"> (best)</span></a>');
+      expect(renderPage(modeView(), NOW)).toContain('<a href="#lift" class="t3 win">Lift<span class="sr"> (best)</span></a>');
     });
 
     it('opens a day in place: the reasons, the day’s other spots, the near misses with why they’re out', () => {
@@ -710,12 +718,12 @@ describe('renderPage', () => {
       expect(liftScreen).not.toMatch(/<li class="(snow|sun|avalanche|temp|car)/);
       // The other spots with the same gauge as every score (#175 feedback), how sure as dots, opening on their reasons.
       expect(liftScreen).toContain(
-        '<div class="sub"><h3>Other spots</h3><details class="row scored"><summary><span class="sname">Czarna Góra <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>' +
+        `<div class="sub"><h3>Other spots</h3><details class="row scored"><summary><span class="sname"><span class="named">Czarna Góra${starButton('czarna', false, 'Czarna Góra')}</span> <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>` +
           '<svg class="gauge" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="score 61 of 100">',
       );
       // A near miss: a pale gauge to the score it would have had, and why it's out.
       expect(liftScreen).toContain(
-        '<div class="sub"><h3>Near misses</h3><details class="row scored out"><summary><span class="sname">Śnieżnik<span class="muted outwhy">out: avalanche level 3: &lt;too&gt; risky</span></span>' +
+        `<div class="sub"><h3>Near misses</h3><details class="row scored out"><summary><span class="sname"><span class="named">Śnieżnik${starButton('snieznik', false, 'Śnieżnik')}</span><span class="muted outwhy">out: avalanche level 3: &lt;too&gt; risky</span></span>` +
           '<svg class="gauge out" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="would score 74">',
       );
       // Opened, as the lead (#225): its day as icons, then its reasons with an icon each, after the rule that put it out.
@@ -736,7 +744,7 @@ describe('renderPage', () => {
       expect(near).toBeGreaterThan(other);
       expect(liftScreen.indexOf('<h3>Near misses</h3>')).toBeGreaterThan(near);
       expect(liftScreen).toContain(
-        '<div class="sub"><h3>Nearby</h3><details class="row scored"><summary><span class="sname">Near Hill <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>' +
+        `<div class="sub"><h3>Nearby</h3><details class="row scored"><summary><span class="sname"><span class="named">Near Hill${starButton('nearhill', false, 'Near Hill')}</span> <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>` +
           '<svg class="gauge" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="score 58 of 100">',
       );
       // Without it, no section.
@@ -1069,7 +1077,8 @@ describe('renderPage', () => {
         '<li>Your home base, rounded to about 1 km (never shown)</li>' +
         '<li>Your notification topic, while notifications are on or connecting</li>' +
         '<li>Which alerts you were already sent, so none repeats</li>' +
-        '<li>Whether you hid the welcome card</li></ul>' +
+        '<li>Whether you hid the welcome card</li>' +
+        '<li>Your favourite spots</li></ul>' +
         '<p class="muted note">We never log your email, home base or topic. A failed alert logs only your account id. Cloudflare keeps its own sign-in and request logs.</p></details>',
     );
     expect(more).toContain('<span>powdog · <a href="https://github.com/adamchrabaszcz/powdog#readme">How it works</a> · <a href="/cdn-cgi/access/logout">Sign out</a></span>');
@@ -1082,12 +1091,16 @@ describe('renderPage', () => {
       { id: 'ramzova', name: 'Ramzová', range: 'Jeseníky' },
       { id: 'a b', name: 'Odd', range: 'Masyw Śnieżnika' },
     ];
-    const more = screen(renderPage(view(), NOW, undefined, undefined, spots), 'more');
+    // Ramzová is a favourite (#268): its star filled; each star beside its link, never in it.
+    const favourites = [{ spotId: 'ramzova', days: [] }];
+    const more = screen(renderPage(view({ favourites }), NOW, undefined, undefined, spots), 'more');
+    const item = (id: string, href: string, name: string, star: string) => `<li class="starred"><a href="/app/spot/${href}">${name}</a>${star}</li>`;
     expect(more).toContain(
       '<details class="row"><summary>Check a spot <span class="chev" aria-hidden="true">›</span></summary><div class="spots">' +
-        '<h3>Jeseníky</h3><ul><li><a href="/app/spot/praded">Praděd</a></li><li><a href="/app/spot/ramzova">Ramzová</a></li></ul>' +
-        '<h3>Masyw Śnieżnika</h3><ul><li><a href="/app/spot/czarna">Czarna &lt;Góra&gt;</a></li><li><a href="/app/spot/a%20b">Odd</a></li></ul></div></details>',
+        `<h3>Jeseníky</h3><ul>${item('praded', 'praded', 'Praděd', starButton('praded', false, 'Praděd'))}${item('ramzova', 'ramzova', 'Ramzová', starButton('ramzova', true, 'Ramzová'))}</ul>` +
+        `<h3>Masyw Śnieżnika</h3><ul>${item('czarna', 'czarna', 'Czarna &lt;Góra&gt;', starButton('czarna', false, 'Czarna <Góra>'))}${item('a b', 'a%20b', 'Odd', starButton('a b', false, 'Odd'))}</ul></div></details>`,
     );
+    expect(more).toContain('data-fav="ramzova" aria-pressed="true" aria-label="Remove Ramzová from your spots"');
     // In More's list card, first; none without a list.
     expect(more.indexOf('<div class="card list"><details class="row"><summary>Check a spot')).toBeGreaterThan(-1);
     expect(screen(renderPage(view(), NOW), 'more')).not.toContain('Check a spot');
@@ -1098,6 +1111,82 @@ describe('renderPage', () => {
     expect(more).toContain('<details class="row"><summary>Data sources</summary><ul><li><a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>');
     expect(more).toContain('<a href="https://liftradar.eu" target="_blank" rel="noopener">LiftRadar (liftradar.eu)</a> <span class="muted">lifts and routes open, CC BY 4.0, from the resorts and Intermaps</span>');
     expect(more).toContain('<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>');
+  });
+});
+
+describe('your spots (#268)', () => {
+  const at = (spotId: string, date: string, mode: Mode, value: number, over: Partial<Score> = {}) => score(spotId, value, mode, { date, ...over });
+  const out = { excluded: true, scoreIfAllowed: 50, failedRules: 1, notes: 1, reasons: ['too <windy>', 'avalanche level not available: check the bulletin before going'] };
+  // As latestView serves them: the best upcoming first.
+  const favourites = [
+    { spotId: 'czarna', days: [{ date: '2026-11-30', score: at('czarna', '2026-11-30', 'dog', 68, { confidence: 'low' }) }, { date: '2026-12-01', score: at('czarna', '2026-12-01', 'lift', 75) }] },
+    { spotId: 'praded', days: [{ date: '2026-11-30', score: at('praded', '2026-11-30', 'lift', 0, out) }] },
+    { spotId: 'snieznik', days: [] },
+  ];
+  const fav = (over: Partial<LatestView> = {}) => screen(renderPage(view({ favourites, ...over }), NOW), 'fav');
+  const cards = (html: string) => html.match(/<a class="card day spotcard"[^]*?<\/a>/g) ?? [];
+
+  it('has its title with the star, then a card per favourite, best upcoming first, each a link to the spot’s page', () => {
+    const html = fav();
+    expect(html).toContain('id="fav" aria-label="Your spots"><div class="content">\n<h2 class="title"><svg class="ico ico-star" width="22"');
+    expect(html).toContain('</svg>Your spots</h2>');
+    expect(cards(html).map((c) => c.match(/href="([^"]+)"/)![1])).toEqual(['/app/spot/czarna', '/app/spot/praded', '/app/spot/snieznik']);
+    expect(html).not.toContain('class="warn"');
+  });
+
+  it('leads with the best day, its mode by its icon and name, the spot big with its gauge and the day as icons; a row per day, the best marked', () => {
+    const [czarna] = cards(fav());
+    expect(czarna).toMatch(/^<a class="card day spotcard" href="\/app\/spot\/czarna"><span class="kicker"><span class="modeline">Tue 1 Dec · <svg class="ico ico-lift" width="16"[^]*?<\/svg>Lift<\/span><span class="dots3 high"/);
+    expect(czarna).toContain('<span class="headline"><span><b class="spot">Czarna Góra</b></span><svg class="gauge" width="72" height="72" viewBox="0 0 84 84" role="img" aria-label="score 75 of 100">');
+    expect(czarna).toContain('<span class="facts cols"><span class="fact" role="img" aria-label="avalanche level not available">');
+    const rows = czarna!.match(/<div class="row scored( out)?">[^]*?<\/svg><\/div>/g)!;
+    expect(rows).toHaveLength(2);
+    // Each row: the day, its avalanche level, the mode's icon and name, how sure, the gauge.
+    expect(rows[0]).toMatch(/^<div class="row scored"><span class="sname"><span class="modeline"><span class="when">Mon<\/span><span class="lvl" role="img" aria-label="avalanche level not available"><svg class="ava"[^]*?<svg class="ico ico-dog" width="18"[^]*?<\/svg>Dog <span class="dots3 low"/);
+    expect(rows[0]).not.toContain('Best');
+    expect(rows[1]).toMatch(/<span class="when">Tue<\/span>[^]*?<\/svg>Lift <span class="dots3 high"[^]*?<\/span> <b class="chip">Best<\/b><\/span><\/span><svg class="gauge" width="40"/);
+    // No star on a card, nothing opening in place.
+    expect(czarna).not.toContain('data-fav');
+    expect(czarna).not.toContain('<details');
+  });
+
+  it('draws a day the spot is out of pale with “out”, and marks no day “Best” when every day is out', () => {
+    const praded = cards(fav())[1]!;
+    expect(praded).toContain('<div class="row scored out">');
+    expect(praded).toContain('</svg>Lift <span class="muted">out</span></span></span><svg class="gauge out" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="would score 50">');
+    expect(praded).not.toContain('Best');
+    expect(praded).not.toContain('outwhy');
+  });
+
+  it('says a spot with no day scored so', () => {
+    expect(cards(fav())[2]).toBe('<a class="card day spotcard" href="/app/spot/snieznik"><span class="headline"><span><b class="spot">Śnieżnik</b></span></span><span class="nothing muted">Not scored in this run yet.</span></a>');
+  });
+
+  it('from an out-of-date run: the warning, stale gauges and levels, and no “Best”', () => {
+    const html = fav({ outOfDate: true, ageHours: 9.2 });
+    expect(html).toContain('<p class="warn">Out of date');
+    const [czarna] = cards(html);
+    expect(czarna).not.toContain('Best');
+    expect(czarna).toContain('aria-label="score 75 of 100, not current"');
+    expect(czarna).toContain('aria-label="avalanche level not available, not current"');
+  });
+
+  it('without favourites, one card saying how to add one, with a link to More', () => {
+    const html = screen(renderPage(view(), NOW), 'fav');
+    expect(cards(html)).toEqual([]);
+    expect(html).toContain('<p class="card muted">No spots yet: tap ☆ on any spot to add it. <a href="#more">More ›</a></p>');
+  });
+
+  it('fills the stars of the favourites on the mode screens, the lead’s and the rows’, none on Best, none inside a link', () => {
+    const lift = [{ date: '2026-11-30', picks: [score('praded', 82, 'lift'), score('czarna', 61, 'lift')], nearMisses: [], best: 'praded' }];
+    const page = renderPage(view({ favourites, modes: { ...view().modes, lift } }), NOW);
+    const liftScreen = screen(page, 'lift');
+    expect(liftScreen).toContain(`<b class="spot">Praděd</b>${starButton('praded', true, 'Praděd')}`);
+    expect(liftScreen).toContain(`Czarna Góra${starButton('czarna', true, 'Czarna Góra')}`);
+    expect(screen(page, 'piste')).toContain(starButton('snieznik', true, 'Śnieżnik'));
+    expect(screen(renderPage(view({ modes: { ...view().modes, lift } }), NOW), 'lift')).toContain(starButton('praded', false, 'Praděd'));
+    expect(screen(page, 'best')).not.toContain('data-fav');
+    for (const [, inside] of page.matchAll(/<a [^>]*>([^]*?)<\/a>/g)) expect(inside).not.toContain('data-fav');
   });
 });
 

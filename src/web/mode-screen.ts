@@ -1,26 +1,33 @@
 // The phone page's mode screens (#155): a card per day, opening in place on the reasons, the day's other
 // spots, the nearby ones (#248) and the near misses, as the menu bar's submenus do. Plain TypeScript, no I/O.
 
-import { MODE_TITLE, dayLabel } from '../core/labels.ts';
+import { MODE_NAME, MODE_SPOKEN, dayLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
 import type { Mode, Score } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
+import { starButton } from './home-script.ts';
 import { esc } from './html.ts';
 import { noteMark, opened, outOfDateWarn, outWhy, reasonList, staleWords } from './score-detail.ts';
 import { chipRow, chipsFor, confidenceDots, gauge, icon, problemRow } from './visuals.ts';
 
-/** One of the day's other spots, or a nearby one (#248): its name, how sure, and the same gauge as every score (#175 feedback); it opens as the lead does. */
-const otherSpot = (s: Score, v: LatestView, stale: string | null) =>
-  `<details class="row scored"><summary><span class="sname">${esc(v.spotNames[s.spotId] ?? s.spotId)} ${confidenceDots(s.confidence)}</span>${gauge(s.score, 40, stale !== null)}</summary>${opened(s, v, noteMark(s, v, stale))}</details>`;
+/** A spot's name with its star (#268), filled when it's one of the user's `favourites`; tapping the star never opens its row. */
+function named(spotId: string, v: LatestView, favourites: ReadonlySet<string>, cls = ''): string {
+  const name = v.spotNames[spotId] ?? spotId;
+  return `<span class="named">${cls ? `<b class="${cls}">${esc(name)}</b>` : esc(name)}${starButton(spotId, favourites.has(spotId), name)}</span>`;
+}
+
+/** One of the day's other spots, or a nearby one (#248): its name and star, how sure, and the same gauge as every score (#175 feedback); it opens as the lead does. */
+const otherSpot = (s: Score, v: LatestView, stale: string | null, favourites: ReadonlySet<string>) =>
+  `<details class="row scored"><summary><span class="sname">${named(s.spotId, v, favourites)} ${confidenceDots(s.confidence)}</span>${gauge(s.score, 40, stale !== null)}</summary>${opened(s, v, noteMark(s, v, stale))}</details>`;
 
 /**
  * A near miss: a pale gauge to the score it would have had (#175 feedback; none when a fact put it out) and
  * the rules that did; opened, as the lead (#225), the rest of its reasons.
  */
-function nearMiss(s: Score, v: LatestView, stale: string | null): string {
+function nearMiss(s: Score, v: LatestView, stale: string | null, favourites: ReadonlySet<string>): string {
   const mark = noteMark(s, v, stale);
   const g = s.scoreIfAllowed === null ? '' : gauge(s.scoreIfAllowed, 40, stale !== null, true);
-  return `<details class="row scored out"><summary><span class="sname">${esc(v.spotNames[s.spotId] ?? s.spotId)}${outWhy(s, v, mark)}</span>${g}</summary>${opened(s, v, mark, s.failedRules)}</details>`;
+  return `<details class="row scored out"><summary><span class="sname">${named(s.spotId, v, favourites)}${outWhy(s, v, mark)}</span>${g}</summary>${opened(s, v, mark, s.failedRules)}</details>`;
 }
 
 /**
@@ -28,14 +35,14 @@ function nearMiss(s: Score, v: LatestView, stale: string | null): string {
  * of all; it opens in place on the reasons, the day's other spots, the nearby ones (#248) and the near
  * misses, as the menu bar's submenus do. Only spans in the summary.
  */
-function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, stale: string | null): string {
+function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, stale: string | null, favourites: ReadonlySet<string>): string {
   const lead = day.picks.find((s) => s.spotId === day.best) ?? day.picks[0];
   const others = day.picks.filter((s) => s !== lead);
   const isBest = !!lead && best !== null && best.mode === mode && best.date === day.date && best.score.spotId === lead.spotId;
   const when = `${esc(dayLabel(day.date))}${isBest ? ' <b class="chip">Best</b>' : ''}`;
   // The day's spot big, with its gauge, how sure as dots, and its day as a row of icons (#174, design round 4).
   const head = lead
-    ? `<span class="kicker"><span>${when}</span>${confidenceDots(lead.confidence)}</span><span class="headline"><span><b class="spot">${esc(v.spotNames[lead.spotId] ?? lead.spotId)}</b></span>${gauge(lead.score, 72, v.outOfDate)}</span>${chipRow(chipsFor(lead, v))}`
+    ? `<span class="kicker"><span>${when}</span>${confidenceDots(lead.confidence)}</span><span class="headline"><span>${named(lead.spotId, v, favourites, 'spot')}</span>${gauge(lead.score, 72, v.outOfDate)}</span>${chipRow(chipsFor(lead, v))}`
     : `<span class="kicker"><span>${when}</span></span><span class="nothing muted">Nothing worth going for</span>`;
   const body = [
     // Opened (#175 feedback): the icons stay as they were, and the reasons below them in full, once, the
@@ -43,22 +50,25 @@ function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, st
     // The bulletin's problems first (#186): what the avalanche level is about, as pictures.
     lead ? problemRow(lead, v) : '',
     lead ? reasonList(lead, v, noteMark(lead, v, stale)) : '',
-    others.length ? `<div class="sub"><h3>Other spots</h3>${others.map((s) => otherSpot(s, v, stale)).join('')}</div>` : '',
+    others.length ? `<div class="sub"><h3>Other spots</h3>${others.map((s) => otherSpot(s, v, stale, favourites)).join('')}</div>` : '',
     // The day trips when the top picks are far (#248): rows as the other spots, opening the same.
-    day.nearby?.length ? `<div class="sub"><h3>Nearby</h3>${day.nearby.map((s) => otherSpot(s, v, stale)).join('')}</div>` : '',
-    day.nearMisses.length ? `<div class="sub"><h3>Near misses</h3>${day.nearMisses.map((s) => nearMiss(s, v, stale)).join('')}</div>` : '',
+    day.nearby?.length ? `<div class="sub"><h3>Nearby</h3>${day.nearby.map((s) => otherSpot(s, v, stale, favourites)).join('')}</div>` : '',
+    day.nearMisses.length ? `<div class="sub"><h3>Near misses</h3>${day.nearMisses.map((s) => nearMiss(s, v, stale, favourites)).join('')}</div>` : '',
   ].join('');
   if (!body) return `<div class="card day">${head}</div>`;
   return `<details class="card day"><summary>${head}</summary>${body}</details>`;
 }
 
-/** A mode's screen (#155): its full title, then a card per day from today. */
-export function modeScreen(mode: Mode, days: DayPicks[], best: Best | null, v: LatestView): string {
+/**
+ * A mode's screen (#155): its name (#268, the meaning for screen readers), then a card per day from today; each
+ * spot's star filled when it's one of the user's `favourites`.
+ */
+export function modeScreen(mode: Mode, days: DayPicks[], best: Best | null, v: LatestView, favourites: ReadonlySet<string> = new Set()): string {
   const stale = staleWords(v);
   const warn = outOfDateWarn(v);
-  const cards = days.length ? days.map((d) => dayCard(d, mode, best, v, stale)).join('\n') : '<p class="card muted">Nothing worth going for.</p>';
-  return `<section class="screen" id="${mode}" aria-label="${MODE_TITLE[mode]}"><div class="content">
-<h2 class="title">${icon(mode, 22)}${MODE_TITLE[mode]}</h2>${warn}
+  const cards = days.length ? days.map((d) => dayCard(d, mode, best, v, stale, favourites)).join('\n') : '<p class="card muted">Nothing worth going for.</p>';
+  return `<section class="screen" id="${mode}" aria-label="${MODE_SPOKEN[mode]}"><div class="content">
+<h2 class="title">${icon(mode, 22)}${MODE_NAME[mode]}</h2>${warn}
 ${cards}
 </div></section>`;
 }

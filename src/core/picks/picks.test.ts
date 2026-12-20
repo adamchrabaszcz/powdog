@@ -665,7 +665,8 @@ describe('picks and the report', () => {
   it('prints the source, the avalanche warning, and each mode', () => {
     expect(text).toMatch(/Open-Meteo/);
     expect(text).toMatch(/Avalanche levels are not read yet/);
-    for (const title of ['LIFT POWDER', 'SPLITBOARD', 'SPLITBOARD WITH THE DOG']) expect(text).toContain(title);
+    // Each mode's one name (#268), in capitals, as a heading line of its own.
+    for (const title of ['LIFT', 'SPLIT', 'DOG', 'PISTE']) expect(text).toContain(`\n\n${title}\n`);
   });
 
   it('puts the avalanche note first on every pick line', () => {

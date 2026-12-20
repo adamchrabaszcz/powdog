@@ -5,7 +5,7 @@ import { coverageLines } from '../core/coverage.ts';
 import { LIFTRADAR_CREDIT, LIFTRADAR_URL } from '../core/lift-status.ts';
 import type { LatestView } from '../core/serve.ts';
 import type { Spot } from '../core/spots.ts';
-import { copyable, homeButton, notifyButton } from './home-script.ts';
+import { copyable, homeButton, notifyButton, starButton } from './home-script.ts';
 import { ZONE, esc, logo, where } from './html.ts';
 
 /** Where "How it works" leads. */
@@ -60,6 +60,7 @@ const STORED = [
   'Your notification topic, while notifications are on or connecting',
   'Which alerts you were already sent, so none repeats',
   'Whether you hid the welcome card',
+  'Your favourite spots',
 ];
 
 /**
@@ -93,13 +94,16 @@ export type SpotLink = Pick<Spot, 'id' | 'name' | 'range'>;
 
 /**
  * "Check a spot" (#230): every catalogue spot, grouped by range under a small heading (the ranges as the
- * catalogue first names them, the spots in its order), each a link to its page. None without a list.
+ * catalogue first names them, the spots in its order), each a link to its page with its star beside it, never in
+ * it (#268), filled when it's one of the user's `favourites`. None without a list.
  */
-function checkSpot(spots: readonly SpotLink[]): string {
+function checkSpot(spots: readonly SpotLink[], favourites: ReadonlySet<string>): string {
   if (!spots.length) return '';
   const ranges = [...new Set(spots.map((s) => s.range))];
   const groups = ranges.map((r) => {
-    const links = spots.filter((s) => s.range === r).map((s) => `<li><a href="/app/spot/${esc(encodeURIComponent(s.id))}">${esc(s.name)}</a></li>`);
+    const links = spots
+      .filter((s) => s.range === r)
+      .map((s) => `<li class="starred"><a href="/app/spot/${esc(encodeURIComponent(s.id))}">${esc(s.name)}</a>${starButton(s.id, favourites.has(s.id), s.name)}</li>`);
     return `<h3>${esc(r)}</h3><ul>${links.join('')}</ul>`;
   });
   return `<details class="row"><summary>Check a spot <span class="chev" aria-hidden="true">›</span></summary><div class="spots">${groups.join('')}</div></details>`;
@@ -108,10 +112,10 @@ function checkSpot(spots: readonly SpotLink[]): string {
 /** Cloudflare Access's own sign-out: it ends the session for this app. */
 const SIGN_OUT = '/cdn-cgi/access/logout';
 
-export function moreScreen(v: LatestView, n: NotificationsView, spots: readonly SpotLink[] = []): string {
+export function moreScreen(v: LatestView, n: NotificationsView, spots: readonly SpotLink[] = [], favourites: ReadonlySet<string> = new Set()): string {
   const coverage = coverageLines(v.coverage ?? [], v.spotNames, ZONE);
   return `<section class="screen" id="more" aria-label="More"><div class="content">
-${where('More')}${home(v)}${notifications(n)}<div class="card list">${checkSpot(spots)}${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}${sources()}${stored()}</div>
+${where('More')}${home(v)}${notifications(n)}<div class="card list">${checkSpot(spots, favourites)}${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}${sources()}${stored()}</div>
 <p class="about">${logo(28)}<span>powdog · <a href="${README}">How it works</a> · <a href="${SIGN_OUT}">Sign out</a></span></p>
 </div></section>`;
 }

@@ -2,20 +2,13 @@
 // list of all spots: that spot's score in every mode on each scored day, excluded ones too. Plain TypeScript, no I/O.
 
 import type { HomeBase } from './drive.ts';
-import { DEFAULT_SCORING, MODES, type Score, type ScoringSettings, betterSide } from './scoring/index.ts';
+import { type SpotDayScores, spotDays } from './favourites.ts';
+import { DEFAULT_SCORING, type ScoringSettings } from './scoring/index.ts';
 import { type LatestView, type SpotTables, TOP_PICKS, latestView, namedTables, personalRanking } from './serve.ts';
 import type { Spot } from './spots.ts';
 import type { LatestRun } from './store.ts';
 
-/**
- * One scored day of the spot: its score per mode that has one that day, best first (`betterSide`, the ranking's
- * order): the modes it isn't out of by score, then those it's out of by the score they could have had, none last;
- * ties in `MODES` order. Excluded ones kept.
- */
-export interface SpotDayScores {
-  date: string;
-  scores: Score[];
-}
+export type { SpotDayScores };
 
 /**
  * One spot's view: which spot, its days, the run's age, the tables its cards draw for that spot only, all spot
@@ -43,12 +36,7 @@ export function spotView(
   s: ScoringSettings = DEFAULT_SCORING,
 ): SpotView {
   const { drive, ranked } = personalRanking(run, opts.home, opts.spots, s);
-  const dates = [...new Set(MODES.flatMap((m) => Object.keys(ranked[m] ?? {})))].sort();
-  const days = dates.flatMap((date): SpotDayScores[] => {
-    // A stable sort: ties keep MODES order.
-    const scores = MODES.flatMap((m) => ranked[m]?.[date]?.filter((x) => x.spotId === spot.id) ?? []).sort(betterSide);
-    return scores.length ? [{ date, scores }] : [];
-  });
+  const days = spotDays(ranked, spot.id);
   const latest = latestView(run, { ...opts, top: TOP_PICKS }, s);
   return {
     spot: { id: spot.id, name: spot.name, range: spot.range, exposure: spot.exposure },

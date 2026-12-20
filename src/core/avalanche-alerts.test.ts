@@ -60,7 +60,7 @@ describe('avalancheAlerts', () => {
         message: [
           'Avalanche danger 3 (considerable) at Szrenica, Mon 7 Dec.',
           'Wind slab, on north, north-east slopes, 1200 m and above',
-          'In your picks for Lift powder.',
+          'In your picks for Lift.',
           'Bulletin for Mon 7 Dec, valid until Mon 17:22: check it before going.',
         ].join('\n'),
       },
@@ -76,7 +76,7 @@ describe('avalancheAlerts', () => {
   it('watches a spot the level put out of the picks, so the dog’s spot at 3 is told, not dropped', () => {
     const { alerts } = avalancheAlerts(view({ dog: [day(TODAY, [score('jasna', 2, 'dog')], [outByLevel('praded', 3)])] }), {}, NOW);
     expect(alerts.map((a) => a.spotId)).toEqual(['praded']);
-    expect(alerts[0]!.message).toContain('\nOut for Splitboard with the dog because of it.\n');
+    expect(alerts[0]!.message).toContain('\nOut for Dog because of it.\n');
     // A near miss out for something else isn't watched, whatever its level.
     const windy = score('praded', 3, 'dog', { excluded: true, scoreIfAllowed: 72, failedRules: 1, reasons: ['wind 40 km/h: too windy for the dog', 'avalanche danger 3'] });
     expect(avalancheAlerts(view({ dog: [day(TODAY, [], [windy])] }), {}, NOW).alerts).toEqual([]);
@@ -139,6 +139,6 @@ describe('avalancheAlerts', () => {
   it('names every mode that watches the spot', () => {
     const v = view({ lift: [day(TODAY, [score('szrenica', 3, 'lift')])], splitboard: [day(TODAY, [score('szrenica', 3, 'splitboard')])], dog: [day(TODAY, [], [outByLevel('szrenica', 3)])] });
     const [a] = avalancheAlerts(v, {}, NOW).alerts;
-    expect(a!.message).toContain('\nIn your picks for Lift powder, Splitboard.\nOut for Splitboard with the dog because of it.\n');
+    expect(a!.message).toContain('\nIn your picks for Lift, Split.\nOut for Dog because of it.\n');
   });
 });

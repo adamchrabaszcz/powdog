@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_SCRIPT, HOME_SCRIPT_HASH, hideWelcomeButton } from './home-script.ts';
+import { HOME_SCRIPT, HOME_SCRIPT_HASH, PAGE_STATUS, hideWelcomeButton, starButton } from './home-script.ts';
 
 // The phone page's one script (#170, ADR 0015): pinned by its hash, so it can't change without it.
 
@@ -49,5 +49,43 @@ describe('the home script', () => {
     expect(hideWelcomeButton('Hide')).toBe(
       '<span class="act"><button type="button" data-hide-welcome>Hide</button><span class="muted" data-settings-status role="status"></span></span>',
     );
+  });
+
+  it('stars a spot by sending it as JSON to its route, then flips every star of that spot in place, opening no row (#268)', () => {
+    expect(HOME_SCRIPT).toContain('document.querySelectorAll("button[data-fav]")');
+    expect(HOME_SCRIPT).toContain('fetch("/api/me/favourites", {');
+    expect(HOME_SCRIPT).toContain('body: JSON.stringify({ spotId: id, favourite: on }),');
+    // A star inside a row's summary must not open or close it.
+    expect(HOME_SCRIPT).toContain('event.preventDefault();\n      event.stopPropagation();');
+    // No reload: each star of the spot gets its new state and words.
+    expect(HOME_SCRIPT).toContain('if (star.getAttribute("data-fav") === id) starred(star, on);');
+    expect(HOME_SCRIPT).toContain('star.setAttribute("aria-pressed", on ? "true" : "false");');
+    expect(HOME_SCRIPT).toContain('star.classList.toggle("on", on);');
+    const handler = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('const starred'), HOME_SCRIPT.indexOf('button[data-copy]'));
+    expect(handler).not.toContain('reload');
+  });
+
+  it('says when a star couldn’t be saved, in the page’s one status line, leaving the star as it was, and clears it (#268)', () => {
+    const handler = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('const starred'), HOME_SCRIPT.indexOf('button[data-copy]'));
+    // A failure: the star usable again, its state untouched, NOT_SAVED in the page's line.
+    expect(handler).toContain('.catch(() => {\n          button.disabled = false;\n          pageSay(NOT_SAVED);\n        });');
+    expect(handler.slice(handler.indexOf('.catch'))).not.toContain('starred(');
+    // A later success clears it.
+    expect(handler).toContain('button.disabled = false;\n          pageSay("");');
+    expect(HOME_SCRIPT).toContain('show(document.querySelector("[data-page-status]"), text);');
+    expect(HOME_SCRIPT).toContain('if (text) pageTimer = setTimeout(() => pageSay(""), 5000);');
+    expect(PAGE_STATUS).toBe('<p class="pagestatus" data-page-status role="status" aria-live="polite"></p>');
+  });
+});
+
+describe('starButton (#268)', () => {
+  it('is a button the script finds by data-fav, pressed and filled for a favourite, named with the spot, escaped', () => {
+    const off = starButton('spot-a', false, 'Śnieżnik <top>');
+    expect(off).toMatch(/^<button type="button" class="star" data-fav="spot-a" aria-pressed="false" aria-label="Add Śnieżnik &lt;top&gt; to your spots">/);
+    // Both icons, the state showing one, so the script never writes markup.
+    expect(off).toContain('<svg class="ico ico-star"');
+    expect(off).toContain('<svg class="ico ico-starred"');
+    expect(starButton('spot-a', true, 'Śnieżnik')).toMatch(/^<button type="button" class="star on" data-fav="spot-a" aria-pressed="true" aria-label="Remove Śnieżnik from your spots">/);
+    expect(starButton('a"b', false, 'X')).toContain('data-fav="a&quot;b"');
   });
 });

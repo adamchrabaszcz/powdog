@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Mode, Score } from '../core/scoring/index.ts';
 import { OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import type { SpotView } from '../core/spot-view.ts';
+import { HOME_SCRIPT, starButton } from './home-script.ts';
 import { renderSpotNotFound, renderSpotPage } from './spot-page.ts';
 
 // A spot's page (#230): made-up scores for one spot, the page read back as text.
@@ -54,14 +55,23 @@ const chips = (html: string) =>
   [...html.slice(html.indexOf('<span class="facts cols">'), html.indexOf('<div class="')).matchAll(/class="fact( muted)?" role="img" aria-label="([^"]+)"/g)].map((m) => m[2]);
 
 describe('renderSpotPage', () => {
-  it('is a whole page in the app’s look, no script: back to More, the spot’s name and range, escaped', () => {
+  it('is a whole page in the app’s look: back to More, the spot’s name with its star and range, escaped, the home script last (#268)', () => {
     const page = renderSpotPage(view(), NOW);
     expect(page).toMatch(/^<!doctype html>/);
-    expect(page).not.toContain('<script');
+    expect(page.match(/<script/g)).toHaveLength(1);
+    expect(page).toContain(`</main>\n<script>${HOME_SCRIPT}</script>\n</body>`);
+    // One status line for the page (#268), at the foot of its content.
+    expect(page.match(/<[a-z]+ [^>]*data-page-status role="status"/g)).toHaveLength(1);
+    expect(page).toContain('<p class="pagestatus" data-page-status role="status" aria-live="polite"></p>\n</main>');
     expect(page).toContain('<link rel="manifest" href="/brand/manifest.webmanifest">');
     expect(page).toContain('<main class="spot">\n<a class="back" href="/app#more">‹ More</a>');
-    expect(page).toContain('<header class="spothead"><h1>Praděd &lt;top&gt;</h1><p class="muted">Jeseníky</p></header>');
+    expect(page).toContain(`<header class="spothead"><div class="named"><h1>Praděd &lt;top&gt;</h1>${starButton('praded', false, 'Praděd <top>')}</div><p class="muted">Jeseníky</p></header>`);
     expect(page).not.toContain('class="warn"');
+  });
+
+  it('fills the star of a favourite (#268)', () => {
+    expect(renderSpotPage(view(), NOW, new Set(['praded']))).toContain(starButton('praded', true, 'Praděd <top>'));
+    expect(renderSpotPage(view(), NOW, new Set(['other']))).toContain(starButton('praded', false, 'Praděd <top>'));
   });
 
   it('has a card per day from today, its day as icons and the bulletin’s problems once, then a row per mode with its gauge', () => {
@@ -76,7 +86,7 @@ describe('renderSpotPage', () => {
     expect(today).toContain('aria-label="Wind slab, on east slopes, 1200 m and above"');
     // A row per mode, best first as spotView orders them, its icon and title, how sure, its gauge; opened, its own reasons.
     const rows = [...today.matchAll(/<details class="row scored( out)?"><summary>(.*?)<\/summary>(.*?)<\/details>/g)];
-    expect(rows.map((r) => r[2]!.match(/<\/svg>([^<]+)/)![1]!.trim())).toEqual(['Lift powder', 'Splitboard with the dog', 'Piste']);
+    expect(rows.map((r) => r[2]!.match(/<\/svg>([^<]+)/)![1]!.trim())).toEqual(['Lift', 'Dog', 'Piste']);
     expect(rows[0]![2]).toContain('<span class="modeline"><svg class="ico ico-lift" width="18"');
     expect(rows[0]![2]).toContain('aria-label="high confidence"');
     expect(rows[0]![2]).toContain('<svg class="gauge" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="score 62 of 100">');
