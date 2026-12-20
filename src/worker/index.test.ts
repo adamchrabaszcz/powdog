@@ -373,6 +373,54 @@ describe('worker', () => {
     });
   });
 
+  describe('favourite spots (#268)', () => {
+    const favourites = async (call: ReturnType<typeof setup>['call']) => ((await call('GET', '/api/latest.json')).json as unknown as LatestView).favourites;
+
+    it('adds and removes a catalogue spot, answering the user’s favourites, which the JSON view then carries', async () => {
+      const { call, store } = setup();
+      await store();
+      expect(await favourites(call)).toBeUndefined();
+      const add = await call('PUT', '/api/me/favourites', { body: { spotId: 'praded', favourite: true } });
+      expect(add).toMatchObject({ status: 200, cache: 'private, no-store', json: { favourites: ['praded'] } });
+      await call('PUT', '/api/me/favourites', { body: { spotId: 'hintertux', favourite: true } });
+      // The fixture's run scores no spot: each with no day, in the catalogue's order.
+      expect(await favourites(call)).toEqual([
+        { spotId: 'praded', days: [] },
+        { spotId: 'hintertux', days: [] },
+      ]);
+      const remove = await call('PUT', '/api/me/favourites', { body: { spotId: 'praded', favourite: false } });
+      expect(remove).toMatchObject({ status: 200, json: { favourites: ['hintertux'] } });
+      expect((await favourites(call))!.map((f) => f.spotId)).toEqual(['hintertux']);
+    });
+
+    it('refuses a bad body, and an id not in the catalogue without echoing it, changing nothing', async () => {
+      const { call } = setup();
+      for (const body of [{ spotId: 'praded' }, { spotId: 'praded', favourite: 'yes' }, { spotId: 7, favourite: true }, 'praded', null])
+        expect(await call('PUT', '/api/me/favourites', { body })).toMatchObject({ status: 400, json: { error: 'send {"spotId": string, "favourite": boolean}' } });
+      const unknown = await call('PUT', '/api/me/favourites', { body: { spotId: 'secret-spot-x9', favourite: true } });
+      expect(unknown).toMatchObject({ status: 400, json: { error: 'spotId is not a catalogue spot' } });
+      expect(unknown.text).not.toContain('secret-spot-x9');
+      expect((await call('PUT', '/api/me/favourites', { body: { spotId: 'praded', favourite: false } })).json).toEqual({ favourites: [] });
+    });
+
+    it('saves only from the person’s browser, on the page itself, as JSON', async () => {
+      const { call, store, link, serviceToken } = setup();
+      await store();
+      await call('GET', '/api/latest.json'); // creates the owner
+      link('menubar.access');
+      const body = { spotId: 'praded', favourite: true };
+      expect(await call('PUT', '/api/me/favourites', { body, token: await serviceToken('menubar.access') })).toMatchObject({ status: 403, json: { error: 'a service token can only read' } });
+      expect((await call('PUT', '/api/me/favourites', { body, origin: null })).status).toBe(403);
+      expect((await call('PUT', '/api/me/favourites', { body, origin: 'https://other.example' })).status).toBe(403);
+      expect((await call('PUT', '/api/me/favourites', { body, type: 'text/plain' })).status).toBe(415);
+      expect(await favourites(call)).toBeUndefined();
+      // The menu bar reads them through its token.
+      await call('PUT', '/api/me/favourites', { body });
+      const menuBar = await call('GET', '/api/latest.json', { token: await serviceToken('menubar.access') });
+      expect((menuBar.json as unknown as LatestView).favourites).toEqual([{ spotId: 'praded', days: [] }]);
+    });
+  });
+
   describe('settings (#224, ADR 0015)', () => {
     it('hides the welcome card for good: saved on the user, gone from the next page', async () => {
       const { call, store, settings } = setup();

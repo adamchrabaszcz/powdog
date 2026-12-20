@@ -1,5 +1,6 @@
 // A user's favourite spots (#268): each one's best mode per scored day, for the phone page's Your spots and the
-// menu bar's section, and a spot's scored days, shared with a spot's page (#230). Plain TypeScript, no I/O.
+// menu bar's section, the change a star sends, checked, and a spot's scored days, shared with a spot's page (#230).
+// Plain TypeScript, no I/O.
 
 import { MODES, type Ranking, type Score, betterSide } from './scoring/index.ts';
 import type { Spot } from './spots.ts';
@@ -34,6 +35,25 @@ export interface FavouriteDay {
 export interface FavouriteSpot {
   spotId: string;
   days: FavouriteDay[];
+}
+
+/** A star tapped on the page (#268): which spot, and whether it's now a favourite. */
+export interface FavouriteChange {
+  spotId: string;
+  favourite: boolean;
+}
+
+/**
+ * A change sent from the page, checked strictly: exactly `{"spotId": string, "favourite": boolean}`, else null.
+ * Whether the id is a catalogue spot is the caller's check, against the catalogue it serves.
+ */
+export function parseFavouriteChange(body: unknown): FavouriteChange | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const keys = Object.keys(body);
+  if (keys.length !== 2 || !keys.includes('spotId') || !keys.includes('favourite')) return null;
+  const { spotId, favourite } = body as Record<string, unknown>;
+  if (typeof spotId !== 'string' || !spotId || typeof favourite !== 'boolean') return null;
+  return { spotId, favourite };
 }
 
 /** A favourite's best day: the best of its days by the ranking's order (`betterSide`), the earliest on a tie; null with none. */

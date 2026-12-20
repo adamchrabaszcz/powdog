@@ -91,6 +91,21 @@ export async function saveSettings(db: D1Database, userId: string, settings: Set
   await db.prepare(SET_SETTINGS).bind(userId, Object.keys(settings).length ? JSON.stringify(settings) : null).run();
 }
 
+const FAVOURITES_OF = 'SELECT spot_id FROM favourites WHERE user_id = ?1 ORDER BY spot_id';
+const ADD_FAVOURITE = 'INSERT INTO favourites (user_id, spot_id) VALUES (?1, ?2) ON CONFLICT DO NOTHING';
+const REMOVE_FAVOURITE = 'DELETE FROM favourites WHERE user_id = ?1 AND spot_id = ?2';
+
+/** The user's favourite spots' ids (#268), their own only; the caller keeps those in the catalogue. Never logged. */
+export async function favouritesOf(db: D1Database, userId: string): Promise<string[]> {
+  const { results } = await db.prepare(FAVOURITES_OF).bind(userId).all<{ spot_id: string }>();
+  return results.map((r) => r.spot_id);
+}
+
+/** Adds a spot to the user's favourites or removes it (#268); either again changes nothing. */
+export async function setFavourite(db: D1Database, userId: string, spotId: string, on: boolean): Promise<void> {
+  await db.prepare(on ? ADD_FAVOURITE : REMOVE_FAVOURITE).bind(userId, spotId).run();
+}
+
 /** Rounded to 2 decimals, about 1 km: close enough for a drive estimate, no closer (ADR 0009). */
 export const roundHome = ({ lat, lon }: HomeBase): HomeBase => ({ lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 });
 

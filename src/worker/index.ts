@@ -1,10 +1,11 @@
 // The Worker (#64, ADR 0002, 0012): serves the public landing page at / (#259, ADR 0019), each signed-in
 // user their picks from the latest shared run, as JSON and as the phone page at /app (#150) with a page per spot (#230), lets them set
-// their home base, turn their notifications on and hide the welcome card from that page (#170, #172, #224, ADR 0015), takes the collector's signed runs (#75),
+// their home base, turn their notifications on, hide the welcome card and star their spots from that page (#170, #172, #224, #268, ADR 0015), takes the collector's signed runs (#75),
 // starts the collector (#87) and watches for missed runs (#77).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { parseHomeBase } from '../core/drive.ts';
+import { parseFavouriteChange } from '../core/favourites.ts';
 import { TOP_PICKS, latestView } from '../core/serve.ts';
 import { mergeSettings, parseSettingsChange } from '../core/settings.ts';
 import { spotView } from '../core/spot-view.ts';
@@ -15,7 +16,7 @@ import { ingest } from './ingest.ts';
 import { notificationStep, notificationsOf, parseStep } from './notifications.ts';
 import { cloudflareStore } from './store.ts';
 import { startCollector } from './start-collector.ts';
-import { saveSettings, setHome, settingsOf } from './users.ts';
+import { favouritesOf, saveSettings, setFavourite, setHome, settingsOf } from './users.ts';
 import { watchRuns } from './watch.ts';
 import { HOME_SCRIPT_HASH } from '../web/home-script.ts';
 import { APP_PATH, renderLanding } from '../web/landing.ts';
@@ -39,9 +40,25 @@ export interface Env extends IdentityEnv {
 const SPOT_PAGE = '/app/spot/<id>';
 const SPOT_PATH = /^\/app\/spot\/([^/]+)$/;
 
-const ROUTES = ['GET /', 'GET /app', `GET ${SPOT_PAGE}`, 'GET /api/latest.json', 'PUT /api/me/home', 'PUT /api/me/notifications', 'PUT /api/me/settings', 'POST /api/ingest'];
+const ROUTES = [
+  'GET /',
+  'GET /app',
+  `GET ${SPOT_PAGE}`,
+  'GET /api/latest.json',
+  'PUT /api/me/home',
+  'PUT /api/me/notifications',
+  'PUT /api/me/settings',
+  'PUT /api/me/favourites',
+  'POST /api/ingest',
+];
 
 const { spots } = catalogue as Catalogue;
+
+/** Whether an id is a catalogue spot: a favourite is only ever one (#268). */
+const isCatalogueSpot = (id: string) => spots.some((s) => s.id === id);
+
+/** The user's favourites that are catalogue spots (#268): one query, an id no longer in the catalogue left out. */
+const catalogueFavourites = async (db: D1Database, userId: string) => (await favouritesOf(db, userId)).filter(isCatalogueSpot);
 
 /** The catalogue spot a spot page's path names, or null: an id from the URL is only ever matched against the catalogue. */
 function spotOf(encoded: string): Catalogue['spots'][number] | null {
@@ -174,6 +191,15 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
         return reply(200, { settings });
       }
 
+      if (route === 'PUT /api/me/favourites') {
+        const change = parseFavouriteChange(await request.json().catch(() => null));
+        if (!change) return reply(400, { error: 'send {"spotId": string, "favourite": boolean}' });
+        // Never the value back: it came from the request.
+        if (!isCatalogueSpot(change.spotId)) return reply(400, { error: 'spotId is not a catalogue spot' });
+        await setFavourite(env.DB, user.id, change.spotId, change.favourite);
+        return reply(200, { favourites: await catalogueFavourites(env.DB, user.id) });
+      }
+
       // A spot's page (#230): a catalogue spot only, else 404 before anything is read.
       const spot = spotPath ? spotOf(spotPath[1]!) : null;
       if (spotPath && !spot) return page(404, renderSpotNotFound());
@@ -184,14 +210,17 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
         // The notifications, settings and the catalogue's spots go to the page only, apart from the view: never into the JSON.
         const notifications = await notificationsOf(env.DB, env.POWDOG, user.id);
         const settings = await settingsOf(env.DB, user.id);
-        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }), now(), notifications, settings, spots));
+        const favourites = await catalogueFavourites(env.DB, user.id);
+        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS, favourites }), now(), notifications, settings, spots));
       }
       if (spot) {
         if (!run) return page(503, renderNoRun());
         return page(200, renderSpotPage(spotView(run, spot, { now: now(), home: user.home, spots }), now()));
       }
       if (!run) return reply(503, { error: 'no run stored yet' });
-      return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }));
+      // The favourites (#268) go into the JSON too, for the menu bar's section: personal, as the whole view is.
+      const favourites = await catalogueFavourites(env.DB, user.id);
+      return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS, favourites }));
     },
 
     /**
