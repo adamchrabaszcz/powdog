@@ -111,7 +111,7 @@ export const HOME_SCRIPT = `(() => {
       })
       .then((text) => {
         const fresh = new DOMParser().parseFromString(text, "text/html").querySelector("#fav .content");
-        if (fresh && mine === favRefresh) current.innerHTML = fresh.innerHTML;
+        if (fresh && mine === favRefresh) current.replaceChildren(...Array.from(fresh.childNodes).map((n) => document.importNode(n, true)));
       })
       .catch(() => {});
   };
@@ -191,4 +191,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-HGH8o8IL7hKHNIhvxgZRm9GRg/ZKYL1Ey5FuTiyr2LA='";
+export const HOME_SCRIPT_HASH = "'sha256-chOwfagLNjpHr9uGtm4Dc1xSKMVInoXIkvMjr+M4Hnk='";

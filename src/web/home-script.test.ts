@@ -19,8 +19,7 @@ describe('the home script', () => {
     expect(HOME_SCRIPT).toContain('"Couldn\'t find your location: nothing saved."');
     expect(HOME_SCRIPT).toContain('error.code === 1 ? NOT_ALLOWED : NO_FIX');
     expect(HOME_SCRIPT).not.toContain('console');
-    // Only Your spots' refresh (#276) writes markup, and that from the Worker's own page.
-    expect(HOME_SCRIPT.match(/innerHTML/g)).toHaveLength(2);
+    expect(HOME_SCRIPT).not.toContain('innerHTML');
     // It can't end its own tag early.
     expect(HOME_SCRIPT).not.toContain('</');
   });
@@ -71,7 +70,7 @@ describe('the home script', () => {
     expect(handler).toContain('fetch("/app", { credentials: "same-origin" })');
     expect(handler).toContain('startsWith("text/html")');
     expect(handler).toContain('new DOMParser().parseFromString(text, "text/html").querySelector("#fav .content")');
-    expect(handler).toContain('current.innerHTML = fresh.innerHTML');
+    expect(handler).toContain('current.replaceChildren(...Array.from(fresh.childNodes).map((n) => document.importNode(n, true)));');
     // Two quick taps: only the latest refresh is applied.
     expect(handler).toContain('const mine = ++favRefresh;');
     expect(handler).toContain('if (fresh && mine === favRefresh)');

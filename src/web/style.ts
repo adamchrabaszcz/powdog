@@ -258,6 +258,7 @@ export const SPOT_CSS = `
 .card.day{scroll-margin-top:16px}
 .card.day:target{animation:daytarget 2s ease-out forwards}
 @keyframes daytarget{from{outline:2px solid var(--accent)}to{outline:2px solid transparent}}
+@media (prefers-reduced-motion:reduce){.card.day:target{animation:none;outline:2px solid var(--accent)}}
 .spot .side{font-size:12px;text-transform:none;letter-spacing:0}
 .dayinfo summary{list-style:none;display:block;font-weight:400;cursor:pointer}
 .dayinfo summary::-webkit-details-marker{display:none}
