@@ -11,7 +11,7 @@ import type { PlanAhead } from './plan-ahead.ts';
 import type { ShortRange } from './short-range.ts';
 import { personalise } from './personal.ts';
 import { nearMisses, nearbyPicks } from './picks/report.ts';
-import { DEFAULT_SCORING, MODES, type Mode, type Score, type ScoringSettings } from './scoring/index.ts';
+import { DEFAULT_SCORING, MODES, type Mode, type Ranking, type Score, type ScoringSettings } from './scoring/index.ts';
 import { type Snowfall, upcomingSnowfalls } from './snow-alerts.ts';
 import type { Spot } from './spots.ts';
 import { type StationNotes, notesFor } from './stations.ts';
@@ -147,6 +147,38 @@ function kept<T>(table: Record<string, Record<string, T>> | undefined, named: Se
   return out;
 }
 
+/**
+ * One user's ranking: the shared scores with their drive from their home base applied (`personalise`), and that
+ * drive per spot; without a home base the shared ranking as it is, and no drive.
+ */
+export function personalRanking(
+  run: Pick<LatestRun, 'ranking'>,
+  home: HomeBase | null,
+  spots: Spot[],
+  s: ScoringSettings = DEFAULT_SCORING,
+): { drive: Record<string, number> | null; ranked: Ranking } {
+  const drive = home ? driveTable(home, spots, s) : null;
+  return { drive, ranked: drive ? personalise(run.ranking, { driveHours: drive }, s) : run.ranking };
+}
+
+/** The tables a card draws for a set of named spots, nothing more: their facts, bulletins, stations, open status, and the drive to those with facts. */
+export type SpotTables = Required<Pick<LatestView, 'facts' | 'avalanche' | 'stations' | 'liftStatus'>> & Pick<LatestView, 'driveHours'>;
+
+/**
+ * The run's per-spot tables kept to the spots named (#176, #186, #234, #252): what a card can draw for them, so
+ * a view passes a user only the spots it names; the user's drive to those with facts.
+ */
+export function namedTables(run: LatestRun, named: Set<string>, drive: Record<string, number> | null, now: number): SpotTables {
+  const facts = factsFor(run.facts, named);
+  return {
+    facts,
+    avalanche: servedBulletins(run.avalanche, named, now),
+    stations: notesFor(run.stations, named),
+    liftStatus: statusesFor(run.liftStatus, named),
+    ...(drive && { driveHours: Object.fromEntries(Object.keys(facts).flatMap((id) => (drive[id] === undefined ? [] : [[id, drive[id]]]))) }),
+  };
+}
+
 export function latestView(
   run: LatestRun,
   opts: { now: number; home: HomeBase | null; spots: Spot[]; top: number },
@@ -156,8 +188,7 @@ export function latestView(
   const ageHours = Math.round(ageMs / 360_000) / 10;
   // On the exact age: 8 h 2 min is out of date though it shows as 8.0.
   const outOfDate = ageMs > OUT_OF_DATE_HOURS * 3_600_000;
-  const drive = opts.home ? driveTable(opts.home, opts.spots, s) : null;
-  const ranked = drive ? personalise(run.ranking, { driveHours: drive }, s) : run.ranking;
+  const { drive, ranked } = personalRanking(run, opts.home, opts.spots, s);
   const modes = Object.fromEntries(
     MODES.map((mode) => [
       mode,
@@ -177,7 +208,7 @@ export function latestView(
   // The facts and the drive of the spots this view names (#176), nearby ones too (#248): what a card can
   // draw, nothing more; their bulletins and stations as well, so a nearby row opens with its safety notes.
   const named = new Set(MODES.flatMap((m) => modes[m].flatMap((d) => [...d.picks, ...d.nearMisses, ...(d.nearby ?? [])].map((x) => x.spotId))));
-  const facts = factsFor(run.facts, named);
+  const tables = namedTables(run, named, drive, opts.now);
   // Snow per day (#178) for the spots the Snow cards name: each snowfall's, each plan-ahead window's.
   const snow = outOfDate ? [] : upcomingSnowfalls(run.snow ?? {}, Object.fromEntries(opts.spots.map((x) => [x.id, x.range])), opts.now, s);
   const fresh = freshPlanAhead(run.planAhead, opts.now, s);
@@ -214,13 +245,13 @@ export function latestView(
     planAhead,
     homeBase: opts.home !== null,
     modes,
-    facts,
+    facts: tables.facts,
     forecastDays,
-    avalanche: servedBulletins(run.avalanche, named, opts.now),
-    stations: notesFor(run.stations, named),
-    liftStatus: statusesFor(run.liftStatus, named),
+    avalanche: tables.avalanche,
+    stations: tables.stations,
+    liftStatus: tables.liftStatus,
     shortRange: outOfDate ? { days: {}, twoDays: {} } : { days: kept(run.shortRange?.days, snowSpots, today), twoDays: kept(run.shortRange?.twoDays, snowSpots, today) },
     storms: rangeStorms(run, snow, fresh, outOfDate, today, s),
-    ...(drive && { driveHours: Object.fromEntries(Object.keys(facts).flatMap((id) => (drive[id] === undefined ? [] : [[id, drive[id]]]))) }),
+    ...(tables.driveHours && { driveHours: tables.driveHours }),
   };
 }

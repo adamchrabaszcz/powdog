@@ -129,6 +129,9 @@ button:disabled{opacity:.6;cursor:default}
 .first .done{color:var(--high)}
 @media (display-mode:standalone){.welcome .addhome{display:none}}
 .list details .note{margin:10px 0 0}
+.spots h3{margin:12px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.spots ul{margin-top:4px}
+.spots a{color:var(--snow)}
 .steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:14px}
 .steps a{color:var(--snow)}
 .steps code{padding:2px 6px;border-radius:6px;background:var(--track);color:var(--ink);font-size:13px;overflow-wrap:anywhere}
@@ -225,6 +228,18 @@ export const LANDING_CSS = `
 .land a{color:var(--snow)}
 .land .cta{color:var(--card)}
 .land .about{flex-direction:column;gap:6px;margin:12px 0 0;text-align:center}
+`;
+
+/**
+ * A spot's page's own look (#230), on top of `CSS`: one column that scrolls as a whole, the back link, a card
+ * per day with a row per mode, the range's snow card under its day axis.
+ */
+export const SPOT_CSS = `
+.spot{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:14px}
+.back{align-self:flex-start;font-weight:600;color:var(--snow);text-decoration:none}
+.spothead p.muted{margin:4px 0 0}
+.spot .sub{margin-top:8px}
+.spotsnow{display:flex;flex-direction:column;gap:4px}
 `;
 
 /** A swipe position as a keyframe percentage: screen `i` of `n` is at i ÷ (n − 1). */

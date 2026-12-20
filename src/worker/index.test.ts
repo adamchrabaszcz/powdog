@@ -150,6 +150,55 @@ describe('worker', () => {
     expect(res.text).toContain('Run Sun 05:17 · 1 h ago');
   });
 
+  describe('a spot’s page at /app/spot/<id> (#230)', () => {
+    it('serves a catalogue spot’s page to the signed-in user, as /app is served: never cached, the same policy, no script', async () => {
+      const { call, store } = setup();
+      await store();
+      const [app, res] = [await call('GET', '/app'), await call('GET', '/app/spot/praded')];
+      expect(res).toMatchObject({ status: 200, cache: 'private, no-store' });
+      expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(res.headers.get('content-security-policy')).toBe(app.headers.get('content-security-policy'));
+      expect(res.text).toMatch(/^<!doctype html>/);
+      expect(res.text).toContain('<h1>Praděd</h1><p class="muted">Jeseníky</p>');
+      expect(res.text).toContain('Not scored in this run yet.'); // the fixture's run scores no spot
+      expect(res.text).not.toContain('<script');
+      // The phone page links it from More, and every other catalogue spot.
+      expect(app.text).toContain('<a href="/app/spot/praded">Praděd</a>');
+      expect(app.text).toContain('<a href="/app/spot/hintertux">Hintertux Glacier</a>');
+      // The catalogue stays out of the JSON view.
+      expect((await call('GET', '/api/latest.json')).text).not.toContain('hintertux');
+    });
+
+    it('lets a linked service token read it', async () => {
+      const { call, store, link, serviceToken } = setup();
+      await store();
+      await call('GET', '/app'); // creates the owner
+      link('menubar.access');
+      expect((await call('GET', '/app/spot/praded', { token: await serviceToken('menubar.access') })).status).toBe(200);
+    });
+
+    it('refuses it without a sign-in, answers 404 for an id not in the catalogue, 405 for another method, 503 without a run', async () => {
+      const { call, store } = setup();
+      expect((await call('GET', '/app/spot/praded', { token: null })).status).toBe(403);
+      expect((await call('PUT', '/app/spot/praded', { token: null })).status).toBe(405);
+      expect((await call('PUT', '/app/spot/praded')).status).toBe(405);
+      const empty = await call('GET', '/app/spot/praded');
+      expect(empty.status).toBe(503);
+      expect(empty.text).toContain('No run stored yet');
+      await store();
+      for (const id of ['nowhere', '%3Cscript%3E', '%E0%A4%A', 'praded%2Fx']) {
+        const res = await call('GET', `/app/spot/${id}`);
+        expect(res.status, id).toBe(404);
+        expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+        expect(res.text).toContain('<a class="back" href="/app#more">‹ More</a>');
+        expect(res.text).not.toContain('<script');
+      }
+      // Not a spot's page: one part after /app/spot/, no more, no less.
+      expect((await call('GET', '/app/spot/')).status).toBe(404);
+      expect((await call('GET', '/app/spot/praded/more')).status).toBe(404);
+    });
+  });
+
   it('answers 404 for other paths and 405 for other methods, before any sign-in check', async () => {
     const { call } = setup();
     expect((await call('GET', '/nope', { token: null })).status).toBe(404);

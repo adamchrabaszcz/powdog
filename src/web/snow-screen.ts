@@ -46,7 +46,7 @@ export interface Read {
  * none, then plan ahead's, up to the ensemble's last day. A strip's other days are drawn hollow, never
  * as "no snow" (#164 review).
  */
-export function daysRead(v: LatestView, today: string): Read {
+export function daysRead(v: Pick<LatestView, 'outOfDate' | 'planAhead'>, today: string): Read {
   const { days, fromDay } = DEFAULT_SCORING.planAhead;
   return {
     first: v.outOfDate ? addDays(today, fromDay - 1) : today,
@@ -303,7 +303,7 @@ function stormBars(st: Storm): { label: string; cm: number; top: number }[] {
  * pinned (both when it crosses from one to another), a line saying what the bars add up, then the bars on
  * the card's one scale.
  */
-function stormGroup(st: Storm, v: LatestView, scaleCm: number): string {
+function stormGroup(st: Storm, v: Pick<LatestView, 'spotNames'>, scaleCm: number): string {
   const spots = [...new Set([st.spots.forecast, st.spots.plan].filter((x): x is string => x !== undefined))];
   const at = spots.map((id) => esc(v.spotNames[id] ?? id)).join(' · ');
   const p = st.plan;
@@ -317,11 +317,15 @@ function stormGroup(st: Storm, v: LatestView, scaleCm: number): string {
   return `<p class="grouphead"><b>${esc(stormDays(st))} total</b><span class="at muted">${icon('pin', 14)}${at}</span></p><p class="groupsub muted">${esc(sub)}</p>${chart}`;
 }
 
+/** What a range's card reads from the view: the spots' names and the snow coming. */
+export type SnowCardView = Pick<LatestView, 'spotNames' | 'forecastDays' | 'planAhead' | 'shortRange' | 'storms'>;
+
 /**
  * A range's card: its name and its strip; tapped, it opens in place on a group per storm (#196), each
- * with its spot pinned, its bars on one scale for the card so the storms compare.
+ * with its spot pinned, its bars on one scale for the card so the storms compare. A spot's page shows its
+ * range's (#230).
  */
-function rangeCard(r: RangeSnow, v: LatestView, today: string, read: Read): string {
+export function rangeCard(r: RangeSnow, v: SnowCardView, today: string, read: Read): string {
   const storms = cardStorms(r, v);
   const scaleCm = Math.max(SNOW_SCALE_CM, ...storms.flatMap((st) => stormBars(st).map((b) => b.cm + b.top)));
   const detail = storms.map((st) => stormGroup(st, v, scaleCm));

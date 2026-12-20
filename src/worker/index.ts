@@ -1,5 +1,5 @@
 // The Worker (#64, ADR 0002, 0012): serves the public landing page at / (#259, ADR 0019), each signed-in
-// user their picks from the latest shared run, as JSON and as the phone page at /app (#150), lets them set
+// user their picks from the latest shared run, as JSON and as the phone page at /app (#150) with a page per spot (#230), lets them set
 // their home base, turn their notifications on and hide the welcome card from that page (#170, #172, #224, ADR 0015), takes the collector's signed runs (#75),
 // starts the collector (#87) and watches for missed runs (#77).
 
@@ -7,6 +7,7 @@ import catalogue from '../../config/spots.json' with { type: 'json' };
 import { parseHomeBase } from '../core/drive.ts';
 import { TOP_PICKS, latestView } from '../core/serve.ts';
 import { mergeSettings, parseSettingsChange } from '../core/settings.ts';
+import { spotView } from '../core/spot-view.ts';
 import type { Catalogue } from '../core/spots.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
 import { type IdentityEnv, accessFor, identity, signedIn } from './identity.ts';
@@ -19,6 +20,7 @@ import { watchRuns } from './watch.ts';
 import { HOME_SCRIPT_HASH } from '../web/home-script.ts';
 import { APP_PATH, renderLanding } from '../web/landing.ts';
 import { renderNoRun, renderPage } from '../web/render.ts';
+import { renderSpotNotFound, renderSpotPage } from '../web/spot-page.ts';
 import { sendAvalancheAlerts, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
 
 export interface Env extends IdentityEnv {
@@ -33,9 +35,24 @@ export interface Env extends IdentityEnv {
   GITHUB_DISPATCH_TOKEN?: string;
 }
 
-const ROUTES = ['GET /', 'GET /app', 'GET /api/latest.json', 'PUT /api/me/home', 'PUT /api/me/notifications', 'PUT /api/me/settings', 'POST /api/ingest'];
+/** A spot's page (#230): one pattern, its id the last part of the path. */
+const SPOT_PAGE = '/app/spot/<id>';
+const SPOT_PATH = /^\/app\/spot\/([^/]+)$/;
+
+const ROUTES = ['GET /', 'GET /app', `GET ${SPOT_PAGE}`, 'GET /api/latest.json', 'PUT /api/me/home', 'PUT /api/me/notifications', 'PUT /api/me/settings', 'POST /api/ingest'];
 
 const { spots } = catalogue as Catalogue;
+
+/** The catalogue spot a spot page's path names, or null: an id from the URL is only ever matched against the catalogue. */
+function spotOf(encoded: string): Catalogue['spots'][number] | null {
+  let id: string;
+  try {
+    id = decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+  return spots.find((s) => s.id === id) ?? null;
+}
 
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -89,8 +106,10 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
   return {
     async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
       const { pathname } = new URL(request.url);
-      const route = `${request.method} ${pathname}`;
-      if (!ROUTES.some((r) => r.endsWith(` ${pathname}`))) return reply(404, { error: 'not found' });
+      const spotPath = SPOT_PATH.exec(pathname);
+      const path = spotPath ? SPOT_PAGE : pathname;
+      const route = `${request.method} ${path}`;
+      if (!ROUTES.some((r) => r.endsWith(` ${path}`))) return reply(404, { error: 'not found' });
       if (!ROUTES.includes(route)) return reply(405, { error: 'method not allowed' });
 
       // Outside Access (ADR 0019): the landing page, public; the cookie only sends a signed-in person on to the
@@ -155,13 +174,21 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
         return reply(200, { settings });
       }
 
+      // A spot's page (#230): a catalogue spot only, else 404 before anything is read.
+      const spot = spotPath ? spotOf(spotPath[1]!) : null;
+      if (spotPath && !spot) return page(404, renderSpotNotFound());
+
       const run = await cloudflareStore(env.DB, env.POWDOG).latest();
       if (route === 'GET /app') {
         if (!run) return page(503, renderNoRun());
-        // The notifications and settings go to the page only, apart from the view: never into the JSON.
+        // The notifications, settings and the catalogue's spots go to the page only, apart from the view: never into the JSON.
         const notifications = await notificationsOf(env.DB, env.POWDOG, user.id);
         const settings = await settingsOf(env.DB, user.id);
-        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }), now(), notifications, settings));
+        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }), now(), notifications, settings, spots));
+      }
+      if (spot) {
+        if (!run) return page(503, renderNoRun());
+        return page(200, renderSpotPage(spotView(run, spot, { now: now(), home: user.home, spots }), now()));
       }
       if (!run) return reply(503, { error: 'no run stored yet' });
       return reply(200, latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS }));
