@@ -67,7 +67,7 @@ function dayInfo(top: Score, v: SpotView, common: Line[]): string {
   const problems = problemRow(top, v);
   const lifts = liftBlock(top, v);
   if (!problems && !common.length && !lifts) return chips;
-  return `<details class="dayinfo"><summary>${chips}<span class="chev" aria-hidden="true">›</span></summary>${problems}${groupedLines(common, lifts)}</details>`;
+  return `<details class="dayinfo"><summary>${chips}</summary>${problems}${groupedLines(common, lifts)}</details>`;
 }
 
 /**

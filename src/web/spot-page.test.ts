@@ -153,7 +153,8 @@ describe('renderSpotPage', () => {
       const html = today();
       expect(html.match(/<ul class="reasons icons lifts">/g)).toHaveLength(1);
       expect(dayinfo(html)).toContain('<ul class="reasons icons lifts">');
-      expect(dayinfo(html)).toContain('<span class="chev" aria-hidden="true">›</span></summary>');
+      // The icons alone open it, as a mode screen's day card: no opener taking their width.
+      expect(dayinfo(html)).not.toContain('class="chev"');
     });
 
     it('puts a line every mode lists in the day’s conditions and in no row; a mode’s own line, a safety note too, in its row only', () => {
