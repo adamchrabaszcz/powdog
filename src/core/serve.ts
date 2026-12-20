@@ -5,6 +5,7 @@ import { type ServedBulletins, servedBulletins } from './avalanche.ts';
 import type { Coverage } from './coverage.ts';
 import { type DayFactsTable, factsFor } from './day-facts.ts';
 import { type HomeBase, driveTable } from './drive.ts';
+import { type FavouriteSpot, favouriteSpots } from './favourites.ts';
 import { localDate } from './labels.ts';
 import { type LiftStatusTable, statusesFor } from './lift-status.ts';
 import type { PlanAhead } from './plan-ahead.ts';
@@ -102,6 +103,12 @@ export interface LatestView {
    * only the spots in `modes`, as `facts`. Empty from a run before it; absent from a Worker before it.
    */
   liftStatus?: LiftStatusTable;
+  /**
+   * The user's favourite spots (#268) that are in the catalogue, each with its best mode's score per day from today
+   * (`favouriteSpots`), best upcoming first; their facts, bulletins, stations, open status and drive are in the
+   * tables above. Absent when the user has none, and from a Worker before it.
+   */
+  favourites?: FavouriteSpot[];
 }
 
 /** Plan ahead while it's young enough to plan with; null when there's none or it's too old. */
@@ -181,7 +188,7 @@ export function namedTables(run: LatestRun, named: Set<string>, drive: Record<st
 
 export function latestView(
   run: LatestRun,
-  opts: { now: number; home: HomeBase | null; spots: Spot[]; top: number },
+  opts: { now: number; home: HomeBase | null; spots: Spot[]; top: number; favourites?: readonly string[] },
   s: ScoringSettings = DEFAULT_SCORING,
 ): LatestView {
   const ageMs = opts.now - Date.parse(run.runAt);
@@ -205,15 +212,20 @@ export function latestView(
       }),
     ]),
   ) as Record<Mode, DayPicks[]>;
-  // The facts and the drive of the spots this view names (#176), nearby ones too (#248): what a card can
-  // draw, nothing more; their bulletins and stations as well, so a nearby row opens with its safety notes.
-  const named = new Set(MODES.flatMap((m) => modes[m].flatMap((d) => [...d.picks, ...d.nearMisses, ...(d.nearby ?? [])].map((x) => x.spotId))));
+  const today = localDate(opts.now, s.daytime.timeZone);
+  // The user's favourites (#268), catalogue spots only, from today.
+  const favourites = favouriteSpots(ranked, opts.favourites ?? [], opts.spots, today);
+  // The facts and the drive of the spots this view names (#176), nearby ones (#248) and favourites (#268) too: what a
+  // card can draw, nothing more; their bulletins and stations as well, so a nearby row opens with its safety notes.
+  const named = new Set([
+    ...MODES.flatMap((m) => modes[m].flatMap((d) => [...d.picks, ...d.nearMisses, ...(d.nearby ?? [])].map((x) => x.spotId))),
+    ...favourites.map((f) => f.spotId),
+  ]);
   const tables = namedTables(run, named, drive, opts.now);
   // Snow per day (#178) for the spots the Snow cards name: each snowfall's, each plan-ahead window's.
   const snow = outOfDate ? [] : upcomingSnowfalls(run.snow ?? {}, Object.fromEntries(opts.spots.map((x) => [x.id, x.range])), opts.now, s);
   const fresh = freshPlanAhead(run.planAhead, opts.now, s);
   const snowSpots = new Set([...snow.map((f) => f.spotId), ...(fresh?.windows ?? []).map((w) => w.spotId)]);
-  const today = localDate(opts.now, s.daytime.timeZone);
   // The runs per day only feed the storms below: the view stays lean (#196).
   const lean = fresh && withoutRuns(fresh);
   const planAhead = lean && lean.days ? { ...lean, days: kept(lean.days, snowSpots, today) } : lean;
@@ -253,5 +265,6 @@ export function latestView(
     shortRange: outOfDate ? { days: {}, twoDays: {} } : { days: kept(run.shortRange?.days, snowSpots, today), twoDays: kept(run.shortRange?.twoDays, snowSpots, today) },
     storms: rangeStorms(run, snow, fresh, outOfDate, today, s),
     ...(tables.driveHours && { driveHours: tables.driveHours }),
+    ...(favourites.length > 0 && { favourites }),
   };
 }

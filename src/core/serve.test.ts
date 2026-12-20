@@ -179,6 +179,55 @@ describe('latestView: each named spot’s day as numbers (#176)', () => {
   });
 });
 
+describe('latestView: the user’s favourite spots (#268)', () => {
+  const at = (spotId: string, date: string, mode: Score['mode'], value: number, over: Partial<Score> = {}) => score(spotId, value, { date, mode, ...over });
+  const out = (spotId: string, date: string, mode: Score['mode'], could: number) => at(spotId, date, mode, 0, { excluded: true, scoreIfAllowed: could, failedRules: 1 });
+  // Top 1, so a quiet spot (q) is never named by the picks, only as a favourite; n is scored nowhere.
+  const favRun: LatestRun = {
+    runAt: RUN_AT,
+    ranking: {
+      lift: { '2026-11-29': [at('z', '2026-11-29', 'lift', 80), at('a', '2026-11-29', 'lift', 70), at('q', '2026-11-29', 'lift', 40)], '2026-11-30': [at('a', '2026-11-30', 'lift', 50)] },
+      splitboard: { '2026-11-29': [at('z', '2026-11-29', 'splitboard', 79), at('q', '2026-11-29', 'splitboard', 45), at('a', '2026-11-29', 'splitboard', 30)] },
+      // Yesterday's (28 Nov) is left out, however good.
+      dog: { '2026-11-28': [at('z', '2026-11-28', 'dog', 99), at('q', '2026-11-28', 'dog', 95)], '2026-12-01': [at('z', '2026-12-01', 'dog', 60), out('q', '2026-12-01', 'dog', 80), out('a', '2026-12-01', 'dog', 50)] },
+      // A tie with lift on 30 Nov: lift first, in the modes' order.
+      piste: { '2026-11-30': [at('a', '2026-11-30', 'piste', 50)], '2026-12-01': [at('z', '2026-12-01', 'piste', 60), out('q', '2026-12-01', 'piste', 55)] },
+    } as Ranking,
+    spotNames: { a: 'A', q: 'Q', z: 'Z', n: 'N' },
+    problems: [],
+    facts: { q: { '2026-11-29': { cloudPct: 20, sunFrom: 9, sunTo: 13, windKmh: 10, gustKmh: 20, tempMinC: -5, tempMaxC: -1, snowingCm: 0, rainMm: 0, snow: {} } } },
+  };
+  const favSpots = [spot('n', 50, 15), spot('q', 50, 15), spot('a', 50, 15), spot('z', 50, 15)];
+  const fav = (favourites?: string[], h = 1) => latestView(favRun, { now: hoursAfter(h), home: null, spots: favSpots, top: 1, ...(favourites && { favourites }) });
+  const summary = (v: ReturnType<typeof fav>) =>
+    v.favourites!.map((f) => [f.spotId, f.days.map((d) => `${d.date} ${d.score.mode} ${d.score.excluded ? `out ${d.score.scoreIfAllowed}` : d.score.score}`)]);
+
+  it('serves each favourite’s best mode per day from today, as a spot’s page orders them, the best upcoming first, unknown ids ignored', () => {
+    expect(summary(fav(['q', 'n', 'a', 'nowhere']))).toEqual([
+      ['a', ['2026-11-29 lift 70', '2026-11-30 lift 50', '2026-12-01 dog out 50']],
+      // Split's 45 over lift's 40; out of both on 1 Dec, dog's 80 before piste's 55.
+      ['q', ['2026-11-29 splitboard 45', '2026-12-01 dog out 80']],
+      // No day scored: last, though first in the catalogue.
+      ['n', []],
+    ]);
+  });
+
+  it('names the favourites in the tables, so their cards draw their facts', () => {
+    expect(fav().facts).not.toHaveProperty('q');
+    expect(fav(['q']).facts).toHaveProperty('q');
+  });
+
+  it('is absent without favourites, or with none in the catalogue', () => {
+    expect(fav()).not.toHaveProperty('favourites');
+    expect(fav([])).not.toHaveProperty('favourites');
+    expect(fav(['nowhere'])).not.toHaveProperty('favourites');
+  });
+
+  it('keeps an out-of-date run’s days, to be shown as such', () => {
+    expect(summary(fav(['q'], 9))).toEqual([['q', ['2026-11-29 splitboard 45', '2026-12-01 dog out 80']]]);
+  });
+});
+
 describe('latestView: each named spot’s station readings (#234)', () => {
   const n = { source: 'chmi', stationId: 'x', name: 'Hut', elevM: 1300, depthCm: 41, at: '2026-11-27T06:00:00.000Z', role: 'anchor', anchored: true } as const;
   const withStations = { ...run([score('near', 60), score('far', 50)]), stations: { near: { top: n }, elsewhere: { base: n } } };
