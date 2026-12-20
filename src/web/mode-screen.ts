@@ -1,7 +1,7 @@
 // The phone page's mode screens (#155): a card per day, opening in place on the reasons, the day's other
 // spots, the nearby ones (#248) and the near misses, as the menu bar's submenus do. Plain TypeScript, no I/O.
 
-import { MODE_TITLE, dayLabel } from '../core/labels.ts';
+import { MODE_NAME, MODE_SPOKEN, dayLabel } from '../core/labels.ts';
 import type { Best } from '../core/precedence.ts';
 import type { Mode, Score } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
@@ -52,13 +52,13 @@ function dayCard(day: DayPicks, mode: Mode, best: Best | null, v: LatestView, st
   return `<details class="card day"><summary>${head}</summary>${body}</details>`;
 }
 
-/** A mode's screen (#155): its full title, then a card per day from today. */
+/** A mode's screen (#155): its name (#268, the meaning for screen readers), then a card per day from today. */
 export function modeScreen(mode: Mode, days: DayPicks[], best: Best | null, v: LatestView): string {
   const stale = staleWords(v);
   const warn = outOfDateWarn(v);
   const cards = days.length ? days.map((d) => dayCard(d, mode, best, v, stale)).join('\n') : '<p class="card muted">Nothing worth going for.</p>';
-  return `<section class="screen" id="${mode}" aria-label="${MODE_TITLE[mode]}"><div class="content">
-<h2 class="title">${icon(mode, 22)}${MODE_TITLE[mode]}</h2>${warn}
+  return `<section class="screen" id="${mode}" aria-label="${MODE_SPOKEN[mode]}"><div class="content">
+<h2 class="title">${icon(mode, 22)}${MODE_NAME[mode]}</h2>${warn}
 ${cards}
 </div></section>`;
 }

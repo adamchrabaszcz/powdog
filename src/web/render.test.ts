@@ -115,7 +115,7 @@ describe('renderPage', () => {
     expect(best.indexOf('<article class="hero card best">')).toBeLessThan(best.indexOf('<nav class="tiles"'));
     expect(best).toContain('<svg class="ridge"');
     expect(best).toContain('<svg class="ico ico-dog" width="18"');
-    expect(best).toContain('Best · Splitboard with the dog</span>');
+    expect(best).toContain('</svg>Best · Dog</span>');
     // How sure as dots alone, named for screen readers (#174 review).
     expect(best).toContain('<h1>Czarna Góra</h1><p class="muted">Mon 30 Nov · <span class="dots3 low" role="img" aria-label="low confidence"><i class="on"></i><i></i><i></i></span></p>');
     // The gauge says how far from worth going: no sentence for it (#174 review).
@@ -176,7 +176,7 @@ describe('renderPage', () => {
     expect(tiles).toContain('<a class="tile" href="#lift"><span class="tm"><span>Lift</span><svg class="ico ico-lift"');
     expect(tiles).toMatch(/href="#lift">.*?<span class="spot">Śnieżnik<\/span><span class="day">Tue 1 Dec<\/span>.*?aria-label="score 63 of 100"/);
     expect(tiles).toContain('<a class="tile best" href="#dog">');
-    expect(tiles).toContain('href="#splitboard"><span class="tm"><span>Splitboard</span><svg class="ico ico-splitboard" width="20" height="20" viewBox="0 0 24 24"');
+    expect(tiles).toContain('href="#splitboard"><span class="tm"><span>Split</span><svg class="ico ico-splitboard" width="20" height="20" viewBox="0 0 24 24"');
     expect(tiles).toContain('<span class="day">Nothing worth going for</span>');
   });
 
@@ -684,10 +684,11 @@ describe('renderPage', () => {
     ];
     const modeView = (over: Partial<LatestView> = {}) => view({ modes: { ...view().modes, lift: lift() }, ...over });
 
-    it('has its full title, then a card per day: where, the score and how sure, “Best” on the best pick of all', () => {
+    it('has its name (its meaning for screen readers, #268), then a card per day: where, the score and how sure, “Best” on the best pick of all', () => {
       const liftScreen = screen(renderPage(modeView(), NOW), 'lift');
       expect(liftScreen).toContain('id="lift" aria-label="Lift powder"><div class="content">\n<h2 class="title"><svg class="ico ico-lift" width="22"');
-      expect(liftScreen).toContain('</svg>Lift powder</h2>');
+      expect(liftScreen).toContain('</svg>Lift</h2>');
+      expect(screen(renderPage(modeView(), NOW), 'dog')).toContain('id="dog" aria-label="Splitboard with the dog"><div class="content">\n<h2 class="title"><svg class="ico ico-dog" width="22"');
       // The day's spot big, with its gauge; how sure as dots and a word (#174).
       expect(liftScreen).toContain(
         '<summary><span class="kicker"><span>Mon 30 Nov <b class="chip">Best</b></span><span class="dots3 high" role="img" aria-label="high confidence"><i class="on"></i><i class="on"></i><i class="on"></i></span></span>' +

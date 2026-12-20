@@ -2,7 +2,7 @@
 // spot. Plain TypeScript, no I/O: the Worker remembers what was sent and sends the messages.
 
 import { expiredWords } from './avalanche.ts';
-import { MODE_ICON, MODE_TITLE, dayLabel, fitTitle, localDate, timeLabel } from './labels.ts';
+import { MODE_ICON, MODE_NAME, dayLabel, fitTitle, localDate, timeLabel } from './labels.ts';
 import { bestOf, leadingModes, wouldAlert } from './precedence.ts';
 import { DEFAULT_SCORING, MODES, type Score, type ScoringSettings, isSafetyNote } from './scoring/index.ts';
 import type { LatestView } from './serve.ts';
@@ -45,7 +45,7 @@ export function pickAlerts(view: LatestView, sent: ReadonlySet<string>, now: num
       // A level from a bulletin that has already ended says so (#186), never as today's.
       const expired = expiredWords(view.avalanche, pick, now);
       const message = [
-        `${MODE_TITLE[mode]}, ${dayLabel(day.date)}: ${name}, score ${pick.score}, ${pick.confidence} confidence.`,
+        `${MODE_NAME[mode]}, ${dayLabel(day.date)}: ${name}, score ${pick.score}, ${pick.confidence} confidence.`,
         ...pick.reasons.slice(0, REASONS).map((r, i) => (expired && isSafetyNote(pick, i) ? `${r} (${expired})` : r)),
         ...(pick.confidenceWhy ? [pick.confidenceWhy] : []),
         `Run of ${timeLabel(Date.parse(view.runAt), s.daytime.timeZone)} (${s.daytime.timeZone.split('/').pop()!.replace(/_/g, ' ')} time).`,

@@ -2,7 +2,7 @@
 // today, excluded ones too, then its range's snow as on Snow. A page of its own in the app's look, built by the
 // Worker. Plain TypeScript, no I/O; no script.
 
-import { MODE_TITLE, dayLabel, localDate } from '../core/labels.ts';
+import { MODE_NAME, dayLabel, localDate } from '../core/labels.ts';
 import type { Score } from '../core/scoring/index.ts';
 import type { SpotDayScores, SpotView } from '../core/spot-view.ts';
 import { ZONE, esc, head } from './html.ts';
@@ -41,7 +41,7 @@ const linesOf = (s: Score, v: SpotView, stale: string | null) => reasonLines(s, 
  * that doesn't open.
  */
 function modeRow(s: Score, v: SpotView, stale: string | null, own: Line[]): string {
-  const mode = `<span class="modeline">${icon(s.mode, 18)}${MODE_TITLE[s.mode]}${s.excluded ? '' : ` ${confidenceDots(s.confidence)}`}</span>`;
+  const mode = `<span class="modeline">${icon(s.mode, 18)}${MODE_NAME[s.mode]}${s.excluded ? '' : ` ${confidenceDots(s.confidence)}`}</span>`;
   const g = s.excluded ? (s.scoreIfAllowed === null ? '' : gauge(s.scoreIfAllowed, 40, stale !== null, true)) : gauge(s.score, 40, stale !== null);
   const row = `<span class="sname">${mode}${s.excluded ? outWhy(s, v, noteMark(s, v, stale)) : ''}</span>${g}`;
   const cls = `row scored${s.excluded ? ' out' : ''}`;

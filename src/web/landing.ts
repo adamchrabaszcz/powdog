@@ -3,7 +3,7 @@
 // made-up data: no user, no run, nothing read. No script at all. Plain TypeScript, no I/O.
 
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
-import { MODE_TITLE } from '../core/labels.ts';
+import { MODE_NAME } from '../core/labels.ts';
 import { type AvalancheLevel, type Confidence, MODES } from '../core/scoring/index.ts';
 import { esc, head, logo } from './html.ts';
 import { SOURCES } from './more-screen.ts';
@@ -38,7 +38,7 @@ const SAMPLE = {
 
 /** The sample as a mode screen's closed day card: its day, how sure, the spot, the gauge and the day's icons. */
 const sampleCard = () =>
-  `<div class="card day sample" aria-label="An example day"><span class="kicker"><span class="modeline">${icon('lift', 16)}${MODE_TITLE.lift} · ${SAMPLE.day}</span>${confidenceDots(SAMPLE.confidence)}</span>` +
+  `<div class="card day sample" aria-label="An example day"><span class="kicker"><span class="modeline">${icon('lift', 16)}${MODE_NAME.lift} · ${SAMPLE.day}</span>${confidenceDots(SAMPLE.confidence)}</span>` +
   `<span class="headline"><span><b class="spot">${esc(SAMPLE.spot)}</b></span>${gauge(SAMPLE.score, 72)}</span>` +
   `${chipRow(factChips(SAMPLE.avalancheLevel, { ...SAMPLE.facts, snow: { flat: SAMPLE.snow } }, SAMPLE.snow, undefined))}` +
   `<p class="muted example">${EXAMPLE_NOTE}</p></div>`;

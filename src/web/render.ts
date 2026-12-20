@@ -9,7 +9,7 @@
 // markers follow the finger through scroll-driven animations, with no script. Best, Snow, a screen per
 // mode, More; each screen in its own file, the look in style.ts (#166).
 
-import { localDate, timeLabel } from '../core/labels.ts';
+import { MODE_NAME, localDate, timeLabel } from '../core/labels.ts';
 import { bestPick } from '../core/precedence.ts';
 import { MODES, type Mode } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
@@ -25,12 +25,11 @@ import { STRIPES } from './visuals.ts';
 
 export { BRAND };
 
-/** A mode's tab (#155): short, so seven tabs fit a phone; its screen has the full title. */
-const MODE_TAB: Record<Mode, string> = { lift: 'Lift', splitboard: 'Split', dog: 'Dog', piste: 'Piste' };
+/** A mode's tab (#155): its one name (#268), short, so the tabs fit a phone. */
 const SCREENS: Screen[] = [
   { id: 'best', label: 'Best' },
   { id: 'snow', label: 'Snow' },
-  ...MODES.map((m) => ({ id: m, label: MODE_TAB[m] })),
+  ...MODES.map((m) => ({ id: m, label: MODE_NAME[m] })),
   { id: 'more', label: 'More' },
 ];
 

@@ -120,7 +120,7 @@ describe('renderMenu', () => {
 
   it('shows one line per mode and day, with the day, the best pick of that day and its circle', () => {
     const dog = topLevel(renderMenu(view(), 'live', NOW));
-    const at = dog.indexOf('🐕 Splitboard with the dog | size=14');
+    const at = dog.indexOf('🐕 Dog | size=14');
     // Flush left, days and names lined up; the best bold and bright green (92), the circle keeping its
     // own colour, an arrow at the end.
     const G = '\x1b[92m';
@@ -324,7 +324,7 @@ describe('renderMenu', () => {
     const { piste: _, ...older } = view().modes;
     const menu = renderMenu(view({ modes: older as LatestView['modes'] }), 'live', NOW);
     expect(menu).not.toContain('Piste');
-    expect(menu).toContain('🐕 Splitboard with the dog');
+    expect(menu).toContain('🐕 Dog | size=14');
   });
 
   it('says when the drive doesn’t count, for split, dog and piste days (#137, #203)', () => {

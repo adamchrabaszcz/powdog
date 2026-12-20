@@ -9,7 +9,7 @@ import { coverageLines } from '../core/coverage.ts';
 import { baseWords } from '../core/day-facts.ts';
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
 import { snowfallAfter, snowfallAmount, snowfallHeaviest, snowfallRuns, snowfallStorm, stormWhen } from '../core/snow-alerts.ts';
-import { MODE_ICON as ICON, MODE_TITLE as TITLE, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
+import { MODE_ICON as ICON, MODE_NAME as NAME, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
 import { type Best, bestPick } from '../core/precedence.ts';
 import { type Confidence, DEFAULT_SCORING, MODES, type Mode, type Score, isAvalancheLine, isLevelReason } from '../core/scoring/index.ts';
 import type { DayPicks, LatestView } from '../core/serve.ts';
@@ -265,7 +265,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   lines.push(...snowfallLines(v));
   lines.push(...planAheadLines(v));
   for (const mode of modes) {
-    lines.push('---', `${ICON[mode]} ${TITLE[mode]} | size=14`);
+    lines.push('---', `${ICON[mode]} ${NAME[mode]} | size=14`);
     if (!days[mode].length) lines.push(`nothing worth going for | color=${DETAIL}`);
     for (const day of days[mode]) lines.push(...dayLines(day, mode, best, names, width, notes, worthGoingFrom));
   }

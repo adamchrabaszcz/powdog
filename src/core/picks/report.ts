@@ -3,7 +3,7 @@
 
 import { type Coverage, coverageLines } from '../coverage.ts';
 import { type DayFactsTable, baseWords } from '../day-facts.ts';
-import { daysLabel } from '../labels.ts';
+import { MODE_NAME, daysLabel } from '../labels.ts';
 import type { LiftStatusTable } from '../lift-status.ts';
 import type { SnowWindow } from '../plan-ahead.ts';
 import { DEFAULT_SCORING, type Mode, type Ranking, type Score } from '../scoring/index.ts';
@@ -37,7 +37,6 @@ export interface PicksReport {
   nearby?: { driveHours: Record<string, number>; maxDriveHours: number };
 }
 
-const MODE_TITLES: Record<Mode, string> = { lift: 'LIFT POWDER', splitboard: 'SPLITBOARD', dog: 'SPLITBOARD WITH THE DOG', piste: 'PISTE' };
 const DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const dayLabel = (date: string) => DAY.format(new Date(`${date}T12:00:00Z`));
 
@@ -52,8 +51,9 @@ export function formatPicks(r: PicksReport): string {
       ? 'Drive times are estimates from your home base (straight line, not a route).'
       : 'No home base set: the drive doesn’t count (split, dog and piste days).',
   ];
-  for (const mode of Object.keys(MODE_TITLES) as Mode[]) {
-    out.push('', MODE_TITLES[mode]);
+  // A heading per mode, its one name (#268) in capitals.
+  for (const mode of Object.keys(MODE_NAME) as Mode[]) {
+    out.push('', MODE_NAME[mode].toUpperCase());
     for (const [date, scores] of Object.entries(r.ranked[mode] ?? {})) {
       out.push(`  ${dayLabel(date)}`);
       const best = scores.filter((s) => !s.excluded).slice(0, r.top);

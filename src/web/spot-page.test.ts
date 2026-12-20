@@ -76,7 +76,7 @@ describe('renderSpotPage', () => {
     expect(today).toContain('aria-label="Wind slab, on east slopes, 1200 m and above"');
     // A row per mode, best first as spotView orders them, its icon and title, how sure, its gauge; opened, its own reasons.
     const rows = [...today.matchAll(/<details class="row scored( out)?"><summary>(.*?)<\/summary>(.*?)<\/details>/g)];
-    expect(rows.map((r) => r[2]!.match(/<\/svg>([^<]+)/)![1]!.trim())).toEqual(['Lift powder', 'Splitboard with the dog', 'Piste']);
+    expect(rows.map((r) => r[2]!.match(/<\/svg>([^<]+)/)![1]!.trim())).toEqual(['Lift', 'Dog', 'Piste']);
     expect(rows[0]![2]).toContain('<span class="modeline"><svg class="ico ico-lift" width="18"');
     expect(rows[0]![2]).toContain('aria-label="high confidence"');
     expect(rows[0]![2]).toContain('<svg class="gauge" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="score 62 of 100">');
