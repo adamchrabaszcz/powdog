@@ -12,20 +12,26 @@ import { SNOW_LEGEND, byRange, dayAxis, daysRead, rangeCard } from './snow-scree
 import { CSS, SPOT_CSS } from './style.ts';
 import { type Line, STRIPES, chipRow, chipsFor, groupedLines, liftBlock, problemRow } from './visuals.ts';
 
+/** Where the back link goes (#276): Your spots when the page was opened from there, else the list on More. */
+export type BackTo = 'fav' | 'more';
+
 /** Back to the list the page was picked from. */
-const BACK = '<a class="back" href="/app#more">‹ More</a>';
+const BACK: Record<BackTo, string> = {
+  more: '<a class="back" href="/app#more">‹ More</a>',
+  fav: '<a class="back" href="/app#fav">‹ Your spots</a>',
+};
 
 /**
  * The page around a spot page's content: the app's head and look, one column; the home script and the page's status
  * line only where there's a star for them (#268), the page reading fully without them.
  */
-const frame = (content: string, script = false) => `<!doctype html>
+const frame = (content: string, script = false, back: BackTo = 'more') => `<!doctype html>
 <html lang="en">
 ${head(CSS + SPOT_CSS)}
 <body>
 ${STRIPES}
 <main class="spot">
-${BACK}
+${BACK[back]}
 ${content}
 ${script ? `${PAGE_STATUS}\n` : ''}</main>
 ${script ? `<script>${HOME_SCRIPT}</script>\n` : ''}</body>
@@ -81,7 +87,7 @@ function dayCard(d: SpotDayScores, v: SpotView, stale: string | null): string {
   const common = lines[0]!.filter(everyMode);
   const shared = new Set(common.map((l) => l.html));
   const rows = d.scores.map((s, i) => modeRow(s, v, stale, lines[i]!.filter((l) => !shared.has(l.html)))).join('');
-  return `<section class="card day"><h2 class="kicker"><span>${esc(dayLabel(d.date))}${sideTag(top, v)}</span></h2>${dayInfo(top, v, common)}<div class="sub">${rows}</div></section>`;
+  return `<section class="card day" id="${esc(d.date)}"><h2 class="kicker"><span>${esc(dayLabel(d.date))}${sideTag(top, v)}</span></h2>${dayInfo(top, v, common)}<div class="sub">${rows}</div></section>`;
 }
 
 /**
@@ -95,11 +101,11 @@ function rangeSnow(v: SpotView, today: string): string {
 }
 
 /**
- * A spot's page: a back link to More, the spot's name with its star (filled when it's one of the user's
+ * A spot's page: a back link to More (`back`: to Your spots when it was opened from there, #276), the spot's name with its star (filled when it's one of the user's
  * `favourites`, #268) and range, the out-of-date warning as on the mode screens, a card per day from today (Warsaw,
  * as the phone page), then its range's snow.
  */
-export function renderSpotPage(v: SpotView, now: number, favourites: ReadonlySet<string> = new Set()): string {
+export function renderSpotPage(v: SpotView, now: number, favourites: ReadonlySet<string> = new Set(), back: BackTo = 'more'): string {
   const today = localDate(now, ZONE);
   const stale = staleWords(v);
   const days = v.days.filter((d) => d.date >= today);
@@ -110,6 +116,7 @@ export function renderSpotPage(v: SpotView, now: number, favourites: ReadonlySet
 ${cards}
 ${rangeSnow(v, today)}`,
     true,
+    back,
   );
 }
 

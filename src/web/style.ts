@@ -211,13 +211,14 @@ p.why,.why summary .reasons{display:flex;flex-direction:column;gap:8px;margin:0}
 .star[aria-pressed="true"] .ico-star,.star[aria-pressed="false"] .ico-starred{display:none}
 .named{display:flex;align-items:center;gap:4px;min-width:0}
 li.starred{display:flex;justify-content:space-between;align-items:center;gap:8px}
-div.row.scored{display:flex;justify-content:space-between;align-items:center;gap:10px}
-a.spotcard{display:block;color:inherit;text-decoration:none}
+div.row.scored,a.row.scored{display:flex;justify-content:space-between;align-items:center;gap:10px}
+a.row.scored,a.cardlink{color:inherit;text-decoration:none}
+a.cardlink{display:block}
 .spotcard .modeline{font-weight:600}
 .modeline .when{width:34px;font-size:13px;color:var(--muted)}
 .lvl{display:inline-flex;line-height:0}
 .pagestatus{flex:none;width:calc(100% - 32px);max-width:448px;margin:0 auto 8px;padding:10px 14px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;text-align:center}
-.pagestatus:empty{display:none}
+.pagestatus:empty{height:0;padding:0;margin:0;border:0;overflow:hidden}
 `;
 
 /**
@@ -254,6 +255,9 @@ export const SPOT_CSS = `
 .back{align-self:flex-start;font-weight:600;color:var(--snow);text-decoration:none}
 .spothead p.muted{margin:4px 0 0}
 .spot .sub{margin-top:8px}
+.card.day{scroll-margin-top:16px}
+.card.day:target{animation:daytarget 2s ease-out forwards}
+@keyframes daytarget{from{outline:2px solid var(--accent)}to{outline:2px solid transparent}}
 .spot .side{font-size:12px;text-transform:none;letter-spacing:0}
 .dayinfo summary{list-style:none;display:block;font-weight:400;cursor:pointer}
 .dayinfo summary::-webkit-details-marker{display:none}

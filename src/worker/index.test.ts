@@ -170,6 +170,22 @@ describe('worker', () => {
       expect((await call('GET', '/api/latest.json')).text).not.toContain('hintertux');
     });
 
+    it('goes back to Your spots only for ?from=fav, to More otherwise, and writes nothing of the query into the page (#276)', async () => {
+      const { call, store } = setup();
+      await store();
+      const more = '<a class="back" href="/app#more">‹ More</a>';
+      const fav = '<a class="back" href="/app#fav">‹ Your spots</a>';
+      expect((await call('GET', '/app/spot/praded?from=fav')).text).toContain(fav);
+      expect((await call('GET', '/app/spot/praded?from=fav')).text).not.toContain('‹ More');
+      for (const query of ['', '?from=more', '?from=evil', '?from=', '?from=FAV', '?from=fav%22%3E%3Cscript%3E', '?x=fav']) {
+        const text = (await call('GET', `/app/spot/praded${query}`)).text;
+        expect(text, query).toContain(more);
+        expect(text, query).not.toContain('Your spots');
+        expect(text, query).not.toContain('evil');
+      }
+      expect((await call('GET', '/app/spot/praded?from=evil')).text).not.toContain('evil');
+    });
+
     it('lets a linked service token read it', async () => {
       const { call, store, link, serviceToken } = setup();
       await store();
@@ -391,7 +407,7 @@ describe('worker', () => {
       ]);
       // The phone page and the spot's page read them: Your spots has its card, the stars are filled.
       const app = (await call('GET', '/app')).text;
-      expect(app).toContain('<a class="card day spotcard" href="/app/spot/praded">');
+      expect(app).toContain('<a class="cardlink" href="/app/spot/praded?from=fav">');
       expect(app).toContain('data-fav="praded" aria-pressed="true"');
       expect((await call('GET', '/app/spot/praded')).text).toContain('data-fav="praded" aria-pressed="true"');
       const remove = await call('PUT', '/api/me/favourites', { body: { spotId: 'praded', favourite: false } });

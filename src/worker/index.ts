@@ -217,7 +217,9 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
         if (!run) return page(503, renderNoRun());
         // Whether its star is filled (#268).
         const favourites = new Set(await catalogueFavourites(env.DB, user.id));
-        return page(200, renderSpotPage(spotView(run, spot, { now: now(), home: user.home, spots }), now(), favourites));
+        // Only ?from=fav is recognised (#276); anything else is More, and nothing from the address reaches the page.
+        const back = new URL(request.url).searchParams.get('from') === 'fav' ? 'fav' : 'more';
+        return page(200, renderSpotPage(spotView(run, spot, { now: now(), home: user.home, spots }), now(), favourites, back));
       }
       if (!run) return reply(503, { error: 'no run stored yet' });
       // The favourites (#268) go into the JSON too, for the menu bar's section: personal, as the whole view is.

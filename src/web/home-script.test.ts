@@ -19,7 +19,8 @@ describe('the home script', () => {
     expect(HOME_SCRIPT).toContain('"Couldn\'t find your location: nothing saved."');
     expect(HOME_SCRIPT).toContain('error.code === 1 ? NOT_ALLOWED : NO_FIX');
     expect(HOME_SCRIPT).not.toContain('console');
-    expect(HOME_SCRIPT).not.toContain('innerHTML');
+    // Only Your spots' refresh (#276) writes markup, and that from the Worker's own page.
+    expect(HOME_SCRIPT.match(/innerHTML/g)).toHaveLength(2);
     // It can't end its own tag early.
     expect(HOME_SCRIPT).not.toContain('</');
   });
@@ -65,11 +66,29 @@ describe('the home script', () => {
     expect(handler).not.toContain('reload');
   });
 
+  it('after a star saves, swaps Your spots’ content for the one in a fresh /app, the latest answer only, silently leaving it on any failure (#276)', () => {
+    const handler = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('let favRefresh'), HOME_SCRIPT.indexOf('button[data-copy]'));
+    expect(handler).toContain('fetch("/app", { credentials: "same-origin" })');
+    expect(handler).toContain('startsWith("text/html")');
+    expect(handler).toContain('new DOMParser().parseFromString(text, "text/html").querySelector("#fav .content")');
+    expect(handler).toContain('current.innerHTML = fresh.innerHTML');
+    // Two quick taps: only the latest refresh is applied.
+    expect(handler).toContain('const mine = ++favRefresh;');
+    expect(handler).toContain('if (fresh && mine === favRefresh)');
+    // No Your spots on the page (a spot's page): nothing fetched. A failure changes nothing.
+    expect(handler).toContain('if (!current) return;');
+    expect(handler).toContain('.catch(() => {});');
+    // It runs after a successful save, not on a failed one, and never reloads.
+    expect(handler).toContain('pageSay("");\n          refreshFav();');
+    expect(handler.slice(handler.indexOf('.catch(() => {\n          button.disabled'))).not.toContain('refreshFav');
+    expect(handler).not.toContain('reload');
+  });
+
   it('says when a star couldn’t be saved, in the page’s one status line, leaving the star as it was, and clears it (#268)', () => {
     const handler = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('const starred'), HOME_SCRIPT.indexOf('button[data-copy]'));
     // A failure: the star usable again, its state untouched, NOT_SAVED in the page's line.
     expect(handler).toContain('.catch(() => {\n          button.disabled = false;\n          pageSay(NOT_SAVED);\n        });');
-    expect(handler.slice(handler.indexOf('.catch'))).not.toContain('starred(');
+    expect(handler.slice(handler.lastIndexOf('.catch'))).not.toContain('starred(');
     // A later success clears it.
     expect(handler).toContain('button.disabled = false;\n          pageSay("");');
     expect(HOME_SCRIPT).toContain('show(document.querySelector("[data-page-status]"), text);');
