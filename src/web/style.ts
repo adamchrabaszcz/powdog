@@ -216,6 +216,8 @@ a.spotcard{display:block;color:inherit;text-decoration:none}
 .spotcard .modeline{font-weight:600}
 .modeline .when{width:34px;font-size:13px;color:var(--muted)}
 .lvl{display:inline-flex;line-height:0}
+.pagestatus{flex:none;width:calc(100% - 32px);max-width:448px;margin:0 auto 8px;padding:10px 14px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;text-align:center}
+.pagestatus:empty{display:none}
 `;
 
 /**
@@ -256,6 +258,7 @@ export const SPOT_CSS = `
 .dayinfo summary{list-style:none;display:block;font-weight:400;cursor:pointer}
 .dayinfo summary::-webkit-details-marker{display:none}
 .spotsnow{display:flex;flex-direction:column;gap:4px}
+.spot .pagestatus{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 16px);margin:0 auto}
 `;
 
 /** A swipe position as a keyframe percentage: screen `i` of `n` is at i ÷ (n − 1). */

@@ -5,7 +5,7 @@
 import { dayLabel, localDate } from '../core/labels.ts';
 import type { Score } from '../core/scoring/index.ts';
 import type { SpotDayScores, SpotView } from '../core/spot-view.ts';
-import { HOME_SCRIPT, starButton } from './home-script.ts';
+import { HOME_SCRIPT, PAGE_STATUS, starButton } from './home-script.ts';
 import { ZONE, esc, head } from './html.ts';
 import { noteMark, outOfDateWarn, reasonLines, scoreRow, staleWords } from './score-detail.ts';
 import { SNOW_LEGEND, byRange, dayAxis, daysRead, rangeCard } from './snow-screen.ts';
@@ -16,8 +16,8 @@ import { type Line, STRIPES, chipRow, chipsFor, groupedLines, liftBlock, problem
 const BACK = '<a class="back" href="/app#more">‹ More</a>';
 
 /**
- * The page around a spot page's content: the app's head and look, one column; the home script only where there's a
- * star for it (#268), the page reading fully without it.
+ * The page around a spot page's content: the app's head and look, one column; the home script and the page's status
+ * line only where there's a star for them (#268), the page reading fully without them.
  */
 const frame = (content: string, script = false) => `<!doctype html>
 <html lang="en">
@@ -27,7 +27,7 @@ ${STRIPES}
 <main class="spot">
 ${BACK}
 ${content}
-</main>
+${script ? `${PAGE_STATUS}\n` : ''}</main>
 ${script ? `<script>${HOME_SCRIPT}</script>\n` : ''}</body>
 </html>
 `;

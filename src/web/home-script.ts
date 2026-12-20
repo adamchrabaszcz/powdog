@@ -18,9 +18,15 @@ export const HOME_SCRIPT = `(() => {
   const COPIED = "Copied.";
   const COPY_BY_HAND = "Copy it by hand: press and hold the name.";
   const round = (x) => Math.round(x * 100) / 100;
-  const say = (button, text) => {
-    const status = button.parentElement.querySelector("[data-home-status], [data-notify-status], [data-settings-status]");
+  const show = (status, text) => {
     if (status) status.textContent = text;
+  };
+  const say = (button, text) => show(button.parentElement.querySelector("[data-home-status], [data-notify-status], [data-settings-status]"), text);
+  let pageTimer = 0;
+  const pageSay = (text) => {
+    clearTimeout(pageTimer);
+    show(document.querySelector("[data-page-status]"), text);
+    if (text) pageTimer = setTimeout(() => pageSay(""), 5000);
   };
   const failed = (button, text) => {
     say(button, text);
@@ -112,8 +118,12 @@ export const HOME_SCRIPT = `(() => {
             if (star.getAttribute("data-fav") === id) starred(star, on);
           });
           button.disabled = false;
+          pageSay("");
         })
-        .catch(() => failed(button, NOT_SAVED));
+        .catch(() => {
+          button.disabled = false;
+          pageSay(NOT_SAVED);
+        });
     });
   });
   document.querySelectorAll("button[data-copy]").forEach((button) => {
@@ -153,9 +163,15 @@ export const starButton = (spotId: string, on: boolean, name: string) =>
     on ? `Remove ${esc(name)} from your spots` : `Add ${esc(name)} to your spots`
   }">${icon('star', 20)}${icon('starred', 20)}</button>`;
 
+/**
+ * The page's one status line (#268): where a star says it couldn't save, as a star has no line of its own beside
+ * it. One per page, empty (and taking no space) until the script writes to it, which clears it again.
+ */
+export const PAGE_STATUS = '<p class="pagestatus" data-page-status role="status" aria-live="polite"></p>';
+
 /** The topic, already escaped, with a Copy button that reads it from the `<code>` beside it (#172). */
 export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-N5Yv6ig9ByYo4K55GfReGJj5Cqvv0vUbNS8cXB6k+0k='";
+export const HOME_SCRIPT_HASH = "'sha256-EH7wW14xR6hVBq7y0L8xEXQba1je42NoKq3+pwfBr9E='";

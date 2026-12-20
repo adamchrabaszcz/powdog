@@ -60,6 +60,9 @@ describe('renderSpotPage', () => {
     expect(page).toMatch(/^<!doctype html>/);
     expect(page.match(/<script/g)).toHaveLength(1);
     expect(page).toContain(`</main>\n<script>${HOME_SCRIPT}</script>\n</body>`);
+    // One status line for the page (#268), at the foot of its content.
+    expect(page.match(/<[a-z]+ [^>]*data-page-status role="status"/g)).toHaveLength(1);
+    expect(page).toContain('<p class="pagestatus" data-page-status role="status" aria-live="polite"></p>\n</main>');
     expect(page).toContain('<link rel="manifest" href="/brand/manifest.webmanifest">');
     expect(page).toContain('<main class="spot">\n<a class="back" href="/app#more">‹ More</a>');
     expect(page).toContain(`<header class="spothead"><div class="named"><h1>Praděd &lt;top&gt;</h1>${starButton('praded', false, 'Praděd <top>')}</div><p class="muted">Jeseníky</p></header>`);

@@ -16,7 +16,7 @@ import type { DayPicks, LatestView } from '../core/serve.ts';
 import type { Settings } from '../core/settings.ts';
 import { WORTH_GOING_FROM, bestScreen } from './best-screen.ts';
 import { favScreen } from './fav-screen.ts';
-import { HOME_SCRIPT } from './home-script.ts';
+import { HOME_SCRIPT, PAGE_STATUS } from './home-script.ts';
 import { BRAND, type Screen, ZONE, esc, head, logo } from './html.ts';
 import { modeScreen } from './mode-screen.ts';
 import { type NotificationsView, type SpotLink, moreScreen } from './more-screen.ts';
@@ -94,6 +94,7 @@ ${snowScreen(v, today)}
 ${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v, favourites)).join('\n')}
 ${moreScreen(v, notifications, spots, favourites)}
 </div>
+${PAGE_STATUS}
 ${bottomBar(v)}
 <script>${HOME_SCRIPT}</script>
 </body>

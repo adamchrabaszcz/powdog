@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_SCRIPT, HOME_SCRIPT_HASH, hideWelcomeButton, starButton } from './home-script.ts';
+import { HOME_SCRIPT, HOME_SCRIPT_HASH, PAGE_STATUS, hideWelcomeButton, starButton } from './home-script.ts';
 
 // The phone page's one script (#170, ADR 0015): pinned by its hash, so it can't change without it.
 
@@ -63,6 +63,18 @@ describe('the home script', () => {
     expect(HOME_SCRIPT).toContain('star.classList.toggle("on", on);');
     const handler = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('const starred'), HOME_SCRIPT.indexOf('button[data-copy]'));
     expect(handler).not.toContain('reload');
+  });
+
+  it('says when a star couldn’t be saved, in the page’s one status line, leaving the star as it was, and clears it (#268)', () => {
+    const handler = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('const starred'), HOME_SCRIPT.indexOf('button[data-copy]'));
+    // A failure: the star usable again, its state untouched, NOT_SAVED in the page's line.
+    expect(handler).toContain('.catch(() => {\n          button.disabled = false;\n          pageSay(NOT_SAVED);\n        });');
+    expect(handler.slice(handler.indexOf('.catch'))).not.toContain('starred(');
+    // A later success clears it.
+    expect(handler).toContain('button.disabled = false;\n          pageSay("");');
+    expect(HOME_SCRIPT).toContain('show(document.querySelector("[data-page-status]"), text);');
+    expect(HOME_SCRIPT).toContain('if (text) pageTimer = setTimeout(() => pageSay(""), 5000);');
+    expect(PAGE_STATUS).toBe('<p class="pagestatus" data-page-status role="status" aria-live="polite"></p>');
   });
 });
 

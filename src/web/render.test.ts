@@ -64,7 +64,7 @@ describe('renderPage', () => {
   it('is one app frame: the top bar, the screens that slide, the bottom bar, each once (#162)', () => {
     const page = renderPage(view(), NOW);
     // The plan-ahead stripe is defined once, first, for every striped bar (#174).
-    expect(page).toMatch(/<body class="app">\s*<svg width="0" height="0" class="defs"[^]*?<\/svg>\s*<header class="top">[^]*<div class="screens">[^]*<\/div>\s*<footer class="bottom">[^]*<\/body>/);
+    expect(page).toMatch(/<body class="app">\s*<svg width="0" height="0" class="defs"[^]*?<\/svg>\s*<header class="top">[^]*<div class="screens">[^]*<\/div>\s*<p class="pagestatus"[^>]*><\/p>\s*<footer class="bottom">[^]*<\/body>/);
     expect(page.match(/<pattern id="plan"/g)).toHaveLength(1);
     expect(page.match(/<nav class="tabs"/g)).toHaveLength(1);
     expect(page.match(/class="dots"/g)).toHaveLength(1);
@@ -80,6 +80,9 @@ describe('renderPage', () => {
     const order = ['best', 'fav', 'snow', 'lift', 'splitboard', 'dog', 'piste', 'more'].map((id) => page.indexOf(`<section class="screen" id="${id}"`));
     expect(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!))).toBe(true);
     expect(page.match(/<div class="dots" aria-hidden="true">(<span><\/span>)+/)![0].match(/<span>/g)).toHaveLength(8);
+    // One status line for the page (#268), outside the screens, just above the bottom bar.
+    expect(page.match(/<[a-z]+ [^>]*data-page-status role="status"/g)).toHaveLength(1);
+    expect(page).toContain('</div>\n<p class="pagestatus" data-page-status role="status" aria-live="polite"></p>\n<footer class="bottom">');
     expect(page).toContain('<p class="run">Run Mon 11:17 · 1.7 h ago</p>');
   });
 
