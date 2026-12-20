@@ -59,14 +59,15 @@ function sideTag(top: Score, v: SpotView): string {
 
 /**
  * The day's conditions, once: its day as icons from its best mode's score; opened, the lines every scored mode
- * lists that day (`common`, in the best mode's order and marks) and what's open at the resort. Nothing to open: the
- * icons alone. The bulletin's problems stay under it, always in sight.
+ * lists that day (`common`, in the best mode's order and marks) and what's open at the resort, the bulletin's
+ * problems first, as an opened mode card shows them; the level stays on the icons. Nothing to open: the icons alone.
  */
 function dayInfo(top: Score, v: SpotView, common: Line[]): string {
   const chips = chipRow(chipsFor(top, v));
+  const problems = problemRow(top, v);
   const lifts = liftBlock(top, v);
-  const info = common.length || lifts ? `<details class="dayinfo"><summary>${chips}<span class="chev" aria-hidden="true">›</span></summary>${groupedLines(common, lifts)}</details>` : chips;
-  return `${info}${problemRow(top, v)}`;
+  if (!problems && !common.length && !lifts) return chips;
+  return `<details class="dayinfo"><summary>${chips}<span class="chev" aria-hidden="true">›</span></summary>${problems}${groupedLines(common, lifts)}</details>`;
 }
 
 /**

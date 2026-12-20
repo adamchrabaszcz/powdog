@@ -172,11 +172,18 @@ describe('renderSpotPage', () => {
       expect(split).toMatch(/^<details class="row scored"><summary>/);
     });
 
-    it('keeps the bulletin’s problems in sight, outside what opens', () => {
+    it('opens the day’s conditions on the bulletin’s problems first, as an opened mode card does; the level stays on the icons', () => {
       const problems = [{ type: 'wind_slab', aspects: ['E'], lower: 1200, upper: null }];
       const html = today({ avalanche: { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, problems } } } } as Partial<SpotView>);
-      expect(dayinfo(html)).not.toContain('class="problems"');
-      expect(html).toContain('</details><div class="problems">');
+      expect(dayinfo(html)).toContain('</summary><div class="problems">');
+      expect(html.match(/<div class="problems">/g)).toHaveLength(1);
+    });
+
+    it('still opens on the problems when the day has nothing else to list', () => {
+      const problems = [{ type: 'wind_slab', aspects: ['E'], lower: 1200, upper: null }];
+      const alone = [{ date: '2026-11-30', scores: [score('lift', 62, { reasons: [] })] }];
+      const html = today({ days: alone, liftStatus: {}, avalanche: { praded: { '2026-11-30': { until: '2026-11-30T16:00:00Z', expired: false, problems } } } } as Partial<SpotView>);
+      expect(dayinfo(html)).toContain('</summary><div class="problems">');
     });
   });
 
