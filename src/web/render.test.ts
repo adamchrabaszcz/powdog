@@ -1124,25 +1124,42 @@ describe('your spots (#268)', () => {
     { spotId: 'snieznik', days: [] },
   ];
   const fav = (over: Partial<LatestView> = {}) => screen(renderPage(view({ favourites, ...over }), NOW), 'fav');
-  const cards = (html: string) => html.match(/<a class="card day spotcard"[^]*?<\/a>/g) ?? [];
+  const cards = (html: string) => html.match(/<div class="card day spotcard">[^]*?<\/a>(?:<\/div>){1,2}(?=\n)/g) ?? [];
+  const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
 
-  it('has its title with the star, then a card per favourite, best upcoming first, each a link to the spot’s page', () => {
+  it('has its title with the star, then a card per favourite, best upcoming first, its head a link to the spot’s page', () => {
     const html = fav();
     expect(html).toContain('id="fav" aria-label="Your spots"><div class="content">\n<h2 class="title"><svg class="ico ico-star" width="22"');
     expect(html).toContain('</svg>Your spots</h2>');
-    expect(cards(html).map((c) => c.match(/href="([^"]+)"/)![1])).toEqual(['/app/spot/czarna', '/app/spot/praded', '/app/spot/snieznik']);
+    expect(cards(html).map((c) => c.match(/<a class="cardlink" href="([^"]+)"/)![1])).toEqual([
+      '/app/spot/czarna?from=fav#2026-12-01',
+      '/app/spot/praded?from=fav#2026-11-30',
+      '/app/spot/snieznik?from=fav',
+    ]);
     expect(html).not.toContain('class="warn"');
+  });
+
+  it('is not one link: the head and each day row open the spot at that day, from Your spots (#276)', () => {
+    const [czarna, praded, snieznik] = cards(fav());
+    expect(czarna).not.toMatch(/^<a/);
+    expect(hrefs(czarna!)).toEqual(['/app/spot/czarna?from=fav#2026-12-01', '/app/spot/czarna?from=fav#2026-11-30', '/app/spot/czarna?from=fav#2026-12-01']);
+    expect(czarna).toContain('<a class="row scored" href="/app/spot/czarna?from=fav#2026-11-30">');
+    expect(praded).toContain('<a class="row scored out" href="/app/spot/praded?from=fav#2026-11-30">');
+    // No day scored: the head links to the spot without a day.
+    expect(hrefs(snieznik!)).toEqual(['/app/spot/snieznik?from=fav']);
+    // No link inside a link, no star in one.
+    expect(czarna).not.toMatch(/<a [^>]*>(?:(?!<\/a>)[^])*<a /);
   });
 
   it('leads with the best day, its mode by its icon and name, the spot big with its gauge and the day as icons; a row per day, the best marked', () => {
     const [czarna] = cards(fav());
-    expect(czarna).toMatch(/^<a class="card day spotcard" href="\/app\/spot\/czarna"><span class="kicker"><span class="modeline">Tue 1 Dec · <svg class="ico ico-lift" width="16"[^]*?<\/svg>Lift<\/span><span class="dots3 high"/);
+    expect(czarna).toMatch(/^<div class="card day spotcard"><a class="cardlink" href="\/app\/spot\/czarna\?from=fav#2026-12-01"><span class="kicker"><span class="modeline">Tue 1 Dec · <svg class="ico ico-lift" width="16"[^]*?<\/svg>Lift<\/span><span class="dots3 high"/);
     expect(czarna).toContain('<span class="headline"><span><b class="spot">Czarna Góra</b></span><svg class="gauge" width="72" height="72" viewBox="0 0 84 84" role="img" aria-label="score 75 of 100">');
     expect(czarna).toContain('<span class="facts cols"><span class="fact" role="img" aria-label="avalanche level not available">');
-    const rows = czarna!.match(/<div class="row scored( out)?">[^]*?<\/svg><\/div>/g)!;
+    const rows = czarna!.match(/<a class="row scored( out)?" href="[^"]+">[^]*?<\/svg><\/a>/g)!;
     expect(rows).toHaveLength(2);
     // Each row: the day, its avalanche level, the mode's icon and name, how sure, the gauge.
-    expect(rows[0]).toMatch(/^<div class="row scored"><span class="sname"><span class="modeline"><span class="when">Mon<\/span><span class="lvl" role="img" aria-label="avalanche level not available"><svg class="ava"[^]*?<svg class="ico ico-dog" width="18"[^]*?<\/svg>Dog <span class="dots3 low"/);
+    expect(rows[0]).toMatch(/^<a class="row scored" href="[^"]+"><span class="sname"><span class="modeline"><span class="when">Mon<\/span><span class="lvl" role="img" aria-label="avalanche level not available"><svg class="ava"[^]*?<svg class="ico ico-dog" width="18"[^]*?<\/svg>Dog <span class="dots3 low"/);
     expect(rows[0]).not.toContain('Best');
     expect(rows[1]).toMatch(/<span class="when">Tue<\/span>[^]*?<\/svg>Lift <span class="dots3 high"[^]*?<\/span> <b class="chip">Best<\/b><\/span><\/span><svg class="gauge" width="40"/);
     // No star on a card, nothing opening in place.
@@ -1152,14 +1169,14 @@ describe('your spots (#268)', () => {
 
   it('draws a day the spot is out of pale with “out”, and marks no day “Best” when every day is out', () => {
     const praded = cards(fav())[1]!;
-    expect(praded).toContain('<div class="row scored out">');
+    expect(praded).toContain('<a class="row scored out" href="/app/spot/praded?from=fav#2026-11-30">');
     expect(praded).toContain('</svg>Lift <span class="muted">out</span></span></span><svg class="gauge out" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="would score 50">');
     expect(praded).not.toContain('Best');
     expect(praded).not.toContain('outwhy');
   });
 
   it('says a spot with no day scored so', () => {
-    expect(cards(fav())[2]).toBe('<a class="card day spotcard" href="/app/spot/snieznik"><span class="headline"><span><b class="spot">Śnieżnik</b></span></span><span class="nothing muted">Not scored in this run yet.</span></a>');
+    expect(cards(fav())[2]).toBe('<div class="card day spotcard"><a class="cardlink" href="/app/spot/snieznik?from=fav"><span class="headline"><span><b class="spot">Śnieżnik</b></span></span><span class="nothing muted">Not scored in this run yet.</span></a></div>');
   });
 
   it('from an out-of-date run: the warning, stale gauges and levels, and no “Best”', () => {

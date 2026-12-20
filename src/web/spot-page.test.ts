@@ -4,6 +4,7 @@ import { OUT_OF_DATE_HOURS } from '../core/serve.ts';
 import type { SpotView } from '../core/spot-view.ts';
 import { HOME_SCRIPT, starButton } from './home-script.ts';
 import { renderSpotNotFound, renderSpotPage } from './spot-page.ts';
+import { CSS } from './style.ts';
 
 // A spot's page (#230): made-up scores for one spot, the page read back as text.
 
@@ -67,6 +68,31 @@ describe('renderSpotPage', () => {
     expect(page).toContain('<main class="spot">\n<a class="back" href="/app#more">‹ More</a>');
     expect(page).toContain(`<header class="spothead"><div class="named"><h1>Praděd &lt;top&gt;</h1>${starButton('praded', false, 'Praděd <top>')}</div><p class="muted">Jeseníky</p></header>`);
     expect(page).not.toContain('class="warn"');
+  });
+
+  it('gives each day’s card its date as an id, for a link to that day (#276)', () => {
+    const days = [
+      { date: '2026-11-30', scores: [score('lift', 82)] },
+      { date: '2026-12-01', scores: [score('lift', 70, { date: '2026-12-01' })] },
+    ];
+    const page = renderSpotPage(view({ days }), NOW);
+    expect(page).toContain('<section class="card day" id="2026-11-30">');
+    expect(page).toContain('<section class="card day" id="2026-12-01">');
+  });
+
+  it('goes back to More by default and to Your spots when opened from there (#276)', () => {
+    const more = '<main class="spot">\n<a class="back" href="/app#more">‹ More</a>';
+    const fav = '<main class="spot">\n<a class="back" href="/app#fav">‹ Your spots</a>';
+    expect(renderSpotPage(view(), NOW)).toContain(more);
+    expect(renderSpotPage(view(), NOW, new Set(), 'more')).toContain(more);
+    const page = renderSpotPage(view(), NOW, new Set(), 'fav');
+    expect(page).toContain(fav);
+    expect(page).not.toContain('‹ More');
+  });
+
+  it('keeps the status line in the accessibility tree while empty, so it is announced when it fills (#276)', () => {
+    expect(CSS).not.toMatch(/\.pagestatus:empty\{[^}]*display:none/);
+    expect(CSS).toMatch(/\.pagestatus:empty\{[^}]*height:0/);
   });
 
   it('fills the star of a favourite (#268)', () => {

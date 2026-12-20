@@ -1,7 +1,7 @@
 // The phone page's one script (#170, ADR 0015): a button asks the phone where it is and saves that, rounded
 // to about 1 km, as the home base; the notification buttons (#172) send their step, Copy puts the topic
 // on the clipboard, Hide saves the welcome card hidden (#224), and a star adds a spot to the user's favourites or
-// removes it (#268), flipping every star of that spot in place. Plain ES2017, no framework; the page reads fully
+// removes it (#268), flipping every star of that spot in place and then fetching /app to swap the new Your spots in (#276). Plain ES2017, no framework; the page reads fully
 // without it. The CSP lets in this exact text only, by its hash, so the two change together
 // (home-script.test.ts checks it). It never writes the place or the topic into the page or the console.
 
@@ -99,6 +99,22 @@ export const HOME_SCRIPT = `(() => {
     star.setAttribute("aria-label", on ? label.replace(/^Add (.*) to your spots$/, "Remove $1 from your spots") : label.replace(/^Remove (.*) from your spots$/, "Add $1 to your spots"));
     star.classList.toggle("on", on);
   };
+  let favRefresh = 0;
+  const refreshFav = () => {
+    const current = document.querySelector("#fav .content");
+    if (!current) return;
+    const mine = ++favRefresh;
+    fetch("/app", { credentials: "same-origin" })
+      .then((res) => {
+        if (!res.ok || !(res.headers.get("content-type") || "").startsWith("text/html")) throw new Error(NOT_SAVED);
+        return res.text();
+      })
+      .then((text) => {
+        const fresh = new DOMParser().parseFromString(text, "text/html").querySelector("#fav .content");
+        if (fresh && mine === favRefresh) current.replaceChildren(...Array.from(fresh.childNodes).map((n) => document.importNode(n, true)));
+      })
+      .catch(() => {});
+  };
   document.querySelectorAll("button[data-fav]").forEach((button) => {
     button.addEventListener("click", (event) => {
       event.preventDefault();
@@ -119,6 +135,7 @@ export const HOME_SCRIPT = `(() => {
           });
           button.disabled = false;
           pageSay("");
+          refreshFav();
         })
         .catch(() => {
           button.disabled = false;
@@ -174,4 +191,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-EH7wW14xR6hVBq7y0L8xEXQba1je42NoKq3+pwfBr9E='";
+export const HOME_SCRIPT_HASH = "'sha256-chOwfagLNjpHr9uGtm4Dc1xSKMVInoXIkvMjr+M4Hnk='";
