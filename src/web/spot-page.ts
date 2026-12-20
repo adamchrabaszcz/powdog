@@ -6,10 +6,10 @@ import { MODE_TITLE, dayLabel, localDate } from '../core/labels.ts';
 import type { Score } from '../core/scoring/index.ts';
 import type { SpotDayScores, SpotView } from '../core/spot-view.ts';
 import { ZONE, esc, head } from './html.ts';
-import { noteMark, outOfDateWarn, outWhy, reasonList, staleWords } from './score-detail.ts';
+import { noteMark, outOfDateWarn, outWhy, reasonLines, staleWords } from './score-detail.ts';
 import { SNOW_LEGEND, byRange, dayAxis, daysRead, rangeCard } from './snow-screen.ts';
 import { CSS, SPOT_CSS } from './style.ts';
-import { STRIPES, chipRow, chipsFor, confidenceDots, gauge, icon, problemRow } from './visuals.ts';
+import { type Line, STRIPES, chipRow, chipsFor, confidenceDots, gauge, groupedLines, icon, liftBlock, problemRow } from './visuals.ts';
 
 /** Back to the list the page was picked from. */
 const BACK = '<a class="back" href="/app#more">‹ More</a>';
@@ -29,17 +29,23 @@ ${content}
 `;
 
 /**
- * A mode's row on a day (#230): its icon and title, how sure, the gauge; opened, its reasons with an icon each,
- * marked as on the mode screens (`noteMark`). A mode the spot is out of: pale as a near miss, a pale gauge to the
- * score it could have had (none when a fact put it out), why it's out, and opened the rest of its reasons, its
- * safety notes always among them.
+ * A score's lines as its row would list them (`reasonLines`), marked as on the mode screens (`noteMark`): a mode the
+ * spot is out of from after the rules that put it out, which its row says.
  */
-function modeRow(s: Score, v: SpotView, stale: string | null): string {
-  const mark = noteMark(s, v, stale);
+const linesOf = (s: Score, v: SpotView, stale: string | null) => reasonLines(s, v, noteMark(s, v, stale), s.excluded ? s.failedRules : 0);
+
+/**
+ * A mode's row on a day (#230): its icon and title, how sure, the gauge; opened, only its own lines, those the
+ * day's conditions don't already list (`own`). A mode the spot is out of: pale as a near miss, a pale gauge to the
+ * score it could have had (none when a fact put it out) and why it's out. With no lines of its own, the same row
+ * that doesn't open.
+ */
+function modeRow(s: Score, v: SpotView, stale: string | null, own: Line[]): string {
   const mode = `<span class="modeline">${icon(s.mode, 18)}${MODE_TITLE[s.mode]}${s.excluded ? '' : ` ${confidenceDots(s.confidence)}`}</span>`;
-  if (!s.excluded) return `<details class="row scored"><summary><span class="sname">${mode}</span>${gauge(s.score, 40, stale !== null)}</summary>${reasonList(s, v, mark)}</details>`;
-  const g = s.scoreIfAllowed === null ? '' : gauge(s.scoreIfAllowed, 40, stale !== null, true);
-  return `<details class="row scored out"><summary><span class="sname">${mode}${outWhy(s, v, mark)}</span>${g}</summary>${reasonList(s, v, mark, s.failedRules)}</details>`;
+  const g = s.excluded ? (s.scoreIfAllowed === null ? '' : gauge(s.scoreIfAllowed, 40, stale !== null, true)) : gauge(s.score, 40, stale !== null);
+  const row = `<span class="sname">${mode}${s.excluded ? outWhy(s, v, noteMark(s, v, stale)) : ''}</span>${g}`;
+  const cls = `row scored${s.excluded ? ' out' : ''}`;
+  return own.length ? `<details class="${cls}"><summary>${row}</summary>${groupedLines(own, '')}</details>` : `<div class="${cls}">${row}</div>`;
 }
 
 /**
@@ -52,13 +58,29 @@ function sideTag(top: Score, v: SpotView): string {
 }
 
 /**
- * A day as a card: its day as icons and the bulletin's problems once, from its best mode's score (the first, as
- * `spotView` orders them), then a row per mode, best first.
+ * The day's conditions, once: its day as icons from its best mode's score; opened, the lines every scored mode
+ * lists that day (`common`, in the best mode's order and marks) and what's open at the resort. Nothing to open: the
+ * icons alone. The bulletin's problems stay under it, always in sight.
+ */
+function dayInfo(top: Score, v: SpotView, common: Line[]): string {
+  const chips = chipRow(chipsFor(top, v));
+  const lifts = liftBlock(top, v);
+  const info = common.length || lifts ? `<details class="dayinfo"><summary>${chips}<span class="chev" aria-hidden="true">›</span></summary>${groupedLines(common, lifts)}</details>` : chips;
+  return `${info}${problemRow(top, v)}`;
+}
+
+/**
+ * A day as a card: its conditions once, from its best mode's score (the first, as `spotView` orders them), then a
+ * row per mode, best first, each opening only on its own lines. A line is the day's when every mode lists it.
  */
 function dayCard(d: SpotDayScores, v: SpotView, stale: string | null): string {
   const top = d.scores[0]!;
-  const rows = d.scores.map((s) => modeRow(s, v, stale)).join('');
-  return `<section class="card day"><h2 class="kicker"><span>${esc(dayLabel(d.date))}${sideTag(top, v)}</span></h2>${chipRow(chipsFor(top, v))}${problemRow(top, v)}<div class="sub">${rows}</div></section>`;
+  const lines = d.scores.map((s) => linesOf(s, v, stale));
+  const everyMode = (l: Line) => lines.every((ls) => ls.some((x) => x.html === l.html));
+  const common = lines[0]!.filter(everyMode);
+  const shared = new Set(common.map((l) => l.html));
+  const rows = d.scores.map((s, i) => modeRow(s, v, stale, lines[i]!.filter((l) => !shared.has(l.html)))).join('');
+  return `<section class="card day"><h2 class="kicker"><span>${esc(dayLabel(d.date))}${sideTag(top, v)}</span></h2>${dayInfo(top, v, common)}<div class="sub">${rows}</div></section>`;
 }
 
 /**

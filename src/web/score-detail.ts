@@ -37,10 +37,10 @@ export const reasonText = (s: Score, i: number, mark: string | null, v: DetailVi
  * A score's reasons, an icon each (#174), marked as the menu bar marks them on an out-of-date run: the snow at
  * the top and right after it the bottom's (#241, `reasonOrder`, `bottomLine`), then the rest, then why
  * confidence isn't high, then the stations' readings that don't anchor, with their source and date, muted
- * (#234, `readingNotes`). Listed in groups (#255, `groupedLines`): safety, snow, weather, the lifts (what's open at
- * the resort, #252, `liftBlock`, ends them), the rest.
+ * (#234, `readingNotes`). As lines, without what's open at the resort (`liftBlock`), so a spot's page can tell the
+ * day's lines from a mode's own (#230).
  */
-export function reasonList(s: Score, v: DetailView, mark: string | null, from = 0): string {
+export function reasonLines(s: Score, v: DetailView, mark: string | null, from = 0): Line[] {
   const bottom = bottomLine(s, v);
   const top = hasTopLine(s);
   const lines = reasonOrder(s).flatMap((i): Line[] => {
@@ -53,8 +53,14 @@ export function reasonList(s: Score, v: DetailView, mark: string | null, from = 
   if (bottom && !top) lines.push({ kind: 'base', html: esc(bottom) });
   if (s.confidenceWhy) lines.push({ kind: 'dot', html: `${s.confidence} confidence: ${esc(s.confidenceWhy)}`, cls: 'muted' });
   for (const n of readingNotes(s, v, { top, bottom: bottom !== null })) lines.push({ kind: 'stake', html: esc(measuredWords(n)), ...(!n.anchored && { cls: 'muted' }) });
-  return groupedLines(lines, liftBlock(s, v));
+  return lines;
 }
+
+/**
+ * A score's reasons (`reasonLines`) listed in groups (#255, `groupedLines`): safety, snow, weather, the lifts (what's
+ * open at the resort, #252, `liftBlock`, ends them), the rest.
+ */
+export const reasonList = (s: Score, v: DetailView, mark: string | null, from = 0) => groupedLines(reasonLines(s, v, mark, from), liftBlock(s, v));
 
 /**
  * An other spot or a near miss, opened (#225): what the lead shows, its day as icons, the bulletin's problems

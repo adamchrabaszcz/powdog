@@ -240,6 +240,11 @@ export const SPOT_CSS = `
 .spothead p.muted{margin:4px 0 0}
 .spot .sub{margin-top:8px}
 .spot .side{font-size:12px;text-transform:none;letter-spacing:0}
+.dayinfo summary{list-style:none;display:flex;align-items:flex-end;gap:8px;font-weight:400}
+.dayinfo summary::-webkit-details-marker{display:none}
+.dayinfo .facts{flex:1}
+.dayinfo[open] .chev{transform:rotate(90deg)}
+div.row.scored{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .spotsnow{display:flex;flex-direction:column;gap:4px}
 `;
 
