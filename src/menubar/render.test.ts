@@ -87,6 +87,58 @@ describe('lines that open a submenu', () => {
   });
 });
 
+describe('your spots (#268)', () => {
+  const tooFar = { excluded: true, scoreIfAllowed: 60, failedRules: 1, reasons: ['too far', 'avalanche level not available: check the bulletin before going'] };
+  const favourites = [
+    {
+      spotId: 'praded',
+      days: [
+        { date: '2026-11-29', score: score('praded', 90, 'lift', { date: '2026-11-29' }) }, // yesterday: left out
+        { date: '2026-11-30', score: score('praded', 55, 'lift') },
+        { date: '2026-12-01', score: score('praded', 0, 'dog', { date: '2026-12-01', ...tooFar }) },
+      ],
+    },
+    { spotId: 'snieznik', days: [] },
+  ];
+  const section = (menu: string) => {
+    const all = lines(menu);
+    const from = all.indexOf('★ Your spots | size=14');
+    return all.slice(from - 1, all.indexOf('🚡 Lift | size=14') - 1);
+  };
+  const DETAIL = 'color=#333333,#c8c8c8';
+
+  it('is a section after Plan ahead and before the modes: a line per spot opening on its days, each opening on its reasons', () => {
+    const name = (n: string) => n.padEnd('Czarna Góra'.length); // the names' column, as the mode lines'
+    expect(section(renderMenu(view({ favourites }), 'live', NOW))).toEqual([
+      '---',
+      '★ Your spots | size=14',
+      `Mon 30 Nov  ${name('Praděd')}   55 ${GREEN} 🚡 | ${PICK}`,
+      `--Mon 30 Nov  🚡 Lift    55 ${GREEN} ◀ | ${PICK}`,
+      '----avalanche level not available: check the bulletin before going | refresh=true',
+      '----sunny / calm | refresh=true',
+      `----confidence high | ${DETAIL} refresh=true`,
+      `--– Tue 1 Dec   🐕 Dog   (60) out | ${DETAIL} font=Menlo size=13 refresh=true`,
+      '----too far | refresh=true',
+      '----avalanche level not available: check the bulletin before going | refresh=true',
+      `----confidence high | ${DETAIL} refresh=true`,
+      `            Śnieżnik  not scored in this run yet | ${DETAIL} font=Menlo size=13`,
+    ]);
+  });
+
+  it('marks no best day from an out-of-date run, nor when every day is out', () => {
+    expect(section(renderMenu(view({ favourites, outOfDate: true, ageHours: 9 }), 'live', NOW)).filter((l) => l.includes('◀'))).toEqual([]);
+    const allOut = [{ spotId: 'praded', days: [favourites[0]!.days[2]!] }];
+    const lines = section(renderMenu(view({ favourites: allOut }), 'live', NOW));
+    expect(lines[2]).toBe(`Tue 1 Dec   – Praděd (60) out 🐕 | ${DETAIL} font=Menlo size=13 refresh=true`);
+    expect(lines.filter((l) => l.includes('◀'))).toEqual([]);
+  });
+
+  it('is left out without favourites, or from a Worker before it', () => {
+    expect(renderMenu(view(), 'live', NOW)).not.toContain('Your spots');
+    expect(renderMenu(view({ favourites: [] }), 'live', NOW)).not.toContain('Your spots');
+  });
+});
+
 describe('what’s open, only as the reasons say it (#252)', () => {
   it('shows the lift gate on a near miss and the untracked bonus on a pick, as words, nothing else', () => {
     const miss: Score = { ...score('snieznik', 0, 'lift'), excluded: true, scoreIfAllowed: 70, failedRules: 1, reasons: ['no lift to the top running (status of Mon 30 Nov)'] };

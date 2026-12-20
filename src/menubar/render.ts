@@ -2,11 +2,13 @@
 // no I/O; the script in menubar/ fetches, picks the icon and prints.
 //
 // The menu is short on purpose: per mode one line per day with that day's best pick; everything else
-// (reasons, the other picks, nearby ones, near misses) sits in that line's submenu. SwiftBar nests with "--" per level.
+// (reasons, the other picks, nearby ones, near misses) sits in that line's submenu; the user's favourite spots
+// (#268) a line each above the modes, their days in the submenu. SwiftBar nests with "--" per level.
 
 import { bandWords, expiredWords } from '../core/avalanche.ts';
 import { coverageLines } from '../core/coverage.ts';
 import { baseWords } from '../core/day-facts.ts';
+import { bestDay } from '../core/favourites.ts';
 import { MODEL_LABELS, type Model } from '../core/open-meteo.ts';
 import { snowfallAfter, snowfallAmount, snowfallHeaviest, snowfallRuns, snowfallStorm, stormWhen } from '../core/snow-alerts.ts';
 import { MODE_ICON as ICON, MODE_NAME as NAME, dayLabel, daysLabel, localDate, timeLabel } from '../core/labels.ts';
@@ -216,6 +218,50 @@ function planAheadLines(v: LatestView): string[] {
   return out;
 }
 
+/** A mode's name padded to the longest, so the day lines' scores line up (Menlo). */
+const NAME_WIDTH = Math.max(...MODES.map((m) => NAME[m].length));
+
+/**
+ * Your spots (#268), after Plan ahead: one line per favourite in the view's order (the phone's), its best day from
+ * today, its name, that day's score and circle and the mode's emoji, lined up with the mode lines. Its submenu: a
+ * line per day, that day's best mode and score, the best day marked ◀ (never from an out-of-date run, nor when every
+ * day is out); a day the spot is out of as a near miss. Each day opens on its reasons. Nothing when the user has no
+ * favourite, or from a Worker before it.
+ */
+function favouriteLines(v: LatestView, from: string, names: (id: string) => string, width: number, notes: LineNotes, worthGoingFrom: number): string[] {
+  const favourites = v.favourites ?? [];
+  if (!favourites.length) return [];
+  const out = ['---', '★ Your spots | size=14'];
+  const outWords = (s: Score) => (s.scoreIfAllowed === null ? 'out' : `(${s.scoreIfAllowed}) out`);
+  for (const f of favourites) {
+    const days = f.days.filter((d) => d.date >= from);
+    const best = bestDay({ days });
+    if (!best) {
+      out.push(`${''.padEnd(10)}  ${names(f.spotId)}  not scored in this run yet | color=${DETAIL} font=Menlo size=13`);
+      continue;
+    }
+    const label = `${dayLabel(best.date).padEnd(10)}  `;
+    const s = best.score;
+    out.push(
+      s.excluded
+        ? `${label}– ${names(f.spotId)} ${outWords(s)} ${ICON[s.mode]} | color=${DETAIL} font=Menlo size=13 ${OPENS_SUBMENU}`
+        : `${label}${pickText(names(f.spotId), width, s, worthGoingFrom)} ${ICON[s.mode]} | ${pickOptions()}`,
+    );
+    const marked = !v.outOfDate && !s.excluded;
+    for (const d of days) {
+      const day = dayLabel(d.date).padEnd(10);
+      const mode = `${ICON[d.score.mode]} ${NAME[d.score.mode].padEnd(NAME_WIDTH)}`;
+      out.push(
+        d.score.excluded
+          ? `--– ${day}  ${mode} ${outWords(d.score)} | color=${DETAIL} font=Menlo size=13 ${OPENS_SUBMENU}`
+          : `--${day}  ${mode}  ${String(d.score.score).padStart(3)} ${confidenceCircle(d.score, worthGoingFrom)}${marked && d === best ? BEST.mark : ''} | ${pickOptions()}`,
+      );
+      out.push(...reasonLines(d.score, notes, 2));
+    }
+  }
+  return out;
+}
+
 /** What goes after the title's `|`: the icon, when the plugin has one. */
 const titleOptions = (icon: string | null, ansi = false) => {
   const options = [icon ? `image=${icon}` : '', ansi ? 'ansi=true' : ''].filter(Boolean).join(' ');
@@ -249,8 +295,12 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
     measured: (s) => stationLines(v.stations?.[s.spotId]),
   };
   const names = (id: string) => clean(v.spotNames[id] ?? id);
-  // The picks' and the nearby spots' names (#248): every score line in a column.
-  const width = Math.max(0, ...modes.flatMap((m) => days[m].flatMap((d) => [...d.picks, ...(d.nearby ?? [])].map((s) => [...names(s.spotId)].length))));
+  // The picks', the nearby spots' (#248) and the favourites' (#268) names: every score line in a column.
+  const width = Math.max(
+    0,
+    ...modes.flatMap((m) => days[m].flatMap((d) => [...d.picks, ...(d.nearby ?? [])].map((s) => [...names(s.spotId)].length))),
+    ...(v.favourites ?? []).map((f) => [...names(f.spotId)].length),
+  );
   const title = v.outOfDate
     ? `powdog ⚠ ${Math.floor(v.ageHours)} h`
     : best
@@ -264,6 +314,7 @@ export function renderMenu(v: LatestView, source: string, now: number, icon: str
   if (!v.homeBase) lines.push(`No home base: the drive doesn’t count (split, dog and piste days) | color=${DETAIL}`);
   lines.push(...snowfallLines(v));
   lines.push(...planAheadLines(v));
+  lines.push(...favouriteLines(v, from, names, width, notes, worthGoingFrom));
   for (const mode of modes) {
     lines.push('---', `${ICON[mode]} ${NAME[mode]} | size=14`);
     if (!days[mode].length) lines.push(`nothing worth going for | color=${DETAIL}`);
