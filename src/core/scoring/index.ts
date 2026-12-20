@@ -82,7 +82,7 @@ export const isLevelReason = (s: Pick<Score, 'failedRules' | 'notes' | 'reasons'
 export const byRank = (a: Score, b: Score) => Number(a.excluded) - Number(b.excluded) || b.score - a.score;
 
 /** Between two sides of one spot, or a spot's modes on one day (#230): the ranking order, then, both excluded, the closer miss. */
-export const betterSide =(a: Score, b: Score) => byRank(a, b) || (b.scoreIfAllowed ?? -1) - (a.scoreIfAllowed ?? -1);
+export const betterSide = (a: Score, b: Score) => byRank(a, b) || (b.scoreIfAllowed ?? -1) - (a.scoreIfAllowed ?? -1);
 
 /** The best spots for a mode, highest score first; excluded spots last, with their reasons. Each spot once, on its best side (#68). */
 export function rank(days: SpotDay[], mode: Mode, s: ScoringSettings = DEFAULT_SCORING): Score[] {
