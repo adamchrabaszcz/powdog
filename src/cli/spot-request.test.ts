@@ -52,7 +52,8 @@ describe('the spot-check workflow (#272)', () => {
 
   const allowed = workflow.match(/--allowedTools "([^"]+)"/)?.[1] ?? '';
 
-  it('may use only the tools ADR 0021 lists: the checkout, its three files, the checker and four hosts', () => {
+  it('may use only the tools ADR 0021 lists: the checkout, its three files, the checker and three hosts', () => {
+    // No EAWS host: spot-check finds the region in the pinned region files.
     // `//` is an absolute path in Claude Code's permission rules, `./` the checkout.
     expect(allowed.split(',')).toEqual([
       'Read(./**)',
@@ -66,7 +67,6 @@ describe('the spot-check workflow (#272)', () => {
       'WebFetch(domain:api.open-meteo.com)',
       'WebFetch(domain:geocoding-api.open-meteo.com)',
       'WebFetch(domain:liftradar.eu)',
-      'WebFetch(domain:regions.avalanches.org)',
     ]);
   });
 

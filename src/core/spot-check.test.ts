@@ -27,7 +27,23 @@ const entry = (over: Partial<Spot> = {}): Spot => ({
 
 describe('checkNewSpot (#272)', () => {
   it('passes a new spot far from all, with no problems', () => {
-    expect(checkNewSpot(catalogue, entry())).toEqual({ problems: [], sameName: [], near: [], duplicate: false });
+    expect(checkNewSpot(catalogue, entry())).toEqual({ problems: [], warnings: [], sameName: [], near: [], duplicate: false });
+  });
+
+  it('warns when the avalanche region isn’t the one at the point, without failing the check', () => {
+    const at07 = { feed: 'AT-07', region: 'AT-07-22' };
+    expect(checkNewSpot(catalogue, entry(), DEFAULT_SPOT_CHECK, at07)).toMatchObject({
+      problems: [],
+      warnings: ['example-peak: avalanche is CH / CH-42 but the point is in AT-07 / AT-07-22'],
+    });
+    expect(checkNewSpot(catalogue, entry(), DEFAULT_SPOT_CHECK, null).warnings).toEqual(['example-peak: avalanche is CH / CH-42 but no bulletin covers the point']);
+    expect(checkNewSpot(catalogue, entry({ avalanche: null }), DEFAULT_SPOT_CHECK, at07).warnings).toEqual(['example-peak: avalanche is null but the point is in AT-07 / AT-07-22']);
+  });
+
+  it('is quiet when the region matches, both null too, and when the region files weren’t read', () => {
+    expect(checkNewSpot(catalogue, entry(), DEFAULT_SPOT_CHECK, { feed: 'CH', region: 'CH-42' }).warnings).toEqual([]);
+    expect(checkNewSpot(catalogue, entry({ avalanche: null }), DEFAULT_SPOT_CHECK, null).warnings).toEqual([]);
+    expect(checkNewSpot(catalogue, entry(), DEFAULT_SPOT_CHECK).warnings).toEqual([]);
   });
 
   it('finds the same name whatever its case and diacritics', () => {

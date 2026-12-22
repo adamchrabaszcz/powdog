@@ -13,9 +13,10 @@ declare module 'node:child_process' {
 }
 
 // The menu bar reads its icon from docs/brand (#94); the conventions test reads the source as text (#193);
-// `npm run spot-check` reads the entry at the path it's given (#272).
+// `npm run spot-check` reads the entry at the path it's given and the EAWS region files' folder (#272).
 declare module 'node:fs' {
   export function readFileSync(path: URL): { toString(encoding: 'base64'): string };
   export function readFileSync(path: URL | string, encoding: 'utf8'): string;
   export function readdirSync(path: URL, options: { recursive: true }): string[];
+  export function readdirSync(path: string): string[];
 }

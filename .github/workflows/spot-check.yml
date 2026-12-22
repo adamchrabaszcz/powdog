@@ -57,8 +57,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh issue view ${{ github.event.issue.number }} --repo ${{ github.repository }} --json number,title,body > /tmp/issue.json
-      # Only the micro-regions (polygons per feed) and their names, at the pinned commit. In this
-      # runner's checkout only; nothing here reads it but the bot.
+      # Only the micro-regions (polygons per feed) and their names, at the pinned commit, where
+      # `npm run spot-check` finds the region at the point. In this runner's checkout only.
       - name: Fetch the EAWS region files
         run: |
           mkdir eaws-regions
@@ -94,10 +94,9 @@ jobs:
               https://api.open-meteo.com/v1/elevation?latitude=…&longitude=… (an integer).
             - baseElevationM: your best estimate below the top.
             - lifts: whether there is lift-served riding.
-            - avalanche: the EAWS feed and micro-region that cover the point, from the EAWS region
-              files in ./eaws-regions/public (micro-regions: the polygons per feed;
-              micro-regions_names: their names), or the map at regions.avalanches.org; null only
-              where no bulletin covers it (ADR 0004).
+            - avalanche: exactly the feed and region spot-check prints under "Avalanche region at
+              the point" (run it once with avalanche null first if you need to), or null where it
+              says no bulletin covers the point (ADR 0004). Never guess one.
             - liftradar: for lift spots only, the resort's "<country>/<id>" from
               https://liftradar.eu/index.json (ADR 0018), read once; leave it out if it isn't there.
             - pisteKm and liftCount: for lift spots only, as the resort publishes them.
@@ -109,7 +108,9 @@ jobs:
             Write the entry (one JSON object) to /tmp/spot.json and run exactly
             `npm run spot-check -- /tmp/spot.json`. It checks the schema, the catalogue's rules and
             duplicates; its "Result:" line decides, not you. If it says invalid, fix the fields and
-            run it again; if you can't make it pass, the request is unclear.
+            run it again; if you can't make it pass, the request is unclear. If it warns that
+            avalanche differs from the region at the point, set avalanche to what it found and
+            run it again.
 
             Then write the whole comment to /tmp/comment.md (a later step posts it):
             - a short verdict line;
@@ -127,13 +128,13 @@ jobs:
             Write nothing else, run nothing else, and use no web host except those named here.
           # Sonnet: building an entry needs no Opus, and uses the subscription's limits more slowly.
           # --max-turns caps a run. The tools are the safety for the issue's text: reading the
-          # checkout and the request, writing its three files, the checker on its file, and four
+          # checkout and the request, writing its three files, the checker on its file, and three
           # data hosts; no gh. Paths starting // are absolute, ./ the checkout (Claude Code's
           # permission rules; a single / would be the project's root).
           claude_args: |
             --model sonnet
             --max-turns 40
-            --allowedTools "Read(./**),Glob(./**),Grep(./**),Read(//tmp/issue.json),Write(//tmp/spot.json),Write(//tmp/comment.md),Write(//tmp/label),Bash(npm run spot-check -- /tmp/spot.json),WebFetch(domain:api.open-meteo.com),WebFetch(domain:geocoding-api.open-meteo.com),WebFetch(domain:liftradar.eu),WebFetch(domain:regions.avalanches.org)"
+            --allowedTools "Read(./**),Glob(./**),Grep(./**),Read(//tmp/issue.json),Write(//tmp/spot.json),Write(//tmp/comment.md),Write(//tmp/label),Bash(npm run spot-check -- /tmp/spot.json),WebFetch(domain:api.open-meteo.com),WebFetch(domain:geocoding-api.open-meteo.com),WebFetch(domain:liftradar.eu)"
       # Only after a check that succeeded (no `if:`): a cancelled or failed one posts nothing.
       # GITHUB_TOKEN's own label event starts no workflow.
       - name: Post the comment and the label

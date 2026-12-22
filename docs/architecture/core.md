@@ -21,7 +21,8 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 
 ## The catalogue
 
-- `spot-check.ts` checks a spot someone asks to add (#272, ADR 0021), no I/O: `checkNewSpot`, the catalogue's own problems that concern the entry (`catalogueProblems` with it added: a clashing id, base not below top…), the spots with the same name (`foldName`: case, diacritics and ł aside), those within `listWithinKm` (10) nearest first, and a duplicate for a same name or one within `duplicateWithinKm` (2), from `DEFAULT_SPOT_CHECK`; the distance is `distanceKm` in `stations.ts`. The schema check is the command line's.
+- `spot-check.ts` checks a spot someone asks to add (#272, ADR 0021), no I/O: `checkNewSpot`, the catalogue's own problems that concern the entry (`catalogueProblems` with it added: a clashing id, base not below top…), the spots with the same name (`foldName`: case, diacritics and ł aside), those within `listWithinKm` (10) nearest first, and a duplicate for a same name or one within `duplicateWithinKm` (2), from `DEFAULT_SPOT_CHECK`; the distance is `distanceKm` in `stations.ts`. Given the region found at the point, it warns when the entry's `avalanche` differs (`regionWarning`), never fails on it. The schema check is the command line's.
+- `avalanche-region.ts` finds the EAWS micro-region at a point (#272, ADR 0021), no I/O: `regionAt` over the region files' features (`RegionFeed`, a feed per `<feed>_micro-regions.geojson.json`), point in polygon by ray casting, Polygon and MultiPolygon with their holes, only the regions valid on the day (`validOn`: from `start_date`, before `end_date`); the first hit in the feeds' order, or null.
 
 ## Snow
 
