@@ -29,7 +29,7 @@ describe('renderLanding', () => {
 
   it('links the ask page right after the big button, so a stranger sees the way in before signing in (#281)', () => {
     const top = page.slice(page.indexOf('<header class="hero intro">'), page.indexOf('</header>'));
-    expect(top).toMatch(/<a class="cta" href="\/app">Open powdog<\/a><p class="ask">New here\? <a href="\/ask">Ask for access →<\/a><\/p>$/);
+    expect(top).toMatch(/<a class="cta" href="\/app">Open powdog<\/a><p class="hero-ask">New here\? <a href="\/ask">Ask for access →<\/a><\/p>$/);
   });
 
   it('keeps the tagline the web app manifest’s description, word for word', () => {

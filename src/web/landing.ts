@@ -59,7 +59,7 @@ const WHAT = [
 const SIGN_UP_NOTE = `<a href="${ASK_PATH}">Ask for access →</a>`;
 
 /** The same way in, right under the big button (#281): a stranger taps Open powdog first and gets no code. */
-const HERO_ASK = `<p class="ask">New here? ${SIGN_UP_NOTE}</p>`;
+const HERO_ASK = `<p class="hero-ask">New here? ${SIGN_UP_NOTE}</p>`;
 
 /** The steps to set it up, in order: a picture, a title and a line or two each. */
 const STEPS = [
