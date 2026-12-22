@@ -39,6 +39,10 @@ describe('the spot-check workflow (#272)', () => {
     }
   });
 
+  it('leaves no token in the checkout the model may read', () => {
+    expect(workflow).toMatch(/uses: actions\/checkout@\S+ # \S+\n\s+with:\n(\s+.+\n)*?\s+persist-credentials: false\n/);
+  });
+
   it('runs on Sonnet, capped, for the owner only', () => {
     expect(workflow).toContain('--model sonnet');
     expect(workflow).toContain('--max-turns 40');
