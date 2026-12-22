@@ -47,6 +47,14 @@ describe('config/spots.json', () => {
     expect(avalanche('hintertux')).toEqual({ feed: 'AT-07', region: 'AT-07-23-02' });
   });
 
+  it('reads the Polish Tatras from PL-12-02, since PL-12 was split on 19 Nov 2026 (#286)', () => {
+    // The EAWS region map ended PL-12 on 2026-11-19; the bulletins name PL-12-01 and PL-12-02, and a spot
+    // reads only the bulletin naming its exact region (#31). Both points lie in PL-12-02.
+    for (const id of ['kasprowy-wierch', 'hala-gasienicowa']) {
+      expect(catalogue.spots.find((s) => s.id === id)!.avalanche, id).toEqual({ feed: 'PL-12', region: 'PL-12-02' });
+    }
+  });
+
   it('reads the Polish Karkonosze from their own bulletin, never the Czech one across the ridge (#30)', () => {
     // GOPR Karkonosze's bulletin is in the EAWS feed as PL-01 (the PL file): no scraping.
     for (const id of ['szrenica', 'sniezka-lomniczka']) {
