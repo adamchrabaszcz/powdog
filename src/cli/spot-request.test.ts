@@ -49,9 +49,10 @@ describe('the spot-check workflow (#272)', () => {
   it('may use only the tools ADR 0021 lists', () => {
     const tools = workflow.match(/--allowedTools "([^"]+)"/)?.[1]?.split(',');
     expect(tools).toEqual([
-      'Bash(gh issue view:*)',
-      'Bash(gh issue comment:*)',
-      'Bash(gh issue edit:*)',
+      // Only this issue, by its number: a planted instruction can't reach another issue.
+      'Bash(gh issue view ${{ github.event.issue.number }}:*)',
+      'Bash(gh issue comment ${{ github.event.issue.number }}:*)',
+      'Bash(gh issue edit ${{ github.event.issue.number }} --add-label:*)',
       'Bash(npm run spot-check:*)',
       'Write(/tmp/**)',
       'Read',
