@@ -14,6 +14,7 @@ import { spotView } from '../core/spot-view.ts';
 import type { Catalogue } from '../core/spots.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
 import { type AccessGroupConfig, addToAccessGroup } from './access-group.ts';
+import { withLock } from './access-lock.ts';
 import { addRequest, deleteRequest, getRequest, isUser, isWaiting, listRequests, requestsLastHour, userCount, waitingRequests } from './access-requests.ts';
 import { type Caller, type IdentityEnv, accessFor, identity, signedIn } from './identity.ts';
 import { ingest } from './ingest.ts';
@@ -74,6 +75,9 @@ const ROUTES = [
   'PUT /api/admin/requests',
   'POST /api/ingest',
 ];
+
+/** The lock accepts take, one at a time (#270, ADR 0020). */
+const ACCESS_GROUP_LOCK = 'access-group';
 
 /** The admin's routes (#270): the admin only, anyone else a 404 as for a page that isn't there. */
 const ADMIN_ROUTES = [`GET ${REQUESTS_PATH}`, 'PUT /api/admin/requests'];
@@ -174,9 +178,12 @@ export function sameOriginJson(request: Request): { status: number; error: strin
   return null;
 }
 
-/** The Worker, with its clock, Access keys and outgoing fetch (ntfy) passed in so tests can fake them. */
-export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch } = {}) {
+/** The Worker, with its clock, Access keys, outgoing fetch (ntfy) and the wait between lock tries passed in so tests can fake them. */
+export function worker(
+  deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {},
+) {
   const now = deps.now ?? (() => Date.now());
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const fetchFn = deps.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
   // One key cache for the token and the cookie.
   const access = accessFor(deps.keys ? { now, keys: deps.keys } : { now });
@@ -232,19 +239,30 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
     if (!d) return reply(400, { error: 'send {"id": string, "decision": "accept" | "decline"}' });
     const found = await getRequest(env.DB, d.id);
     if (!found) return reply(404, { error: 'no such request' });
-    if (d.decision === 'accept') {
-      const cfg = accessGroupConfig(env);
-      if (!cfg) return reply(503, { error: "the Access group isn't set up: the request is kept" });
-      try {
-        await addToAccessGroup(fetchFn, cfg, found.email);
-      } catch (e) {
-        // Its messages name the step and the status only, never the token or the email.
-        console.warn(`access request: ${e instanceof Error ? e.message : 'Access group failed'}`);
-        return reply(502, { error: "couldn't add them to the Access group: the request is kept" });
-      }
+    if (d.decision === 'decline') {
+      await deleteRequest(env.DB, found.id);
+      return reply(200, { decided: 'decline' });
     }
-    await deleteRequest(env.DB, found.id);
-    return reply(200, d.decision === 'accept' ? { decided: 'accept', email: found.email } : { decided: 'decline' });
+    const cfg = accessGroupConfig(env);
+    if (!cfg) return reply(503, { error: "the Access group isn't set up: the request is kept" });
+    try {
+      // One accept at a time (ADR 0020): two reading the group at once would each write it back without the other's email.
+      const done = await withLock(
+        env.DB,
+        ACCESS_GROUP_LOCK,
+        async () => {
+          await addToAccessGroup(fetchFn, cfg, found.email);
+          await deleteRequest(env.DB, found.id);
+        },
+        { now, sleep },
+      );
+      if (!done.locked) return reply(503, { error: 'another accept is running: try again' });
+    } catch (e) {
+      // Its messages name the step and the status only, never the token or the email.
+      console.warn(`access request: ${e instanceof Error ? e.message : 'Access group failed'}`);
+      return reply(502, { error: "couldn't add them to the Access group: the request is kept" });
+    }
+    return reply(200, { decided: 'accept', email: found.email });
   }
 
   return {

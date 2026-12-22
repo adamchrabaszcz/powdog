@@ -69,20 +69,32 @@ export const FAKE_GROUP = {
 };
 
 /**
- * A stand-in for Cloudflare's API on Access groups (#270): a GET answers the group, a PUT takes it, each with the
- * status asked for, in Cloudflare's envelope (`success`, `errors`, `result`). Every call kept, its body parsed.
+ * A stand-in for Cloudflare's API on Access groups (#270), holding one group (`group()`): a GET answers it as it
+ * was when asked, after `lag` when given (a slow read, so two reads can overlap); a PUT replaces it whole, as
+ * Cloudflare's does, and answers the new one. Each with the status asked for, in Cloudflare's envelope
+ * (`success`, `errors`, `result`). Every call kept, its body parsed.
  */
-export function fakeAccessApi(opts: { group?: unknown; getStatus?: number; putStatus?: number } = {}) {
+export function fakeAccessApi(opts: { group?: unknown; getStatus?: number; putStatus?: number; lag?: () => Promise<void> } = {}) {
   const calls: { method: string; url: string; auth: string | null; body: unknown }[] = [];
+  let group: unknown = structuredClone(opts.group ?? FAKE_GROUP);
   const fetchFn = (async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     const auth = new Headers(init.headers).get('authorization');
-    calls.push({ method, url, auth, body: init.body ? JSON.parse(init.body as string) : null });
+    const body: unknown = init.body ? JSON.parse(init.body as string) : null;
+    calls.push({ method, url, auth, body });
     const status = method === 'GET' ? (opts.getStatus ?? 200) : (opts.putStatus ?? 200);
     const ok = status < 400;
-    return Response.json({ success: ok, errors: ok ? [] : [{ code: 10000, message: 'refused' }], messages: [], result: ok ? (opts.group ?? FAKE_GROUP) : null }, { status });
+    const answer = (result: unknown) =>
+      Response.json({ success: ok, errors: ok ? [] : [{ code: 10000, message: 'refused' }], messages: [], result: ok ? result : null }, { status });
+    if (method === 'GET') {
+      const seen = structuredClone(group);
+      if (opts.lag) await opts.lag();
+      return answer(seen);
+    }
+    if (ok) group = { ...(group as object), ...(body as object) };
+    return answer(group);
   }) as unknown as typeof fetch;
-  return { fetchFn, calls };
+  return { fetchFn, calls, group: () => group as typeof FAKE_GROUP };
 }
 
 /** `ttls` keeps each key's `expirationTtl` from its last put, so a test can check it; nothing expires. */

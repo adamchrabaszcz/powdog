@@ -541,7 +541,8 @@ describe('asking for access (#270, ADR 0020)', () => {
       ntfy.push(JSON.parse(init.body as string) as Record<string, unknown>);
       return new Response('{}', { status: opts.ntfyStatus ?? 200 });
     }) as unknown as typeof fetch;
-    const w = worker({ now: () => NOW, keys: () => team.keyFor, fetch: fetchFn });
+    // The lock's waits: a short real one, so a slow read can finish while another accept waits (#270).
+    const w = worker({ now: () => NOW, keys: () => team.keyFor, fetch: fetchFn, sleep: () => new Promise((r) => setTimeout(r, 1)) });
     /** The form as a browser posts it: its own Origin unless given, form-urlencoded. */
     const post = async (fields: Record<string, string>, origin: string | null = ORIGIN) => {
       const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' };
@@ -762,6 +763,33 @@ describe('asking for access (#270, ADR 0020)', () => {
       expect(a.requests()).toEqual([]);
       // No user yet: it's made at their first sign-in.
       expect(a.sqlite.prepare('SELECT email FROM users').all()).toEqual([{ email: ADMIN }]);
+    });
+
+    it('accepts one at a time: two at once, with a slow read of the group, both end up in it (ADR 0020)', async () => {
+      // Without the lock both read [owner] and each writes back its own email only: one is lost.
+      const a = ask({ api: { lag: () => new Promise((r) => setTimeout(r, 20)) } });
+      a.stored('one@example.com', 60_000);
+      a.stored('two@example.com', 30_000);
+      const ids = a.requests().map((r) => r.id);
+      const answers = await Promise.all(ids.map((id) => a.get('/api/admin/requests', { email: ADMIN, method: 'PUT', body: { id, decision: 'accept' } })));
+      expect(answers.map((r) => r.status)).toEqual([200, 200]);
+      // Whichever goes first: both kept.
+      expect(a.api.group().include.map((r) => r.email.email).sort()).toEqual(['one@example.com', 'owner@example.com', 'two@example.com']);
+      expect(a.api.calls.map((c) => c.method)).toEqual(['GET', 'PUT', 'GET', 'PUT']);
+      expect(a.requests()).toEqual([]);
+      expect(a.sqlite.prepare('SELECT * FROM access_lock').all()).toEqual([]);
+    });
+
+    it('answers 503 and keeps the request while another accept holds the lock past the wait', async () => {
+      const a = ask();
+      a.stored('new@example.com', 60_000);
+      a.sqlite.prepare("INSERT INTO access_lock (name, token, taken_at) VALUES ('access-group', 'someone-else', ?)").run(new Date(NOW).toISOString());
+      const { id } = a.requests()[0]!;
+      const res = await a.get('/api/admin/requests', { email: ADMIN, method: 'PUT', body: { id, decision: 'accept' } });
+      expect(res).toMatchObject({ status: 503, json: { error: 'another accept is running: try again' } });
+      expect(a.requests()).toHaveLength(1);
+      expect(a.api.calls).toEqual([]);
+      expect(a.sqlite.prepare('SELECT token FROM access_lock').all()).toEqual([{ token: 'someone-else' }]);
     });
 
     it('keeps the request when the Access API fails (502) or isn’t set up (503)', async () => {

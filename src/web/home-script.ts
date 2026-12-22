@@ -145,14 +145,14 @@ export const HOME_SCRIPT = `(() => {
     });
   });
   const DECIDE_FAILED = "Couldn't save the decision: nothing changed, try again.";
+  const deciding = (on) => document.querySelectorAll("button[data-request]").forEach((b) => {
+    b.disabled = on;
+  });
   document.querySelectorAll("button[data-request]").forEach((button) => {
     button.addEventListener("click", () => {
       const row = button.closest("[data-request-row]");
       const decision = button.getAttribute("data-decision");
-      const usable = (on) => row.querySelectorAll("button").forEach((b) => {
-        b.disabled = !on;
-      });
-      usable(false);
+      deciding(true);
       fetch("/api/admin/requests", {
         method: "PUT",
         headers: { "content-type": "application/json" },
@@ -165,14 +165,17 @@ export const HOME_SCRIPT = `(() => {
         })
         .then((answer) => {
           pageSay("");
-          if (decision !== "accept") return row.remove();
-          const mail = document.createElement("a");
-          mail.href = "mailto:" + answer.email.split("@").map(encodeURIComponent).join("@") + "?subject=powdog&body=" + encodeURIComponent("You're in: " + location.origin + "/app");
-          mail.append("Accepted: tell " + answer.email + " ↗");
-          row.replaceChildren(mail);
+          if (decision !== "accept") row.remove();
+          else {
+            const mail = document.createElement("a");
+            mail.href = "mailto:" + answer.email.split("@").map(encodeURIComponent).join("@") + "?subject=powdog&body=" + encodeURIComponent("You're in: " + location.origin + "/app");
+            mail.append("Accepted: tell " + answer.email + " ↗");
+            row.replaceChildren(mail);
+          }
+          deciding(false);
         })
         .catch(() => {
-          usable(true);
+          deciding(false);
           pageSay(DECIDE_FAILED);
         });
     });
@@ -216,7 +219,8 @@ export const starButton = (spotId: string, on: boolean, name: string) =>
 
 /**
  * A request's Accept or Turn down on the admin's page (#270): `data-request` is the request's id, never its
- * email, `data-decision` what it sends. Its row (`data-request-row`) becomes a mailto link once accepted, and
+ * email, `data-decision` what it sends. Every request's buttons are off while one decision is on its way, so two
+ * accepts never overlap on the Access group. Its row (`data-request-row`) becomes a mailto link once accepted, and
  * goes once turned down; a failure says so in the page's status line, the row left as it was.
  */
 export const requestButton = (id: string, decision: 'accept' | 'decline', label: string) =>
@@ -233,4 +237,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-ZiRJqB6n447wddNK9T3JMsHqGBLP+Knp5KcJWrLpB88='";
+export const HOME_SCRIPT_HASH = "'sha256-wAFVU420FCDfdYtcoYSXks9Z9dWdtQmqhqHI8YZdzDU='";

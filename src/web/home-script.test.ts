@@ -99,17 +99,26 @@ describe('the home script', () => {
 describe('the admin’s request buttons (#270)', () => {
   const handler = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('const DECIDE_FAILED'), HOME_SCRIPT.indexOf('button[data-copy]'));
 
-  it('sends the request’s id and the decision as JSON to the admin route, its row’s buttons off meanwhile', () => {
+  it('sends the request’s id and the decision as JSON to the admin route', () => {
     expect(handler).toContain('document.querySelectorAll("button[data-request]")');
     expect(handler).toContain('fetch("/api/admin/requests", {');
     expect(handler).toContain('method: "PUT"');
     expect(handler).toContain('body: JSON.stringify({ id: button.getAttribute("data-request"), decision: decision }),');
     expect(handler).toContain('credentials: "same-origin"');
-    expect(handler).toContain('usable(false);');
+  });
+
+  it('turns every request’s buttons off while one decision is on its way, so two accepts never overlap, and the rest back on after it', () => {
+    // Every button[data-request] on the page, not only the row's.
+    expect(handler).toContain('const deciding = (on) => document.querySelectorAll("button[data-request]").forEach((b) => {\n    b.disabled = on;\n  });');
+    expect(handler).not.toContain('row.querySelectorAll("button")');
+    // Off before the request goes, back on after either answer.
+    expect(handler.indexOf('deciding(true);')).toBeLessThan(handler.indexOf('fetch("/api/admin/requests"'));
+    expect(handler).toContain('row.replaceChildren(mail);\n          }\n          deciding(false);');
+    expect(handler.slice(handler.lastIndexOf('.catch'))).toContain('deciding(false);');
   });
 
   it('turns an accepted row into a mailto link from the answer, removes a turned-down one, and writes no markup', () => {
-    expect(handler).toContain('if (decision !== "accept") return row.remove();');
+    expect(handler).toContain('if (decision !== "accept") row.remove();');
     expect(handler).toContain('document.createElement("a")');
     expect(handler).toContain('"?subject=powdog&body=" + encodeURIComponent("You\'re in: " + location.origin + "/app")');
     expect(handler).toContain('row.replaceChildren(mail);');
@@ -118,7 +127,7 @@ describe('the admin’s request buttons (#270)', () => {
   });
 
   it('says a failure in the page’s status line, the row usable again and unchanged', () => {
-    expect(handler).toContain('.catch(() => {\n          usable(true);\n          pageSay(DECIDE_FAILED);\n        });');
+    expect(handler).toContain('.catch(() => {\n          deciding(false);\n          pageSay(DECIDE_FAILED);\n        });');
     expect(handler.slice(handler.lastIndexOf('.catch'))).not.toContain('replaceChildren');
   });
 
