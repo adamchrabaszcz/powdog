@@ -1,9 +1,11 @@
 // The Worker (#64, ADR 0002, 0012): serves the public landing page at / (#259, ADR 0019), each signed-in
 // user their picks from the latest shared run, as JSON and as the phone page at /app (#150) with a page per spot (#230), lets them set
 // their home base, turn their notifications on, hide the welcome card and star their spots from that page (#170, #172, #224, #268, ADR 0015), takes the collector's signed runs (#75),
-// starts the collector (#87) and watches for missed runs (#77).
+// starts the collector (#87) and watches for missed runs (#77). Anyone may ask for access at /ask; the admin
+// accepts or turns requests down at /app/requests (#270, ADR 0020).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
+import { type AskOutcome, decideAsk, normaliseEmail, parseDecision } from '../core/access-request.ts';
 import { parseHomeBase } from '../core/drive.ts';
 import { parseFavouriteChange } from '../core/favourites.ts';
 import { TOP_PICKS, latestView } from '../core/serve.ts';
@@ -11,16 +13,23 @@ import { mergeSettings, parseSettingsChange } from '../core/settings.ts';
 import { spotView } from '../core/spot-view.ts';
 import type { Catalogue } from '../core/spots.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
-import { type IdentityEnv, accessFor, identity, signedIn } from './identity.ts';
+import { type AccessGroupConfig, addToAccessGroup } from './access-group.ts';
+import { withLock } from './access-lock.ts';
+import { addRequest, deleteRequest, getRequest, isUser, isWaiting, listRequests, requestsLastHour, userCount, waitingRequests } from './access-requests.ts';
+import { type Caller, type IdentityEnv, accessFor, identity, signedIn } from './identity.ts';
 import { ingest } from './ingest.ts';
 import { notificationStep, notificationsOf, parseStep } from './notifications.ts';
+import { notify } from './notify.ts';
+import { verifyTurnstile } from './turnstile.ts';
 import { cloudflareStore } from './store.ts';
 import { startCollector } from './start-collector.ts';
 import { favouritesOf, saveSettings, setFavourite, setHome, settingsOf } from './users.ts';
 import { watchRuns } from './watch.ts';
+import { ASK_PATH, ASK_QUERY, renderAskPage } from '../web/ask-page.ts';
 import { HOME_SCRIPT_HASH } from '../web/home-script.ts';
 import { APP_PATH, renderLanding } from '../web/landing.ts';
 import { renderNoRun, renderPage } from '../web/render.ts';
+import { REQUESTS_PATH, renderRequestsPage } from '../web/requests-page.ts';
 import { renderSpotNotFound, renderSpotPage } from '../web/spot-page.ts';
 import { sendAvalancheAlerts, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
 
@@ -34,6 +43,17 @@ export interface Env extends IdentityEnv {
   COLLECT_REPO?: string;
   /** A fine-grained GitHub token, that repository only, Actions read and write; a Worker secret (#87). */
   GITHUB_DISPATCH_TOKEN?: string;
+  /** The ask page's Turnstile widget (#270), a var in wrangler.jsonc; public, the page carries it. */
+  TURNSTILE_SITE_KEY?: string;
+  /** That widget's secret, a Worker secret (#270). */
+  TURNSTILE_SECRET?: string;
+  /** Who decides on requests (#270), a Worker secret: an email, never in the code. */
+  ADMIN_EMAIL?: string;
+  /** A Cloudflare API token for the Access group of accepted people (#270), a Worker secret. */
+  ACCESS_API_TOKEN?: string;
+  /** The account and the Access group accepting a request adds to (#270); vars in wrangler.jsonc. */
+  ACCESS_ACCOUNT_ID?: string;
+  ACCESS_GROUP_ID?: string;
 }
 
 /** A spot's page (#230): one pattern, its id the last part of the path. */
@@ -42,15 +62,25 @@ const SPOT_PATH = /^\/app\/spot\/([^/]+)$/;
 
 const ROUTES = [
   'GET /',
+  `GET ${ASK_PATH}`,
+  `POST ${ASK_PATH}`,
   'GET /app',
   `GET ${SPOT_PAGE}`,
+  `GET ${REQUESTS_PATH}`,
   'GET /api/latest.json',
   'PUT /api/me/home',
   'PUT /api/me/notifications',
   'PUT /api/me/settings',
   'PUT /api/me/favourites',
+  'PUT /api/admin/requests',
   'POST /api/ingest',
 ];
+
+/** The lock accepts take, one at a time (#270, ADR 0020). */
+const ACCESS_GROUP_LOCK = 'access-group';
+
+/** The admin's routes (#270): the admin only, anyone else a 404 as for a page that isn't there. */
+const ADMIN_ROUTES = [`GET ${REQUESTS_PATH}`, 'PUT /api/admin/requests'];
 
 const { spots } = catalogue as Catalogue;
 
@@ -98,6 +128,43 @@ const page = (status: number, html: string) => new Response(html, { status, head
 /** A signed-in person at `/` goes straight to the app (#259): old home-screen icons and a typed address too. */
 const toApp = () => new Response(null, { status: 302, headers: { ...PAGE_HEADERS, location: APP_PATH } });
 
+/** Turnstile's host: its widget's script and frame (#270). */
+const TURNSTILE = 'https://challenges.cloudflare.com';
+
+/**
+ * The ask page's headers (#270, ADR 0020): as `PAGE_HEADERS`, but its one script and frame are Turnstile's, its
+ * form posts only to itself, and it never asks for the location. `same-origin`, not `no-referrer`: with
+ * `no-referrer` a browser sends `Origin: null` on a form post, and the Worker's Origin check would refuse every
+ * one; `same-origin` sends the real Origin to itself and no referrer to anyone else.
+ */
+const ASK_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'private, no-store',
+  'content-security-policy': `default-src 'none'; script-src ${TURNSTILE}; frame-src ${TURNSTILE}; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+  'permissions-policy': 'geolocation=()',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'same-origin',
+};
+
+const askPage = (status: number, html: string) => new Response(html, { status, headers: ASK_HEADERS });
+
+/** The form's answer (#270): back to the page, which shows the answer's fixed line. */
+const toAsk = (outcome: AskOutcome) => new Response(null, { status: 303, headers: { ...ASK_HEADERS, location: `${ASK_PATH}?${ASK_QUERY[outcome]}` } });
+
+/** The answer the address asks the page to show: only the fixed values, nothing of the address written into it. */
+const outcomeOf = (url: URL) => (Object.keys(ASK_QUERY) as AskOutcome[]).find((o) => url.searchParams.has(ASK_QUERY[o]));
+
+/** Asking is open once the widget, its secret and the admin are set (#270); until then the page says so. */
+const askConfig = (env: Env) =>
+  env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET && env.ADMIN_EMAIL ? { siteKey: env.TURNSTILE_SITE_KEY, secret: env.TURNSTILE_SECRET, admin: env.ADMIN_EMAIL.trim().toLowerCase() } : null;
+
+/** The admin (#270): a person signed in through the browser with `ADMIN_EMAIL`; never a service token, nobody when unset. */
+const isAdmin = (caller: Caller, env: Env) => caller.via === 'browser' && !!env.ADMIN_EMAIL && caller.user.email.toLowerCase() === env.ADMIN_EMAIL.trim().toLowerCase();
+
+/** The Access group accepting adds to (#270), or null until all three are set. */
+const accessGroupConfig = (env: Env): AccessGroupConfig | null =>
+  env.ACCESS_ACCOUNT_ID && env.ACCESS_GROUP_ID && env.ACCESS_API_TOKEN ? { accountId: env.ACCESS_ACCOUNT_ID, groupId: env.ACCESS_GROUP_ID, token: env.ACCESS_API_TOKEN } : null;
+
 /**
  * A write to the user's own settings comes from the page itself, as JSON (ADR 0015): its Origin must be
  * this Worker's own (a missing one too is refused) and its media type `application/json`. With no CORS
@@ -111,18 +178,97 @@ export function sameOriginJson(request: Request): { status: number; error: strin
   return null;
 }
 
-/** The Worker, with its clock, Access keys and outgoing fetch (ntfy) passed in so tests can fake them. */
-export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch } = {}) {
+/** The Worker, with its clock, Access keys, outgoing fetch (ntfy) and the wait between lock tries passed in so tests can fake them. */
+export function worker(
+  deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {},
+) {
   const now = deps.now ?? (() => Date.now());
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const fetchFn = deps.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
   // One key cache for the token and the cookie.
   const access = accessFor(deps.keys ? { now, keys: deps.keys } : { now });
   const getUser = identity({ now, access });
   const isSignedIn = signedIn({ now, access });
 
+  /**
+   * A request for access (#270, ADR 0020), outside Access: the Worker's own Origin (403), the config (503), then
+   * Turnstile, the email's shape, whether it's known and the limits, decided in core. Answered by a 303 to the
+   * page's fixed line, the same for a new, waiting or known email. Only a new one is stored, and the admin told
+   * by ntfy without it: after the answer where the runtime allows (waitUntil), a failure only logged, no value.
+   */
+  async function ask(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+    const { origin } = new URL(request.url);
+    if (request.headers.get('origin') !== origin) return reply(403, { error: 'send the form from the ask page itself (Origin)' });
+    const cfg = askConfig(env);
+    if (!cfg) return askPage(503, renderAskPage({ open: false }));
+    const form = await request.formData().catch(() => null);
+    const field = (name: string) => {
+      const value = form?.get(name);
+      return typeof value === 'string' ? value : null;
+    };
+    const human = await verifyTurnstile(fetchFn, cfg.secret, field('cf-turnstile-response'));
+    const email = human ? normaliseEmail(field('email')) : null;
+    const db = env.DB;
+    const facts =
+      human && email
+        ? {
+            known: email === cfg.admin || (await isUser(db, email)) || (await isWaiting(db, email)),
+            lastHour: await requestsLastHour(db, now()),
+            waiting: await waitingRequests(db),
+          }
+        : { known: false, lastHour: 0, waiting: 0 };
+    const { outcome, store } = decideAsk({ human, emailOk: email !== null, ...facts });
+    if (store && email && (await addRequest(db, email, now())) && env.NTFY_TOPIC) {
+      const topic = env.NTFY_TOPIC;
+      const told = waitingRequests(db)
+        .then((n) => notify(fetchFn, topic, { title: 'Someone asked for access', message: `${n} waiting`, click: `${origin}${REQUESTS_PATH}` }))
+        .catch(() => console.warn('access request: ntfy failed'));
+      if (ctx) ctx.waitUntil(told);
+      else await told;
+    }
+    return toAsk(outcome);
+  }
+
+  /**
+   * The admin's decision on a request (#270): accept adds its email to the Access group first and only then
+   * deletes the row, so a failure keeps it to try again; decline deletes it. The answer carries the accepted
+   * email, from D1, for the page's mailto link; nothing from the request.
+   */
+  async function decide(request: Request, env: Env): Promise<Response> {
+    const d = parseDecision(await request.json().catch(() => null));
+    if (!d) return reply(400, { error: 'send {"id": string, "decision": "accept" | "decline"}' });
+    const found = await getRequest(env.DB, d.id);
+    if (!found) return reply(404, { error: 'no such request' });
+    if (d.decision === 'decline') {
+      await deleteRequest(env.DB, found.id);
+      return reply(200, { decided: 'decline' });
+    }
+    const cfg = accessGroupConfig(env);
+    if (!cfg) return reply(503, { error: "the Access group isn't set up: the request is kept" });
+    try {
+      // One accept at a time (ADR 0020): two reading the group at once would each write it back without the other's email.
+      const done = await withLock(
+        env.DB,
+        ACCESS_GROUP_LOCK,
+        async () => {
+          await addToAccessGroup(fetchFn, cfg, found.email);
+          await deleteRequest(env.DB, found.id);
+        },
+        { now, sleep },
+      );
+      if (!done.locked) return reply(503, { error: 'another accept is running: try again' });
+    } catch (e) {
+      // Its messages name the step and the status only, never the token or the email.
+      console.warn(`access request: ${e instanceof Error ? e.message : 'Access group failed'}`);
+      return reply(502, { error: "couldn't add them to the Access group: the request is kept" });
+    }
+    return reply(200, { decided: 'accept', email: found.email });
+  }
+
   return {
     async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
-      const { pathname } = new URL(request.url);
+      const url = new URL(request.url);
+      const { pathname } = url;
       const spotPath = SPOT_PATH.exec(pathname);
       const path = spotPath ? SPOT_PAGE : pathname;
       const route = `${request.method} ${path}`;
@@ -132,6 +278,13 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       // Outside Access (ADR 0019): the landing page, public; the cookie only sends a signed-in person on to the
       // app. Nothing read from D1 or KV, no user created.
       if (route === 'GET /') return (await isSignedIn(request, env)) ? toApp() : page(200, renderLanding());
+
+      // Outside Access (ADR 0020): anyone may ask for access; the Origin, Turnstile and the limits are the gate.
+      if (route === `GET ${ASK_PATH}`) {
+        const cfg = askConfig(env);
+        return askPage(200, renderAskPage(cfg ? { open: true, siteKey: cfg.siteKey, outcome: outcomeOf(url) } : { open: false }));
+      }
+      if (route === `POST ${ASK_PATH}`) return ask(request, env, ctx);
 
       // Outside Access (ADR 0012): the signature is the gate, checked in ingest().
       if (route === 'POST /api/ingest') {
@@ -162,13 +315,19 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
       const caller = await getUser(request, env);
       if (!caller) return reply(403, { error: 'sign in through Cloudflare Access' });
       const { user } = caller;
+      // The admin's routes (#270) don't exist for anyone else: a 404, before any other answer could tell them apart.
+      const admin = isAdmin(caller, env);
+      if (ADMIN_ROUTES.includes(route) && !admin) return request.method === 'GET' ? page(404, renderSpotNotFound()) : reply(404, { error: 'not found' });
       // A service token only reads, on every route present and future: changing anything needs the
       // person's own sign-in.
       if (caller.via !== 'browser' && request.method !== 'GET') return reply(403, { error: 'a service token can only read' });
-      if (request.method !== 'GET' && pathname.startsWith('/api/me/')) {
+      if (request.method !== 'GET' && (pathname.startsWith('/api/me/') || pathname.startsWith('/api/admin/'))) {
         const refused = sameOriginJson(request);
         if (refused) return reply(refused.status, { error: refused.error });
       }
+
+      if (route === 'PUT /api/admin/requests') return decide(request, env);
+      if (route === `GET ${REQUESTS_PATH}`) return page(200, renderRequestsPage(await listRequests(env.DB), await userCount(env.DB)));
 
       if (route === 'PUT /api/me/home') {
         const home = parseHomeBase(await request.json().catch(() => null));
@@ -211,7 +370,9 @@ export function worker(deps: { now?: () => number; keys?: (cfg: AccessConfig) =>
         const notifications = await notificationsOf(env.DB, env.POWDOG, user.id);
         const settings = await settingsOf(env.DB, user.id);
         const favourites = await catalogueFavourites(env.DB, user.id);
-        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS, favourites }), now(), notifications, settings, spots));
+        // The admin's waiting requests (#270): on More only, never in the JSON.
+        const waiting = admin ? await waitingRequests(env.DB) : undefined;
+        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS, favourites }), now(), notifications, settings, spots, waiting));
       }
       if (spot) {
         if (!run) return page(503, renderNoRun());

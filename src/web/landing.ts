@@ -5,6 +5,7 @@
 import type { DayFacts, SnowFacts } from '../core/day-facts.ts';
 import { MODE_NAME } from '../core/labels.ts';
 import { type AvalancheLevel, type Confidence, MODES } from '../core/scoring/index.ts';
+import { ASK_PATH } from './ask-page.ts';
 import { esc, head, logo } from './html.ts';
 import { SOURCES } from './more-screen.ts';
 import { CSS, LANDING_CSS } from './style.ts';
@@ -54,8 +55,8 @@ const WHAT = [
   [icon('fresh'), 'Free, from open forecasts and data'],
 ] as const;
 
-/** Sign-ups are closed until who may sign in is decided (#260): said on the sign-in step, so a stranger knows why no code comes. */
-const SIGN_UP_NOTE = '<span class="muted">For now by invitation.</span>';
+/** Only accepted people can sign in (#270, ADR 0020): the sign-in step links the ask page, so a stranger knows how to get a code. */
+const SIGN_UP_NOTE = `<a href="${ASK_PATH}">Ask for access →</a>`;
 
 /** The steps to set it up, in order: a picture, a title and a line or two each. */
 const STEPS = [

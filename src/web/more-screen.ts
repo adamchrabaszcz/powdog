@@ -1,5 +1,6 @@
 // The phone page's last screen (#150): the home base (#170), notifications (#172), any spot to check (#230), data problems, model
-// coverage, the data sources (#252), what's stored about you, a link to how it works and Sign out (#224). Plain TypeScript, no I/O.
+// coverage, the data sources (#252), what's stored about you, a link to how it works and Sign out (#224); for the admin, the access
+// requests (#270). Plain TypeScript, no I/O.
 
 import { coverageLines } from '../core/coverage.ts';
 import { LIFTRADAR_CREDIT, LIFTRADAR_URL } from '../core/lift-status.ts';
@@ -61,6 +62,7 @@ const STORED = [
   'Which alerts you were already sent, so none repeats',
   'Whether you hid the welcome card',
   'Your favourite spots',
+  'Until you’re let in: your email and when you asked, deleted once accepted or turned down',
 ];
 
 /**
@@ -112,10 +114,24 @@ function checkSpot(spots: readonly SpotLink[], favourites: ReadonlySet<string>):
 /** Cloudflare Access's own sign-out: it ends the session for this app. */
 const SIGN_OUT = '/cdn-cgi/access/logout';
 
-export function moreScreen(v: LatestView, n: NotificationsView, spots: readonly SpotLink[] = [], favourites: ReadonlySet<string> = new Set()): string {
+/** The admin's way to the requests (#270), with how many wait; none for anyone else (`waiting` undefined). */
+const requests = (waiting: number | undefined) =>
+  waiting === undefined ? '' : `<div class="card list"><a class="row" href="/app/requests">Access requests (${waiting})</a></div>`;
+
+/**
+ * More. `waitingRequests` is given for the admin only (#270), apart from the view, so it never reaches
+ * `/api/latest.json`.
+ */
+export function moreScreen(
+  v: LatestView,
+  n: NotificationsView,
+  spots: readonly SpotLink[] = [],
+  favourites: ReadonlySet<string> = new Set(),
+  waitingRequests?: number,
+): string {
   const coverage = coverageLines(v.coverage ?? [], v.spotNames, ZONE);
   return `<section class="screen" id="more" aria-label="More"><div class="content">
-${where('More')}${home(v)}${notifications(n)}<div class="card list">${checkSpot(spots, favourites)}${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}${sources()}${stored()}</div>
+${where('More')}${home(v)}${notifications(n)}${requests(waitingRequests)}<div class="card list">${checkSpot(spots, favourites)}${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}${sources()}${stored()}</div>
 <p class="about">${logo(28)}<span>powdog · <a href="${README}">How it works</a> · <a href="${SIGN_OUT}">Sign out</a></span></p>
 </div></section>`;
 }

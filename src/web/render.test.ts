@@ -1078,10 +1078,18 @@ describe('renderPage', () => {
         '<li>Your notification topic, while notifications are on or connecting</li>' +
         '<li>Which alerts you were already sent, so none repeats</li>' +
         '<li>Whether you hid the welcome card</li>' +
-        '<li>Your favourite spots</li></ul>' +
+        '<li>Your favourite spots</li>' +
+        '<li>Until you’re let in: your email and when you asked, deleted once accepted or turned down</li></ul>' +
         '<p class="muted note">We never log your email, home base or topic. A failed alert logs only your account id. Cloudflare keeps its own sign-in and request logs.</p></details>',
     );
     expect(more).toContain('<span>powdog · <a href="https://github.com/adamchrabaszcz/powdog#readme">How it works</a> · <a href="/cdn-cgi/access/logout">Sign out</a></span>');
+  });
+
+  it('links the access requests on More, with how many wait, only when given the admin’s count (#270)', () => {
+    expect(renderPage(view(), NOW)).not.toContain('/app/requests');
+    const more = screen(renderPage(view(), NOW, undefined, undefined, [], 3), 'more');
+    expect(more).toContain('<div class="card list"><a class="row" href="/app/requests">Access requests (3)</a></div>');
+    expect(screen(renderPage(view(), NOW, undefined, undefined, [], 0), 'more')).toContain('Access requests (0)');
   });
 
   it('lists every catalogue spot on More under “Check a spot”, grouped by range in catalogue order, each a link to its page (#230)', () => {

@@ -1,13 +1,15 @@
 // Test stand-ins for D1 and KV (#62): the real migration SQL runs in Node's built-in SQLite, so tests
-// check the actual statements without a Cloudflare account. Only the calls the Worker makes.
+// check the actual statements without a Cloudflare account; and for the API on Access groups (#270). Only the
+// calls the Worker makes.
 
 import { DatabaseSync } from 'node:sqlite';
 import init from '../../migrations/0001_init.sql?raw';
 import serviceTokens from '../../migrations/0002_service_tokens.sql?raw';
 import ntfyTopic from '../../migrations/0003_user_ntfy_topic.sql?raw';
 import userSettings from '../../migrations/0004_user_settings.sql?raw';
+import accessRequests from '../../migrations/0005_access_requests.sql?raw';
 
-const MIGRATIONS = [init, serviceTokens, ntfyTopic, userSettings];
+const MIGRATIONS = [init, serviceTokens, ntfyTopic, userSettings, accessRequests];
 
 /** D1 accepts `?1` used twice; Node's SQLite doesn't, so each `?N` becomes `?` with its value repeated. */
 function statement(db: DatabaseSync, sql: string) {
@@ -53,6 +55,46 @@ export function fakeD1(): { d1: D1Database; sqlite: DatabaseSync } {
     },
   };
   return { d1: d1 as unknown as D1Database, sqlite };
+}
+
+/** The Access group the fake Cloudflare API holds (#270): made up, its owner on example.com. */
+export const FAKE_GROUP = {
+  id: 'group-1',
+  name: 'powdog users',
+  include: [{ email: { email: 'owner@example.com' } }],
+  exclude: [{ geo: { country_code: 'XX' } }],
+  require: [],
+  is_default: false,
+  created_at: '2026-12-01T00:00:00Z',
+};
+
+/**
+ * A stand-in for Cloudflare's API on Access groups (#270), holding one group (`group()`): a GET answers it as it
+ * was when asked, after `lag` when given (a slow read, so two reads can overlap); a PUT replaces it whole, as
+ * Cloudflare's does, and answers the new one. Each with the status asked for, in Cloudflare's envelope
+ * (`success`, `errors`, `result`). Every call kept, its body parsed.
+ */
+export function fakeAccessApi(opts: { group?: unknown; getStatus?: number; putStatus?: number; lag?: () => Promise<void> } = {}) {
+  const calls: { method: string; url: string; auth: string | null; body: unknown }[] = [];
+  let group: unknown = structuredClone(opts.group ?? FAKE_GROUP);
+  const fetchFn = (async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET';
+    const auth = new Headers(init.headers).get('authorization');
+    const body: unknown = init.body ? JSON.parse(init.body as string) : null;
+    calls.push({ method, url, auth, body });
+    const status = method === 'GET' ? (opts.getStatus ?? 200) : (opts.putStatus ?? 200);
+    const ok = status < 400;
+    const answer = (result: unknown) =>
+      Response.json({ success: ok, errors: ok ? [] : [{ code: 10000, message: 'refused' }], messages: [], result: ok ? result : null }, { status });
+    if (method === 'GET') {
+      const seen = structuredClone(group);
+      if (opts.lag) await opts.lag();
+      return answer(seen);
+    }
+    if (ok) group = { ...(group as object), ...(body as object) };
+    return answer(group);
+  }) as unknown as typeof fetch;
+  return { fetchFn, calls, group: () => group as typeof FAKE_GROUP };
 }
 
 /** `ttls` keeps each key's `expirationTtl` from its last put, so a test can check it; nothing expires. */

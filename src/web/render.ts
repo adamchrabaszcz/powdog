@@ -65,7 +65,8 @@ function bottomBar(v: LatestView): string {
 /**
  * The whole page for one user's view. Days before today (Warsaw) are left out, as in the menu bar, so the
  * best pick is never yesterday's. Their notifications (#172) and settings (#224) come apart from the view,
- * so they stay on this page and out of `/api/latest.json`; so does the catalogue's list of spots More links (#230).
+ * so they stay on this page and out of `/api/latest.json`; so does the catalogue's list of spots More links (#230),
+ * and for the admin only, how many access requests wait (#270).
  */
 export function renderPage(
   v: LatestView,
@@ -73,6 +74,7 @@ export function renderPage(
   notifications: NotificationsView = { state: 'off' },
   settings: Settings = {},
   spots: readonly SpotLink[] = [],
+  waitingRequests?: number,
 ): string {
   const today = localDate(now, ZONE);
   const days = Object.fromEntries(MODES.filter((m) => v.modes[m] !== undefined).map((m) => [m, v.modes[m].filter((d) => d.date >= today)])) as Partial<
@@ -92,7 +94,7 @@ ${bestScreen(v, best, days, today, notifications, settings)}
 ${favScreen(v, today)}
 ${snowScreen(v, today)}
 ${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v, favourites)).join('\n')}
-${moreScreen(v, notifications, spots, favourites)}
+${moreScreen(v, notifications, spots, favourites, waitingRequests)}
 </div>
 ${PAGE_STATUS}
 ${bottomBar(v)}

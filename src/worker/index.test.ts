@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { run } from '../core/store.fixture.ts';
 import type { LatestView } from '../core/serve.ts';
 import { CFG, testTeam } from './access-fixture.ts';
-import { fakeD1, fakeKV } from './fake-cloudflare.ts';
+import { fakeAccessApi, fakeD1, fakeKV } from './fake-cloudflare.ts';
 import { HOME_SCRIPT, HOME_SCRIPT_HASH } from '../web/home-script.ts';
 import { type Env, worker } from './index.ts';
 import { cloudflareStore } from './store.ts';
@@ -223,6 +223,11 @@ describe('worker', () => {
     expect((await call('POST', '/', { token: null })).status).toBe(405);
     expect((await call('POST', '/app', { token: null })).status).toBe(405);
     expect((await call('POST', '/api/latest.json', { token: null })).status).toBe(405);
+    // The ask page and the admin's routes (#270): known paths, their own methods only.
+    expect((await call('PUT', '/ask', { token: null })).status).toBe(405);
+    expect((await call('POST', '/app/requests', { token: null })).status).toBe(405);
+    expect((await call('GET', '/api/admin/requests', { token: null })).status).toBe(405);
+    expect((await call('GET', '/api/admin/other', { token: null })).status).toBe(404);
   });
 
   describe('the landing page at / (#259, ADR 0019)', () => {
@@ -494,6 +499,345 @@ describe('worker', () => {
       settings.set('{"welcomeHidden":"yes","theme":"dark"}');
       expect((await call('PUT', '/api/me/settings', { body: { welcomeHidden: true } })).json).toEqual({ settings: { welcomeHidden: true } });
       expect(settings.get()).toBe('{"welcomeHidden":true}');
+    });
+  });
+});
+
+describe('asking for access (#270, ADR 0020)', () => {
+  const ADMIN = 'admin@example.com';
+  const SECRET = 'turnstile-secret-not-real';
+  const TOPIC = 'owner-topic-x7k2';
+  const ASK_CSP = `default-src 'none'; script-src https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+
+  /**
+   * The Worker set up for asking: Turnstile answering `human`, the fake Access API, ntfy kept; `env` overrides
+   * the config (undefined leaves a value out).
+   */
+  const ask = (opts: { human?: boolean; env?: Partial<Env>; api?: Parameters<typeof fakeAccessApi>[0]; ntfyStatus?: number } = {}) => {
+    const { d1, sqlite } = fakeD1();
+    const env: Env = {
+      POWDOG: fakeKV(),
+      DB: d1,
+      ACCESS_TEAM_DOMAIN: CFG.teamDomain,
+      ACCESS_AUD: CFG.aud,
+      NTFY_TOPIC: TOPIC,
+      TURNSTILE_SITE_KEY: 'site-key-test',
+      TURNSTILE_SECRET: SECRET,
+      ADMIN_EMAIL: 'Admin@Example.com ',
+      ACCESS_API_TOKEN: 'api-token-not-real',
+      ACCESS_ACCOUNT_ID: 'acct-1',
+      ACCESS_GROUP_ID: 'group-1',
+      ...opts.env,
+    };
+    const api = fakeAccessApi(opts.api);
+    const verified: URLSearchParams[] = [];
+    const ntfy: Record<string, unknown>[] = [];
+    const fetchFn = (async (url: string, init: RequestInit = {}) => {
+      if (url.startsWith('https://challenges.cloudflare.com/')) {
+        verified.push(init.body as URLSearchParams);
+        return Response.json({ success: opts.human ?? true });
+      }
+      if (url.startsWith('https://api.cloudflare.com/')) return api.fetchFn(url, init);
+      ntfy.push(JSON.parse(init.body as string) as Record<string, unknown>);
+      return new Response('{}', { status: opts.ntfyStatus ?? 200 });
+    }) as unknown as typeof fetch;
+    // The lock's waits: a short real one, so a slow read can finish while another accept waits (#270).
+    const w = worker({ now: () => NOW, keys: () => team.keyFor, fetch: fetchFn, sleep: () => new Promise((r) => setTimeout(r, 1)) });
+    /** The form as a browser posts it: its own Origin unless given, form-urlencoded. */
+    const post = async (fields: Record<string, string>, origin: string | null = ORIGIN) => {
+      const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' };
+      if (origin) headers['Origin'] = origin;
+      const res = await w.fetch(new Request(`${ORIGIN}/ask`, { method: 'POST', headers, body: new URLSearchParams(fields) }), env);
+      return { status: res.status, location: res.headers.get('location'), headers: res.headers, text: await res.text() };
+    };
+    const send = (email: string) => post({ email, 'cf-turnstile-response': 'token-ok' });
+    const get = async (path: string, opts: { email?: string; token?: string | null; method?: string; body?: unknown; origin?: string | null } = {}) => {
+      const token = opts.token === undefined ? await team.token(NOW, opts.email ? { email: opts.email } : {}) : opts.token;
+      const headers: Record<string, string> = token ? { 'Cf-Access-Jwt-Assertion': token } : {};
+      const method = opts.method ?? 'GET';
+      if (method !== 'GET') {
+        headers['Content-Type'] = 'application/json';
+        const origin = opts.origin === undefined ? ORIGIN : opts.origin;
+        if (origin) headers['Origin'] = origin;
+      }
+      const body = opts.body === undefined ? null : JSON.stringify(opts.body);
+      const res = await w.fetch(new Request(`${ORIGIN}${path}`, { method, headers, body }), env);
+      const text = await res.text();
+      const json = res.headers.get('content-type')?.startsWith('application/json') ? (JSON.parse(text) as Record<string, unknown>) : {};
+      return { status: res.status, headers: res.headers, text, json };
+    };
+    const requests = () => sqlite.prepare('SELECT id, email, created_at FROM access_requests ORDER BY created_at').all() as { id: string; email: string; created_at: string }[];
+    /** A request stored as the form would, `ago` ms before now. */
+    const stored = (email: string, ago = 0) =>
+      sqlite.prepare('INSERT INTO access_requests (id, email, created_at) VALUES (?, ?, ?)').run(crypto.randomUUID(), email, new Date(NOW - ago).toISOString());
+    const user = (email: string) => sqlite.prepare("INSERT INTO users (id, email, created_at) VALUES (?, ?, '2026-11-30T00:00:00Z')").run(crypto.randomUUID(), email);
+    const store = () => cloudflareStore(d1, env.POWDOG, () => NOW).store(run(RUN_AT));
+    return { env, post, send, get, requests, stored, user, store, api, verified, ntfy, sqlite };
+  };
+
+  describe('the ask page at /ask', () => {
+    it('is public, never cached, with its own policy: Turnstile’s script and frame, posting only to itself, no location', async () => {
+      const a = ask();
+      const res = await a.get('/ask', { token: null });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+      expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(res.headers.get('content-security-policy')).toBe(ASK_CSP);
+      expect(res.headers.get('permissions-policy')).toBe('geolocation=()');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      // `same-origin`, not `no-referrer`: with no-referrer a browser's form post carries `Origin: null`, which the
+      // Origin check below would refuse every time.
+      expect(res.headers.get('referrer-policy')).toBe('same-origin');
+      expect(res.text).toContain('<div class="cf-turnstile" data-sitekey="site-key-test"></div>');
+      expect(res.text).toContain('<form class="card askform" method="post" action="/ask">');
+    });
+
+    it('leaves the landing page and the app their own policy: no script on /, no form posts, no referrer', async () => {
+      const a = ask();
+      await a.store();
+      const [landing, app] = [await a.get('/', { token: null }), await a.get('/app')];
+      const pageCsp = `default-src 'none'; script-src ${HOME_SCRIPT_HASH}; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+      for (const res of [landing, app]) {
+        expect(res.headers.get('content-security-policy')).toBe(pageCsp);
+        expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+        expect(res.headers.get('permissions-policy')).toBe('geolocation=(self)');
+      }
+      expect(landing.text).toContain('<a href="/ask">Ask for access →</a>');
+      expect(landing.text).not.toContain('<script');
+    });
+
+    it('shows only the fixed answers the address names, nothing else of the address', async () => {
+      const a = ask();
+      expect((await a.get('/ask?sent', { token: null })).text).toContain('Thanks: your request is with the admin.');
+      expect((await a.get('/ask?busy', { token: null })).text).toContain('Too many requests just now');
+      expect((await a.get('/ask?not-human', { token: null })).text).toContain('not a bot');
+      expect((await a.get('/ask?bad-email', { token: null })).text).toContain('doesn’t look like an email');
+      const odd = await a.get('/ask?evil=%3Cscript%3Ex', { token: null });
+      expect(odd.text).toContain('<form');
+      expect(odd.text).not.toContain('evil');
+    });
+
+    it('says asking isn’t open yet, without a form, while the widget, its secret or the admin is missing', async () => {
+      for (const missing of ['TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET', 'ADMIN_EMAIL'] as const) {
+        const res = await ask({ env: { [missing]: '' } }).get('/ask', { token: null });
+        expect(res.status, missing).toBe(200);
+        expect(res.text).toContain('Asking for access isn’t open yet.');
+        expect(res.text).not.toContain('<form');
+        expect(res.text).not.toContain('<script');
+      }
+    });
+  });
+
+  describe('POST /ask', () => {
+    it('refuses a post without the Worker’s own Origin, storing and sending nothing', async () => {
+      const a = ask();
+      for (const origin of ['https://other.example', 'null', null]) {
+        const res = await a.post({ email: 'new@example.com', 'cf-turnstile-response': 'token-ok' }, origin);
+        expect(res.status, String(origin)).toBe(403);
+      }
+      expect(a.requests()).toEqual([]);
+      expect(a.verified).toEqual([]);
+      expect(a.ntfy).toEqual([]);
+    });
+
+    it('answers 503 with the closed page while asking isn’t set up', async () => {
+      const a = ask({ env: { TURNSTILE_SECRET: '' } });
+      const res = await a.send('new@example.com');
+      expect(res.status).toBe(503);
+      expect(res.text).toContain('Asking for access isn’t open yet.');
+      expect(a.requests()).toEqual([]);
+    });
+
+    it('stores a new request, lowercased, and tells the admin by ntfy without the email, with a link to the requests', async () => {
+      const a = ask();
+      const res = await a.send('  New@Example.com ');
+      expect(res).toMatchObject({ status: 303, location: '/ask?sent' });
+      expect(res.headers.get('referrer-policy')).toBe('same-origin');
+      expect(a.requests().map((r) => [r.email, r.created_at])).toEqual([['new@example.com', new Date(NOW).toISOString()]]);
+      expect(a.verified.map((b) => [...b.entries()])).toEqual([
+        [
+          ['secret', SECRET],
+          ['response', 'token-ok'],
+        ],
+      ]);
+      expect(a.ntfy).toEqual([{ topic: TOPIC, title: 'Someone asked for access', message: '1 waiting', priority: 3, click: `${ORIGIN}/app/requests` }]);
+      expect(JSON.stringify(a.ntfy).toLowerCase()).not.toContain('new@example.com');
+    });
+
+    it('answers a repeat, an existing user and the admin the same, storing and sending nothing more', async () => {
+      const a = ask();
+      await a.send('new@example.com');
+      a.user('Rider@example.com');
+      for (const email of ['new@example.com', 'NEW@example.com', 'rider@example.com', 'admin@example.com']) {
+        expect(await a.send(email), email).toMatchObject({ status: 303, location: '/ask?sent' });
+      }
+      expect(a.requests().map((r) => r.email)).toEqual(['new@example.com']);
+      expect(a.ntfy).toHaveLength(1);
+    });
+
+    it('answers a failed Turnstile check “not human” and a bad email “bad-email”, storing nothing', async () => {
+      const bot = ask({ human: false });
+      expect(await bot.send('new@example.com')).toMatchObject({ status: 303, location: '/ask?not-human' });
+      const a = ask();
+      expect(await a.post({ email: 'new@example.com' })).toMatchObject({ status: 303, location: '/ask?not-human' }); // no token
+      expect(a.verified).toEqual([]);
+      for (const email of ['nope', 'a@b', 'two@@example.com', ''])
+        expect(await a.send(email), email).toMatchObject({ status: 303, location: '/ask?bad-email' });
+      expect([...bot.requests(), ...a.requests()]).toEqual([]);
+      expect([...bot.ntfy, ...a.ntfy]).toEqual([]);
+    });
+
+    it('is busy for everyone, a known email too, at 10 requests in the last hour or 50 waiting', async () => {
+      const hour = ask();
+      for (let i = 0; i < 10; i++) hour.stored(`r${i}@example.com`, 30 * 60_000);
+      hour.stored('older@example.com', 2 * 3_600_000);
+      for (const email of ['new@example.com', 'r1@example.com', 'admin@example.com'])
+        expect(await hour.send(email), email).toMatchObject({ status: 303, location: '/ask?busy' });
+      const waiting = ask();
+      for (let i = 0; i < 50; i++) waiting.stored(`w${i}@example.com`, 5 * 3_600_000);
+      expect(await waiting.send('new@example.com')).toMatchObject({ location: '/ask?busy' });
+      expect(await waiting.send('w3@example.com')).toMatchObject({ location: '/ask?busy' });
+      expect(hour.requests()).toHaveLength(11);
+      expect(waiting.requests()).toHaveLength(50);
+      expect([...hour.ntfy, ...waiting.ntfy]).toEqual([]);
+      // One under both limits: taken.
+      const under = ask();
+      for (let i = 0; i < 9; i++) under.stored(`u${i}@example.com`, 60_000);
+      expect(await under.send('new@example.com')).toMatchObject({ location: '/ask?sent' });
+    });
+
+    it('still answers thanks when ntfy fails, logging no value', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const a = ask({ ntfyStatus: 500 });
+      expect(await a.send('new@example.com')).toMatchObject({ status: 303, location: '/ask?sent' });
+      expect(a.requests()).toHaveLength(1);
+      expect(warn).toHaveBeenCalledWith('access request: ntfy failed');
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('example.com');
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(TOPIC);
+      warn.mockRestore();
+    });
+  });
+
+  describe('the admin’s requests', () => {
+    it('lists the waiting requests and the seats taken for the admin only; anyone else, a service token too, gets the 404 page', async () => {
+      const a = ask();
+      a.stored('first@example.com', 60_000);
+      const admin = await a.get('/app/requests', { email: ADMIN });
+      expect(admin.status).toBe(200);
+      expect(admin.headers.get('cache-control')).toBe('private, no-store');
+      expect(admin.text).toContain('<b>first@example.com</b>');
+      expect(admin.text).toContain('1 of 50 seats'); // the admin's own row
+      expect((await a.get('/app/requests', { token: null })).status).toBe(403);
+      const other = await a.get('/app/requests');
+      expect(other.status).toBe(404);
+      expect(other.text).toContain('No such spot');
+      expect(other.text).not.toContain('first@example.com');
+      a.sqlite
+        .prepare("INSERT INTO service_tokens (client_id, user_id, label, created_at) SELECT 'menubar.access', id, 'menu bar', '2026-11-30T00:00:00Z' FROM users WHERE email = ?")
+        .run(ADMIN);
+      const token = await team.token(NOW, { email: undefined, common_name: 'menubar.access' });
+      expect((await a.get('/app/requests', { token })).status).toBe(404);
+      expect((await ask({ env: { ADMIN_EMAIL: '' } }).get('/app/requests', { email: ADMIN })).status).toBe(404);
+    });
+
+    it('shows the admin, and only the admin, a row to the requests on More, never in the JSON', async () => {
+      const a = ask();
+      await a.store();
+      a.stored('first@example.com', 60_000);
+      a.stored('second@example.com', 30_000);
+      expect((await a.get('/app', { email: ADMIN })).text).toContain('<a class="row" href="/app/requests">Access requests (2)</a>');
+      expect((await a.get('/app')).text).not.toContain('/app/requests');
+      expect((await a.get('/api/latest.json', { email: ADMIN })).text).not.toMatch(/requests|example\.com/);
+    });
+
+    it('accepts: adds the email to the Access group first, then deletes the request, answering the email for the mailto', async () => {
+      const a = ask();
+      a.stored('new@example.com', 60_000);
+      const { id } = a.requests()[0]!;
+      const res = await a.get('/api/admin/requests', { email: ADMIN, method: 'PUT', body: { id, decision: 'accept' } });
+      expect(res).toMatchObject({ status: 200, json: { decided: 'accept', email: 'new@example.com' } });
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+      expect(a.api.calls.map((c) => c.method)).toEqual(['GET', 'PUT']);
+      expect(a.api.calls[0]!.url).toBe('https://api.cloudflare.com/client/v4/accounts/acct-1/access/groups/group-1');
+      expect((a.api.calls[1]!.body as { include: unknown[] }).include).toContainEqual({ email: { email: 'new@example.com' } });
+      expect(a.requests()).toEqual([]);
+      // No user yet: it's made at their first sign-in.
+      expect(a.sqlite.prepare('SELECT email FROM users').all()).toEqual([{ email: ADMIN }]);
+    });
+
+    it('accepts one at a time: two at once, with a slow read of the group, both end up in it (ADR 0020)', async () => {
+      // Without the lock both read [owner] and each writes back its own email only: one is lost.
+      const a = ask({ api: { lag: () => new Promise((r) => setTimeout(r, 20)) } });
+      a.stored('one@example.com', 60_000);
+      a.stored('two@example.com', 30_000);
+      const ids = a.requests().map((r) => r.id);
+      const answers = await Promise.all(ids.map((id) => a.get('/api/admin/requests', { email: ADMIN, method: 'PUT', body: { id, decision: 'accept' } })));
+      expect(answers.map((r) => r.status)).toEqual([200, 200]);
+      // Whichever goes first: both kept.
+      expect(a.api.group().include.map((r) => r.email.email).sort()).toEqual(['one@example.com', 'owner@example.com', 'two@example.com']);
+      expect(a.api.calls.map((c) => c.method)).toEqual(['GET', 'PUT', 'GET', 'PUT']);
+      expect(a.requests()).toEqual([]);
+      expect(a.sqlite.prepare('SELECT * FROM access_lock').all()).toEqual([]);
+    });
+
+    it('answers 503 and keeps the request while another accept holds the lock past the wait', async () => {
+      const a = ask();
+      a.stored('new@example.com', 60_000);
+      a.sqlite.prepare("INSERT INTO access_lock (name, token, taken_at) VALUES ('access-group', 'someone-else', ?)").run(new Date(NOW).toISOString());
+      const { id } = a.requests()[0]!;
+      const res = await a.get('/api/admin/requests', { email: ADMIN, method: 'PUT', body: { id, decision: 'accept' } });
+      expect(res).toMatchObject({ status: 503, json: { error: 'another accept is running: try again' } });
+      expect(a.requests()).toHaveLength(1);
+      expect(a.api.calls).toEqual([]);
+      expect(a.sqlite.prepare('SELECT token FROM access_lock').all()).toEqual([{ token: 'someone-else' }]);
+    });
+
+    it('keeps the request when the Access API fails (502) or isn’t set up (503)', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const cases: [Parameters<typeof ask>[0], number][] = [
+        [{ api: { putStatus: 500 } }, 502],
+        [{ api: { getStatus: 403 } }, 502],
+        [{ env: { ACCESS_API_TOKEN: '' } }, 503],
+        [{ env: { ACCESS_GROUP_ID: '' } }, 503],
+      ];
+      for (const [opts, status] of cases) {
+        const a = ask(opts);
+        a.stored('new@example.com', 60_000);
+        const { id } = a.requests()[0]!;
+        const res = await a.get('/api/admin/requests', { email: ADMIN, method: 'PUT', body: { id, decision: 'accept' } });
+        expect(res.status).toBe(status);
+        expect(res.text).not.toContain('new@example.com');
+        expect(a.requests()).toHaveLength(1);
+      }
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/new@example\.com|api-token-not-real/);
+      warn.mockRestore();
+    });
+
+    it('turns down: deletes the request without calling the API', async () => {
+      const a = ask();
+      a.stored('new@example.com', 60_000);
+      const { id } = a.requests()[0]!;
+      const res = await a.get('/api/admin/requests', { email: ADMIN, method: 'PUT', body: { id, decision: 'decline' } });
+      expect(res).toMatchObject({ status: 200, json: { decided: 'decline' } });
+      expect(res.text).not.toContain('new@example.com');
+      expect(a.requests()).toEqual([]);
+      expect(a.api.calls).toEqual([]);
+    });
+
+    it('answers 404 for an unknown id or anyone but the admin, 400 for a bad body, 403 from another page, without echoing', async () => {
+      const a = ask();
+      a.stored('new@example.com', 60_000);
+      const { id } = a.requests()[0]!;
+      const put = (body: unknown, opts: { email?: string; origin?: string | null } = { email: ADMIN }) => a.get('/api/admin/requests', { ...opts, method: 'PUT', body });
+      const unknown = await put({ id: 'secret-id-x9', decision: 'accept' });
+      expect(unknown).toMatchObject({ status: 404, json: { error: 'no such request' } });
+      expect(unknown.text).not.toContain('secret-id-x9');
+      expect(await put({ id, decision: 'maybe' })).toMatchObject({ status: 400, json: { error: 'send {"id": string, "decision": "accept" | "decline"}' } });
+      expect(await put({ id, decision: 'accept' }, {})).toMatchObject({ status: 404, json: { error: 'not found' } });
+      expect((await put({ id, decision: 'accept' }, { email: ADMIN, origin: 'https://other.example' })).status).toBe(403);
+      expect((await put({ id, decision: 'accept' }, { email: ADMIN, origin: null })).status).toBe(403);
+      expect(a.requests()).toHaveLength(1);
+      expect(a.api.calls).toEqual([]);
     });
   });
 });
