@@ -52,8 +52,9 @@ describe('renderLanding', () => {
     const titles = [...page.matchAll(/<li class="card"><span class="num">(\d)<\/span><div><h3>(?:<svg[^]*?<\/svg>|<img[^>]*>)([^<]+)<\/h3>/g)].map((m) => `${m[1]} ${m[2]}`);
     expect(titles).toEqual(['1 Sign in', '2 Add to your home screen', '3 Set your home base', '4 Notifications']);
     expect(page).toContain('enter your email, type the code you get');
-    // Sign-ups are closed until #260: the step says so.
-    expect(page).toContain('For now by invitation.');
+    // Only accepted people sign in (#270, ADR 0020): the step links the ask page.
+    expect(page).toContain('<p><a href="/ask">Ask for access →</a></p>');
+    expect(page).not.toContain('For now by invitation.');
     expect(page).toContain('iPhone, Safari: Share → <b>Add to Home Screen</b>');
     expect(page).toContain('Android, Chrome: ⋮ → <b>Install app</b>');
     expect(page).toContain('<b>Set home from my location</b>. Saved rounded to about 1 km.');

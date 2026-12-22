@@ -131,6 +131,7 @@ button:disabled{opacity:.6;cursor:default}
 .first .done{color:var(--high)}
 @media (display-mode:standalone){.welcome .addhome{display:none}}
 .list details .note{margin:10px 0 0}
+.list>a.row{color:var(--snow);font-weight:600;text-decoration:none}
 .spots h3{margin:12px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .spots ul{margin-top:4px}
 .spots a{color:var(--snow)}
@@ -264,6 +265,28 @@ export const SPOT_CSS = `
 .dayinfo summary::-webkit-details-marker{display:none}
 .spotsnow{display:flex;flex-direction:column;gap:4px}
 .spot .pagestatus{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 16px);margin:0 auto}
+`;
+
+/**
+ * The ask page's (#270) and the admin's requests page's own look, on top of `CSS`: one column that scrolls as a
+ * whole, the back link, the form's field and button full width, a row per request with its two buttons.
+ */
+export const ASK_CSS = `
+.ask{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:14px}
+.ask .back{align-self:flex-start;font-weight:600;color:var(--snow);text-decoration:none}
+.askhead{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.askhead p.muted{margin:0}
+.askform{display:flex;flex-direction:column;gap:10px}
+.askform label{font-weight:600}
+.askform input{font:inherit;font-size:16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+.askform button{padding:12px 18px;font-size:16px}
+.outcome{display:flex;align-items:center;gap:10px;margin:0}
+.outcome .ico-bell{color:var(--snow)}
+.request{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px}
+.request>span:first-child{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.request .decline{background:var(--track);color:var(--ink)}
+.request a{color:var(--snow);font-weight:600;overflow-wrap:anywhere}
+.ask .pagestatus{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 16px);margin:0 auto}
 `;
 
 /** A swipe position as a keyframe percentage: screen `i` of `n` is at i ÷ (n − 1). */

@@ -1,7 +1,8 @@
 // The phone page's one script (#170, ADR 0015): a button asks the phone where it is and saves that, rounded
 // to about 1 km, as the home base; the notification buttons (#172) send their step, Copy puts the topic
 // on the clipboard, Hide saves the welcome card hidden (#224), and a star adds a spot to the user's favourites or
-// removes it (#268), flipping every star of that spot in place and then fetching /app to swap the new Your spots in (#276). Plain ES2017, no framework; the page reads fully
+// removes it (#268), flipping every star of that spot in place and then fetching /app to swap the new Your spots in (#276), and on the
+// admin's requests page Accept or Turn down sends the decision, an accepted row becoming a mailto link (#270). Plain ES2017, no framework; the page reads fully
 // without it. The CSP lets in this exact text only, by its hash, so the two change together
 // (home-script.test.ts checks it). It never writes the place or the topic into the page or the console.
 
@@ -143,6 +144,39 @@ export const HOME_SCRIPT = `(() => {
         });
     });
   });
+  const DECIDE_FAILED = "Couldn't save the decision: nothing changed, try again.";
+  document.querySelectorAll("button[data-request]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const row = button.closest("[data-request-row]");
+      const decision = button.getAttribute("data-decision");
+      const usable = (on) => row.querySelectorAll("button").forEach((b) => {
+        b.disabled = !on;
+      });
+      usable(false);
+      fetch("/api/admin/requests", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: button.getAttribute("data-request"), decision: decision }),
+        credentials: "same-origin",
+      })
+        .then((res) => {
+          if (!res.ok || !(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(DECIDE_FAILED);
+          return res.json();
+        })
+        .then((answer) => {
+          pageSay("");
+          if (decision !== "accept") return row.remove();
+          const mail = document.createElement("a");
+          mail.href = "mailto:" + answer.email.split("@").map(encodeURIComponent).join("@") + "?subject=powdog&body=" + encodeURIComponent("You're in: " + location.origin + "/app");
+          mail.append("Accepted: tell " + answer.email + " ↗");
+          row.replaceChildren(mail);
+        })
+        .catch(() => {
+          usable(true);
+          pageSay(DECIDE_FAILED);
+        });
+    });
+  });
   document.querySelectorAll("button[data-copy]").forEach((button) => {
     button.addEventListener("click", () => {
       const code = button.parentElement.querySelector("code");
@@ -181,6 +215,14 @@ export const starButton = (spotId: string, on: boolean, name: string) =>
   }">${icon('star', 20)}${icon('starred', 20)}</button>`;
 
 /**
+ * A request's Accept or Turn down on the admin's page (#270): `data-request` is the request's id, never its
+ * email, `data-decision` what it sends. Its row (`data-request-row`) becomes a mailto link once accepted, and
+ * goes once turned down; a failure says so in the page's status line, the row left as it was.
+ */
+export const requestButton = (id: string, decision: 'accept' | 'decline', label: string) =>
+  `<button type="button"${decision === 'decline' ? ' class="decline"' : ''} data-request="${esc(id)}" data-decision="${decision}">${label}</button>`;
+
+/**
  * The page's one status line (#268): where a star says it couldn't save, as a star has no line of its own beside
  * it. One per page, empty (and taking no space) until the script writes to it, which clears it again.
  */
@@ -191,4 +233,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-chOwfagLNjpHr9uGtm4Dc1xSKMVInoXIkvMjr+M4Hnk='";
+export const HOME_SCRIPT_HASH = "'sha256-ZiRJqB6n447wddNK9T3JMsHqGBLP+Knp5KcJWrLpB88='";

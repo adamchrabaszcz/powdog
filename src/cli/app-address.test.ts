@@ -17,6 +17,13 @@ describe('the app’s address (#257)', () => {
     expect(routes).toEqual([host]);
   });
 
+  it('is on the Worker’s own account: the Access group’s ACCESS_ACCOUNT_ID is account_id (#270)', () => {
+    const config = read('wrangler.jsonc');
+    const account = config.match(/"account_id":\s*"([^"]+)"/)?.[1];
+    expect(account).toMatch(/^[0-9a-f]{32}$/);
+    expect(config.match(/"ACCESS_ACCOUNT_ID":\s*"([^"]+)"/)?.[1]).toBe(account);
+  });
+
   it('is where the collector sends its runs and the menu bar reads, unless overridden', () => {
     expect(APP_URL).toBe('https://powdog.app');
     expect(ingestUrl()).toBe('https://powdog.app/api/ingest');
