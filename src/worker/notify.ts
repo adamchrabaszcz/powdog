@@ -8,6 +8,8 @@ export interface Message {
   message: string;
   /** ntfy priority 1–5; 4 = high. */
   priority?: number;
+  /** Where tapping the notification opens (#270): one of the app's own pages. */
+  click?: string;
 }
 
 /**
@@ -19,7 +21,7 @@ export async function notify(fetchFn: typeof fetch, topic: string, m: Message): 
   const res = await fetchFn(NTFY_SERVER, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ topic, title: m.title, message: m.message, priority: m.priority ?? 3 }),
+    body: JSON.stringify({ topic, title: m.title, message: m.message, priority: m.priority ?? 3, ...(m.click && { click: m.click }) }),
   });
   // The topic is the secret: never in an error message or a log.
   if (!res.ok) throw new Error(`ntfy: HTTP ${res.status}`);
