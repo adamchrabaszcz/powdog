@@ -35,14 +35,15 @@
     // The repository whose collect workflow the cron starts (#87, ADR 0013); a fork puts its own here
     "COLLECT_REPO": "adamchrabaszcz/powdog",
     // Asking for access at /ask (#270, ADR 0020). The Turnstile widget's site key, public (the page carries
-    // it): the owner fills it in from the widget made for the app's host (Turnstile → Add widget). Empty, the
-    // page says asking isn't open yet
-    "TURNSTILE_SITE_KEY": "",
+    // it), from the widget made for powdog.app (Turnstile → Add widget, or Set up with Spin). A copy of powdog
+    // puts its own here; empty, the page says asking isn't open yet
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG8rcAYPI3tO9cr7",
     // The account whose Access group accepting adds to: the same as account_id above (a test checks)
     "ACCESS_ACCOUNT_ID": "b6f442b7e2c422ed23945e1a382487cf",
-    // The Access group of accepted people, which the app's Access policy includes: the owner fills in its id
-    // (Zero Trust → Access controls → Access groups). Empty, accepting answers 503 and keeps the request
-    "ACCESS_GROUP_ID": ""
+    // The Access group of accepted people, which the app's Access policy includes (in the dashboard a "rule
+    // group": Zero Trust → Access controls → Policies → Rule groups; the API calls it an Access group). A copy
+    // of powdog puts its own here; empty, accepting answers 503 and keeps the request
+    "ACCESS_GROUP_ID": "6ae0d25c-3bea-4fd3-b59d-b4424a8a92bf"
   },
   // Secrets, set with `wrangler secret put`, never here: INGEST_KEY, NTFY_TOPIC, GITHUB_DISPATCH_TOKEN,
   // TURNSTILE_SECRET, ADMIN_EMAIL and ACCESS_API_TOKEN (README)
