@@ -16,3 +16,5 @@ The collector (ADR 0012). Web-standard APIs only, so the Worker could run it on 
 ## `src/cli/`
 
 Command-line entry points: `npm run picks` fetches and prints; `npm run collect` is one collector run, a dry run unless `--post`, printing each resort's open status (`statusLine`) and the mapped resorts with no top lift known.
+
+- `spot-check.ts` (#272, ADR 0021): `npm run spot-check -- <file.json>` checks one proposed spot entry, its shape against `config/spots.schema.json` (ajv), then `checkNewSpot` against `config/spots.json`, and prints a markdown report ending `Result: ok | duplicate | invalid`; exit code 0, 2 or 1. The spot request bot runs it. `spot-request.test.ts` checks the form's fields and the workflow's pins, model, trigger and tools.

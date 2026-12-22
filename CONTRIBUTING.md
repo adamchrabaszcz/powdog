@@ -28,6 +28,10 @@ Where things are written down: `AGENTS.md` (the short version, also for coding a
 - [ ] no personal data and no secrets
 - [ ] the title is a Conventional Commit of the right type, and the description ends with `Closes #<issue>`
 
+## Suggesting a spot
+
+Open the "Spot request" issue form: the spot's name, country, the top's coordinates, and what it is and why (lift or touring, any source links). No personal details: the repository is public. A bot checks it (`.github/workflows/spot-check.yml`, ADR 0021): already in the catalogue or not, the place found where it says, and a proposed `config/spots.json` entry with each value's source, the unsourced ones in `verify`. Then the owner accepts it with the `spot-accepted` label (#273) or closes it. Until requests come from the app (#274), the bot checks only the owner's requests; others are read by hand.
+
 ## Commits: Conventional Commits
 
 `<type>(<optional scope>)<optional !>: <summary>`, summary in the imperative, lowercase, no full stop.
