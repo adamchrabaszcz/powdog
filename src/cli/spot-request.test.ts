@@ -46,23 +46,45 @@ describe('the spot-check workflow (#272)', () => {
     expect(workflow).not.toMatch(/MEMBER|COLLABORATOR/);
   });
 
-  it('may use only the tools ADR 0021 lists', () => {
-    const tools = workflow.match(/--allowedTools "([^"]+)"/)?.[1]?.split(',');
-    expect(tools).toEqual([
-      // Only this issue, by its number: a planted instruction can't reach another issue.
-      'Bash(gh issue view ${{ github.event.issue.number }}:*)',
-      'Bash(gh issue comment ${{ github.event.issue.number }}:*)',
-      'Bash(gh issue edit ${{ github.event.issue.number }} --add-label:*)',
-      'Bash(npm run spot-check:*)',
-      'Write(/tmp/**)',
-      'Read',
-      'Glob',
-      'Grep',
+  const allowed = workflow.match(/--allowedTools "([^"]+)"/)?.[1] ?? '';
+
+  it('may use only the tools ADR 0021 lists: the checkout, its three files, the checker and four hosts', () => {
+    // `//` is an absolute path in Claude Code's permission rules, `./` the checkout.
+    expect(allowed.split(',')).toEqual([
+      'Read(./**)',
+      'Glob(./**)',
+      'Grep(./**)',
+      'Read(//tmp/issue.json)',
+      'Write(//tmp/spot.json)',
+      'Write(//tmp/comment.md)',
+      'Write(//tmp/label)',
+      'Bash(npm run spot-check -- /tmp/spot.json)',
       'WebFetch(domain:api.open-meteo.com)',
       'WebFetch(domain:geocoding-api.open-meteo.com)',
       'WebFetch(domain:liftradar.eu)',
       'WebFetch(domain:regions.avalanches.org)',
-      'WebFetch(domain:raw.githubusercontent.com)',
     ]);
+  });
+
+  it('gives the model no gh and no GitHub host: plain steps read the issue and post', () => {
+    expect(allowed).not.toContain('gh ');
+    expect(allowed).not.toContain('raw.githubusercontent.com');
+  });
+
+  it('keeps its concurrency in the job, so a skipped label event cancels nothing', () => {
+    expect(workflow).not.toMatch(/^concurrency:/m);
+    expect(workflow).toMatch(/^ {4}concurrency:\n {6}group: spot-check-\$\{\{ github\.event\.issue\.number \}\}\n {6}cancel-in-progress: true$/m);
+  });
+
+  it('posts only one of the three labels', () => {
+    const post = workflow.slice(workflow.indexOf('- name: Post the comment and the label'));
+    expect(post).toContain('spot-checked|spot-duplicate|spot-unclear) ;;');
+    expect(post).toMatch(/\*\) echo "::error::[^"]*"; exit 1 ;;/);
+    expect(post).toContain('--add-label "$label"');
+  });
+
+  it('reads the EAWS region files from one pinned commit', () => {
+    expect(workflow).toMatch(/^ {6}EAWS_REGIONS_SHA: [0-9a-f]{40}$/m);
+    expect(workflow).toContain('git fetch -q --depth 1 origin "$EAWS_REGIONS_SHA"');
   });
 });

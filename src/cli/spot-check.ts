@@ -17,8 +17,9 @@ function readEntry(path: string | undefined): { entry: unknown; error: string | 
   if (!path) return { entry: null, error: 'usage: npm run spot-check -- <file.json> (one spot entry, a JSON object)' };
   try {
     return { entry: JSON.parse(readFileSync(path, 'utf8')) as unknown, error: null };
-  } catch (e) {
-    return { entry: null, error: `${path}: can't read it as JSON (${e instanceof Error ? e.message : String(e)})` };
+  } catch {
+    // Never the parser's message: it quotes the file's text, which goes into a public comment.
+    return { entry: null, error: `${path}: not valid JSON` };
   }
 }
 
