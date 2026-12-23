@@ -88,19 +88,19 @@ describe('renderPage', () => {
 
   it('slides and scrolls only the content: up and down within a screen, sideways between them (#157, #160)', () => {
     const page = renderPage(view(), NOW);
-    expect(page).toContain('body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}');
     expect(page).toContain('.screen{flex:0 0 100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;');
     expect(page).not.toContain('overscroll-behavior:contain');
   });
 
-  it('keeps the home-screen app at the screen’s full height, as iOS left it shrunk after the keyboard (#319)', () => {
-    // In the home-screen app iOS shrinks 100dvh for the keyboard and doesn't grow it back; the large height never
-    // changes with the keyboard, and there are no toolbars to hide behind. A Safari tab keeps the dynamic height.
+  it('pins the phone page to the screen, so a keyboard has no page to scroll and leave scrolled (#319)', () => {
+    // Measured on an iPhone 13 mini (home-screen app): the page measured 2213 px for a 664 px app, as WebKit counted
+    // the screens' clipped content; iOS scrolled into that for the keyboard and held it (the bottom bar left halfway
+    // up), however often a script scrolled back. Pinned, the page is the app's 664 px with nothing to scroll.
     const page = renderPage(view(), NOW);
-    const rule = '@media (display-mode:standalone){body.app{height:100lvh}}';
-    expect(page).toContain(rule);
-    expect(page.indexOf(rule)).toBeGreaterThan(page.indexOf('body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}'));
-    expect(page.match(/100lvh/g)).toHaveLength(1);
+    expect(page).toContain('body.app{position:fixed;inset:0;height:auto;display:flex;flex-direction:column;overflow:hidden}');
+    // Neither earlier try comes back: a viewport height on the page, or a home-screen-only height.
+    expect(page).not.toMatch(/100[dl]vh/);
+    expect(page).not.toContain('display-mode:standalone){body.app');
   });
 
   it('moves the tab underline and the dot pill with the swipe, and darkens the tab arrived at, with no script (#162)', () => {

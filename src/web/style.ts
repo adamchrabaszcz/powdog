@@ -15,8 +15,7 @@ export const CSS = `
 @media (prefers-color-scheme:dark){:root{--bg:#15181c;--card:#1f2329;--ink:#eef0f2;--muted:#c8ccd2;--line:#343a42;--accent:#dcc08f;--snow:#7fb8e8;--snow-bg:#1b2836;--low:#ff7b6b;--medium:#f0c05a;--high:#3fe0a0;--dot:#4a5058;--track:#2b3138;--ridge:#25313d;--cap:#3a4757;--sun:#f2c14e;--cold:#7fb8e8;--warm:#f08a5a}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,system-ui,Roboto,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
-body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
-@media (display-mode:standalone){body.app{height:100lvh}}
+body.app{position:fixed;inset:0;height:auto;display:flex;flex-direction:column;overflow:hidden}
 .top,.bottom{flex:none;width:100%;max-width:480px;margin:0 auto;background:var(--bg)}
 .top{padding:calc(env(safe-area-inset-top) + 10px) 16px 0;border-bottom:1px solid var(--line)}
 .brands{position:relative;height:34px}
