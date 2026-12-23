@@ -44,6 +44,9 @@ jobs:
     outputs:
       ready: ${{ steps.set.outputs.ready }}
     env:
+      # The EAWS region files, at the same commit spot-check.yml pins (a test keeps the two equal), so a set
+      # `avalanche`, `lat` or `lon` is checked against the region at the point.
+      EAWS_REGIONS_SHA: a9df02de2640a2ffe7c5c62726a15e7b9caa5cc5
       # Issue and comment text never goes into a `run:` script: only through env, quoted, or files.
       ISSUE: ${{ github.event.issue.number }}
       REPO: ${{ github.repository }}
@@ -97,6 +100,16 @@ jobs:
         env:
           BODY: ${{ github.event.comment.body }}
         run: printf '%s\n' "$BODY" > /tmp/set.md
+      # As spot-check.yml fetches them: the micro-regions and their names only, in this runner's checkout.
+      - name: Fetch the EAWS region files
+        run: |
+          mkdir eaws-regions
+          cd eaws-regions
+          git init -q
+          git remote add origin https://gitlab.com/eaws/eaws-regions.git
+          git sparse-checkout set public/micro-regions public/micro-regions_names
+          git fetch -q --depth 1 origin "$EAWS_REGIONS_SHA"
+          git checkout -q FETCH_HEAD
       # Refused (a value it can't tell, or an entry spot-check doesn't pass): the reason, and nothing changes.
       - name: Set the values
         id: set

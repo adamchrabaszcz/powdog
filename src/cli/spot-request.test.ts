@@ -488,6 +488,14 @@ describe('the spot-set workflow (#303)', () => {
     expect(setIf).not.toMatch(/contains\(github\.event\.comment\.body/);
   });
 
+  it('checks the set entry against the EAWS region files at the commit spot-check.yml pins', () => {
+    const sha = (text: string) => /^ {6}EAWS_REGIONS_SHA: ([0-9a-f]{40})$/m.exec(text)?.[1];
+    expect(sha(setWorkflow)).toBeDefined();
+    expect(sha(setWorkflow)).toBe(sha(workflow));
+    expect(step('Fetch the EAWS region files')).toContain('git fetch -q --depth 1 origin "$EAWS_REGIONS_SHA"');
+    expect(setWorkflow.indexOf('name: Fetch the EAWS region files')).toBeLessThan(setWorkflow.indexOf('name: Set the values'));
+  });
+
   it('queues in its own group, never the check’s, and waits rather than cancels', () => {
     expect(setWorkflow).toMatch(/^ {4}concurrency:\n {6}group: spot-set-\$\{\{ github\.event\.issue\.number \}\}\n {6}cancel-in-progress: false$/m);
     expect(setWorkflow).not.toContain('spot-check-${{');
