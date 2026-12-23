@@ -119,11 +119,8 @@ describe('config/spots.json', () => {
     expect(Object.fromEntries(catalogue.spots.flatMap((s) => (s.topLifts ? [[s.id, s.topLifts]] : [])))).toMatchObject({
       skrzyczne: ['COS Jaworzyna - Skrzyczne', 'COS DOLINY - Skrzyczne', 'Hala Skrzyczeńska - Małe Skrzyczne'],
     });
-    // Every resort's id is LiftRadar's country folder, the spot's own country, then its slug; top lifts only with one.
-    for (const s of grown.spots) {
-      if (s.liftradar) expect(s.liftradar, s.id).toMatch(new RegExp(`^${s.country.toLowerCase()}/[a-z0-9]+(-[a-z0-9]+)*$`));
-      if (s.topLifts) expect(s.liftradar, s.id).toBeTruthy();
-    }
+    // The id's shape is the schema's, checked on the made-up spots too; its country folder is LiftRadar's own, which
+    // for a border resort may be the neighbour's, so nothing ties it to the spot's country (#325).
   });
 });
 
