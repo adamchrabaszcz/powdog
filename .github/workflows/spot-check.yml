@@ -57,6 +57,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh issue view ${{ github.event.issue.number }} --repo ${{ github.repository }} --json number,title,body > /tmp/issue.json
+      # The request's coordinates or map link, read by code, so the model never parses them itself.
+      # --silent: only the JSON goes to the file, not npm's header lines.
+      - name: Read the request's point
+        run: npm run --silent spot-point -- /tmp/issue.json > /tmp/point.json
       # Only the micro-regions (polygons per feed) and their names, at the pinned commit, where
       # `npm run spot-check` finds the region at the point. In this runner's checkout only.
       - name: Fetch the EAWS region files
@@ -87,10 +91,20 @@ jobs:
             Build ONE proposed entry in the schema's spot shape:
             - id: lowercase with hyphens, from the name; never an id config/spots.json already has.
             - name, country (from the issue), range (the mountain range as riders name it).
-            - lat, lon: from the issue. Check with Open-Meteo's geocoding
-              (https://geocoding-api.open-meteo.com/v1/search?name=…&count=10) that a place of that
-              name exists near them; if none does, the request is unclear.
-            - topElevationM: Open-Meteo's elevation at the given point,
+            - lat, lon: /tmp/point.json holds the point the request gives, read by code.
+              - If it has lat and lon, use them, and check with Open-Meteo's geocoding
+                (https://geocoding-api.open-meteo.com/v1/search?name=…&count=10) that a place of
+                that name lies within about 5 km of them; if none does, the request is unclear:
+                say so.
+              - If it says {"point":null}, search the geocoding by the name, with the country
+                code (&countryCode=…), count=10; summits and resorts are in it with their
+                elevation. Exactly one plausible match in that country: use its coordinates, say
+                in the comment that they came from the place search, and put lat and lon in
+                verify. Several: the request is unclear, and the comment lists them (name, admin
+                area, elevation, and an OpenStreetMap link
+                https://www.openstreetmap.org/?mlat=LAT&mlon=LON#map=14/LAT/LON) and asks which.
+                None: the request is unclear.
+            - topElevationM: Open-Meteo's elevation at the chosen point,
               https://api.open-meteo.com/v1/elevation?latitude=…&longitude=… (an integer).
             - baseElevationM: your best estimate below the top.
             - lifts: whether there is lift-served riding.
@@ -128,13 +142,13 @@ jobs:
             Write nothing else, run nothing else, and use no web host except those named here.
           # Sonnet: building an entry needs no Opus, and uses the subscription's limits more slowly.
           # --max-turns caps a run. The tools are the safety for the issue's text: reading the
-          # checkout and the request, writing its three files, the checker on its file, and three
+          # checkout, the request and its point, writing its three files, the checker on its file, and three
           # data hosts; no gh. Paths starting // are absolute, ./ the checkout (Claude Code's
           # permission rules; a single / would be the project's root).
           claude_args: |
             --model sonnet
             --max-turns 40
-            --allowedTools "Read(./**),Glob(./**),Grep(./**),Read(//tmp/issue.json),Write(//tmp/spot.json),Write(//tmp/comment.md),Write(//tmp/label),Bash(npm run spot-check -- /tmp/spot.json),WebFetch(domain:api.open-meteo.com),WebFetch(domain:geocoding-api.open-meteo.com),WebFetch(domain:liftradar.eu)"
+            --allowedTools "Read(./**),Glob(./**),Grep(./**),Read(//tmp/issue.json),Read(//tmp/point.json),Write(//tmp/spot.json),Write(//tmp/comment.md),Write(//tmp/label),Bash(npm run spot-check -- /tmp/spot.json),WebFetch(domain:api.open-meteo.com),WebFetch(domain:geocoding-api.open-meteo.com),WebFetch(domain:liftradar.eu)"
       # Only after a check that succeeded (no `if:`): a cancelled or failed one posts nothing.
       # GITHUB_TOKEN's own label event starts no workflow.
       - name: Post the comment and the label

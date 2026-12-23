@@ -33,9 +33,9 @@ body:
     id: coordinates
     attributes:
       label: Coordinates
-      description: "lat, lon of the top, in decimal degrees, e.g. 50.256, 16.837."
+      description: "Optional. lat, lon of the top (e.g. 49.528, 19.317) or a full map link from Google Maps, OpenStreetMap or Mapy.cz. On Google Maps, right-click the summit: the first line is its coordinates, click it to copy. Short share links (maps.app.goo.gl) don't work. Left empty, the bot looks the spot up by its name."
     validations:
-      required: true
+      required: false
   - type: textarea
     id: what
     attributes:

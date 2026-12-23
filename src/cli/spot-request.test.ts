@@ -25,6 +25,14 @@ describe('the Spot request form (#272)', () => {
     const labels = [...form.matchAll(/^\s+label: (.+)$/gm)].map((m) => m[1]);
     expect(labels).toEqual(['Spot name', 'Country', 'Coordinates', 'What and why', 'Done when']);
   });
+
+  it('makes the coordinates optional: a point or a map link, else the bot searches by the name', () => {
+    const field = form.match(/id: coordinates\n([\s\S]*?)\n {2}- type:/)?.[1] ?? '';
+    expect(field).toContain('required: false');
+    expect(field).toMatch(/description: "Optional\. .*map link.*maps\.app\.goo\.gl.*by its name\."/);
+    // Every other field stays required.
+    expect([...form.matchAll(/required: (true|false)/g)].map((m) => m[1])).toEqual(['true', 'true', 'false', 'true', 'true']);
+  });
 });
 
 describe('the spot-check workflow (#272)', () => {
@@ -60,6 +68,7 @@ describe('the spot-check workflow (#272)', () => {
       'Glob(./**)',
       'Grep(./**)',
       'Read(//tmp/issue.json)',
+      'Read(//tmp/point.json)',
       'Write(//tmp/spot.json)',
       'Write(//tmp/comment.md)',
       'Write(//tmp/label)',
@@ -85,6 +94,11 @@ describe('the spot-check workflow (#272)', () => {
     expect(post).toContain('spot-checked|spot-duplicate|spot-unclear) ;;');
     expect(post).toMatch(/\*\) echo "::error::[^"]*"; exit 1 ;;/);
     expect(post).toContain('--add-label "$label"');
+  });
+
+  it('reads the request’s point by code, before the model, as JSON only', () => {
+    expect(workflow).toContain('run: npm run --silent spot-point -- /tmp/issue.json > /tmp/point.json');
+    expect(workflow.indexOf('spot-point --')).toBeLessThan(workflow.indexOf('- name: Check the request'));
   });
 
   it('reads the EAWS region files from one pinned commit', () => {
