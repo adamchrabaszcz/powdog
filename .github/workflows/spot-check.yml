@@ -112,7 +112,7 @@ jobs:
               the point" (run it once with avalanche null first if you need to), or null where it
               says no bulletin covers the point (ADR 0004). Never guess one.
             - liftradar: for lift spots only, the resort's "<country>/<id>" from
-              https://liftradar.eu/index.json (ADR 0018), read once; leave it out if it isn't there.
+              https://liftradar.eu/json/index.json (ADR 0018), read once; leave it out if it isn't there.
             - pisteKm and liftCount: for lift spots only, as the resort publishes them.
             - dogs, ground, exposure (never empty; "flat" stands alone), webcams: [].
             - verify: every field you couldn't take from a source, and always avalanche (a safety
