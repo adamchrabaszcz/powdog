@@ -4,10 +4,12 @@
 // removes it (#268), flipping every star of that spot in place and then fetching /app to swap the new Your spots in (#276), and on the
 // admin's requests page Accept or Turn down sends the decision, an accepted row becoming a mailto link (#270); on More, Suggest a
 // spot searches places, lists them as choices with "None fits" (a map link, or the phone's location) and sends the suggestion, its
-// markup in suggest-spot.ts (#274). On the phone page only, when focus leaves a text field for none, the window scrolls
-// back to the top (#319): that page is fixed to the screen (`body.app`), so it never scrolls by itself, yet a phone slides it
-// up to show the field above its keyboard and leaves it there once the keyboard closes; the check waits a tick, so
-// moving to the next field doesn't jump. Plain ES2017, no framework; the page reads fully
+// markup in suggest-spot.ts (#274). On the phone page only, the window goes back to the top once the keyboard has
+// closed (#319): that page is fixed to the screen (`body.app`), so it never scrolls by itself, yet a phone slides it
+// up to show the field above its keyboard and leaves it there. The keyboard closed is the visible area
+// (`visualViewport`) back to the window's height; as a fallback, a text field losing focus, after the keyboard's
+// animation (300 ms, as iOS settles the page after it: resetting at once didn't hold on an iPhone 13 mini) and only
+// when no other field took it. Plain ES2017, no framework; the page reads fully
 // without it. The CSP lets in this exact text only, by its hash, so the two change together
 // (home-script.test.ts checks it). It never writes the place or the topic into the page or the console.
 
@@ -39,14 +41,23 @@ export const HOME_SCRIPT = `(() => {
     button.disabled = false;
   };
   const TYPED = "input:not([type=checkbox]):not([type=radio]), textarea, select";
-  if (document.body.classList.contains("app")) document.addEventListener("focusout", (event) => {
-    if (!event.target.matches || !event.target.matches(TYPED)) return;
-    setTimeout(() => {
-      const next = document.activeElement;
-      if (next && next.matches(TYPED)) return;
-      if (window.scrollY) window.scrollTo(0, 0);
-    }, 0);
-  });
+  const toTop = () => {
+    window.scrollTo(0, 0);
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  };
+  if (document.body.classList.contains("app")) {
+    const view = window.visualViewport;
+    if (view) view.addEventListener("resize", () => {
+      if (view.height >= window.innerHeight * 0.9) toTop();
+    });
+    document.addEventListener("focusout", (event) => {
+      if (!event.target.matches || !event.target.matches(TYPED)) return;
+      setTimeout(() => {
+        const next = document.activeElement;
+        if (!next || !next.matches || !next.matches(TYPED)) toTop();
+      }, 300);
+    });
+  }
   const save = (button, coords) => {
     fetch("/api/me/home", {
       method: "PUT",
@@ -354,4 +365,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-jt62pd2Yv1PlM+HEUqpBRcHtwcDHU2utqCH5pi2+PDc='";
+export const HOME_SCRIPT_HASH = "'sha256-Kh9F8LeO9IkN2yqBBCvmTpZsMfXMs6gpOv813NSB5Kk='";
