@@ -30,7 +30,7 @@ describe('the home script', () => {
     const block = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('const TYPED'), HOME_SCRIPT.indexOf('const save = '));
     expect(block).toContain('const TYPED = "input:not([type=checkbox]):not([type=radio]), textarea, select";');
     // Always reset, the window and the page's own scroll: a check of scrollY first missed iOS's shift.
-    expect(block).toContain('const toTop = () => {\n    window.scrollTo(0, 0);\n    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;\n  };');
+    expect(block).toContain('const toTop = () => {\n      window.scrollTo(0, 0);\n      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;\n');
     expect(block).not.toContain('if (window.scrollY)');
     // Only on the phone page: a spot's page and the requests page scroll normally, and a jump there would lose the place.
     expect(block).toContain('if (document.body.classList.contains("app")) {');
@@ -53,6 +53,40 @@ describe('the home script', () => {
     expect(block).toContain('if (!next || !next.matches || !next.matches(TYPED)) toTop();\n      }, 300);');
   });
 
+  it('gives the phone page back the height it loaded with once the keyboard has closed, as iOS leaves it shrunk (#319)', () => {
+    const block = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('if (document.body.classList.contains("app")) {'), HOME_SCRIPT.indexOf('const save = '));
+    // Kept from the load, before any keyboard; measured on the page itself, as the window may shrink with it.
+    expect(block).toContain('const height = () => Math.round(body.getBoundingClientRect().height);\n    let full = height();');
+    // Restored with the reset, only when shorter: never taller than it loaded.
+    const toTop = block.slice(block.indexOf('const toTop = () => {'), block.indexOf('window.addEventListener("orientationchange"'));
+    expect(toTop).toContain('if (height() < full - 1) body.style.height = full + "px";');
+    // A rotation drops the kept height and measures the new one once it has settled.
+    expect(block).toContain('window.addEventListener("orientationchange", () => {\n      body.style.height = "";\n      setTimeout(() => {\n        full = height();\n      }, 500);\n    });');
+  });
+
+  it('shows the heights in a line at the top only with ?debug or 5 quick taps on the run line, as text (#319)', () => {
+    const block = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('let line = null;'), HOME_SCRIPT.indexOf('const view = window.visualViewport;'));
+    expect(block).toContain('if (/[?&]debug(&|=|$)/.test(location.search)) readout();');
+    // The home-screen app has no address bar: 5 taps within 2 s on the bottom bar's run line.
+    expect(block).toContain('const run = document.querySelector(".bottom .run");');
+    expect(block).toContain('taps = taps.filter((t) => now - t < 2000).concat(now);\n      if (taps.length >= 5) readout();');
+    // Once only, however often it's asked for.
+    expect(block).toContain('const readout = () => {\n      if (line) return;');
+    // On the phone page only, never on a spot's page or the requests page.
+    expect(HOME_SCRIPT.indexOf('let line = null;')).toBeGreaterThan(HOME_SCRIPT.indexOf('if (document.body.classList.contains("app")) {'));
+    expect(HOME_SCRIPT.match(/debug/g)).toHaveLength(1);
+    // Numbers only, written as text; it can't be tapped, so it never gets in the way.
+    expect(block).toContain('line.textContent = "win " + window.innerHeight + " · vv "');
+    expect(block).toContain('pointer-events:none');
+    expect(block).not.toContain('innerHTML');
+    for (const pattern of ['/debug', 'debug=1', 'xdebug', 'debugger']) {
+      const re = /[?&]debug(&|=|$)/;
+      expect(re.test(`?${pattern}`), pattern).toBe(pattern === 'debug=1');
+    }
+    expect(/[?&]debug(&|=|$)/.test('?debug')).toBe(true);
+    expect(/[?&]debug(&|=|$)/.test('?a=1&debug')).toBe(true);
+  });
+
   it('sends a notification button’s step as JSON to its route, and copies the topic from the code beside the Copy button (#172)', () => {
     expect(HOME_SCRIPT).toContain('document.querySelectorAll("button[data-notify]")');
     expect(HOME_SCRIPT).toContain('fetch("/api/me/notifications", {');
@@ -65,8 +99,8 @@ describe('the home script', () => {
     expect(HOME_SCRIPT).toContain('document.querySelectorAll("button[data-copy]")');
     expect(HOME_SCRIPT).toContain('navigator.clipboard.writeText(code.textContent)');
     expect(HOME_SCRIPT).toContain('"Copy it by hand: press and hold the name."');
-    // Only the status lines get text; the topic is read, never written into the page.
-    expect(HOME_SCRIPT.match(/textContent =/g)).toHaveLength(1);
+    // Only the status lines get text, and ?debug's line its heights (#319); the topic is read, never written into the page.
+    expect(HOME_SCRIPT.match(/[a-z]+\.textContent =/g)).toEqual(['status.textContent =', 'line.textContent =']);
   });
 
   it('hides the welcome card by sending the setting as JSON to its route, then reloads (#224)', () => {

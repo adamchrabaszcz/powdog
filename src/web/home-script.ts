@@ -10,7 +10,12 @@
 // (`visualViewport`) back to the window's height with no text field focused (a resize while typing never resets);
 // as a fallback, a text field losing focus, after the keyboard's
 // animation (300 ms, as iOS settles the page after it: resetting at once didn't hold on an iPhone 13 mini) and only
-// when no other field took it. Plain ES2017, no framework; the page reads fully
+// when no other field took it. In the home-screen app iOS also shrinks the whole page for the keyboard and never
+// grows it back, the bottom bar left halfway up (#319): the page's height is kept from when it loaded (again after a
+// rotation), and once the keyboard has closed a page shorter than that gets that height back. `/app?debug`, or 5
+// taps on the bottom bar's run line within 2 s (the home-screen app has no address bar), shows the heights in a
+// yellow line at the top (the window, the visible area and its offset, the page, the kept height, the screen, the
+// scroll), to measure what a phone does; never otherwise. Plain ES2017, no framework; the page reads fully
 // without it. The CSP lets in this exact text only, by its hash, so the two change together
 // (home-script.test.ts checks it). It never writes the place or the topic into the page or the console.
 
@@ -42,11 +47,40 @@ export const HOME_SCRIPT = `(() => {
     button.disabled = false;
   };
   const TYPED = "input:not([type=checkbox]):not([type=radio]), textarea, select";
-  const toTop = () => {
-    window.scrollTo(0, 0);
-    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
-  };
   if (document.body.classList.contains("app")) {
+    const body = document.body;
+    const height = () => Math.round(body.getBoundingClientRect().height);
+    let full = height();
+    const toTop = () => {
+      window.scrollTo(0, 0);
+      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+      if (height() < full - 1) body.style.height = full + "px";
+    };
+    window.addEventListener("orientationchange", () => {
+      body.style.height = "";
+      setTimeout(() => {
+        full = height();
+      }, 500);
+    });
+    let line = null;
+    const readout = () => {
+      if (line) return;
+      line = document.createElement("div");
+      line.setAttribute("style", "position:fixed;top:env(safe-area-inset-top);left:0;right:0;z-index:99;padding:2px 6px;font:11px/1.3 monospace;background:#ff0;color:#000;pointer-events:none");
+      body.append(line);
+      setInterval(() => {
+        const v = window.visualViewport;
+        line.textContent = "win " + window.innerHeight + " · vv " + (v ? Math.round(v.height) + "@" + Math.round(v.offsetTop) : "-") + " · app " + height() + " · kept " + full + " · screen " + screen.height + " · y " + Math.round(window.scrollY);
+      }, 500);
+    };
+    if (/[?&]debug(&|=|$)/.test(location.search)) readout();
+    let taps = [];
+    const run = document.querySelector(".bottom .run");
+    if (run) run.addEventListener("click", () => {
+      const now = Date.now();
+      taps = taps.filter((t) => now - t < 2000).concat(now);
+      if (taps.length >= 5) readout();
+    });
     const view = window.visualViewport;
     if (view) view.addEventListener("resize", () => {
       const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches(TYPED);
@@ -367,4 +401,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-UvlovunJ6v50GujokWb3HwaMWuiAcu+oP79DQjDtTiw='";
+export const HOME_SCRIPT_HASH = "'sha256-VVKEibYjaCWYHSbdvDNfbDFPfaKcD1+OijI9bUomdBE='";
