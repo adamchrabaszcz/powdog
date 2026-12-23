@@ -417,13 +417,23 @@ describe('the spot-accept workflow (#273)', () => {
 
   it('never makes a second branch or force-pushes: an existing one gets its link and the run stops', () => {
     const existing = stepOf(acceptWorkflow, 'Stop if its branch or pull request is there');
-    expect(existing).toContain('gh pr list --repo "$REPO" --head "spot/$ID" --state open');
-    expect(existing).toContain('git/matching-refs/heads/spot/$ID');
+    expect(existing).toContain('gh pr list --repo "$REPO" --head "$BRANCH" --state open');
+    expect(existing).toContain('git/matching-refs/heads/$BRANCH');
     expect(existing).toContain('echo "url=$url" >> "$GITHUB_OUTPUT"');
     for (const name of ['Run the tests', "Get the GitHub App's token", 'Commit and push the branch', 'Open the pull request', 'Link the pull request']) {
       expect(stepOf(acceptWorkflow, name), name).toContain("if: steps.existing.outputs.url == ''");
     }
-    expect(acceptWorkflow).not.toMatch(/--force|push -f|\+spot\//);
+    expect(acceptWorkflow).not.toMatch(/--force|push -f|\+\$BRANCH|\+feat\//);
+  });
+
+  it('names the branch once, feat/spot-<id>, as AGENTS.md asks (#310), and every step reads that one name', () => {
+    expect(stepOf(acceptWorkflow, 'Add the spot')).toContain('echo "branch=feat/spot-$id" >> "$GITHUB_OUTPUT"');
+    for (const name of ['Stop if its branch or pull request is there', 'Commit and push the branch', 'Open the pull request']) {
+      expect(stepOf(acceptWorkflow, name), name).toContain('BRANCH: ${{ steps.add.outputs.branch }}');
+    }
+    expect(stepOf(acceptWorkflow, 'Commit and push the branch')).toContain('git switch -q -c "$BRANCH"');
+    expect(stepOf(acceptWorkflow, 'Open the pull request')).toContain('--head "$BRANCH"');
+    expect(acceptWorkflow).not.toContain('spot/$ID');
   });
 
   it('commits as the App’s bot and opens the pull request with its token, in the template’s shape', () => {
@@ -432,7 +442,7 @@ describe('the spot-accept workflow (#273)', () => {
     expect(commit).toContain('GH_TOKEN: ${{ steps.app.outputs.token }}');
     expect(commit).toContain("gh api 'users/powdog-spot-bot%5Bbot%5D' --jq .id");
     expect(commit).toContain('git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "feat: add $name to the spot catalogue (#$ISSUE)"');
-    expect(commit).toContain('git push -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" "spot/$ID"');
+    expect(commit).toContain('git push -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" "$BRANCH"');
     const pr = stepOf(acceptWorkflow, 'Open the pull request');
     expect(pr).toContain('GH_TOKEN: ${{ steps.app.outputs.token }}');
     expect(pr).toContain("printf '### What and why\\n");
