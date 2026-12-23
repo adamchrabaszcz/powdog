@@ -11,9 +11,11 @@ name: spot-check
 # issue or push. At the start a plain step posts "Checking…" (or reuses the one a cancelled run
 # left); the post step edits it into the result, a failed run into "the check failed". The issue
 # keeps one result label, the new one replacing the last (src/core/spot-result.ts), and a duplicate
-# is closed as one, its comment saying how to reopen it with /spot. Runs on the owner's Claude
-# subscription (secret CLAUDE_CODE_OAUTH_TOKEN), on Sonnet with a turn cap. Based on the action's
-# official example examples/claude.yml.
+# is closed as one, its comment saying how to reopen it with /spot. After the model, code sources every
+# field it can (`npm run spot-verify`, #273, ADR 0022) and writes the entry and its sources into the
+# comment; an ok request with nothing left to verify goes on to spot-accept.yml, which opens its pull
+# request. Runs on the owner's Claude subscription (secret CLAUDE_CODE_OAUTH_TOKEN), on Sonnet with a
+# turn cap. Based on the action's official example examples/claude.yml.
 on:
   issues:
     types: [opened, labeled]
@@ -29,7 +31,8 @@ jobs:
     # (#274): this spends the owner's subscription, and the issue text reaches the model. A comment
     # event fires on pull requests too and for every comment, so it needs exactly `/spot`, `/spot `
     # or `/spot` and a new line (not `/spotlight`); fromJSON makes the new line, which an
-    # expression's string can't write.
+    # expression's string can't write. `/spot accept` the same way is spot-accept.yml's (#273), never
+    # notes; expressions compare ignoring case, so in any case.
     if: >-
       (github.event_name == 'issues' &&
         contains(github.event.issue.labels.*.name, 'spot-request') &&
@@ -43,7 +46,11 @@ jobs:
         (github.event.comment.body == '/spot' ||
           startsWith(github.event.comment.body, '/spot ') ||
           startsWith(github.event.comment.body, format('/spot{0}', fromJSON('"\n"'))) ||
-          startsWith(github.event.comment.body, format('/spot{0}', fromJSON('"\r\n"')))))
+          startsWith(github.event.comment.body, format('/spot{0}', fromJSON('"\r\n"')))) &&
+        !(github.event.comment.body == '/spot accept' ||
+          startsWith(github.event.comment.body, '/spot accept ') ||
+          startsWith(github.event.comment.body, format('/spot accept{0}', fromJSON('"\n"'))) ||
+          startsWith(github.event.comment.body, format('/spot accept{0}', fromJSON('"\r\n"')))))
     # One check per issue at a time: a request opened from the form fires both "opened" and
     # "labeled". In the job, not the workflow, so a label event whose job is skipped (another
     # label, or the bot's own) never cancels a check in progress.
@@ -55,6 +62,8 @@ jobs:
       contents: read
       issues: write
       id-token: write
+    outputs:
+      ready: ${{ steps.verify.outputs.ready }}
     env:
       # The EAWS region files (gitlab.com/eaws/eaws-regions), pinned to one commit of 2026-12-21.
       # To bump: take the newest commit's full SHA from the repository's history and put it here.
@@ -185,9 +194,10 @@ jobs:
               https://liftradar.eu/json/index.json (ADR 0018), read once; leave it out if it isn't there.
             - pisteKm and liftCount: for lift spots only, as the resort publishes them.
             - dogs, ground, exposure (never empty; "flat" stands alone), webcams: [].
-            - verify: every field you couldn't take from a source, and always avalanche (a safety
-              value the owner checks against the region map), baseElevationM, exposure, ground and
-              dogs, and for a lift spot pisteKm and liftCount too.
+            - verify: every field you couldn't take from a source. After you, code sources
+              avalanche, baseElevationM, exposure, ground and dogs, and for a lift spot pisteKm and
+              liftCount (`npm run spot-verify`, ADR 0022): it sets those it can and keeps the rest
+              in verify, so your values there are only its fallback.
 
             Write the entry (one JSON object) to /tmp/spot.json and run exactly
             `npm run spot-check -- /tmp/spot.json`. It checks the schema, the catalogue's rules and
@@ -196,13 +206,12 @@ jobs:
             avalanche differs from the region at the point, set avalanche to what it found and
             run it again.
 
-            Then write the whole comment to /tmp/comment.md (a later step posts it):
+            Then write your part of the comment to /tmp/comment.md (a later step posts it):
             - a short verdict line;
-            - the entry in a ```json block;
-            - a table "field | value | source", the source a link or "to verify";
-            - the spot-check report as it printed it;
-            - a note that adding the spot also needs a decision in config/models.json, and maybe a
-              snow station in config/stations.json.
+            - how you placed the point, and anything the owner should know about the request;
+            - a note that a snow station in config/stations.json may be added later.
+            Code adds the verified entry, its source table and spot-check's report after your part:
+            don't write the entry, a table or the report yourself.
 
             And write exactly one label name to /tmp/label (a later step adds it):
             - spot-checked: spot-check said ok;
@@ -219,6 +228,30 @@ jobs:
             --model sonnet
             --max-turns 40
             --allowedTools "Read(./**),Glob(./**),Grep(./**),Read(//tmp/issue.json),Read(//tmp/point.json),Read(//tmp/notes.txt),Write(//tmp/spot.json),Write(//tmp/comment.md),Write(//tmp/label),Bash(npm run spot-check -- /tmp/spot.json),WebFetch(domain:api.open-meteo.com),WebFetch(domain:geocoding-api.open-meteo.com),WebFetch(domain:liftradar.eu)"
+      # Code, not the model, sources every field it can (#273, ADR 0022): spot-verify overrides the
+      # model's values with their sources and keeps the rest in verify, then spot-check checks the result
+      # again, which decides: not ok makes it spot-unclear. Ok with nothing left to verify (ICON-D2's
+      # coverage included) is `ready`, and the accept job below opens the pull request.
+      - name: Verify the entry
+        id: verify
+        run: |
+          : > /tmp/verified.md
+          label="$(tr -d '[:space:]' < /tmp/label 2>/dev/null || true)"
+          if [ "$label" != spot-checked ] || [ ! -f /tmp/spot.json ]; then exit 0; fi
+          npm run --silent spot-verify -- /tmp/spot.json --sources /tmp/sources.md
+          if npm run --silent spot-check -- /tmp/spot.json > /tmp/check.md; then result=0; else result=$?; fi
+          if [ "$result" -ne 0 ]; then echo spot-unclear > /tmp/label; fi
+          left="$(jq -r '(.verify // []) | join(", ")' /tmp/spot.json)"
+          if grep -q '<!-- spot-verify:icon-d2 unknown -->' /tmp/sources.md; then left="${left:+$left, }ICON-D2's coverage"; fi
+          { printf '\n'; cat /tmp/sources.md; printf '\n'; cat /tmp/check.md; } > /tmp/verified.md
+          if [ "$result" -ne 0 ]; then
+            printf '\nThe verified entry no longer passes spot-check: `/spot <notes>` corrects the request.\n' >> /tmp/verified.md
+          elif [ -z "$left" ]; then
+            printf '\nEverything is verified: a pull request opens next.\n' >> /tmp/verified.md
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            printf '\n**Still to verify:** %s. `/spot accept` opens the pull request anyway, or `/spot <notes>` corrects the request.\n' "$left" >> /tmp/verified.md
+          fi
       # Only after a check that succeeded (no `if:`): a cancelled one leaves "Checking…" for the next
       # run to reuse, a failed one gets the step after this. The label changes come from
       # `npm run spot-result`: only result labels the issue has are removed (removing one it hasn't
@@ -236,6 +269,10 @@ jobs:
             *) echo "::error::the label must be spot-checked, spot-duplicate or spot-unclear"; exit 1 ;;
           esac
           if [ ! -s /tmp/comment.md ]; then echo "::error::the bot wrote no comment"; exit 1; fi
+          # Code's part after the model's: the verified entry, its sources and spot-check's report. Only
+          # code's markers are left, so the accept step can't take an entry or a table the model wrote.
+          sed -i -E 's#<!-- /?spot-(verify|check):[^>]*-->##g' /tmp/comment.md
+          cat /tmp/verified.md >> /tmp/comment.md
           if [ "$(wc -c < /tmp/comment.md)" -gt 60000 ]; then echo "::error::the comment is over 60000 bytes"; exit 1; fi
           current="$(gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '[.labels[].name] | join(",")')"
           actions="$(npm run --silent spot-result -- "$label" "$current")"
@@ -268,3 +305,20 @@ jobs:
         run: |
           body="$(printf '⚠️ The check failed: [see the run](%s).\n\n<!-- spot-check:result -->' "$RUN_URL")"
           gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID" -f body="$body" --silent
+
+  # An ok request with nothing left to verify becomes a pull request at once (#273, ADR 0022), by the
+  # same workflow `/spot accept` starts. Its secrets are the GitHub App's; its job has the check's
+  # concurrency group, and runs only after the check's result is posted.
+  accept:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/spot-accept.yml
+    with:
+      from_check: true
+    # Only the App's two secrets, not every secret the repository has (the Claude token stays here).
+    secrets:
+      SPOT_APP_ID: ${{ secrets.SPOT_APP_ID }}
+      SPOT_APP_PRIVATE_KEY: ${{ secrets.SPOT_APP_PRIVATE_KEY }}
