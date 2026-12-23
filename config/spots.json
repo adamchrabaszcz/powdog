@@ -179,9 +179,10 @@
       "avalanche": { "feed": "CZ", "region": "CZ-04" },
       "dogs": "leash",
       "ground": "mixed",
-      "exposure": ["S", "SW"],
+      "exposure": ["SW", "W"],
       "webcams": [],
-      "verify": ["lat", "lon", "baseElevationM", "exposure", "ground", "webcams", "pisteKm", "liftCount"]
+      "basePoint": { "lat": 50.72561, "lon": 15.43357 },
+      "verify": ["lat", "lon", "baseElevationM", "ground", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "czarna-gora",
