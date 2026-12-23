@@ -1,0 +1,53 @@
+{
+  "$schema": "./dog-rules.schema.json",
+  "rules": [
+    {
+      "osm": "relation/1329832",
+      "name": "Karkonoski Park Narodowy",
+      "dogs": "leash",
+      "source": "the catalogue's owner-checked value (config/spots.json szrenica)"
+    },
+    {
+      "osm": "relation/17151326",
+      "name": "Park Krajobrazowy Beskidu Śląskiego",
+      "dogs": "allowed",
+      "source": "the catalogue's owner-checked value (config/spots.json skrzyczne)"
+    },
+    {
+      "osm": "relation/2019117",
+      "name": "CHKO Jeseníky",
+      "dogs": "leash",
+      "source": "the catalogue's owner-checked value (config/spots.json praded, cervenohorske-sedlo)"
+    },
+    {
+      "osm": "relation/2075818",
+      "name": "NPR Králický Sněžník",
+      "dogs": "leash",
+      "source": "the catalogue's owner-checked value (config/spots.json snieznik)"
+    },
+    {
+      "osm": "relation/2075822",
+      "name": "NPR Praděd",
+      "dogs": "leash",
+      "source": "the catalogue's owner-checked value (config/spots.json praded)"
+    },
+    {
+      "osm": "relation/2226518",
+      "name": "Tatrzański Park Narodowy",
+      "dogs": "banned",
+      "source": "the catalogue's owner-checked value (config/spots.json kasprowy-wierch, hala-gasienicowa)"
+    },
+    {
+      "osm": "relation/2327566",
+      "name": "Krkonošský národní park",
+      "dogs": "leash",
+      "source": "the catalogue's owner-checked value (config/spots.json sniezka-lomniczka, spindleruv-mlyn, pec-pod-snezkou)"
+    },
+    {
+      "osm": "relation/2827630",
+      "name": "Národný park Nízke Tatry",
+      "dogs": "leash",
+      "source": "the catalogue's owner-checked value (config/spots.json jasna-chopok)"
+    }
+  ]
+}
