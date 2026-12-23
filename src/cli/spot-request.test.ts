@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { liftradarIndexUrl } from '../core/lift-status.ts';
 import { COUNTRIES } from '../core/spots.ts';
 
 // The spot request form and its bot (#272, ADR 0021), read as text: no YAML dependency. Here, not in
@@ -49,6 +50,11 @@ describe('the spot-check workflow (#272)', () => {
 
   it('leaves no token in the checkout the model may read', () => {
     expect(workflow).toMatch(/uses: actions\/checkout@\S+ # \S+\n\s+with:\n(\s+.+\n)*?\s+persist-credentials: false\n/);
+  });
+
+  it('sends the bot to the LiftRadar index the collector reads, and no other LiftRadar address (#292)', () => {
+    const named = [...workflow.matchAll(/https:\/\/liftradar\.eu\/\S*/g)].map((m) => m[0]);
+    expect(named).toEqual([liftradarIndexUrl()]);
   });
 
   it('runs on Sonnet, capped, for the owner only', () => {
