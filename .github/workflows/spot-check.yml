@@ -221,6 +221,7 @@ jobs:
       # `npm run spot-result`: only result labels the issue has are removed (removing one it hasn't
       # fails), the issue's other labels never.
       - name: Post the result and its label
+        id: post
         env:
           GH_TOKEN: ${{ github.token }}
           COMMENT_ID: ${{ steps.checking.outputs.id }}
@@ -242,6 +243,8 @@ jobs:
           sed -i 's/<!-- spot-check:checking -->//g' /tmp/comment.md
           printf '\n<!-- spot-check:result -->\n' >> /tmp/comment.md
           gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID" -F body=@/tmp/comment.md --silent
+          # The result is on the issue: a label or close failing after this must not overwrite it.
+          echo "posted=true" >> "$GITHUB_OUTPUT"
           for name in $(jq -r '.remove[]' <<< "$actions"); do
             gh issue edit "$ISSUE" --repo "$REPO" --remove-label "$name"
           done
@@ -252,9 +255,10 @@ jobs:
           if [ "$(jq -r '.close // empty' <<< "$actions")" = duplicate ]; then
             gh api -X PATCH "repos/$REPO/issues/$ISSUE" -f state=closed -f state_reason=duplicate --silent
           fi
-      # Never left on "Checking…" after a failure. A cancelled run (failure() is false) leaves it alone.
+      # Never left on "Checking…" after a failure. A cancelled run (failure() is false) leaves it alone,
+      # and a result already posted stays (a label or the close failing after it shows in the run).
       - name: Say the check failed
-        if: failure() && steps.checking.outputs.id != ''
+        if: failure() && steps.checking.outputs.id != '' && steps.post.outputs.posted != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           COMMENT_ID: ${{ steps.checking.outputs.id }}

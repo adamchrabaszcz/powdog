@@ -207,7 +207,11 @@ describe('the spot-check workflow (#272)', () => {
 
   it('turns the checking comment into "the check failed" on a failure, not on a cancel (#289)', () => {
     const failed = step('Say the check failed');
-    expect(failed).toContain("if: failure() && steps.checking.outputs.id != ''");
+    expect(failed).toContain("if: failure() && steps.checking.outputs.id != '' && steps.post.outputs.posted != 'true'");
+    // A result already posted is never overwritten by a label or close failing after it.
+    const post = step('Post the result and its label');
+    expect(post).toContain('id: post');
+    expect(post.indexOf('echo "posted=true" >> "$GITHUB_OUTPUT"')).toBeGreaterThan(post.indexOf('-F body=@/tmp/comment.md'));
     expect(failed).toContain('⚠️ The check failed: [see the run](%s).');
     expect(failed).toContain('<!-- spot-check:result -->');
     expect(failed).toContain('gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID"');
