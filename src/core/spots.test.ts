@@ -8,6 +8,20 @@ const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema)
 const catalogue = catalogueJson as Catalogue;
 const spot = (over: Partial<Spot> = {}): Spot => ({ ...(JSON.parse(JSON.stringify(catalogue.spots[0])) as Spot), ...over });
 
+// Made-up spots of every kind a spot request can add (#325): the catalogue's rule tests run over them too, so a
+// test that pins today's spots instead of a rule fails here, not when the owner accepts a new spot (#305, #317).
+const MADE_UP: Spot[] = [
+  // A lift resort with LiftRadar, its point and sizes still to verify, as a request's accept adds it.
+  { id: 'made-up-cz-lift', name: 'Made-up Lift', country: 'CZ', range: 'Krkonoše', lat: 50.70, lon: 15.70, topElevationM: 1300, baseElevationM: 620, lifts: true, pisteKm: 12, liftCount: 9, liftradar: 'cz/made-up-lift', avalanche: { feed: 'CZ', region: 'CZ-04' }, dogs: 'leash', ground: 'mixed', exposure: ['S', 'SW'], webcams: [], verify: ['lat', 'lon', 'baseElevationM', 'exposure', 'ground', 'webcams', 'pisteKm', 'liftCount'] },
+  // A lift resort with named top lifts, a Bavarian region, its piste length and exposure set by the owner (/spot set).
+  { id: 'made-up-de-lift', name: 'Made-up Bahn', country: 'DE', range: 'Allgäuer Alpen', lat: 47.40, lon: 10.28, topElevationM: 2000, baseElevationM: 900, lifts: true, pisteKm: 20, liftCount: 6, liftradar: 'de/made-up-bahn', topLifts: ['Made-up Gipfelbahn'], avalanche: { feed: 'DE-BY', region: 'DE-BY-11' }, dogs: 'allowed', ground: 'grassy', exposure: ['N', 'E'], webcams: [], verify: ['webcams'] },
+  // A touring spot with dogs and a base point, a South Tyrol region, nothing left to verify.
+  { id: 'made-up-it-tour', name: 'Made-up Tour', country: 'IT', range: 'Dolomiti', lat: 46.60, lon: 11.90, topElevationM: 2500, baseElevationM: 1600, lifts: false, avalanche: { feed: 'IT-32-BZ', region: 'IT-32-BZ-18-02' }, dogs: 'allowed', ground: 'rocky', exposure: ['NW'], webcams: [], basePoint: { lat: 46.58, lon: 11.88 } },
+  // A touring spot banning dogs, a Swiss region.
+  { id: 'made-up-ch-tour', name: 'Made-up Pass', country: 'CH', range: 'Glarner Alpen', lat: 46.90, lon: 9.00, topElevationM: 2300, baseElevationM: 1200, lifts: false, avalanche: { feed: 'CH', region: 'CH-4213' }, dogs: 'banned', ground: 'rocky', exposure: ['flat'], webcams: [], verify: ['exposure'] },
+];
+const grown: Catalogue = { ...catalogue, spots: [...catalogue.spots, ...MADE_UP] };
+
 describe('config/spots.json', () => {
   it('matches the schema', () => {
     const ok = validate(catalogue);
@@ -17,6 +31,15 @@ describe('config/spots.json', () => {
 
   it('is consistent: unique ids, base below top, regions inside their feeds', () => {
     expect(catalogueProblems(catalogue)).toEqual([]);
+  });
+
+  it('keeps its rules with made-up spots of every kind added, so a new spot fails no rule test by being new (#325)', () => {
+    const ok = validate(grown);
+    expect(validate.errors ?? []).toEqual([]);
+    expect(ok).toBe(true);
+    expect(catalogueProblems(grown)).toEqual([]);
+    expect(new Set(MADE_UP.map((s) => s.id)).size).toBe(MADE_UP.length);
+    for (const s of MADE_UP) expect(catalogue.spots.map((x) => x.id), s.id).not.toContain(s.id);
   });
 
   it('marks spots without a bulletin as null, never as a guessed region', () => {
@@ -62,11 +85,11 @@ describe('config/spots.json', () => {
     }
   });
 
-  it('gives every spot with lifts its resort’s size, still to verify, and none without lifts (#132)', () => {
-    for (const s of catalogue.spots) {
+  it('gives every spot with lifts its resort’s size, and none without lifts (#132)', () => {
+    // The size may be verified: the owner's /spot set takes it out of verify (#303, #325).
+    for (const s of grown.spots) {
       if (s.lifts) {
         expect(s.pisteKm, s.id).toBeGreaterThan(0);
-        expect(s.verify ?? [], s.id).toContain('pisteKm');
       } else {
         expect([s.pisteKm, s.liftCount], s.id).toEqual([undefined, undefined]);
       }
@@ -74,8 +97,9 @@ describe('config/spots.json', () => {
   });
 
   it('reads what’s open at every resort LiftRadar has, and names the top lifts where the heights don’t say (#252)', () => {
+    // These resorts at least, by their LiftRadar ids; a new spot may add its own (#325).
     const mapped = Object.fromEntries(catalogue.spots.flatMap((s) => (s.liftradar ? [[s.id, s.liftradar]] : [])));
-    expect(mapped).toEqual({
+    expect(mapped).toMatchObject({
       szrenica: 'pl/szklarska-poreba-szrenica',
       'spindleruv-mlyn': 'cz/spindleruv-mlyn',
       'pec-pod-snezkou': 'cz/pec-pod-snezkou',
@@ -92,9 +116,11 @@ describe('config/spots.json', () => {
       hintertux: 'at/hintertux',
     });
     // Szczyrk Mountain Resort's lifts have no heights: the three reaching Skrzyczne's top, by LiftRadar's names.
-    expect(Object.fromEntries(catalogue.spots.flatMap((s) => (s.topLifts ? [[s.id, s.topLifts]] : [])))).toEqual({
+    expect(Object.fromEntries(catalogue.spots.flatMap((s) => (s.topLifts ? [[s.id, s.topLifts]] : [])))).toMatchObject({
       skrzyczne: ['COS Jaworzyna - Skrzyczne', 'COS DOLINY - Skrzyczne', 'Hala Skrzyczeńska - Małe Skrzyczne'],
     });
+    // The id's shape is the schema's, checked on the made-up spots too; its country folder is LiftRadar's own, which
+    // for a border resort may be the neighbour's, so nothing ties it to the spot's country (#325).
   });
 });
 
