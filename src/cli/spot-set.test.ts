@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
+import { formatSpots } from '../core/catalogue-format.ts';
 import { ENTRY_MARKER, SOURCES_END, SOURCES_START, applyFindings, entryBlock, entryFromComment, iconD2Marker, sourceTable } from '../core/spot-verify.ts';
 import { sourced } from '../core/spot-verify/finding.ts';
 import type { Spot } from '../core/spots.ts';
@@ -170,5 +171,62 @@ describe('npm run spot-set --recheck (#303)', () => {
     const r = recheck('');
     expect(r.entry).toEqual(verified.entry);
     expect(r.sources).toBe(sources(true));
+  });
+});
+
+describe('npm run spot-set --id-of and --pr-open (#309)', () => {
+  it('prints the result’s entry id, for the workflow to find the spot’s pull request; a result without one fails', () => {
+    const dir = mkdtempSync(`${tmpdir()}/spot-set-`);
+    writeFileSync(`${dir}/result.md`, result());
+    writeFileSync(`${dir}/empty.md`, 'no entry here');
+    expect(node(dir, ['--id-of', 'result.md'])).toEqual({ code: 0, out: 'example-peak' });
+    expect(node(dir, ['--id-of', 'empty.md']).code).toBe(1);
+  });
+
+  it('with the pull request open, the reply names no pull request to open; the result comment is the same', () => {
+    const dir = mkdtempSync(`${tmpdir()}/spot-set-`);
+    writeFileSync(`${dir}/result.md`, result());
+    writeFileSync(`${dir}/set.md`, '/spot set ground=mixed');
+    const open = node(dir, ['result.md', 'set.md', '--out', 'open.md', '--reply', 'open-reply.md', '--pr-open']);
+    const plain = setOn(result(), '/spot set ground=mixed');
+    expect([open.code, open.out]).toEqual([0, 'not ready']);
+    const reply = readFileSync(`${dir}/open-reply.md`, 'utf8');
+    expect(reply.trimEnd().split('\n').at(-1)).toBe('**Still to verify:** baseElevationM, exposure.');
+    expect(reply).not.toContain('opens the pull request');
+    expect(readFileSync(`${dir}/open.md`, 'utf8')).toBe(plain.body);
+  });
+});
+
+/** spot-set --branch in a checkout of the spot's pull request: its exit, what it printed and config/spots.json after. */
+function onBranch(setBody: string, id = 'example-peak', entry: Spot = { ...verified.entry, ground: 'rocky' }): { code: number; out: string; before: string; after: string } {
+  const dir = mkdtempSync(`${tmpdir()}/spot-set-`);
+  mkdirSync(`${dir}/config`);
+  // A made-up catalogue in the file's own layout, the spot from the pull request (hand-edited to rocky) among others.
+  const before = formatSpots({ spots: [{ ...entry, id: 'other-hill', name: 'Other Hill' }, entry] });
+  writeFileSync(`${dir}/config/spots.json`, before);
+  writeFileSync(`${dir}/set.md`, setBody);
+  const r = node(dir, ['--branch', 'set.md', id]);
+  return { ...r, before, after: readFileSync(`${dir}/config/spots.json`, 'utf8') };
+}
+
+describe('npm run spot-set --branch (#309)', () => {
+  it('sets the values on the pull request’s own entry, its other hand edits kept, the spot where it was', () => {
+    const r = onBranch('/spot set dogs=on leash exposure=north west');
+    expect([r.code, r.out]).toEqual([0, 'dogs, exposure']);
+    const spots = (JSON.parse(r.after) as { spots: Spot[] }).spots;
+    expect(spots.map((s) => s.id)).toEqual(['other-hill', 'example-peak']);
+    // ground stays the pull request's rocky, not the result's: only the set fields change.
+    expect(spots[1]).toMatchObject({ dogs: 'leash', exposure: ['N', 'W'], ground: 'rocky' });
+    expect(spots[1]!.verify ?? []).not.toContain('exposure');
+    expect(spots[0]).toEqual((JSON.parse(r.before) as { spots: Spot[] }).spots[0]);
+    expect(r.after).toBe(formatSpots(JSON.parse(r.after) as { spots: Spot[] }));
+  });
+
+  it('refuses a value it can’t tell, a spot the branch hasn’t got, and writes nothing', () => {
+    const bad = onBranch('/spot set ground=forest');
+    expect([bad.code, bad.after]).toEqual([1, bad.before]);
+    expect(bad.out).toContain("ground: `forest` isn't one of");
+    const missing = onBranch('/spot set ground=mixed', 'elsewhere');
+    expect([missing.code, missing.out, missing.after]).toEqual([1, "the pull request's config/spots.json has no spot `elsewhere`", missing.before]);
   });
 });
