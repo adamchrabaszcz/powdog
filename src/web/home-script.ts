@@ -2,7 +2,9 @@
 // to about 1 km, as the home base; the notification buttons (#172) send their step, Copy puts the topic
 // on the clipboard, Hide saves the welcome card hidden (#224), and a star adds a spot to the user's favourites or
 // removes it (#268), flipping every star of that spot in place and then fetching /app to swap the new Your spots in (#276), and on the
-// admin's requests page Accept or Turn down sends the decision, an accepted row becoming a mailto link (#270). Plain ES2017, no framework; the page reads fully
+// admin's requests page Accept or Turn down sends the decision, an accepted row becoming a mailto link (#270); on More, Suggest a
+// spot searches places, lists them as choices with "None fits" (a map link, or the phone's location) and sends the suggestion, its
+// markup in suggest-spot.ts (#274). Plain ES2017, no framework; the page reads fully
 // without it. The CSP lets in this exact text only, by its hash, so the two change together
 // (home-script.test.ts checks it). It never writes the place or the topic into the page or the console.
 
@@ -190,6 +192,109 @@ export const HOME_SCRIPT = `(() => {
       );
     });
   });
+  const SEARCH_FAILED = "Place search failed: try again.";
+  const NONE_FOUND = "No place found: pick None fits.";
+  const NAME_FIRST = "Type the spot's name first.";
+  const PICK_FIRST = "Pick a place, or None fits.";
+  const HERE_SET = "Your location is the spot's point.";
+  const NOT_SENT = "Couldn't send: sign in again and retry.";
+  const node = (tag, attrs, kids) => {
+    const n = document.createElement(tag);
+    Object.keys(attrs).forEach((k) => n.setAttribute(k, attrs[k]));
+    n.append(...kids);
+    return n;
+  };
+  const isJson = (res) => (res.headers.get("content-type") || "").startsWith("application/json");
+  document.querySelectorAll("[data-suggest]").forEach((box) => {
+    const part = (name) => box.querySelector("[data-suggest-" + name + "]");
+    const status = part("status");
+    const list = part("matches");
+    let places = [];
+    let here = null;
+    const choice = (value, label) => node("label", {}, [node("input", { type: "radio", name: "suggest-pick", value: value }, []), label]);
+    const placeRow = (p, i) => {
+      const about = [p.admin, p.elevationM === null ? "" : p.elevationM + " m"].filter(Boolean).join(" · ");
+      const kids = [choice(String(i), p.name), " ", node("span", { class: "muted" }, [about]), " ", node("a", { href: p.osm, target: "_blank", rel: "noopener" }, ["map ↗"])];
+      p.near.forEach((s, j) => {
+        kids.push(node("span", { class: "muted" }, [j ? ", " : " · already here? "]), node("a", { href: "/app/spot/" + encodeURIComponent(s.id) }, [s.name]), node("span", { class: "muted" }, [" " + s.km + " km"]));
+      });
+      return node("li", {}, kids);
+    };
+    list.addEventListener("change", (event) => {
+      part("none").hidden = event.target.value !== "none";
+    });
+    part("point").addEventListener("input", () => {
+      here = null;
+    });
+    part("search").addEventListener("click", () => {
+      show(status, "");
+      const name = part("name").value.trim();
+      if (!name) return show(status, NAME_FIRST);
+      part("search").disabled = true;
+      fetch("/api/me/spot-search?name=" + encodeURIComponent(name) + "&country=" + encodeURIComponent(part("country").value), { credentials: "same-origin" })
+        .then((res) => {
+          if (!res.ok || !isJson(res)) throw new Error(SEARCH_FAILED);
+          return res.json();
+        })
+        .then((answer) => {
+          places = answer.matches;
+          list.replaceChildren(...places.map(placeRow), node("li", {}, [choice("none", "None fits")]));
+          part("none").hidden = true;
+          part("pick").hidden = false;
+          if (!places.length) show(status, NONE_FOUND);
+        })
+        .catch(() => show(status, SEARCH_FAILED))
+        .then(() => {
+          part("search").disabled = false;
+        });
+    });
+    part("here").addEventListener("click", () => {
+      show(status, "");
+      if (!navigator.geolocation) return show(status, NOT_ALLOWED);
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          here = { lat: position.coords.latitude, lon: position.coords.longitude };
+          part("point").value = "";
+          show(status, HERE_SET);
+        },
+        (error) => show(status, error.code === 1 ? NOT_ALLOWED : NO_FIX),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+      );
+    });
+    part("send").addEventListener("click", () => {
+      show(status, "");
+      const picked = box.querySelector("input[name=suggest-pick]:checked");
+      if (!picked) return show(status, PICK_FIRST);
+      const body = { name: part("name").value, country: part("country").value, note: part("note").value };
+      const link = part("point").value.trim();
+      if (picked.value !== "none") {
+        body.lat = places[Number(picked.value)].lat;
+        body.lon = places[Number(picked.value)].lon;
+      } else if (here) {
+        body.lat = here.lat;
+        body.lon = here.lon;
+      } else if (link) body.point = link;
+      if (part("credit").checked) body.credit = { name: part("credit-name").value };
+      part("send").disabled = true;
+      fetch("/api/me/spot-suggestions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        credentials: "same-origin",
+      })
+        .then((res) => {
+          if (!isJson(res)) throw new Error(NOT_SENT);
+          return res.json().then((answer) => {
+            if (!res.ok) return show(status, answer.error ? "Not sent: " + answer.error : NOT_SENT);
+            status.replaceChildren(node("a", { href: answer.url, target: "_blank", rel: "noopener" }, ["Sent: request #" + answer.issue]));
+          });
+        })
+        .catch(() => show(status, NOT_SENT))
+        .then(() => {
+          part("send").disabled = false;
+        });
+    });
+  });
 })();`;
 
 /**
@@ -237,4 +342,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-wAFVU420FCDfdYtcoYSXks9Z9dWdtQmqhqHI8YZdzDU='";
+export const HOME_SCRIPT_HASH = "'sha256-4zvIwKEsb7jZtQ+YC+MNltbImEbgurBF1Lxs2b1RJZY='";

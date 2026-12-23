@@ -1079,7 +1079,8 @@ describe('renderPage', () => {
         '<li>Which alerts you were already sent, so none repeats</li>' +
         '<li>Whether you hid the welcome card</li>' +
         '<li>Your favourite spots</li>' +
-        '<li>Until you’re let in: your email and when you asked, deleted once accepted or turned down</li></ul>' +
+        '<li>Until you’re let in: your email and when you asked, deleted once accepted or turned down</li>' +
+        '<li>The spots you suggested: each one’s name, its request’s number and when you sent it (never the name you credit)</li></ul>' +
         '<p class="muted note">We never log your email, home base or topic. A failed alert logs only your account id. Cloudflare keeps its own sign-in and request logs.</p></details>',
     );
     expect(more).toContain('<span>powdog · <a href="https://github.com/adamchrabaszcz/powdog#readme">How it works</a> · <a href="/cdn-cgi/access/logout">Sign out</a></span>');
@@ -1112,6 +1113,59 @@ describe('renderPage', () => {
     // In More's list card, first; none without a list.
     expect(more.indexOf('<div class="card list"><details class="row"><summary>Check a spot')).toBeGreaterThan(-1);
     expect(screen(renderPage(view(), NOW), 'more')).not.toContain('Check a spot');
+  });
+
+  describe('suggesting a spot (#274)', () => {
+    const spots = [{ id: 'praded', name: 'Praděd', range: 'Jeseníky' }];
+    const mine = [
+      { issue: 12, name: 'Newer <Hill>', createdAt: '2026-12-23T22:30:00.000Z', url: 'https://github.com/example-owner/powdog/issues/12' },
+      { issue: 11, name: 'Older', createdAt: '2026-12-01T10:00:00.000Z', url: null },
+    ];
+    const more = (suggest?: Parameters<typeof renderPage>[6]) => screen(renderPage(view(), NOW, undefined, undefined, spots, undefined, suggest), 'more');
+
+    it('puts "Suggest a spot" right under "Check a spot", opening in place on the form the home script runs', () => {
+      const html = more({ open: true, mine: [] });
+      const check = html.indexOf('<summary>Check a spot');
+      const suggest = html.indexOf('<details class="row"><summary>Suggest a spot <span class="chev" aria-hidden="true">›</span></summary><div class="suggest" data-suggest>');
+      expect(check).toBeGreaterThan(-1);
+      expect(suggest).toBeGreaterThan(check);
+      expect(html.slice(check, suggest)).toMatch(/<\/details>$/);
+      // A name and a country with Search; the countries the form offers.
+      expect(html).toContain('<input data-suggest-name maxlength="80" autocomplete="off" placeholder="Spot name" aria-label="Spot name">');
+      expect(html).toContain('<select data-suggest-country aria-label="Country"><option>PL</option><option>CZ</option><option>SK</option><option>AT</option><option>CH</option><option>IT</option><option>FR</option><option>DE</option></select><button type="button" data-suggest-search>Search</button>');
+      // The rest waits for a search: the places, None fits' map link or location, the note and the credit.
+      expect(html).toContain('<div class="suggest" data-suggest-pick hidden><ul class="matches" data-suggest-matches></ul><p class="field" data-suggest-none hidden><input data-suggest-point');
+      expect(html).toMatch(/<button type="button" data-suggest-here><svg class="ico ico-pin"[^]*?<\/svg>Use my location<\/button>/);
+      expect(html).toContain('<textarea data-suggest-note maxlength="500" rows="3"');
+      expect(html).toContain('<p class="muted note">Public on GitHub: no names, emails or homes.</p>');
+      // The credit off by default; its name field with the public-history warning.
+      expect(html).toContain('<label><input type="checkbox" data-suggest-credit> Credit me on the request</label><p class="credit-name"><input data-suggest-credit-name maxlength="30"');
+      expect(html).not.toContain('data-suggest-credit checked');
+      expect(html).toContain('<span class="muted note">Shown publicly on GitHub, and stays in the issue’s history.</span>');
+      expect(html).toContain('<button type="button" data-suggest-send>Send</button>');
+      expect(html).toContain('<p class="muted" data-suggest-status role="status" aria-live="polite"></p>');
+      expect(renderPage(view(), NOW)).toContain('.suggest label:has([data-suggest-credit]:checked)+.credit-name{display:flex}');
+    });
+
+    it('says it isn’t open yet, without the form, unless the Worker says it is', () => {
+      for (const html of [more(), more({ open: false, mine: [] })]) {
+        expect(html).toContain('<p class="row">Suggesting a spot isn’t open yet.</p>');
+        expect(html).not.toContain('<div class="suggest" data-suggest>');
+        expect(html).not.toContain('<button type="button" data-suggest-search>');
+      }
+    });
+
+    it('lists "Your suggestions" under it, each linked to its request with its day, none without any', () => {
+      const html = more({ open: true, mine });
+      expect(html).toContain(
+        '</div></details><details class="row"><summary>Your suggestions <span class="muted">2</span></summary><ul>' +
+          '<li><a href="https://github.com/example-owner/powdog/issues/12" target="_blank" rel="noopener">Newer &lt;Hill&gt;</a> <span class="muted">#12 · 23 Dec</span></li>' +
+          '<li>Older <span class="muted">#11 · 1 Dec</span></li></ul></details>',
+      );
+      expect(more({ open: true, mine: [] })).not.toContain('Your suggestions');
+      // Closed, the user's earlier requests are still theirs to see.
+      expect(more({ open: false, mine })).toContain('<summary>Your suggestions');
+    });
   });
 
   it('credits every data source on More, linked, LiftRadar and OpenStreetMap too (#252 review)', () => {

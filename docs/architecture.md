@@ -43,7 +43,7 @@ One short line per folder here; each part's modules are described in its own fil
 | --- | --- |
 | `.github/workflows/` | CI, the format check, releases, the Claude review, the spot request check (`spot-check.yml`, ADR 0021), the owner's corrections (`spot-set.yml`) and its pull request (`spot-accept.yml`, ADR 0022), and the collector (`collect.yml`, started by the Worker 4 times a day) |
 | `docs/` | This file, the part files in `docs/architecture/` and the decision records |
-| `docs/brand/` | The logo in colour and one ink, the simple icon, and the menu bar icons for light and dark menu bars (`menubar-light`, `menubar-dark`: SVG source, PNG at 2x) |
+| `docs/brand/` | The logo in colour and one ink, the simple icon, the menu bar icons for light and dark menu bars (`menubar-light`, `menubar-dark`: SVG source, PNG at 2x), and the GitHub App `powdog-suggest`'s logo (`suggest-bot`: SVG source, PNG 512×512, #274) |
 | `config/` | Versioned shared config: the spots, the snow stations, the scoring weights, each model's known gaps, the parks' dog rules; never personal data. [config.md](architecture/config.md) |
 | `src/core/` | The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010). [core.md](architecture/core.md) |
 | `src/core/picks/` | The local pipeline: real data → per-spot days → scores → the text report. [core.md](architecture/core.md#srccorepicks) |

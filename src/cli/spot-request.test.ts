@@ -109,11 +109,13 @@ describe('the spot-check workflow (#272)', () => {
     expect(named).toEqual([liftradarIndexUrl()]);
   });
 
-  it('runs on Sonnet, capped, for the owner only', () => {
+  it('runs on Sonnet, capped, for the owner and the app’s requests only (#274)', () => {
     expect(workflow).toContain('--model sonnet');
     expect(workflow).toContain('--max-turns 40');
     expect(workflow).toContain("github.event.issue.author_association == 'OWNER'");
     expect(workflow).not.toMatch(/MEMBER|COLLABORATOR/);
+    // The one other author: the GitHub App's bot that files the app's requests, by its login (ADR 0023).
+    expect([...workflow.matchAll(/user\.login == '([^']+)'/g)].map((m) => m[1])).toEqual(['powdog-suggest[bot]']);
   });
 
   const allowed = workflow.match(/--allowedTools "([^"]+)"/)?.[1] ?? '';
@@ -198,6 +200,8 @@ describe('the spot-check workflow (#272)', () => {
       `startsWith(github.event.comment.body, format('/spot{0}', fromJSON('"\\r\\n"')))`,
     ];
     for (const start of starts) expect(comment).toContain(start);
+    // A comment starts it for the owner only, never the App's bot (#274).
+    expect(comment).not.toContain('powdog-suggest');
     // And never `/spot accept` the same way, which is spot-accept.yml's (#273).
     const accept = comment.slice(comment.indexOf('!(github.event.comment.body'));
     expect(squash(accept).startsWith(`!(${ACCEPT_MATCH})`)).toBe(true);
@@ -205,6 +209,15 @@ describe('the spot-check workflow (#272)', () => {
     expect(squash(accept).trim()).toBe(`!(${ACCEPT_MATCH}) && !(${SET_MATCH}))`);
     expect(comment.slice(0, comment.indexOf('!(github.event.comment.body')).split('startsWith(').length - 1).toBe(starts.length);
     expect(jobIf).not.toMatch(/contains\(github\.event\.comment\.body/);
+  });
+
+  it('starts on a spot-request issue the owner opened or the App powdog-suggest filed, opened or labeled as before (#274)', () => {
+    const issues = squash(jobIf.slice(0, jobIf.indexOf("(github.event_name == 'issue_comment'")));
+    expect(issues.trim()).toBe(
+      "(github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'spot-request') && " +
+        "(github.event.issue.author_association == 'OWNER' || github.event.issue.user.login == 'powdog-suggest[bot]') && " +
+        "(github.event.action == 'opened' || (github.event.action == 'labeled' && github.event.label.name == 'spot-request'))) ||",
+    );
   });
 
   const scripts = scriptsOf(workflow);

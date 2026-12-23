@@ -3,6 +3,7 @@ import { run } from '../core/store.fixture.ts';
 import type { LatestView } from '../core/serve.ts';
 import { CFG, testTeam } from './access-fixture.ts';
 import { fakeAccessApi, fakeD1, fakeKV } from './fake-cloudflare.ts';
+import { INSTALLATION_ID, ISSUE_NUMBER, fakeGitHub, testAppKey } from './fake-github.ts';
 import { HOME_SCRIPT, HOME_SCRIPT_HASH } from '../web/home-script.ts';
 import { type Env, worker } from './index.ts';
 import { cloudflareStore } from './store.ts';
@@ -839,6 +840,209 @@ describe('asking for access (#270, ADR 0020)', () => {
       expect(a.requests()).toHaveLength(1);
       expect(a.api.calls).toEqual([]);
     });
+  });
+});
+
+describe('suggesting a spot (#274, ADR 0023)', () => {
+  const RIDER = 'rider@example.com';
+  let appKey: Awaited<ReturnType<typeof testAppKey>>;
+  beforeAll(async () => {
+    appKey = await testAppKey();
+  });
+
+  /** The Worker set up for suggesting: the App's made-up key, the fake GitHub and geocoding; `env` overrides ('' leaves a value out). */
+  const suggest = (opts: { env?: Partial<Env>; github?: Parameters<typeof fakeGitHub>[0] } = {}) => {
+    const { d1, sqlite } = fakeD1();
+    const env: Env = {
+      POWDOG: fakeKV(),
+      DB: d1,
+      ACCESS_TEAM_DOMAIN: CFG.teamDomain,
+      ACCESS_AUD: CFG.aud,
+      COLLECT_REPO: 'example-owner/powdog',
+      SUGGEST_APP_ID: '123456',
+      SUGGEST_APP_PRIVATE_KEY: appKey.pem,
+      ...opts.env,
+    };
+    const github = fakeGitHub(opts.github);
+    const w = worker({ now: () => NOW, keys: () => team.keyFor, fetch: github.fetchFn });
+    const call = async (method: string, path: string, o: { body?: unknown; origin?: string | null; type?: string | null; token?: string | null } = {}) => {
+      const token = o.token === undefined ? await team.token(NOW) : o.token;
+      const headers: Record<string, string> = token ? { 'Cf-Access-Jwt-Assertion': token } : {};
+      if (method !== 'GET') {
+        const origin = o.origin === undefined ? ORIGIN : o.origin;
+        const type = o.type === undefined ? 'application/json' : o.type;
+        if (origin) headers['Origin'] = origin;
+        if (type) headers['Content-Type'] = type;
+      }
+      const body = o.body === undefined ? null : JSON.stringify(o.body);
+      const res = await w.fetch(new Request(`${ORIGIN}${path}`, { method, headers, body }), env);
+      const text = await res.text();
+      const json = res.headers.get('content-type')?.startsWith('application/json') ? (JSON.parse(text) as Record<string, unknown>) : {};
+      return { status: res.status, text, json, headers: res.headers };
+    };
+    const send = (body: unknown, o: Omit<Parameters<typeof call>[2], 'body'> = {}) => call('POST', '/api/me/spot-suggestions', { ...o, body });
+    const rows = () => sqlite.prepare('SELECT user_id, issue_number, spot_name, created_at FROM spot_suggestions ORDER BY created_at').all() as Record<string, unknown>[];
+    /** A suggestion stored for the user with this email (made if new), `ago` ms before now. */
+    const stored = (email: string, issue: number, name: string, ago = 0) => {
+      sqlite.prepare("INSERT OR IGNORE INTO users (id, email, created_at) VALUES (?, ?, '2026-11-30T00:00:00Z')").run(crypto.randomUUID(), email);
+      sqlite
+        .prepare('INSERT INTO spot_suggestions (id, user_id, issue_number, spot_name, created_at) SELECT ?, id, ?, ?, ? FROM users WHERE email = ?')
+        .run(crypto.randomUUID(), issue, name, new Date(NOW - ago).toISOString(), email);
+    };
+    const store = () => cloudflareStore(d1, env.POWDOG, () => NOW).store(run(RUN_AT));
+    return { call, send, rows, stored, store, github, sqlite };
+  };
+
+  const valid = { name: 'Hala Długa', country: 'PL', note: 'Touring, open meadows.' };
+
+  it('files the request through the App: the installation, an issues-write token, the issue in the form’s markdown, then stores the row', async () => {
+    const s = suggest();
+    const res = await s.send({ ...valid, point: '49.528, 19.317', credit: { name: 'Ola' } });
+    expect(res).toMatchObject({ status: 200, json: { issue: ISSUE_NUMBER, url: `https://github.com/example-owner/powdog/issues/${ISSUE_NUMBER}` } });
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(s.github.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'GET https://api.github.com/repos/example-owner/powdog/installation',
+      `POST https://api.github.com/app/installations/${INSTALLATION_ID}/access_tokens`,
+      'POST https://api.github.com/repos/example-owner/powdog/issues',
+    ]);
+    expect(s.github.calls[1]!.body).toEqual({ permissions: { issues: 'write' }, repositories: ['powdog'] });
+    const issue = s.github.calls[2]!.body as { title: string; body: string; labels: string[] };
+    expect(issue.title).toBe('Spot: Hala Długa');
+    expect(issue.labels).toEqual(['spot-request']);
+    expect(issue.body).toContain('### Coordinates\n\n49.528, 19.317\n\n### What and why\n\nTouring, open meadows\\.\n\nSuggested in the app by Ola.\n\n### Done when');
+    // Nothing about who sent it: no email, no user id, in any call.
+    const users = s.sqlite.prepare('SELECT id FROM users').all() as { id: string }[];
+    for (const c of s.github.calls) {
+      expect(JSON.stringify(c)).not.toContain('example.com');
+      for (const u of users) expect(JSON.stringify(c)).not.toContain(u.id);
+    }
+    // The row after GitHub's 201, the spot's name only: never the credited name.
+    expect(s.rows()).toEqual([{ user_id: users[0]!.id, issue_number: ISSUE_NUMBER, spot_name: 'Hala Długa', created_at: new Date(NOW).toISOString() }]);
+    expect(JSON.stringify(s.rows())).not.toContain('Ola');
+  });
+
+  it('says suggesting isn’t open yet, on More and as a 503 on both routes, until the App’s id, its key and the repository are set', async () => {
+    for (const env of [{ SUGGEST_APP_ID: '' }, { SUGGEST_APP_PRIVATE_KEY: '' }, { COLLECT_REPO: '' }]) {
+      const s = suggest({ env });
+      await s.store();
+      const app = await s.call('GET', '/app');
+      expect(app.text, JSON.stringify(env)).toContain('<p class="row">Suggesting a spot isn’t open yet.</p>');
+      expect(app.text).not.toContain('data-suggest-search');
+      expect(await s.call('GET', '/api/me/spot-search?name=Pilsko&country=PL')).toMatchObject({ status: 503, json: { error: 'suggesting a spot isn’t open yet' } });
+      expect((await s.send(valid)).status).toBe(503);
+      expect(s.github.calls).toEqual([]);
+    }
+    const open = suggest();
+    await open.store();
+    expect((await open.call('GET', '/app')).text).toContain('<summary>Suggest a spot <span class="chev" aria-hidden="true">›</span></summary>');
+  });
+
+  it('takes a suggestion only from the person’s browser, on the page itself, as JSON, refusing a bad one by its field, calling and storing nothing', async () => {
+    const s = suggest();
+    expect(await s.send(valid, { origin: 'https://other.example' })).toMatchObject({ status: 403, json: { error: 'send changes from the page itself (Origin)' } });
+    expect((await s.send(valid, { origin: null })).status).toBe(403);
+    expect(await s.send(valid, { type: 'text/plain' })).toMatchObject({ status: 415, json: { error: 'send changes as application/json' } });
+    expect((await s.send(valid, { token: await team.token(NOW, { email: undefined, common_name: 'menubar.access' }) })).status).toBe(403);
+    expect((await s.send(valid, { token: null })).status).toBe(403);
+    const bad = await s.send({ ...valid, name: '<b>@octocat</b>'.repeat(10) });
+    expect(bad).toMatchObject({ status: 400, json: { error: 'name: 1 to 80 characters' } });
+    expect(bad.text).not.toContain('octocat');
+    expect(await s.send({ ...valid, point: 'https://maps.app.goo.gl/x' })).toMatchObject({ status: 400 });
+    expect((await s.send({ ...valid, point: '49.5, 19.3', lat: 49.5, lon: 19.3 })).json.error).toBe('point: send a map link or lat and lon, not both');
+    expect((await s.send('nope')).status).toBe(400);
+    expect(s.github.calls).toEqual([]);
+    expect(s.rows()).toEqual([]);
+  });
+
+  it('files 3 a user and 10 for everyone each UTC day, then a 429 naming which limit, calling GitHub no more', async () => {
+    const s = suggest();
+    // Yesterday's (by UTC) don't count: NOW is 05:17 UTC, so 6 h ago is the day before.
+    for (const n of [1, 2, 3]) s.stored(RIDER, n, `Old ${n}`, 6 * 3_600_000);
+    for (const n of [4, 5]) s.stored(RIDER, n, `Mine ${n}`);
+    expect((await s.send(valid)).status).toBe(200);
+    expect(await s.send(valid)).toMatchObject({ status: 429, json: { limit: 'user', error: 'you’ve suggested 3 spots today: try again tomorrow' } });
+    const day = suggest();
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) day.stored(`other${n}@example.com`, n, `Spot ${n}`);
+    expect((await day.send(valid)).status).toBe(200);
+    expect(await day.send(valid)).toMatchObject({ status: 429, json: { limit: 'day', error: 'today’s suggestions are all in: try again tomorrow' } });
+    expect(day.github.calls.filter((c) => c.url.endsWith('/issues'))).toHaveLength(1);
+  });
+
+  it('answers 502 and stores nothing when GitHub fails at any step or the key is PKCS#1, logging the step without values', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const github of [{ installationStatus: 404 }, { tokenStatus: 403 }, { issueStatus: 410 }]) {
+      const s = suggest({ github });
+      expect(await s.send({ ...valid, credit: { name: 'Ola' } })).toMatchObject({ status: 502, json: { error: 'GitHub didn’t take it: nothing was sent, try again later' } });
+      expect(s.rows()).toEqual([]);
+    }
+    const pkcs1 = suggest({ env: { SUGGEST_APP_PRIVATE_KEY: appKey.pkcs1 } });
+    expect((await pkcs1.send(valid)).status).toBe(502);
+    expect(pkcs1.github.calls).toEqual([]);
+    const logged = warn.mock.calls.map((c) => String(c[0]));
+    expect(logged).toEqual([
+      'spot suggestion: GitHub installation: HTTP 404',
+      'spot suggestion: GitHub token: HTTP 403',
+      'spot suggestion: GitHub issue: HTTP 410',
+      'spot suggestion: the App key is PKCS#1 ("BEGIN RSA PRIVATE KEY"): convert it with openssl pkcs8 -topk8 -nocrypt (README)',
+    ]);
+    for (const line of logged) expect(line).not.toMatch(/Hala|Ola|example\.com|ghs_|PRIVATE KEY-----/);
+    warn.mockRestore();
+  });
+
+  it('searches places in one geocoding call: the country’s matches with the catalogue spots near them, for a service token too', async () => {
+    const geocoding = { results: [{ name: 'Praděd', latitude: 50.0833, longitude: 17.2333, elevation: 1491, admin1: 'Olomoucký kraj', country_code: 'CZ' }] };
+    const s = suggest({ github: { geocoding } });
+    const res = await s.call('GET', '/api/me/spot-search?name=Prad%C4%9Bd&country=CZ');
+    expect(res.status).toBe(200);
+    const [match] = (res.json as { matches: { name: string; elevationM: number; near: { id: string }[] }[] }).matches;
+    expect(match).toMatchObject({ name: 'Praděd', elevationM: 1491 });
+    expect(match!.near[0]!.id).toBe('praded');
+    expect(s.github.calls.map((c) => c.url)).toEqual(['https://geocoding-api.open-meteo.com/v1/search?name=Prad%C4%9Bd&count=10&language=en&format=json']);
+    s.sqlite.prepare("INSERT INTO service_tokens (client_id, user_id, label, created_at) SELECT 'menubar.access', id, 'menu bar', '2026-11-30T00:00:00Z' FROM users").run();
+    const token = await team.token(NOW, { email: undefined, common_name: 'menubar.access' });
+    expect((await s.call('GET', '/api/me/spot-search?name=Prad%C4%9Bd&country=SK', { token })).json).toEqual({ matches: [] });
+  });
+
+  it('refuses a bad search by its field, and says a failed geocoding failed, never crashing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = suggest();
+    expect(await s.call('GET', '/api/me/spot-search?name=&country=PL')).toMatchObject({ status: 400, json: { error: 'name: 1 to 80 characters' } });
+    expect(await s.call('GET', '/api/me/spot-search?name=Pilsko&country=GB')).toMatchObject({ status: 400, json: { error: 'country: one of the catalogue’s countries' } });
+    expect(s.github.calls).toEqual([]);
+    expect(await s.call('GET', '/api/me/spot-search?name=Pilsko&country=PL')).toMatchObject({ status: 200, json: { matches: [] } });
+    for (const github of [{ geocodingDown: true }, { geocodingStatus: 500 }, { geocoding: { results: 'x' } }]) {
+      expect(await suggest({ github }).call('GET', '/api/me/spot-search?name=Pilsko&country=PL'), JSON.stringify(github)).toMatchObject({
+        status: 502,
+        json: { error: 'the place search failed: try again' },
+      });
+    }
+    warn.mockRestore();
+  });
+
+  it('lists the user’s own suggestions on More, newest first, linked to their issues, never in the JSON', async () => {
+    const s = suggest();
+    await s.store();
+    s.stored(RIDER, 11, 'Older <Hill>', 60_000);
+    s.stored(RIDER, 12, 'Newer Hill');
+    s.stored('other@example.com', 13, 'Someone Else’s');
+    const more = (await s.call('GET', '/app')).text;
+    expect(more).toContain(
+      '<details class="row"><summary>Your suggestions <span class="muted">2</span></summary><ul>' +
+        '<li><a href="https://github.com/example-owner/powdog/issues/12" target="_blank" rel="noopener">Newer Hill</a> <span class="muted">#12 · 29 Nov</span></li>' +
+        '<li><a href="https://github.com/example-owner/powdog/issues/11" target="_blank" rel="noopener">Older &lt;Hill&gt;</a> <span class="muted">#11 · 29 Nov</span></li></ul></details>',
+    );
+    expect(more).not.toContain('Someone Else');
+    const json = (await s.call('GET', '/api/latest.json')).text;
+    expect(json).not.toContain('Newer Hill');
+    expect(json).not.toContain('suggest');
+  });
+
+  it('deletes the suggestions with the account', async () => {
+    const s = suggest();
+    s.stored(RIDER, 1, 'Hill');
+    s.sqlite.exec('PRAGMA foreign_keys = ON');
+    s.sqlite.prepare('DELETE FROM users WHERE email = ?').run(RIDER);
+    expect(s.rows()).toEqual([]);
   });
 });
 
