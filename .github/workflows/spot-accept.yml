@@ -50,10 +50,11 @@ jobs:
         github.event.sender.login == github.repository_owner &&
         contains(github.event.issue.labels.*.name, 'spot-request') &&
         contains(github.event.issue.labels.*.name, 'spot-checked'))
-    # The check's group: an accept waits for a check of the same request, never races it. A new check
-    # (cancel-in-progress there) still cancels an accept in progress; the owner accepts again after it.
+    # Its own group, one accept per request at a time: in the check's, a queued accept would replace a
+    # check waiting there (one pending job per group). A check running at the same time is caught at run
+    # time by "Check the request is still checked", as the `if:` above reads the labels when queued.
     concurrency:
-      group: spot-check-${{ github.event.issue.number }}
+      group: spot-accept-${{ github.event.issue.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
@@ -74,6 +75,23 @@ jobs:
           COMMENT_ID: ${{ github.event.comment.id }}
         run: gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent
       # Each step that stops writes its reason to /tmp/reason; the last step posts it.
+      # The labels now, not when queued: a check that ended unclear or a duplicate meanwhile stops it, and so
+      # does a check still running ("Checking…" there, by its marker).
+      - name: Check the request is still checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          labels="$(gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '[.labels[].name] | join(",")')"
+          case ",$labels," in
+            *,spot-request,*) ;;
+            *) echo "this isn't a spot request any more" > /tmp/reason; exit 1 ;;
+          esac
+          case ",$labels," in
+            *,spot-checked,*) ;;
+            *) echo "the latest check didn't end spot-checked: \`/spot <notes>\` checks it again" > /tmp/reason; exit 1 ;;
+          esac
+          checking="$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- spot-check:checking -->")))] | length' | awk '{ n += $1 } END { print n + 0 }')"
+          if [ "$checking" != 0 ]; then echo "a check is running (or was cancelled): \`/spot accept\` again after its result" > /tmp/reason; exit 1; fi
       - name: Check the GitHub App is set up
         env:
           APP_ID: ${{ secrets.SPOT_APP_ID }}
@@ -118,11 +136,13 @@ jobs:
           ID: ${{ steps.add.outputs.id }}
         run: |
           url="$(gh pr list --repo "$REPO" --head "spot/$ID" --state open --json url --jq '.[0].url // empty')"
+          message="This spot's pull request is already open: $url"
           if [ -z "$url" ] && [ "$(gh api "repos/$REPO/git/matching-refs/heads/spot/$ID" --jq "map(select(.ref == \"refs/heads/spot/$ID\")) | length")" != 0 ]; then
             url="$GITHUB_SERVER_URL/$REPO/tree/spot/$ID"
+            message="This spot's branch is already there, with no open pull request: $url. Delete the branch, then \`/spot accept\` again."
           fi
           if [ -n "$url" ]; then
-            gh issue comment "$ISSUE" --repo "$REPO" --body "This spot's branch is already there: $url"
+            gh issue comment "$ISSUE" --repo "$REPO" --body "$message"
             echo "url=$url" >> "$GITHUB_OUTPUT"
           fi
       - name: Run the tests

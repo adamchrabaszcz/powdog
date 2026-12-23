@@ -238,7 +238,13 @@ jobs:
           : > /tmp/verified.md
           label="$(tr -d '[:space:]' < /tmp/label 2>/dev/null || true)"
           if [ "$label" != spot-checked ] || [ ! -f /tmp/spot.json ]; then exit 0; fi
-          npm run --silent spot-verify -- /tmp/spot.json --sources /tmp/sources.md
+          # An entry spot-verify can't read (the model rewrote it after its own check) makes the request
+          # unclear, not a failed run.
+          if ! npm run --silent spot-verify -- /tmp/spot.json --sources /tmp/sources.md; then
+            echo spot-unclear > /tmp/label
+            printf '\nThe proposed entry could not be read for verifying: `/spot <notes>` checks the request again.\n' > /tmp/verified.md
+            exit 0
+          fi
           if npm run --silent spot-check -- /tmp/spot.json > /tmp/check.md; then result=0; else result=$?; fi
           if [ "$result" -ne 0 ]; then echo spot-unclear > /tmp/label; fi
           left="$(jq -r '(.verify // []) | join(", ")' /tmp/spot.json)"
@@ -269,9 +275,10 @@ jobs:
             *) echo "::error::the label must be spot-checked, spot-duplicate or spot-unclear"; exit 1 ;;
           esac
           if [ ! -s /tmp/comment.md ]; then echo "::error::the bot wrote no comment"; exit 1; fi
-          # Code's part after the model's: the verified entry, its sources and spot-check's report. Only
-          # code's markers are left, so the accept step can't take an entry or a table the model wrote.
-          sed -i -E 's#<!-- /?spot-(verify|check):[^>]*-->##g' /tmp/comment.md
+          # Code's part after the model's: the verified entry, its sources and spot-check's report. Every
+          # `<!--` the model wrote is escaped (one pass is complete: the escape makes no new one), so no
+          # marker of its own survives, nested or not, and the accept step can't take an entry it wrote.
+          sed -i 's/<!--/\&lt;!--/g' /tmp/comment.md
           cat /tmp/verified.md >> /tmp/comment.md
           if [ "$(wc -c < /tmp/comment.md)" -gt 60000 ]; then echo "::error::the comment is over 60000 bytes"; exit 1; fi
           current="$(gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '[.labels[].name] | join(",")')"

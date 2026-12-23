@@ -4,7 +4,7 @@
 
 import { bulletinUrl, parseBulletins } from '../avalanche.ts';
 import type { AvalancheRegion } from '../spots.ts';
-import { type Fetched, type Finding, sourced, unsourced } from './finding.ts';
+import { type Fetched, type Finding, sourced, toConfirm, unsourced } from './finding.ts';
 
 /**
  * `found`: the region at the point, null where no polygon covers it, undefined when the region files couldn't be
@@ -13,11 +13,12 @@ import { type Fetched, type Finding, sourced, unsourced } from './finding.ts';
  */
 export function verifyAvalanche(found: AvalancheRegion | null | undefined, bulletin: Fetched | null, date: string, regionsSource: string): Finding {
   if (found === undefined) return unsourced('avalanche', 'the EAWS region files could not be read');
-  if (found === null) return sourced('avalanche', null, 'no EAWS region at the point', `EAWS region map (${regionsSource}), valid on ${date}`);
+  // A point between two regions' polygons reads as none: shown, but never dropped from verify without the owner.
+  if (found === null) return toConfirm('avalanche', null, 'no EAWS region at the point', `EAWS region map (${regionsSource}), valid on ${date}`);
   const url = bulletinUrl(found.feed, date);
   if (!bulletin || bulletin.kind === 'failed') return unsourced('avalanche', `the ${found.feed} bulletin could not be read${bulletin ? ` (${bulletin.reason})` : ''}`);
   if (bulletin.kind === 'missing') {
-    return sourced('avalanche', found, regionsSource, `${found.region} is on the EAWS region map, valid on ${date}; no ${found.feed} bulletin that day (off-season), so the map's validity is enough`);
+    return sourced('avalanche', found, regionsSource, `${found.region} is on the EAWS region map, valid on ${date}; no ${found.feed} bulletin for that day (off-season, or not published yet), so the map's validity is enough`);
   }
   const bulletins = parseBulletins(bulletin.json);
   if (!bulletins.length) return unsourced('avalanche', `the ${found.feed} bulletin of ${date} has no bulletins it could read`);

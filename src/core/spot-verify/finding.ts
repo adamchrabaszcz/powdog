@@ -17,6 +17,8 @@ export type Finding =
       note: string;
       /** OpenStreetMap's data was used: the table credits it (ODbL). */
       osm?: true;
+      /** Set and shown, but the owner confirms it: it stays in `verify` (no avalanche region at the point). */
+      confirm?: true;
     }
   | { field: VerifiedField; sourced: false; reason: string };
 
@@ -27,6 +29,16 @@ export const sourced = (field: VerifiedField, value: Spot[VerifiedField], source
   source,
   note,
   ...(osm && { osm: true as const }),
+});
+
+/** A sourced value the owner still confirms: set and shown, kept in `verify`. */
+export const toConfirm = (field: VerifiedField, value: Spot[VerifiedField], source: string, note = ''): Finding => ({
+  field,
+  sourced: true,
+  value,
+  source,
+  note,
+  confirm: true,
 });
 
 export const unsourced = (field: VerifiedField, reason: string): Finding => ({ field, sourced: false, reason });

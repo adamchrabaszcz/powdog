@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { applyFindings } from '../spot-verify.ts';
+import type { Spot } from '../spots.ts';
 import { verifyAvalanche } from './avalanche.ts';
+
+// A made-up spot, only for applyFindings.
+const entry: Spot = {
+  id: 'example-peak', name: 'Example Peak', country: 'PL', range: 'Example Range', lat: 50, lon: 16,
+  topElevationM: 1400, baseElevationM: 800, lifts: false, avalanche: null, dogs: 'unknown', ground: 'grassy',
+  exposure: ['N'], webcams: [],
+};
 
 // A trimmed CAAML v6 file: one bulletin, its regions and validity.
 const bulletin = (regions: string[]) => ({
@@ -29,8 +38,11 @@ describe('verifyAvalanche (#273)', () => {
     expect(f.sourced && f.note).toContain('off-season');
   });
 
-  it('sets null where no EAWS region covers the point', () => {
-    expect(verifyAvalanche(null, null, '2026-12-23', MAP)).toMatchObject({ sourced: true, value: null, source: 'no EAWS region at the point' });
+  it('sets null where no EAWS region covers the point, for the owner to confirm: a border gap never hides it', () => {
+    expect(verifyAvalanche(null, null, '2026-12-23', MAP)).toMatchObject({ sourced: true, value: null, source: 'no EAWS region at the point', confirm: true });
+    const v = applyFindings({ ...entry, avalanche: { feed: 'PL', region: 'PL-01' }, verify: [] }, [verifyAvalanche(null, null, '2026-12-23', MAP)], { weakFields: [] });
+    expect(v.entry).toMatchObject({ avalanche: null, verify: ['avalanche'] });
+    expect(v.rows[0]!.note).toContain('the owner confirms it');
   });
 
   it('leaves it to verify when the bulletin fails, is unreadable, or the region files are missing', () => {

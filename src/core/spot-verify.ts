@@ -50,10 +50,11 @@ export function applyFindings(entry: Spot, findings: Finding[], s: Pick<SpotVeri
     if (f.sourced) {
       (out as unknown as Record<VerifiedField, unknown>)[f.field] = f.value;
       const weak = s.weakFields.includes(f.field);
-      if (weak) verify.add(f.field);
+      if (weak || f.confirm) verify.add(f.field);
       else verify.delete(f.field);
       osm ||= !!f.osm;
-      rows.push({ field: f.field, value: show(f.value), source: f.source, note: weak ? `${f.note}; a weak source (ADR 0022): still to verify` : f.note });
+      const why = f.confirm ? '; the owner confirms it (ADR 0022): still to verify' : weak ? '; a weak source (ADR 0022): still to verify' : '';
+      rows.push({ field: f.field, value: show(f.value), source: f.source, note: `${f.note}${why}` });
     } else {
       verify.add(f.field);
       rows.push({ field: f.field, value: show(out[f.field]), source: 'to verify', note: f.reason });

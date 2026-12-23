@@ -262,7 +262,8 @@ describe('the spot-check workflow (#272)', () => {
     expect(verify).toContain('id: verify');
     // Only a request the model's check passed; the region files are already in the checkout.
     expect(verify).toContain('if [ "$label" != spot-checked ] || [ ! -f /tmp/spot.json ]; then exit 0; fi');
-    expect(verify).toContain('npm run --silent spot-verify -- /tmp/spot.json --sources /tmp/sources.md');
+    // An entry it can't read makes the request unclear, not a failed run.
+    expect(verify).toContain('if ! npm run --silent spot-verify -- /tmp/spot.json --sources /tmp/sources.md; then\n            echo spot-unclear > /tmp/label');
     expect(verify.indexOf('spot-verify --')).toBeLessThan(verify.indexOf('npm run --silent spot-check -- /tmp/spot.json > /tmp/check.md'));
     // spot-check's result on the verified entry decides: not ok is unclear.
     expect(verify).toContain('if [ "$result" -ne 0 ]; then echo spot-unclear > /tmp/label; fi');
@@ -300,8 +301,10 @@ describe('the spot-check workflow (#272)', () => {
 
   it('posts code’s part after the model’s, with only code’s markers in it (#273)', () => {
     const post = step('Post the result and its label');
-    const strip = post.indexOf(`sed -i -E 's#<!-- /?spot-(verify|check):[^>]*-->##g' /tmp/comment.md`);
+    // Every `<!--` of the model's escaped: a marker nested in another can't come back out, as a strip could.
+    const strip = post.indexOf(`sed -i 's/<!--/\\&lt;!--/g' /tmp/comment.md`);
     expect(strip).toBeGreaterThan(-1);
+    expect(post).not.toContain('s#<!-- /?spot-');
     expect(strip).toBeLessThan(post.indexOf('cat /tmp/verified.md >> /tmp/comment.md'));
     // Before the size check, so the whole comment stays under it.
     expect(post.indexOf('cat /tmp/verified.md')).toBeLessThan(post.indexOf('-gt 60000'));
@@ -414,8 +417,18 @@ describe('the spot-accept workflow (#273)', () => {
     expect(link).toContain('--add-label spot-accepted');
   });
 
-  it('shares the check’s concurrency group, so an accept never races a check', () => {
-    expect(acceptWorkflow).toMatch(/^ {4}concurrency:\n {6}group: spot-check-\$\{\{ github\.event\.issue\.number \}\}\n {6}cancel-in-progress: false$/m);
+  it('queues in its own group, so it never replaces a pending check, and checks the labels when it runs', () => {
+    expect(acceptWorkflow).toMatch(/^ {4}concurrency:\n {6}group: spot-accept-\$\{\{ github\.event\.issue\.number \}\}\n {6}cancel-in-progress: false$/m);
+    const still = stepOf(acceptWorkflow, 'Check the request is still checked');
+    expect(still).toContain('gh issue view "$ISSUE" --repo "$REPO" --json labels');
+    expect(still).toContain('*,spot-checked,*) ;;');
+    expect(still).toContain('<!-- spot-check:checking -->');
+    // Before anything is fetched, written or pushed.
+    expect(acceptWorkflow.indexOf('name: Check the request is still checked')).toBeLessThan(acceptWorkflow.indexOf('name: Check the GitHub App is set up'));
+  });
+
+  it('says how to retry when a branch is left with no open pull request', () => {
+    expect(stepOf(acceptWorkflow, 'Stop if its branch or pull request is there')).toContain('with no open pull request: $url. Delete the branch, then \\`/spot accept\\` again.');
   });
 
   it('passes no issue or comment text into a script: only through env or files', () => {
