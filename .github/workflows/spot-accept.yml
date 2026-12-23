@@ -1,7 +1,8 @@
 name: spot-accept
 
 # Turns a checked spot request into a pull request (#273, ADR 0022). Started by the spot-check workflow when
-# the check is ok and nothing is left to verify (workflow_call), by the owner's `/spot accept` comment on a
+# the check is ok and nothing is left to verify, or by the spot-set workflow when the owner's `/spot set` leaves
+# nothing to verify (#303; both by workflow_call), by the owner's `/spot accept` comment on a
 # spot-request issue with spot-checked, or by the owner adding the spot-accepted label to one. No model: a
 # plain step takes the entry from the bot's latest result comment (the owner's edits to it included), and
 # `npm run spot-add` checks it again against today's main and writes it in the catalogue's own layout. The pull
@@ -16,7 +17,7 @@ on:
   workflow_call:
     inputs:
       from_check:
-        description: Started by the spot-check workflow on an ok, fully verified request.
+        description: Started by the spot-check or spot-set workflow on an ok, fully verified request.
         type: boolean
         required: true
     secrets:

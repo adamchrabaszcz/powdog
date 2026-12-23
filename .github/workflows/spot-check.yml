@@ -12,9 +12,10 @@ name: spot-check
 # left); the post step edits it into the result, a failed run into "the check failed". The issue
 # keeps one result label, the new one replacing the last (src/core/spot-result.ts), and a duplicate
 # is closed as one, its comment saying how to reopen it with /spot. After the model, code sources every
-# field it can (`npm run spot-verify`, #273, ADR 0022) and writes the entry and its sources into the
-# comment; an ok request with nothing left to verify goes on to spot-accept.yml, which opens its pull
-# request. Runs on the owner's Claude subscription (secret CLAUDE_CODE_OAUTH_TOKEN), on Sonnet with a
+# field it can (`npm run spot-verify`, #273, ADR 0022), then applies the owner's earlier `/spot set`
+# values again (#303: the owner's win over the verifiers; `/spot set` itself is spot-set.yml's, never a
+# check) and writes the entry and its sources into the comment; an ok request with nothing left to
+# verify goes on to spot-accept.yml, which opens its pull request. Runs on the owner's Claude subscription (secret CLAUDE_CODE_OAUTH_TOKEN), on Sonnet with a
 # turn cap. Based on the action's official example examples/claude.yml.
 on:
   issues:
@@ -31,8 +32,8 @@ jobs:
     # (#274): this spends the owner's subscription, and the issue text reaches the model. A comment
     # event fires on pull requests too and for every comment, so it needs exactly `/spot`, `/spot `
     # or `/spot` and a new line (not `/spotlight`); fromJSON makes the new line, which an
-    # expression's string can't write. `/spot accept` the same way is spot-accept.yml's (#273), never
-    # notes; expressions compare ignoring case, so in any case.
+    # expression's string can't write. `/spot accept` the same way is spot-accept.yml's (#273), and
+    # `/spot set` spot-set.yml's (#303), never notes; expressions compare ignoring case, so in any case.
     if: >-
       (github.event_name == 'issues' &&
         contains(github.event.issue.labels.*.name, 'spot-request') &&
@@ -50,7 +51,11 @@ jobs:
         !(github.event.comment.body == '/spot accept' ||
           startsWith(github.event.comment.body, '/spot accept ') ||
           startsWith(github.event.comment.body, format('/spot accept{0}', fromJSON('"\n"'))) ||
-          startsWith(github.event.comment.body, format('/spot accept{0}', fromJSON('"\r\n"')))))
+          startsWith(github.event.comment.body, format('/spot accept{0}', fromJSON('"\r\n"')))) &&
+        !(github.event.comment.body == '/spot set' ||
+          startsWith(github.event.comment.body, '/spot set ') ||
+          startsWith(github.event.comment.body, format('/spot set{0}', fromJSON('"\n"'))) ||
+          startsWith(github.event.comment.body, format('/spot set{0}', fromJSON('"\r\n"')))))
     # One check per issue at a time: a request opened from the form fires both "opened" and
     # "labeled". In the job, not the workflow, so a label event whose job is skipped (another
     # label, or the bot's own) never cancels a check in progress.
@@ -231,9 +236,14 @@ jobs:
       # Code, not the model, sources every field it can (#273, ADR 0022): spot-verify overrides the
       # model's values with their sources and keeps the rest in verify, then spot-check checks the result
       # again, which decides: not ok makes it spot-unclear. Ok with nothing left to verify (ICON-D2's
-      # coverage included) is `ready`, and the accept job below opens the pull request.
+      # coverage included) is `ready`, and the accept job below opens the pull request. Between the two,
+      # the owner's earlier `/spot set` comments (#303) are applied again, oldest first, so the owner's
+      # values win over the verifiers: only comments whose author is the owner (OWNER, from the API), as
+      # anyone can comment on a public repository; one JSON string per line for `npm run spot-set`.
       - name: Verify the entry
         id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           : > /tmp/verified.md
           label="$(tr -d '[:space:]' < /tmp/label 2>/dev/null || true)"
@@ -245,6 +255,8 @@ jobs:
             printf '\nThe proposed entry could not be read for verifying: `/spot <notes>` checks the request again.\n' > /tmp/verified.md
             exit 0
           fi
+          gh api --paginate "repos/$REPO/issues/$ISSUE/comments" --jq '.[] | select(.author_association == "OWNER" and (.body | test("^/spot set(\\s|$)"; "i"))) | .body | tojson' > /tmp/sets.jsonl
+          npm run --silent spot-set -- --recheck /tmp/spot.json /tmp/sources.md /tmp/sets.jsonl
           if npm run --silent spot-check -- /tmp/spot.json > /tmp/check.md; then result=0; else result=$?; fi
           if [ "$result" -ne 0 ]; then echo spot-unclear > /tmp/label; fi
           left="$(jq -r '(.verify // []) | join(", ")' /tmp/spot.json)"
