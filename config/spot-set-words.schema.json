@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/adamchrabaszcz/powdog/config/spot-set-words.schema.json",
+  "title": "powdog /spot set words",
+  "description": "The words the owner's `/spot set` comment on a spot request may use (#303, ADR 0022), read by code (src/core/spot-set.ts): other names for a field, the sides, each field's other words for its values, yes and no, units, and an example per field for the reply when a value is refused. Matched ignoring case. Shared, never personal data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields", "sides", "values", "yes", "no", "units", "examples"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "fields": {
+      "type": "object",
+      "description": "Another name for a field (any case, spaces allowed) → the field in config/spots.schema.json.",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "sides": {
+      "type": "object",
+      "description": "A word for a side, English or Polish → one of exposure's values.",
+      "additionalProperties": { "enum": ["N", "NE", "E", "SE", "S", "SW", "W", "NW", "flat"] }
+    },
+    "values": {
+      "type": "object",
+      "description": "Per field with an enum: another word for a value → the value.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "type": "string", "minLength": 1 }
+      }
+    },
+    "yes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Words for true." },
+    "no": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Words for false." },
+    "units": {
+      "type": "object",
+      "description": "Per number field: the units its value may be written with (\"900 m\"); spaces don't count.",
+      "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+    },
+    "examples": {
+      "type": "object",
+      "description": "Per field: a value, as written after `<field>=`, for the reply when a value is refused.",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    }
+  }
+}
