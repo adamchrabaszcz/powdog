@@ -177,6 +177,42 @@ describe('the schema', () => {
   it('rejects webcam links with spaces', () => {
     expect(validate({ spots: [spot({ webcams: ['https://example.com/my cam.jpg'] })] })).toBe(false);
   });
+
+  it('takes the EAWS region files’ feeds and regions: Swiss, Bavarian, South Tyrol, Trentino (#287)', () => {
+    // Real pairs from gitlab.com/eaws/eaws-regions at the commit spot-check.yml pins, each with a bulletin on 2026-12-23.
+    const real = [
+      { feed: 'CH', region: 'CH-4213' },
+      { feed: 'DE-BY', region: 'DE-BY-11' },
+      { feed: 'IT-32-BZ', region: 'IT-32-BZ-01-01' },
+      { feed: 'IT-32-TN', region: 'IT-32-TN-03' },
+      { feed: 'IT-25-SO-LI', region: 'IT-25-SO-LI' },
+      { feed: 'ES-CT', region: 'ES-CT-PA' },
+      { feed: 'GB', region: 'GB-SCT-2' },
+      { feed: 'AT-07', region: 'AT-07-23-02' },
+    ];
+    for (const avalanche of real) {
+      expect(validate({ spots: [spot({ avalanche })] }), avalanche.region).toBe(true);
+      expect(catalogueProblems({ spots: [spot({ avalanche })] }), avalanche.region).toEqual([]);
+    }
+  });
+
+  it('still refuses a malformed feed or region: lowercase, spaces, free text, long parts, too many parts (#287)', () => {
+    const bad = [
+      { feed: 'ch', region: 'CH-4213' },
+      { feed: 'CH', region: 'ch-4213' },
+      { feed: 'CH', region: 'CH 4213' },
+      { feed: 'CH', region: 'CH-12345' },
+      { feed: 'CH', region: 'CH' },
+      { feed: 'CH', region: 'CH-' },
+      { feed: 'C', region: 'C-1' },
+      { feed: 'Switzerland', region: 'CH-4213' },
+      { feed: 'IT-MeteoMont', region: 'IT-MeteoMont-01-1' },
+      { feed: 'IT-32-BZ-01-01', region: 'IT-32-BZ-01-01' },
+      { feed: 'IT', region: 'IT-32-BZ-01-01-01' },
+      { feed: 'CH', region: 'CH-4213; see the bulletin' },
+    ];
+    for (const avalanche of bad) expect(validate({ spots: [spot({ avalanche })] }), `${avalanche.feed} ${avalanche.region}`).toBe(false);
+  });
 });
 
 describe('catalogueProblems', () => {
@@ -191,6 +227,11 @@ describe('catalogueProblems', () => {
   it('finds a region outside its feed', () => {
     const problems = catalogueProblems({ spots: [spot({ avalanche: { feed: 'SK', region: 'CZ-04' } })] });
     expect(problems[0]).toMatch(/not in feed SK/);
+  });
+
+  it('takes a region in its feed only by whole parts: AT-07 is not in AT-0 (#287)', () => {
+    expect(catalogueProblems({ spots: [spot({ avalanche: { feed: 'AT-0', region: 'AT-07' } })] })[0]).toMatch(/AT-07 is not in feed AT-0/);
+    expect(catalogueProblems({ spots: [spot({ avalanche: { feed: 'DE-B', region: 'DE-BY-11' } })] })[0]).toMatch(/not in feed DE-B/);
   });
 
   it('finds verify entries that name no field', () => {
