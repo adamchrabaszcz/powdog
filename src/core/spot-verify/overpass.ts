@@ -7,6 +7,8 @@ import type { Point } from './geo.ts';
 import type { SpotVerifySettings } from './settings.ts';
 
 export const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+/** The source table's name for it: the API's address opens nothing, the check column links the map (#301). */
+export const OSM_SOURCE = 'OpenStreetMap (Overpass)';
 /** Where an OpenStreetMap object is shown, for the source table. */
 export const osmUrl = (ref: string) => `https://www.openstreetmap.org/${ref}`;
 /** The credit ODbL asks for, wherever OpenStreetMap's data is used. */

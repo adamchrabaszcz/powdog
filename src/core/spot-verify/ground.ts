@@ -6,7 +6,7 @@ import { inPolygon } from '../avalanche-region.ts';
 import type { Ground } from '../spots.ts';
 import { type Finding, sourced, unsourced } from './finding.ts';
 import { type Point, metres } from './geo.ts';
-import { COVERS, type Cover, type CoverShape, OVERPASS_URL } from './overpass.ts';
+import { COVERS, type Cover, type CoverShape, OSM_SOURCE } from './overpass.ts';
 import type { SpotVerifySettings } from './settings.ts';
 
 type GroundSettings = Pick<SpotVerifySettings, 'groundRadiusM' | 'groundStepM' | 'glacierMinShare' | 'rockyMinShare' | 'mixedMinShare'>;
@@ -54,5 +54,5 @@ export function verifyGround(shapes: CoverShape[], top: Point, s: GroundSettings
   const within = `within ${s.groundRadiusM / 1000} km`;
   if (!ground) return unsourced('ground', `no land cover on OpenStreetMap ${within} of the top`);
   const words = COVERS.filter((c) => shares[c] > 0).map((c) => `${c} ${pct(shares[c])}`).join(', ');
-  return sourced('ground', ground, OVERPASS_URL, `land cover ${within}: ${words}`, true);
+  return sourced('ground', ground, OSM_SOURCE, `land cover ${within}: ${words}`, true);
 }

@@ -37,7 +37,7 @@ describe('a touring spot’s sides from the terrain (#273)', () => {
   it('counts a side whose mean slope is steep enough', () => {
     // North (0) and south-west (5) fall at ~27°, the rest at ~6°.
     const f = terrainExposure(heights((i, m) => (i === 0 || i === 5 ? m / 2 : m / 10)), DEFAULT_SPOT_VERIFY);
-    expect(f).toMatchObject({ sourced: true, value: ['N', 'SW'], source: 'https://api.open-meteo.com/v1/elevation' });
+    expect(f).toMatchObject({ sourced: true, value: ['N', 'SW'], source: "Open-Meteo's elevation API" });
   });
 
   it('is flat when no side is steep enough, and to verify without heights', () => {
