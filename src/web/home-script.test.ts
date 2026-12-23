@@ -25,18 +25,32 @@ describe('the home script', () => {
     expect(HOME_SCRIPT).not.toContain('</');
   });
 
-  it('scrolls the window back to the top once focus leaves a text field for none, as the keyboard closes (#319)', () => {
+  it('puts the phone page back at the top once the keyboard has closed (#319)', () => {
     // body.app is fixed to the screen, so the page never scrolls by itself; a phone slides it up for the keyboard.
-    expect(HOME_SCRIPT).toContain('const TYPED = "input:not([type=checkbox]):not([type=radio]), textarea, select";');
-    const back = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('document.addEventListener("focusout"'));
+    const block = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('const TYPED'), HOME_SCRIPT.indexOf('const save = '));
+    expect(block).toContain('const TYPED = "input:not([type=checkbox]):not([type=radio]), textarea, select";');
+    // Always reset, the window and the page's own scroll: a check of scrollY first missed iOS's shift.
+    expect(block).toContain('const toTop = () => {\n    window.scrollTo(0, 0);\n    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;\n  };');
+    expect(block).not.toContain('if (window.scrollY)');
     // Only on the phone page: a spot's page and the requests page scroll normally, and a jump there would lose the place.
-    expect(HOME_SCRIPT).toContain('if (document.body.classList.contains("app")) document.addEventListener("focusout", (event) => {');
+    expect(block).toContain('if (document.body.classList.contains("app")) {');
     expect(HOME_SCRIPT.match(/addEventListener\("focusout"/g)).toHaveLength(1);
-    // Only when a text field loses focus: a button tapped, or disabled while it sends, or a Tab between links never scrolls.
-    expect(back).toMatch(/^document\.addEventListener\("focusout", \(event\) => \{\n\s+if \(!event\.target\.matches \|\| !event\.target\.matches\(TYPED\)\) return;\n\s+setTimeout\(\(\) => \{/);
-    // A tick later: moving to the next field focuses it first, so nothing jumps in between.
-    expect(back).toContain('const next = document.activeElement;\n      if (next && next.matches(TYPED)) return;');
-    expect(back).toContain('if (window.scrollY) window.scrollTo(0, 0);\n    }, 0);\n  });');
+    expect(HOME_SCRIPT.match(/addEventListener\("resize"/g)).toHaveLength(1);
+    const phoneOnly = block.slice(block.indexOf('if (document.body.classList.contains("app")) {'));
+    expect(phoneOnly).toContain('view.addEventListener("resize"');
+    expect(phoneOnly).toContain('document.addEventListener("focusout"');
+    // The keyboard closed: the visible area back to (nearly) the window's height, and no text field focused, so a
+    // resize while typing (a floating keyboard, the address bar) never pushes the field under the keyboard.
+    expect(block).toContain(
+      'const view = window.visualViewport;\n    if (view) view.addEventListener("resize", () => {\n' +
+        '      const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches(TYPED);\n' +
+        '      if (!typing && view.height >= window.innerHeight * 0.9) toTop();\n    });',
+    );
+    // The fallback: only a text field losing focus (a button tapped, disabled while it sends, or a Tab between links
+    // never scrolls), after the keyboard's animation, as resetting at once didn't hold on an iPhone; and not when
+    // the next field took the focus, so moving between fields doesn't jump.
+    expect(block).toContain('if (!event.target.matches || !event.target.matches(TYPED)) return;');
+    expect(block).toContain('if (!next || !next.matches || !next.matches(TYPED)) toTop();\n      }, 300);');
   });
 
   it('sends a notification button’s step as JSON to its route, and copies the topic from the code beside the Copy button (#172)', () => {
