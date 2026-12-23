@@ -10,6 +10,47 @@ const ROOT = new URL('../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), 'utf8');
 const form = read('.github/ISSUE_TEMPLATE/spot.yml');
 const workflow = read('.github/workflows/spot-check.yml');
+const acceptWorkflow = read('.github/workflows/spot-accept.yml');
+
+/** One space for every run of white space, so an expression reads the same however it's wrapped. */
+const squash = (text: string) => text.replace(/\s+/g, ' ');
+/**
+ * `/spot accept` alone, then a space, a new line or CRLF (#273): what starts spot-accept.yml and what the check
+ * leaves out, the same words in both. Expressions compare ignoring case, so in any case.
+ */
+const ACCEPT_MATCH = [
+  "github.event.comment.body == '/spot accept'",
+  "startsWith(github.event.comment.body, '/spot accept ')",
+  `startsWith(github.event.comment.body, format('/spot accept{0}', fromJSON('"\\n"')))`,
+  `startsWith(github.event.comment.body, format('/spot accept{0}', fromJSON('"\\r\\n"')))`,
+].join(' || ');
+
+/** Every `run:` script of a workflow, one line or a `|` block. */
+function scriptsOf(text: string): string[] {
+  const lines = text.split('\n');
+  const found: string[] = [];
+  lines.forEach((line, i) => {
+    const m = line.match(/^(\s*)(?:- )?run: (.*)$/);
+    if (!m) return;
+    if (m[2] !== '|') return void found.push(m[2] ?? '');
+    const indent = (m[1] ?? '').length;
+    const block: string[] = [];
+    for (const next of lines.slice(i + 1)) {
+      if (next.trim() && next.search(/\S/) <= indent) break;
+      block.push(next);
+    }
+    found.push(block.join('\n'));
+  });
+  return found;
+}
+
+/** A step of a workflow by its name, up to the next step. */
+function stepOf(text: string, name: string): string {
+  const start = text.indexOf(`- name: ${name}\n`);
+  expect(start, name).toBeGreaterThan(-1);
+  const end = text.indexOf('\n      - ', start + 1);
+  return text.slice(start, end === -1 ? undefined : end);
+}
 
 describe('the Spot request form (#272)', () => {
   it('labels every request spot-request, which starts the bot', () => {
@@ -38,8 +79,10 @@ describe('the Spot request form (#272)', () => {
 
 describe('the spot-check workflow (#272)', () => {
   it('pins every action to a full commit SHA with its version, the same pins as claude.yml and test.yml', () => {
-    const uses = [...workflow.matchAll(/uses: (\S+)( # \S+)?/g)];
+    // The accept job's workflow is this repository's own, at the same commit: a path, no SHA (#273).
+    const uses = [...workflow.matchAll(/uses: (\S+)( # \S+)?/g)].filter(([, ref]) => ref !== './.github/workflows/spot-accept.yml');
     expect(uses.length).toBeGreaterThan(0);
+    expect(workflow.match(/uses: \.\/\S+/g)).toEqual(['uses: ./.github/workflows/spot-accept.yml']);
     const others = read('.github/workflows/claude.yml') + read('.github/workflows/test.yml');
     for (const [line, ref, version] of uses) {
       expect(ref, line).toMatch(/@[0-9a-f]{40}$/);
@@ -96,12 +139,7 @@ describe('the spot-check workflow (#272)', () => {
     expect(workflow).toMatch(/^ {4}concurrency:\n {6}group: spot-check-\$\{\{ github\.event\.issue\.number \}\}\n {6}cancel-in-progress: true$/m);
   });
 
-  const step = (name: string) => {
-    const start = workflow.indexOf(`- name: ${name}\n`);
-    expect(start, name).toBeGreaterThan(-1);
-    const end = workflow.indexOf('\n      - ', start + 1);
-    return workflow.slice(start, end === -1 ? undefined : end);
-  };
+  const step = (name: string) => stepOf(workflow, name);
 
   it('posts only one of the three labels, the changes from spot-result (#289)', () => {
     const post = step('Post the result and its label');
@@ -143,7 +181,7 @@ describe('the spot-check workflow (#272)', () => {
     expect(comment).toContain("contains(github.event.issue.labels.*.name, 'spot-request')");
     expect(comment).toContain("github.event.comment.author_association == 'OWNER'");
     // Exactly `/spot`, or `/spot` then a space or a new line: so `/spotlight` can't match.
-    expect([...comment.matchAll(/github\.event\.comment\.body == '([^']*)'/g)].map((m) => m[1])).toEqual(['/spot']);
+    expect([...comment.matchAll(/github\.event\.comment\.body == '([^']*)'/g)].map((m) => m[1])).toEqual(['/spot', '/spot accept']);
     // fromJSON turns the JSON string "\n" into a new line, which an expression's string can't write.
     const starts = [
       "startsWith(github.event.comment.body, '/spot ')",
@@ -151,28 +189,14 @@ describe('the spot-check workflow (#272)', () => {
       `startsWith(github.event.comment.body, format('/spot{0}', fromJSON('"\\r\\n"')))`,
     ];
     for (const start of starts) expect(comment).toContain(start);
-    expect(comment.split('startsWith(').length - 1).toBe(starts.length);
+    // And never `/spot accept` the same way, which is spot-accept.yml's (#273).
+    const accept = comment.slice(comment.indexOf('!(github.event.comment.body'));
+    expect(squash(accept).startsWith(`!(${ACCEPT_MATCH})`)).toBe(true);
+    expect(comment.slice(0, comment.indexOf('!(github.event.comment.body')).split('startsWith(').length - 1).toBe(starts.length);
     expect(jobIf).not.toMatch(/contains\(github\.event\.comment\.body/);
   });
 
-  // Every `run:` script, one line or a `|` block.
-  const scripts = (() => {
-    const lines = workflow.split('\n');
-    const found: string[] = [];
-    lines.forEach((line, i) => {
-      const m = line.match(/^(\s*)(?:- )?run: (.*)$/);
-      if (!m) return;
-      if (m[2] !== '|') return void found.push(m[2] ?? '');
-      const indent = (m[1] ?? '').length;
-      const block: string[] = [];
-      for (const next of lines.slice(i + 1)) {
-        if (next.trim() && next.search(/\S/) <= indent) break;
-        block.push(next);
-      }
-      found.push(block.join('\n'));
-    });
-    return found;
-  })();
+  const scripts = scriptsOf(workflow);
 
   it('passes no issue or comment text into a script: only through env (#289)', () => {
     expect(scripts.length).toBeGreaterThan(5);
@@ -228,5 +252,200 @@ describe('the spot-check workflow (#272)', () => {
   it('reads the EAWS region files from one pinned commit', () => {
     expect(workflow).toMatch(/^ {6}EAWS_REGIONS_SHA: [0-9a-f]{40}$/m);
     expect(workflow).toContain('git fetch -q --depth 1 origin "$EAWS_REGIONS_SHA"');
+  });
+
+  it('verifies the entry by code after the model and before the post, and checks it again (#273)', () => {
+    const at = (name: string) => workflow.indexOf(`- name: ${name}\n`);
+    expect(at('Check the request')).toBeLessThan(at('Verify the entry'));
+    expect(at('Verify the entry')).toBeLessThan(at('Post the result and its label'));
+    const verify = step('Verify the entry');
+    expect(verify).toContain('id: verify');
+    // Only a request the model's check passed; the region files are already in the checkout.
+    expect(verify).toContain('if [ "$label" != spot-checked ] || [ ! -f /tmp/spot.json ]; then exit 0; fi');
+    // An entry it can't read makes the request unclear, not a failed run.
+    expect(verify).toContain('if ! npm run --silent spot-verify -- /tmp/spot.json --sources /tmp/sources.md; then\n            echo spot-unclear > /tmp/label');
+    expect(verify.indexOf('spot-verify --')).toBeLessThan(verify.indexOf('npm run --silent spot-check -- /tmp/spot.json > /tmp/check.md'));
+    // spot-check's result on the verified entry decides: not ok is unclear.
+    expect(verify).toContain('if [ "$result" -ne 0 ]; then echo spot-unclear > /tmp/label; fi');
+  });
+
+  it('opens a pull request by itself only when the check is ok and nothing is left to verify (#273)', () => {
+    const verify = step('Verify the entry');
+    expect(verify.split('ready=true').length - 1).toBe(1);
+    const ready = verify.slice(verify.indexOf('if [ "$result" -ne 0 ]; then\n'));
+    expect(ready).toMatch(/^if \[ "\$result" -ne 0 \]; then\n.*\n\s+elif \[ -z "\$left" \]; then\n.*\n\s+echo "ready=true" >> "\$GITHUB_OUTPUT"\n\s+else\n/);
+    expect(verify).toContain(`left="$(jq -r '(.verify // []) | join(", ")' /tmp/spot.json)"`);
+    // ICON-D2's coverage unknown is left to verify too.
+    expect(verify).toContain("if grep -q '<!-- spot-verify:icon-d2 unknown -->' /tmp/sources.md; then left=");
+    expect(verify).toContain('`/spot accept` opens the pull request anyway');
+    expect(workflow).toMatch(/^ {4}outputs:\n {6}ready: \$\{\{ steps\.verify\.outputs\.ready \}\}\n/m);
+    expect(workflow).toContain(
+      [
+        '  accept:',
+        '    needs: check',
+        "    if: needs.check.outputs.ready == 'true'",
+        '    permissions:',
+        '      contents: read',
+        '      issues: write',
+        '    uses: ./.github/workflows/spot-accept.yml',
+        '    with:',
+        '      from_check: true',
+        '    # Only the App\'s two secrets, not every secret the repository has (the Claude token stays here).',
+        '    secrets:',
+        '      SPOT_APP_ID: ${{ secrets.SPOT_APP_ID }}',
+        '      SPOT_APP_PRIVATE_KEY: ${{ secrets.SPOT_APP_PRIVATE_KEY }}',
+      ].join('\n'),
+    );
+    expect(workflow).not.toContain('secrets: inherit');
+  });
+
+  it('posts code’s part after the model’s, with only code’s markers in it (#273)', () => {
+    const post = step('Post the result and its label');
+    // Every `<!--` of the model's escaped: a marker nested in another can't come back out, as a strip could.
+    const strip = post.indexOf(`sed -i 's/<!--/\\&lt;!--/g' /tmp/comment.md`);
+    expect(strip).toBeGreaterThan(-1);
+    expect(post).not.toContain('s#<!-- /?spot-');
+    expect(strip).toBeLessThan(post.indexOf('cat /tmp/verified.md >> /tmp/comment.md'));
+    // Before the size check, so the whole comment stays under it.
+    expect(post.indexOf('cat /tmp/verified.md')).toBeLessThan(post.indexOf('-gt 60000'));
+  });
+
+  it('leaves the entry, its table and the report to code, not the model (#273)', () => {
+    expect(workflow).toContain("don't write the entry, a table or the report yourself.");
+    expect(workflow).not.toContain('- the entry in a ```json block;');
+    expect(workflow).not.toContain('a table "field | value | source"');
+  });
+});
+
+describe('the spot-accept workflow (#273)', () => {
+  it('starts from /spot accept, the spot-accepted label, or the check', () => {
+    expect(acceptWorkflow).toMatch(/^on:\n {2}issue_comment:\n {4}types: \[created\]\n {2}issues:\n {4}types: \[labeled\]\n {2}workflow_call:\n {4}inputs:\n {6}from_check:\n/m);
+    expect(acceptWorkflow).toMatch(/ {6}from_check:\n(?: {8}.*\n)*? {8}type: boolean\n/);
+  });
+
+  const acceptIf = squash(acceptWorkflow.match(/^ {4}if: >-\n((?: {6}.*\n)+)/m)?.[1] ?? '');
+
+  it('runs only for the owner, on a checked spot request, never on a pull request', () => {
+    const [commentAt, labelAt] = [acceptIf.indexOf("(github.event_name == 'issue_comment'"), acceptIf.indexOf("(github.event_name == 'issues'")];
+    expect(acceptIf.slice(0, commentAt).trim()).toBe('inputs.from_check ||');
+    expect(commentAt).toBeLessThan(labelAt);
+    const [comment, label] = [acceptIf.slice(commentAt, labelAt), acceptIf.slice(labelAt)];
+    expect(comment).toContain("github.event_name == 'issue_comment'");
+    expect(comment).toContain('!github.event.issue.pull_request');
+    expect(comment).toContain("github.event.comment.author_association == 'OWNER'");
+    expect(comment).toContain(`(${ACCEPT_MATCH})`);
+    // The label's sender, not the issue's author: anyone could have opened the issue.
+    expect(label).toContain("github.event.label.name == 'spot-accepted'");
+    expect(label).toContain('github.event.sender.login == github.repository_owner');
+    for (const part of [comment, label]) {
+      expect(part).toContain("contains(github.event.issue.labels.*.name, 'spot-request')");
+      expect(part).toContain("contains(github.event.issue.labels.*.name, 'spot-checked')");
+    }
+    expect(acceptWorkflow).not.toMatch(/MEMBER|COLLABORATOR/);
+  });
+
+  it('pins the GitHub App’s token action, with only the permissions it needs', () => {
+    const token = stepOf(acceptWorkflow, "Get the GitHub App's token");
+    expect(token).toContain('uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0\n');
+    // The step's own lines, not the next step's comment.
+    const inputs = token.slice(token.indexOf('with:')).split('\n').filter((line) => !line.trim().startsWith('#'));
+    expect(inputs.join('\n')).toBe(
+      [
+        'with:',
+        '          app-id: ${{ secrets.SPOT_APP_ID }}',
+        '          private-key: ${{ secrets.SPOT_APP_PRIVATE_KEY }}',
+        '          permission-contents: write',
+        '          permission-pull-requests: write',
+      ].join('\n'),
+    );
+    // The other actions: the same pins as claude.yml and test.yml.
+    const others = read('.github/workflows/claude.yml') + read('.github/workflows/test.yml');
+    const uses = [...acceptWorkflow.matchAll(/uses: (\S+)( # \S+)?/g)].filter(([, ref]) => !ref!.startsWith('actions/create-github-app-token@'));
+    expect(uses.length).toBe(2);
+    for (const [line, ref, version] of uses) expect(others, line).toContain(`${ref}${version}`);
+    expect(acceptWorkflow).toMatch(/uses: actions\/checkout@\S+ # \S+\n\s+with:\n(\s+.+\n)*?\s+persist-credentials: false\n/);
+  });
+
+  it('says so, and fails, when the App’s secrets are missing, before asking for its token', () => {
+    const check = stepOf(acceptWorkflow, 'Check the GitHub App is set up');
+    expect(check).toContain('if [ -z "$APP_ID" ] || [ -z "$APP_KEY" ]; then');
+    expect(check).toContain(`echo "the GitHub App isn't set up: SPOT_APP_ID / SPOT_APP_PRIVATE_KEY" > /tmp/reason`);
+    expect(check).toContain('exit 1');
+    expect(acceptWorkflow.indexOf('- name: Check the GitHub App is set up')).toBeLessThan(acceptWorkflow.indexOf("- name: Get the GitHub App's token"));
+    const said = stepOf(acceptWorkflow, "Say it couldn't open the pull request");
+    expect(said).toContain('if: failure()');
+    expect(said).toContain('reason="$(head -c 2000 /tmp/reason)"');
+  });
+
+  it('takes the entry from the bot’s latest result, checks it again with spot-add, and tests before committing', () => {
+    expect(stepOf(acceptWorkflow, 'Read the result comment')).toContain('select(.user.login == "github-actions[bot]" and (.body | contains("<!-- spot-check:result -->")))');
+    expect(stepOf(acceptWorkflow, 'Add the spot')).toContain('npm run --silent spot-add -- /tmp/result.md > /tmp/add.txt');
+    const order = ['Read the result comment', 'Add the spot', 'Stop if its branch or pull request is there', 'Run the tests', "Get the GitHub App's token", 'Commit and push the branch', 'Open the pull request', 'Link the pull request'];
+    const at = order.map((name) => acceptWorkflow.indexOf(`- name: ${name}\n`));
+    expect(at.every((x) => x > -1)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(stepOf(acceptWorkflow, 'Run the tests')).toContain('run: npm test');
+  });
+
+  it('never makes a second branch or force-pushes: an existing one gets its link and the run stops', () => {
+    const existing = stepOf(acceptWorkflow, 'Stop if its branch or pull request is there');
+    expect(existing).toContain('gh pr list --repo "$REPO" --head "spot/$ID" --state open');
+    expect(existing).toContain('git/matching-refs/heads/spot/$ID');
+    expect(existing).toContain('echo "url=$url" >> "$GITHUB_OUTPUT"');
+    for (const name of ['Run the tests', "Get the GitHub App's token", 'Commit and push the branch', 'Open the pull request', 'Link the pull request']) {
+      expect(stepOf(acceptWorkflow, name), name).toContain("if: steps.existing.outputs.url == ''");
+    }
+    expect(acceptWorkflow).not.toMatch(/--force|push -f|\+spot\//);
+  });
+
+  it('commits as the App’s bot and opens the pull request with its token, in the template’s shape', () => {
+    expect(acceptWorkflow).toContain('BOT: powdog-spot-bot[bot]');
+    const commit = stepOf(acceptWorkflow, 'Commit and push the branch');
+    expect(commit).toContain('GH_TOKEN: ${{ steps.app.outputs.token }}');
+    expect(commit).toContain("gh api 'users/powdog-spot-bot%5Bbot%5D' --jq .id");
+    expect(commit).toContain('git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "feat: add $name to the spot catalogue (#$ISSUE)"');
+    expect(commit).toContain('git push -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" "spot/$ID"');
+    const pr = stepOf(acceptWorkflow, 'Open the pull request');
+    expect(pr).toContain('GH_TOKEN: ${{ steps.app.outputs.token }}');
+    expect(pr).toContain("printf '### What and why\\n");
+    expect(pr).toContain('**Free budget:**');
+    expect(pr).toContain('**Still to verify:**');
+    expect(pr).toContain('Closes #%s');
+    expect(pr).toContain('--title "feat: add $name to the spot catalogue (#$ISSUE)"');
+    const link = stepOf(acceptWorkflow, 'Link the pull request');
+    expect(link).toContain('GH_TOKEN: ${{ github.token }}');
+    expect(link).toContain('--add-label spot-accepted');
+  });
+
+  it('queues in its own group, so it never replaces a pending check, and checks the labels when it runs', () => {
+    expect(acceptWorkflow).toMatch(/^ {4}concurrency:\n {6}group: spot-accept-\$\{\{ github\.event\.issue\.number \}\}\n {6}cancel-in-progress: false$/m);
+    const still = stepOf(acceptWorkflow, 'Check the request is still checked');
+    expect(still).toContain('gh issue view "$ISSUE" --repo "$REPO" --json labels');
+    expect(still).toContain('*,spot-checked,*) ;;');
+    expect(still).toContain('<!-- spot-check:checking -->');
+    // A cancelled check's comment is no dead end: the message names the way out.
+    expect(still).toContain('or \\`/spot recheck\\` to finish a cancelled one');
+    // Before anything is fetched, written or pushed.
+    expect(acceptWorkflow.indexOf('name: Check the request is still checked')).toBeLessThan(acceptWorkflow.indexOf('name: Check the GitHub App is set up'));
+  });
+
+  it('says how to retry when a branch is left with no open pull request', () => {
+    expect(stepOf(acceptWorkflow, 'Stop if its branch or pull request is there')).toContain('with no open pull request: $url. Delete the branch, then \\`/spot accept\\` again.');
+  });
+
+  it('passes no issue or comment text into a script: only through env or files', () => {
+    const scripts = scriptsOf(acceptWorkflow);
+    expect(scripts.length).toBeGreaterThan(5);
+    for (const script of scripts) expect(script).not.toContain('${{');
+    expect(acceptWorkflow.match(/github\.event\.comment\.body/g)?.length).toBe(4);
+    expect(acceptIf).toContain('github.event.comment.body');
+  });
+});
+
+describe('the review of the spot bot’s pull requests (#273)', () => {
+  it('lets the review run on the GitHub App’s pull requests', () => {
+    const review = read('.github/workflows/claude-review.yml');
+    const step = review.slice(review.indexOf('- name: Review\n'));
+    expect(step).toMatch(/\n {8}with:\n(?: {10}.*\n)*? {10}allowed_bots: powdog-spot-bot\[bot\]\n/);
   });
 });

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/adamchrabaszcz/powdog/config/dog-rules.schema.json",
+  "title": "powdog dog rules",
+  "description": "Dog rules of national parks and protected areas (#273, ADR 0022), by their OpenStreetMap object: `npm run spot-verify` gives a new spot the strictest rule of the areas at its point, `unknown` where none is known. Owner-written; shared, never personal data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rules"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "rules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["osm", "name", "dogs", "source"],
+      "properties": {
+        "osm": { "type": "string", "pattern": "^(relation|way)/[1-9][0-9]*$", "description": "The area's OpenStreetMap object, e.g. relation/13441207." },
+        "name": { "type": "string", "minLength": 1, "description": "The area's name, as OpenStreetMap gives it." },
+        "dogs": { "enum": ["banned", "leash", "allowed"], "description": "The rule inside the area; unknown is no rule, so it isn't one." },
+        "source": { "type": "string", "minLength": 1, "description": "Where the rule is from: the park's rules, or the catalogue's owner-checked value." }
+      }
+    }
+  }
+}

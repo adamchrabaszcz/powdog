@@ -1,0 +1,210 @@
+name: spot-accept
+
+# Turns a checked spot request into a pull request (#273, ADR 0022). Started by the spot-check workflow when
+# the check is ok and nothing is left to verify (workflow_call), by the owner's `/spot accept` comment on a
+# spot-request issue with spot-checked, or by the owner adding the spot-accepted label to one. No model: a
+# plain step takes the entry from the bot's latest result comment (the owner's edits to it included), and
+# `npm run spot-add` checks it again against today's main and writes it in the catalogue's own layout. The pull
+# request is opened with the GitHub App powdog-spot-bot's token (secrets SPOT_APP_ID, SPOT_APP_PRIVATE_KEY):
+# one opened with GITHUB_TOKEN starts no workflow, so the required checks would never run. Merging stays the
+# owner's.
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [labeled]
+  workflow_call:
+    inputs:
+      from_check:
+        description: Started by the spot-check workflow on an ok, fully verified request.
+        type: boolean
+        required: true
+    secrets:
+      SPOT_APP_ID:
+        required: false
+      SPOT_APP_PRIVATE_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  accept:
+    # In a called workflow github.event is the caller's, so the check says so by its input. Otherwise only the
+    # owner: `/spot accept`, then the end, a space or a new line (any case, as expressions compare), on a
+    # spot-request issue, not a pull request, already spot-checked; or the spot-accepted label added by the
+    # owner (the sender, not the issue's author) to one.
+    if: >-
+      inputs.from_check ||
+      (github.event_name == 'issue_comment' &&
+        !github.event.issue.pull_request &&
+        contains(github.event.issue.labels.*.name, 'spot-request') &&
+        contains(github.event.issue.labels.*.name, 'spot-checked') &&
+        github.event.comment.author_association == 'OWNER' &&
+        (github.event.comment.body == '/spot accept' ||
+          startsWith(github.event.comment.body, '/spot accept ') ||
+          startsWith(github.event.comment.body, format('/spot accept{0}', fromJSON('"\n"'))) ||
+          startsWith(github.event.comment.body, format('/spot accept{0}', fromJSON('"\r\n"'))))) ||
+      (github.event_name == 'issues' &&
+        github.event.label.name == 'spot-accepted' &&
+        github.event.sender.login == github.repository_owner &&
+        contains(github.event.issue.labels.*.name, 'spot-request') &&
+        contains(github.event.issue.labels.*.name, 'spot-checked'))
+    # Its own group, one accept per request at a time: in the check's, a queued accept would replace a
+    # check waiting there (one pending job per group). A check running at the same time is caught at run
+    # time by "Check the request is still checked", as the `if:` above reads the labels when queued.
+    concurrency:
+      group: spot-accept-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      # Issue and comment text never goes into a `run:` script: only through env, quoted, or files.
+      ISSUE: ${{ github.event.issue.number }}
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      # The App's bot user, the pull request's author (ADR 0022).
+      BOT: powdog-spot-bot[bot]
+    steps:
+      - name: React to the /spot accept comment
+        if: github.event_name == 'issue_comment' && !inputs.from_check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent
+      # Each step that stops writes its reason to /tmp/reason; the last step posts it.
+      # The labels now, not when queued: a check that ended unclear or a duplicate meanwhile stops it, and so
+      # does a check still running ("Checking…" there, by its marker).
+      - name: Check the request is still checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          labels="$(gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '[.labels[].name] | join(",")')"
+          case ",$labels," in
+            *,spot-request,*) ;;
+            *) echo "this isn't a spot request any more" > /tmp/reason; exit 1 ;;
+          esac
+          case ",$labels," in
+            *,spot-checked,*) ;;
+            *) echo "the latest check didn't end spot-checked: \`/spot <notes>\` checks it again" > /tmp/reason; exit 1 ;;
+          esac
+          checking="$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- spot-check:checking -->")))] | length' | awk '{ n += $1 } END { print n + 0 }')"
+          if [ "$checking" != 0 ]; then echo "a check is running, or one was cancelled: \`/spot accept\` again after its result, or \`/spot recheck\` to finish a cancelled one" > /tmp/reason; exit 1; fi
+      - name: Check the GitHub App is set up
+        env:
+          APP_ID: ${{ secrets.SPOT_APP_ID }}
+          APP_KEY: ${{ secrets.SPOT_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$APP_ID" ] || [ -z "$APP_KEY" ]; then
+            echo "the GitHub App isn't set up: SPOT_APP_ID / SPOT_APP_PRIVATE_KEY" > /tmp/reason
+            echo "::error::the GitHub App isn't set up: SPOT_APP_ID / SPOT_APP_PRIVATE_KEY"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          # The push uses the App's token, given to that one command: none left in .git/config.
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The bot's latest result, found by its marker; the owner may have edited the entry in it.
+      - name: Read the result comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id="$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- spot-check:result -->"))) | .id' | tail -n 1)"
+          if [ -z "$id" ]; then echo "no result comment from the spot check" > /tmp/reason; exit 1; fi
+          gh api "repos/$REPO/issues/comments/$id" --jq .body > /tmp/result.md
+      # The schema and the catalogue's checks again, on today's main: the comment may be old or edited.
+      - name: Add the spot
+        id: add
+        run: |
+          if ! npm run --silent spot-add -- /tmp/result.md > /tmp/add.txt; then cp /tmp/add.txt /tmp/reason; exit 1; fi
+          id="$(tr -d '[:space:]' < /tmp/add.txt)"
+          if ! [[ "$id" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then echo "spot-add printed no id" > /tmp/reason; exit 1; fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      # Never a second branch or pull request, never a force-push: the link, and stop.
+      - name: Stop if its branch or pull request is there
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.add.outputs.id }}
+        run: |
+          url="$(gh pr list --repo "$REPO" --head "spot/$ID" --state open --json url --jq '.[0].url // empty')"
+          message="This spot's pull request is already open: $url"
+          if [ -z "$url" ] && [ "$(gh api "repos/$REPO/git/matching-refs/heads/spot/$ID" --jq "map(select(.ref == \"refs/heads/spot/$ID\")) | length")" != 0 ]; then
+            url="$GITHUB_SERVER_URL/$REPO/tree/spot/$ID"
+            message="This spot's branch is already there, with no open pull request: $url. Delete the branch, then \`/spot accept\` again."
+          fi
+          if [ -n "$url" ]; then
+            gh issue comment "$ISSUE" --repo "$REPO" --body "$message"
+            echo "url=$url" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run the tests
+        if: steps.existing.outputs.url == ''
+        run: npm test
+      - name: Get the GitHub App's token
+        id: app
+        if: steps.existing.outputs.url == ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.SPOT_APP_ID }}
+          private-key: ${{ secrets.SPOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      # Authored and committed by the App's bot user, its id from its login, so GitHub shows the App.
+      - name: Commit and push the branch
+        if: steps.existing.outputs.url == ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ID: ${{ steps.add.outputs.id }}
+        run: |
+          name="$(jq -r --arg id "$ID" '.spots[] | select(.id == $id) | .name' config/spots.json)"
+          user_id="$(gh api 'users/powdog-spot-bot%5Bbot%5D' --jq .id)"
+          git switch -q -c "spot/$ID"
+          git add config/spots.json config/models.json
+          git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "feat: add $name to the spot catalogue (#$ISSUE)"
+          git push -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" "spot/$ID"
+      # The template's shape (.github/pull_request_template.md): what and why with the sources, what's left to
+      # verify, the free budget, Closes #N for the format check.
+      - name: Open the pull request
+        id: pr
+        if: steps.existing.outputs.url == ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ID: ${{ steps.add.outputs.id }}
+        run: |
+          name="$(jq -r --arg id "$ID" '.spots[] | select(.id == $id) | .name' config/spots.json)"
+          left="$(jq -r --arg id "$ID" '.spots[] | select(.id == $id) | (.verify // []) | join(", ")' config/spots.json)"
+          sources="$(awk '/<!-- spot-verify:sources -->/ { on = 1 } on { print } /<!-- \/spot-verify:sources -->/ { on = 0 }' /tmp/result.md)"
+          {
+            printf '### What and why\nAdds %s to the spot catalogue, from spot request #%s: the entry the bot checked, its fields sourced by code (ADR 0021, ADR 0022).\n\n' "$name" "$ISSUE"
+            printf '%s\n\n' "$sources"
+            if [ -n "$left" ]; then printf '**Still to verify:** %s (accepted with `/spot accept` or the spot-accepted label).\n\n' "$left"; fi
+            printf '**Free budget:** the new spot’s Open-Meteo calls start at the merge: it joins each run’s requests, which ask for all spots at once; a LiftRadar resort adds its two files per run. No KV, D1 or scheduled run is added.\n\n'
+            printf '### Checks\n- [x] `npm test` passes (run before this commit)\n- [ ] No personal data or secrets\n\nCloses #%s\n' "$ISSUE"
+          } > /tmp/pr.md
+          url="$(gh pr create --repo "$REPO" --base main --head "spot/$ID" --title "feat: add $name to the spot catalogue (#$ISSUE)" --body-file /tmp/pr.md)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      # With the job's token: its label and comment start no workflow.
+      - name: Link the pull request
+        if: steps.existing.outputs.url == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.pr.outputs.url }}
+        run: |
+          gh issue comment "$ISSUE" --repo "$REPO" --body "🚀 Pull request opened: $URL. Merging it adds the spot; this request closes then."
+          gh issue edit "$ISSUE" --repo "$REPO" --add-label spot-accepted
+      - name: Say it couldn't open the pull request
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reason="see the run"
+          if [ -s /tmp/reason ]; then reason="$(head -c 2000 /tmp/reason)"; fi
+          gh issue comment "$ISSUE" --repo "$REPO" --body "$(printf '⚠️ Couldn’t open the pull request: %s. [The run](%s)' "$reason" "$RUN_URL")"

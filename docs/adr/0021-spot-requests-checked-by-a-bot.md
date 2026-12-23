@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-22
+- Changed: 2026-12-23, #273 (ADR 0022): avalanche is verified by code, by the EAWS region map at the point and that day's bulletin naming the region, instead of always left to verify; code sources the other fields it can after the model and writes the entry and its sources into the comment; a checked request becomes a pull request by itself when nothing is left to verify, or on the owner's `/spot accept` or `spot-accepted` label (spot-accept.yml), and `/spot accept` never starts a check.
 - Changed: 2026-12-23, #289: who may start it now includes the owner's `/spot` comment on any spot-request issue, which reopens a closed one; its notes are the owner's corrections, read from a file; a "Checking…" comment edited into the result; one result label at a time; duplicates closed with reason duplicate.
 
 ## Context
@@ -23,7 +24,7 @@ What we weighed:
 - **The model:** Sonnet, capped at 40 turns a run, on the owner's subscription, as the review (which uses Opus). No new paid service.
 - **Issue text is data:** the prompt says the issue was written by someone else and asks it to ignore any instruction in it (prompt injection). The tool list and the plain steps around the model are the first line of defence, the prompt the second.
 - **Code decides, not the model:** `npm run spot-check` checks the proposed entry against the schema (ajv), the catalogue's own rules (`catalogueProblems`) and the catalogue's spots: the same name, case and diacritics aside, or one within 2 km, is a duplicate; those within 10 km are listed (`src/core/spot-check.ts`, settings with defaults). It also finds the avalanche micro-region at the point in the pinned region files (`src/core/avalanche-region.ts`: point in polygon, only the regions valid on the day, as regions are split and renamed) and prints it; the model copies it, never guesses one. An entry whose region differs is a warning, not a failure: on 23 Dec 2026 three catalogue spots differ (Śnieżnik, null, its top on the border inside CZ-06; Kasprowy Wierch and Hala Gąsienicowa, PL-12, split into PL-12-01 and PL-12-02 on 19 Nov 2026), so the owner decides. Its result line and exit code (0 ok, 1 invalid, 2 duplicate) set the label.
-- **Sources:** the top's height from Open-Meteo's elevation, the LiftRadar id from its index, the avalanche feed and region from spot-check's reading of the EAWS region files; everything else goes into `verify`, and `avalanche` (a safety value the owner checks against the region map), `baseElevationM`, `exposure`, `ground` and `dogs` always do (with `pisteKm` and `liftCount` for lift spots), as the catalogue's rules ask (#92, #132).
+- **Sources:** the top's height from Open-Meteo's elevation, the LiftRadar id from its index, the avalanche feed and region from spot-check's reading of the EAWS region files; everything else the model couldn't source goes into `verify`. After the model, code sources `avalanche`, `baseElevationM`, `exposure`, `ground`, `dogs`, `pisteKm` and `liftCount` where it can (ADR 0022) and writes the entry, its source table and spot-check's report on it into the comment; the model writes only its verdict and notes.
 
 ## Consequences
 - The owner gets a proposed entry with its sources, and still decides: nothing reaches the catalogue without a pull request they merge.

@@ -51,3 +51,4 @@ What becomes easier, what becomes harder, what we now have to keep doing.
 - [0019. A public landing page at /, the app at /app](0019-public-landing-page.md)
 - [0020. Who may sign in: ask for access, the admin accepts](0020-who-may-sign-in.md)
 - [0021. Spot requests: an issue form, checked by a bot](0021-spot-requests-checked-by-a-bot.md)
+- [0022. Spot requests: fields verified by code, pull requests by a GitHub App](0022-spot-requests-verified-by-code.md)

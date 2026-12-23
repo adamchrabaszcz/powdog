@@ -5,9 +5,9 @@
 import type { AvalancheRegion } from './spots.ts';
 
 /** [lon, lat], GeoJSON's order. */
-type Position = [number, number];
+export type Position = [number, number];
 /** The outer ring first, then its holes. */
-type PolygonRings = Position[][];
+export type PolygonRings = Position[][];
 
 /** The bit of a region file's feature this reads. */
 export interface RegionFeature {
@@ -45,7 +45,8 @@ function inRing(lon: number, lat: number, ring: Position[]): boolean {
   return inside;
 }
 
-function inPolygon(lon: number, lat: number, [outer, ...holes]: PolygonRings): boolean {
+/** Whether a point is inside a polygon: in its outer ring, in none of its holes. Also the land cover's (#273, `spot-verify/ground.ts`). */
+export function inPolygon(lon: number, lat: number, [outer, ...holes]: PolygonRings): boolean {
   return !!outer && inRing(lon, lat, outer) && !holes.some((hole) => inRing(lon, lat, hole));
 }
 
