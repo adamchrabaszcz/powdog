@@ -186,7 +186,8 @@ describe('the spot-check workflow (#272)', () => {
     const notes = step("Read the owner's notes");
     expect(notes).toContain(': > /tmp/notes.txt');
     expect(notes).toContain('notes="${BODY:5}"');
-    expect(notes).toContain('[ "$notes" != recheck ]');
+    // In any case, as the job's `if:` matches `/spot` ignoring case (#295).
+    expect(notes).toContain('[ "${notes,,}" != recheck ]');
     expect(workflow.indexOf("- name: Read the owner's notes")).toBeLessThan(workflow.indexOf('- name: Check the request'));
     expect(workflow).toContain('/tmp/notes.txt holds the owner\'s notes from a /spot comment');
   });
@@ -197,7 +198,8 @@ describe('the spot-check workflow (#272)', () => {
       expect(workflow.indexOf(`- name: ${name}\n`), name).toBeLessThan(checkout);
     }
     expect(step('React to the /spot comment')).toContain('-f content=eyes');
-    expect(step('Reopen a closed request')).toContain("if: github.event_name == 'issue_comment' && github.event.issue.state == 'closed'");
+    // Any check of a closed request, the label added again too, not only /spot (#295).
+    expect(step('Reopen a closed request')).toContain("if: github.event.issue.state == 'closed'\n");
     const checking = step('Post the checking comment');
     expect(checking).toContain('id: checking');
     expect(checking).toContain('select(.user.login == "github-actions[bot]" and (.body | contains("<!-- spot-check:checking -->")))');
