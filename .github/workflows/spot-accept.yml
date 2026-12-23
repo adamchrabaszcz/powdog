@@ -121,7 +121,8 @@ jobs:
           id="$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- spot-check:result -->"))) | .id' | tail -n 1)"
           if [ -z "$id" ]; then echo "no result comment from the spot check" > /tmp/reason; exit 1; fi
           gh api "repos/$REPO/issues/comments/$id" --jq .body > /tmp/result.md
-      # The schema and the catalogue's checks again, on today's main: the comment may be old or edited.
+      # The schema and the catalogue's checks again, on today's main: the comment may be old or edited. The
+      # branch is named here only, `<type>/<topic>` as AGENTS.md asks (#310): feat/spot-<id>.
       - name: Add the spot
         id: add
         run: |
@@ -129,17 +130,18 @@ jobs:
           id="$(tr -d '[:space:]' < /tmp/add.txt)"
           if ! [[ "$id" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then echo "spot-add printed no id" > /tmp/reason; exit 1; fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "branch=feat/spot-$id" >> "$GITHUB_OUTPUT"
       # Never a second branch or pull request, never a force-push: the link, and stop.
       - name: Stop if its branch or pull request is there
         id: existing
         env:
           GH_TOKEN: ${{ github.token }}
-          ID: ${{ steps.add.outputs.id }}
+          BRANCH: ${{ steps.add.outputs.branch }}
         run: |
-          url="$(gh pr list --repo "$REPO" --head "spot/$ID" --state open --json url --jq '.[0].url // empty')"
+          url="$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')"
           message="This spot's pull request is already open: $url"
-          if [ -z "$url" ] && [ "$(gh api "repos/$REPO/git/matching-refs/heads/spot/$ID" --jq "map(select(.ref == \"refs/heads/spot/$ID\")) | length")" != 0 ]; then
-            url="$GITHUB_SERVER_URL/$REPO/tree/spot/$ID"
+          if [ -z "$url" ] && [ "$(gh api "repos/$REPO/git/matching-refs/heads/$BRANCH" --jq "map(select(.ref == \"refs/heads/$BRANCH\")) | length")" != 0 ]; then
+            url="$GITHUB_SERVER_URL/$REPO/tree/$BRANCH"
             message="This spot's branch is already there, with no open pull request: $url. Delete the branch, then \`/spot accept\` again."
           fi
           if [ -n "$url" ]; then
@@ -168,13 +170,14 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           ID: ${{ steps.add.outputs.id }}
+          BRANCH: ${{ steps.add.outputs.branch }}
         run: |
           name="$(jq -r --arg id "$ID" '.spots[] | select(.id == $id) | .name' config/spots.json)"
           user_id="$(gh api 'users/powdog-spot-bot%5Bbot%5D' --jq .id)"
-          git switch -q -c "spot/$ID"
+          git switch -q -c "$BRANCH"
           git add config/spots.json config/models.json
           git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "feat: add $name to the spot catalogue (#$ISSUE)"
-          git push -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" "spot/$ID"
+          git push -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" "$BRANCH"
       # The template's shape (.github/pull_request_template.md): what and why with the sources, what's left to
       # verify, the free budget, Closes #N for the format check.
       - name: Open the pull request
@@ -183,6 +186,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           ID: ${{ steps.add.outputs.id }}
+          BRANCH: ${{ steps.add.outputs.branch }}
         run: |
           name="$(jq -r --arg id "$ID" '.spots[] | select(.id == $id) | .name' config/spots.json)"
           left="$(jq -r --arg id "$ID" '.spots[] | select(.id == $id) | (.verify // []) | join(", ")' config/spots.json)"
@@ -194,7 +198,7 @@ jobs:
             printf '**Free budget:** the new spot’s Open-Meteo calls start at the merge: it joins each run’s requests, which ask for all spots at once; a LiftRadar resort adds its two files per run. No KV, D1 or scheduled run is added.\n\n'
             printf '### Checks\n- [x] `npm test` passes (run before this commit)\n- [ ] No personal data or secrets\n\nCloses #%s\n' "$ISSUE"
           } > /tmp/pr.md
-          url="$(gh pr create --repo "$REPO" --base main --head "spot/$ID" --title "feat: add $name to the spot catalogue (#$ISSUE)" --body-file /tmp/pr.md)"
+          url="$(gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "feat: add $name to the spot catalogue (#$ISSUE)" --body-file /tmp/pr.md)"
           echo "url=$url" >> "$GITHUB_OUTPUT"
       # With the job's token: its label and comment start no workflow.
       - name: Link the pull request
