@@ -6,7 +6,7 @@ name: spot-check
 # issue the owner opened (the job's `if:` checks the issue's author, not who added the label), when
 # it's opened with the spot-request label or that label is added; and on the owner's `/spot`
 # comment on any spot-request issue (#289), `/spot <notes>` passing the owner's corrections to the
-# model, a closed issue reopened first. The model has no gh: plain steps read the issue's title and
+# model; a closed issue, from /spot or the label added again, is reopened first. The model has no gh: plain steps read the issue's title and
 # body (and a /spot comment's notes) before it, and post after it, so the model can't reach another
 # issue or push. At the start a plain step posts "Checking…" (or reuses the one a cancelled run
 # left); the post step edits it into the result, a failed run into "the check failed". The issue
