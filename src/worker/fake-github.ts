@@ -1,6 +1,6 @@
 // Test stand-ins for suggesting a spot (#274): a made-up App key made in the test with Web Crypto (PKCS#8 PEM and
-// its public key, to verify the JWT), and GitHub's API and Open-Meteo's geocoding answering as asked. Only the
-// calls the Worker makes; every call kept, its body parsed.
+// its public key, to verify the JWT), and GitHub's API and Open-Meteo's geocoding answering as asked, late if asked.
+// Only the calls the Worker makes; every call kept, its body parsed.
 
 /** A fresh RSA key for a test, as GitHub's would be once converted to PKCS#8; never a real one. */
 export async function testAppKey(): Promise<{ pem: string; pkcs1: string; publicKey: CryptoKey }> {
@@ -42,6 +42,8 @@ export function fakeGitHub(
     geocoding?: unknown;
     geocodingStatus?: number;
     geocodingDown?: boolean;
+    /** Awaited before each answer: a slow GitHub, so requests at once overlap as they would live. */
+    lag?: () => Promise<void>;
   } = {},
 ) {
   const calls: FakeCall[] = [];
@@ -50,6 +52,7 @@ export function fakeGitHub(
     const auth = new Headers(init.headers).get('authorization');
     const body: unknown = init.body ? JSON.parse(init.body as string) : null;
     calls.push({ method, url, auth, body });
+    if (opts.lag) await opts.lag();
     if (url.startsWith('https://geocoding-api.open-meteo.com/')) {
       if (opts.geocodingDown) throw new Error('network down');
       return Response.json(opts.geocoding ?? { generationtime_ms: 0.1 }, { status: opts.geocodingStatus ?? 200 });

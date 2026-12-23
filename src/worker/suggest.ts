@@ -9,7 +9,7 @@ import { requestBody, requestTitle } from '../core/spot-request-issue.ts';
 import { DEFAULT_SUGGEST_LIMITS, SUGGESTION_MAX, type SuggestLimits, isCountry, parseSuggestion, spotName, suggestionLimit, utcDayStart } from '../core/spot-suggestion.ts';
 import type { Spot } from '../core/spots.ts';
 import { type AppConfig, GitHubError, addRequestLabel, fileIssue, installationToken } from './github-app.ts';
-import { addSuggestion, suggestionsSince } from './spot-suggestions.ts';
+import { dropSuggestion, fileSuggestion, reserveSuggestion, suggestionsSince } from './spot-suggestions.ts';
 
 export interface SuggestEnv {
   /** The repository the requests are filed in, `owner/name`: the collector's (#87), a var in wrangler.jsonc. */
@@ -54,9 +54,9 @@ const limitReached = (limit: 'user' | 'day', limits: SuggestLimits) =>
   limit === 'user' ? `you’ve suggested ${limits.perUserPerDay} spots today: try again tomorrow` : 'today’s suggestions are all in: try again tomorrow';
 
 /**
- * A suggestion filed as a "Spot request" issue: checked strictly (400), the day's limits (429, naming which), then
- * the App's token and the issue. The row is stored only after GitHub answered 201; GitHub failing is a 502 with
- * nothing stored. Answers `{issue, url}`.
+ * A suggestion filed as a "Spot request" issue: checked strictly (400), a row reserved under the day's limits in
+ * one statement (429, naming which), then the App's token and the issue. The row gets its issue after GitHub's 201;
+ * GitHub failing deletes it and is a 502. Answers `{issue, url}`.
  */
 export async function suggestSpot(
   deps: { fetch: typeof fetch; now: number },
@@ -69,16 +69,24 @@ export async function suggestSpot(
   const parsed = parseSuggestion(body);
   if ('error' in parsed) return { status: 400, body: { error: parsed.error } };
   const suggestion = parsed.ok;
-  const limit = suggestionLimit(await suggestionsSince(db, userId, utcDayStart(deps.now)), limits);
-  if (limit) return { status: 429, body: { error: limitReached(limit, limits), limit } };
+  // The slot first, so requests at once can't all read the same counts and pass the limits together.
+  const since = utcDayStart(deps.now);
+  const reserved = await reserveSuggestion(db, userId, suggestion.name, deps.now, since, limits);
+  if (!reserved) {
+    // Which limit, for the answer: the user's own first. Should a reservation have gone meanwhile, the day's.
+    const limit = suggestionLimit(await suggestionsSince(db, userId, since), limits) ?? 'day';
+    return { status: 429, body: { error: limitReached(limit, limits), limit } };
+  }
   let token: string;
   let filed: { number: number; labelled: boolean };
   try {
     token = await installationToken(deps.fetch, cfg, deps.now);
     filed = await fileIssue(deps.fetch, token, cfg.repo, requestTitle(suggestion), requestBody(suggestion));
   } catch (e) {
-    // Its messages name the step and the status only (github-app.ts).
+    // Its messages name the step and the status only (github-app.ts). Not filed: the slot is given back; should
+    // that fail too, the pending row counts until the day ends, the safe side.
     console.warn(`spot suggestion: ${e instanceof Error ? e.message : 'GitHub failed'}`);
+    await dropSuggestion(db, reserved).catch(() => console.warn("spot suggestion: the reserved row couldn't be deleted"));
     return { status: 502, body: { error: 'GitHub didn’t take it: nothing was sent, try again later' } };
   }
   const issue = filed.number;
@@ -89,6 +97,7 @@ export async function suggestSpot(
       console.warn(`spot suggestion: the label couldn't be added, HTTP ${e instanceof GitHubError && e.status !== null ? e.status : 'none'}`),
     );
   }
-  await addSuggestion(db, userId, issue, suggestion.name, deps.now);
+  // Filed: the issue is on GitHub whatever happens here. A row left pending still counts, it just isn't listed.
+  await fileSuggestion(db, reserved, issue).catch(() => console.warn("spot suggestion: the issue's number couldn't be stored"));
   return { status: 200, body: { issue, url: issueUrl(cfg.repo, issue) } };
 }
