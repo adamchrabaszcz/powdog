@@ -3,6 +3,8 @@
 import type { Point } from './geo.ts';
 
 export const ELEVATION_URL = 'https://api.open-meteo.com/v1/elevation';
+/** The source table's name for it: the check column links the height at the point (#301). */
+export const ELEVATION_SOURCE = "Open-Meteo's elevation API";
 /** The most coordinates one call takes. */
 export const ELEVATION_MAX_POINTS = 100;
 

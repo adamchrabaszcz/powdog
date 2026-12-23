@@ -3,10 +3,10 @@
 // come from Open-Meteo's elevation API, passed in. No I/O.
 
 import type { Exposure } from '../spots.ts';
-import { ELEVATION_URL } from './elevation.ts';
+import { ELEVATION_SOURCE } from './elevation.ts';
 import { type Finding, sourced, unsourced } from './finding.ts';
 import { type Point, SIDES, type Side, bearing, destination, metres, sideOf } from './geo.ts';
-import { type PisteWay, OVERPASS_URL } from './overpass.ts';
+import { OSM_SOURCE, type PisteWay } from './overpass.ts';
 import type { SpotVerifySettings } from './settings.ts';
 
 /** Each piste's two ends, first then last, in the pistes' order: the points whose heights `pisteExposure` reads. */
@@ -37,7 +37,7 @@ export function pisteExposure(pistes: PisteWay[], endHeights: (number | null)[],
   });
   const sides = sidesAbove(weights, s.pisteMinShare);
   if (!sides.length) return unsourced('exposure', `no pistes with heights on OpenStreetMap within ${s.pisteRadiusM / 1000} km of the top`);
-  return sourced('exposure', sides, OVERPASS_URL, `${used} pistes within ${s.pisteRadiusM / 1000} km, each facing down its fall line, by length (at least ${Math.round(s.pisteMinShare * 100)}%); end heights from Open-Meteo's elevation API`, true);
+  return sourced('exposure', sides, OSM_SOURCE, `${used} pistes within ${s.pisteRadiusM / 1000} km, each facing down its fall line, by length (at least ${Math.round(s.pisteMinShare * 100)}%); end heights from Open-Meteo's elevation API`, true);
 }
 
 /** The top, then each of the 8 bearings at each of `terrainDistancesM`: one elevation call. */
@@ -66,7 +66,7 @@ export function terrainExposure(heights: (number | null)[], s: Pick<SpotVerifySe
   return sourced(
     'exposure',
     exposure,
-    ELEVATION_URL,
+    ELEVATION_SOURCE,
     `the terrain's mean slope down from the top at ${s.terrainDistancesM.join(', ')} m (${SIDES.map((side, i) => `${side} ${Math.round(slopes[i]!)}°`).join(', ')}): a side at ${s.terrainMinSlopeDeg}° or steeper`,
   );
 }

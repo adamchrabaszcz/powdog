@@ -2,6 +2,7 @@
 // OpenStreetMap, its height from Open-Meteo's elevation API. Also a lift spot's that LiftRadar doesn't have.
 // No I/O.
 
+import { height } from './check-links.ts';
 import { type Finding, sourced, unsourced } from './finding.ts';
 import { type Point, metres } from './geo.ts';
 import { type BaseCandidate, osmUrl } from './overpass.ts';
@@ -29,5 +30,6 @@ export function verifyBase(candidates: BaseCandidate[], heights: (number | null)
   if (index < 0) return unsourced('baseElevationM', `no trailhead, parking or village on OpenStreetMap within ${s.baseWithinKm} km and ${s.baseMinDropM} m below the top`);
   const c = candidates[index]!;
   const km = (metres(top, c) / 1000).toFixed(1);
-  return sourced('baseElevationM', Math.round(heights[index]!), osmUrl(c.ref), `${c.kind}${c.name ? ` ${c.name}` : ''}, ${km} km from the top; its height from Open-Meteo's elevation API`, true);
+  const note = `${c.kind}${c.name ? ` ${c.name}` : ''}, ${km} km from the top; its height from Open-Meteo's elevation API`;
+  return sourced('baseElevationM', Math.round(heights[index]!), osmUrl(c.ref), note, true, [height(c, 'its Open-Meteo height')]);
 }

@@ -59,16 +59,17 @@ describe('applyFindings (#273)', () => {
 });
 
 describe('sourceTable (#273)', () => {
-  it('writes field | value | source between its markers, ICON-D2 last, crediting OpenStreetMap when used', () => {
-    const v = applyFindings(entry, [sourced('ground', 'rocky', 'https://overpass-api.de/api/interpreter', 'scree 40%', true), unsourced('exposure', 'a | b')], strong);
+  it('writes field | value | source | check between its markers, ICON-D2 last, crediting OpenStreetMap when used', () => {
+    const v = applyFindings(entry, [sourced('ground', 'rocky', 'OpenStreetMap (Overpass)', 'scree 40%', true), unsourced('exposure', 'a | b')], strong, { overpassQuery: 'node(around:10,46.5,8);' });
     const table = sourceTable(v, { covered: false, source: 'https://api.open-meteo.com/v1/forecast?y', note: 'no data' });
     expect(table.split('\n')).toEqual([
       SOURCES_START,
-      '| field | value | source |',
-      '| --- | --- | --- |',
-      '| ground | "rocky" | [overpass-api.de](https://overpass-api.de/api/interpreter): scree 40% |',
-      '| exposure | ["N"] | to verify: a \\| b |',
-      '| ICON-D2 (config/models.json) | outside its area | [api.open-meteo.com](https://api.open-meteo.com/v1/forecast?y): no data |',
+      '| field | value | source | check |',
+      '| --- | --- | --- | --- |',
+      '| ground | "rocky" | OpenStreetMap (Overpass): scree 40% | [OSM map](https://www.openstreetmap.org/?mlat=46.5&mlon=8#map=15/46.5/8) · [overpass-turbo](https://overpass-turbo.eu/?Q=node%28around%3A10%2C46.5%2C8%29%3B&R) |',
+      // A field to verify links where it's checked, at the spot's coordinates (#301).
+      '| exposure | ["N"] | to verify: a \\| b | [topo map](https://mapy.com/en/turisticka?source=coor&id=8%2C46.5&x=8&y=46.5&z=15) · [Open-Meteo height](https://api.open-meteo.com/v1/elevation?latitude=46.5&longitude=8) |',
+      '| ICON-D2 (config/models.json) | outside its area | [api.open-meteo.com](https://api.open-meteo.com/v1/forecast?y): no data |  |',
       '',
       '[© OpenStreetMap contributors (ODbL)](https://www.openstreetmap.org/copyright)',
       '<!-- spot-verify:icon-d2 outside -->',

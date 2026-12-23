@@ -2,6 +2,7 @@
 // source one, so the field stays as the model made it and in `verify`. No I/O.
 
 import type { Spot } from '../spots.ts';
+import type { CheckLink } from './check-links.ts';
 
 /** The fields code sources; the rest (name, range, lifts, webcams) stay as the model made them. */
 export const VERIFIED_FIELDS = ['avalanche', 'baseElevationM', 'pisteKm', 'liftCount', 'exposure', 'ground', 'dogs'] as const;
@@ -19,16 +20,19 @@ export type Finding =
       osm?: true;
       /** Set and shown, but the owner confirms it: it stays in `verify` (no avalanche region at the point). */
       confirm?: true;
+      /** Where this value is checked, beyond the field's own links (`checkLinks`): the base's own height. */
+      check?: CheckLink[];
     }
   | { field: VerifiedField; sourced: false; reason: string };
 
-export const sourced = (field: VerifiedField, value: Spot[VerifiedField], source: string, note = '', osm = false): Finding => ({
+export const sourced = (field: VerifiedField, value: Spot[VerifiedField], source: string, note = '', osm = false, check: CheckLink[] = []): Finding => ({
   field,
   sourced: true,
   value,
   source,
   note,
   ...(osm && { osm: true as const }),
+  ...(check.length > 0 && { check }),
 });
 
 /** A sourced value the owner still confirms: set and shown, kept in `verify`. */

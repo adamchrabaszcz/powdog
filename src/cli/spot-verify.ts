@@ -110,6 +110,8 @@ interface SpotResult {
   findings: Finding[];
   iconD2: IconD2Finding;
   areas: OsmData['areas'] | null;
+  /** The Overpass query posted, for the ground's overpass-turbo link (#301). */
+  query?: string;
 }
 
 /** Every finding for one entry, in the table's order; each source alone, so one failing leaves only its fields. */
@@ -122,7 +124,8 @@ async function verifySpot(entry: Spot, ctx: Context): Promise<SpotResult> {
   const ref = entry.lifts ? entry.liftradar : undefined;
   const lifts = ref ? liftFindings(ref, await getJson(liftradarResortUrl(ref)), await getJson(liftradarDetailsUrl(ref)), entry.topElevationM) : null;
 
-  const osm = await overpass(overpassQuery(p, { base: !lifts, pistes: entry.lifts }, settings));
+  const query = overpassQuery(p, { base: !lifts, pistes: entry.lifts }, settings);
+  const osm = await overpass(query);
   const candidates = typeof osm === 'string' || lifts ? [] : baseCandidates(osm.bases, p, settings);
   const pistes = typeof osm === 'string' || !entry.lifts ? [] : osm.pistes;
   const grid = entry.lifts ? [] : terrainGrid(p, settings);
@@ -147,7 +150,7 @@ async function verifySpot(entry: Spot, ctx: Context): Promise<SpotResult> {
   const dogs = typeof osm === 'string' ? unsourced('dogs', osm) : verifyDogs(osm.areas, ctx.rules);
 
   const iconD2 = iconD2Coverage(await getJson(iconD2Url(p)), p);
-  return { findings: [avalanche, base, ...size, exposure, ground, dogs], iconD2, areas: typeof osm === 'string' ? null : osm.areas };
+  return { findings: [avalanche, base, ...size, exposure, ground, dogs], iconD2, areas: typeof osm === 'string' ? null : osm.areas, query };
 }
 
 function option(args: string[], name: string): string | undefined {
@@ -183,12 +186,12 @@ async function verify(args: string[]): Promise<void> {
     return;
   }
   const spot = entry as Spot;
-  const { findings, iconD2 } = await verifySpot(spot, context(args)).catch((): SpotResult => {
+  const { findings, iconD2, query } = await verifySpot(spot, context(args)).catch((): SpotResult => {
     // Never a crash: every field this would have sourced stays to verify.
     const fields = VERIFIED_FIELDS.filter((f) => spot.lifts || (f !== 'pisteKm' && f !== 'liftCount'));
     return { findings: fields.map((f) => unsourced(f, 'the verifiers failed')), iconD2: { covered: null, source: iconD2Url(spot), note: 'the verifiers failed' }, areas: null };
   });
-  const verified = applyFindings(spot, findings, settings);
+  const verified = applyFindings(spot, findings, settings, query ? { overpassQuery: query } : {});
   writeFileSync(option(args, '--out') ?? file!, `${JSON.stringify(verified.entry, null, 2)}\n`);
   const markdown = `${entryBlock(verified.entry)}\n\n${sourceTable(verified, iconD2)}\n`;
   const sources = option(args, '--sources');

@@ -5,6 +5,7 @@
 
 import { creditHost } from './lift-status.ts';
 import type { Spot } from './spots.ts';
+import { type CheckContext, type CheckLink, checkLinks } from './spot-verify/check-links.ts';
 import type { Finding, VerifiedField } from './spot-verify/finding.ts';
 import type { IconD2Finding } from './spot-verify/icon-d2.ts';
 import { OSM_COPYRIGHT_URL, OSM_CREDIT } from './spot-verify/overpass.ts';
@@ -25,6 +26,8 @@ export interface SourceRow {
   value: string;
   source: string;
   note: string;
+  /** Where the owner checks it, at the spot's coordinates (#301). */
+  check: CheckLink[];
 }
 
 export interface Verified {
@@ -39,14 +42,16 @@ const show = (v: unknown) => (v === undefined ? '(none)' : JSON.stringify(v));
 /**
  * The findings set on the entry: a sourced field takes the source's value and leaves `verify`, unless it's one of
  * `weakFields` (it stays, with a note); an unsourced one keeps the model's value and is put in `verify` if the
- * model left it out. The entry itself isn't changed; `verify` is dropped when empty.
+ * model left it out. The entry itself isn't changed; `verify` is dropped when empty. Each row links where it's
+ * checked (`checkLinks`, #301): the finding's own links first, then the field's at the spot's coordinates.
  */
-export function applyFindings(entry: Spot, findings: Finding[], s: Pick<SpotVerifySettings, 'weakFields'> = DEFAULT_SPOT_VERIFY): Verified {
+export function applyFindings(entry: Spot, findings: Finding[], s: Pick<SpotVerifySettings, 'weakFields'> = DEFAULT_SPOT_VERIFY, ctx: CheckContext = {}): Verified {
   const out = JSON.parse(JSON.stringify(entry)) as Spot;
   const verify = new Set(out.verify ?? []);
   const rows: SourceRow[] = [];
   let osm = false;
   for (const f of findings) {
+    const check = [...((f.sourced && f.check) || []), ...checkLinks(f.field, entry, ctx)];
     if (f.sourced) {
       (out as unknown as Record<VerifiedField, unknown>)[f.field] = f.value;
       const weak = s.weakFields.includes(f.field);
@@ -54,10 +59,10 @@ export function applyFindings(entry: Spot, findings: Finding[], s: Pick<SpotVeri
       else verify.delete(f.field);
       osm ||= !!f.osm;
       const why = f.confirm ? '; the owner confirms it (ADR 0022): still to verify' : weak ? '; a weak source (ADR 0022): still to verify' : '';
-      rows.push({ field: f.field, value: show(f.value), source: f.source, note: `${f.note}${why}` });
+      rows.push({ field: f.field, value: show(f.value), source: f.source, note: `${f.note}${why}`, check });
     } else {
       verify.add(f.field);
-      rows.push({ field: f.field, value: show(out[f.field]), source: 'to verify', note: f.reason });
+      rows.push({ field: f.field, value: show(out[f.field]), source: 'to verify', note: f.reason, check });
     }
   }
   if (verify.size) out.verify = [...verify];
@@ -68,19 +73,25 @@ export function applyFindings(entry: Spot, findings: Finding[], s: Pick<SpotVeri
 const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 const linked = (source: string) => (/^https:\/\/\S+$/.test(source) ? `[${creditHost(source)}](${source})` : source);
 
-/** The table "field | value | source", ICON-D2's row last, the OSM credit when used, between the hidden markers. */
+const links = (check: CheckLink[]) => check.map((l) => `[${l.label}](${l.url})`).join(' · ');
+
+/**
+ * The table "field | value | source | check", ICON-D2's row last (its source is already at the point), the OSM
+ * credit when used, between the hidden markers.
+ */
 export function sourceTable(v: Verified, iconD2: IconD2Finding): string {
-  const row = (r: SourceRow) => `| ${cell(r.field)} | ${cell(r.value)} | ${cell(linked(r.source))}${r.note ? `: ${cell(r.note)}` : ''} |`;
+  const row = (r: SourceRow) => `| ${cell(r.field)} | ${cell(r.value)} | ${cell(linked(r.source))}${r.note ? `: ${cell(r.note)}` : ''} | ${cell(links(r.check))} |`;
   const icon: SourceRow = {
     field: 'ICON-D2 (config/models.json)',
     value: iconD2.covered === null ? 'to verify' : iconD2.covered ? 'covers it' : 'outside its area',
     source: iconD2.source,
     note: iconD2.note,
+    check: [],
   };
   return [
     SOURCES_START,
-    '| field | value | source |',
-    '| --- | --- | --- |',
+    '| field | value | source | check |',
+    '| --- | --- | --- | --- |',
     ...v.rows.map(row),
     row(icon),
     ...(v.osm ? ['', `[${OSM_CREDIT}](${OSM_COPYRIGHT_URL})`] : []),
