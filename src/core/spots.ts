@@ -81,6 +81,12 @@ type MissingFromList = Exclude<keyof Spot, (typeof SPOT_FIELDS)[number]>;
 const _everyFieldListed: [MissingFromList] extends [never] ? true : MissingFromList = true;
 void _everyFieldListed;
 
+/**
+ * Whether the region is in its feed by whole parts (#287): the feed itself (`IT-25-SO-LI`), or the feed then `-`
+ * (`CH-4213` in `CH`), so feed `AT-0` never takes region `AT-07`.
+ */
+export const regionInFeed = ({ feed, region }: AvalancheRegion) => region === feed || region.startsWith(`${feed}-`);
+
 /** Problems the schema can't see. Returns an empty list when the catalogue is consistent. */
 export function catalogueProblems(catalogue: Catalogue): string[] {
   const problems: string[] = [];
@@ -91,7 +97,7 @@ export function catalogueProblems(catalogue: Catalogue): string[] {
     if (spot.baseElevationM >= spot.topElevationM) {
       problems.push(`${spot.id}: base elevation ${spot.baseElevationM} m is not below top ${spot.topElevationM} m`);
     }
-    if (spot.avalanche && !spot.avalanche.region.startsWith(spot.avalanche.feed)) {
+    if (spot.avalanche && !regionInFeed(spot.avalanche)) {
       problems.push(`${spot.id}: avalanche region ${spot.avalanche.region} is not in feed ${spot.avalanche.feed}`);
     }
     if (spot.exposure.includes('flat') && spot.exposure.length > 1) {

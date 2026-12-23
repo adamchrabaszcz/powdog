@@ -48,8 +48,8 @@
               "additionalProperties": false,
               "required": ["feed", "region"],
               "properties": {
-                "feed": { "type": "string", "pattern": "^[A-Z]{2}(-[0-9]{2})?(-[0-9]{2})?$", "description": "The feed file name, e.g. CZ, SK, PL-12, AT-04." },
-                "region": { "type": "string", "pattern": "^[A-Z]{2}(-[0-9]{2}){0,3}(-[A-Z]{2})?$", "description": "The micro-region ID inside the feed, e.g. CZ-04, AT-04-01, AT-07-23-02." }
+                "feed": { "type": "string", "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,4}){0,3}$", "description": "The feed file name, as the EAWS region files name it (#287): the country, then up to 3 parts of 1-4 capitals or digits, e.g. CZ, PL-12, AT-04, CH, DE-BY, IT-32-BZ, IT-25-SO-LI." },
+                "region": { "type": "string", "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,4}){1,4}$", "description": "The micro-region ID inside the feed (the feed itself, or the feed then more parts), the same shape with 1 to 4 parts, e.g. CZ-04, AT-07-23-02, CH-4213, DE-BY-11, IT-32-BZ-01-01, IT-25-SO-LI." }
               }
             }
           ]
