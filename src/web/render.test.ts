@@ -93,6 +93,16 @@ describe('renderPage', () => {
     expect(page).not.toContain('overscroll-behavior:contain');
   });
 
+  it('keeps the home-screen app at the screen’s full height, as iOS left it shrunk after the keyboard (#319)', () => {
+    // In the home-screen app iOS shrinks 100dvh for the keyboard and doesn't grow it back; the large height never
+    // changes with the keyboard, and there are no toolbars to hide behind. A Safari tab keeps the dynamic height.
+    const page = renderPage(view(), NOW);
+    const rule = '@media (display-mode:standalone){body.app{height:100lvh}}';
+    expect(page).toContain(rule);
+    expect(page.indexOf(rule)).toBeGreaterThan(page.indexOf('body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}'));
+    expect(page.match(/100lvh/g)).toHaveLength(1);
+  });
+
   it('moves the tab underline and the dot pill with the swipe, and darkens the tab arrived at, with no script (#162)', () => {
     const page = renderPage(view(), NOW);
     expect(page).toContain('@supports (animation-timeline: scroll()) and (timeline-scope: none){');
