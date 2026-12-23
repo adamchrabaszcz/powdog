@@ -50,3 +50,4 @@ What becomes easier, what becomes harder, what we now have to keep doing.
 - [0018. What's open: lifts and routes by name, from LiftRadar](0018-liftradar-lift-status.md)
 - [0019. A public landing page at /, the app at /app](0019-public-landing-page.md)
 - [0020. Who may sign in: ask for access, the admin accepts](0020-who-may-sign-in.md)
+- [0021. Spot requests: an issue form, checked by a bot](0021-spot-requests-checked-by-a-bot.md)

@@ -1,0 +1,54 @@
+name: Spot request
+description: "Suggest a spot for the catalogue; a bot checks it and proposes the entry"
+title: "Spot: "
+labels: [spot-request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public: no personal details here, no names, emails or homes. Just the spot.
+  - type: input
+    id: name
+    attributes:
+      label: Spot name
+      description: "As riders name it, e.g. a summit or a resort."
+    validations:
+      required: true
+  - type: dropdown
+    id: country
+    attributes:
+      label: Country
+      options:
+        - PL
+        - CZ
+        - SK
+        - AT
+        - CH
+        - IT
+        - FR
+        - DE
+    validations:
+      required: true
+  - type: input
+    id: coordinates
+    attributes:
+      label: Coordinates
+      description: "Optional. lat, lon of the top (e.g. 49.528, 19.317) or a full map link from Google Maps, OpenStreetMap or Mapy.cz. On Google Maps, right-click the summit: the first line is its coordinates, click it to copy. Short share links (maps.app.goo.gl) don't work. Left empty, the bot looks the spot up by its name."
+    validations:
+      required: false
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+      description: "Lift or touring, why it's worth adding, and any source links."
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      value: |
+        - [ ] Checked by the bot
+        - [ ] Accepted with spot-accepted, or closed
+    validations:
+      required: true

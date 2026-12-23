@@ -16,3 +16,6 @@ The collector (ADR 0012). Web-standard APIs only, so the Worker could run it on 
 ## `src/cli/`
 
 Command-line entry points: `npm run picks` fetches and prints; `npm run collect` is one collector run, a dry run unless `--post`, printing each resort's open status (`statusLine`) and the mapped resorts with no top lift known.
+
+- `spot-check.ts` (#272, ADR 0021): `npm run spot-check -- <file.json>` checks one proposed spot entry, its shape against `config/spots.schema.json` (ajv), the EAWS micro-region at its point (`regionAt` over the region files in `eaws-regions/public/micro-regions`, where the workflow puts them at its pinned commit, or `--regions <dir>`; today's UTC date; without the files, "not checked"), then `checkNewSpot` against `config/spots.json`, and prints a markdown report ending `Result: ok | duplicate | invalid`; exit code 0, 2 or 1. The spot request bot runs it.
+- `spot-point.ts` (#272): `npm run spot-point -- <issue.json>` prints the point the request's Coordinates section gives (`pointFrom`), `{"lat":…,"lon":…}` or `{"point":null}`; the workflow writes it to `/tmp/point.json` before the bot runs. `spot-request.test.ts` checks the form's fields and the workflow's pins, model, trigger and tools.

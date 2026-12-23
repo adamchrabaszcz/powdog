@@ -19,6 +19,12 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 - `coverage.ts` tells a model's known gaps from real data problems, only those `config/models.json` lists, and words them once, with their spots (#98).
 - `history.ts` is the lean forecast row kept per spot and run (ADR 0005).
 
+## The catalogue
+
+- `spot-check.ts` checks a spot someone asks to add (#272, ADR 0021), no I/O: `checkNewSpot`, the catalogue's own problems that concern the entry (`catalogueProblems` with it added: a clashing id, base not below top…), the spots with the same name (`foldName`: case, diacritics and ł aside), those within `listWithinKm` (10) nearest first, and a duplicate for a same name or one within `duplicateWithinKm` (2), from `DEFAULT_SPOT_CHECK`; the distance is `distanceKm` in `stations.ts`. Given the region found at the point, it warns when the entry's `avalanche` differs (`regionWarning`), never fails on it. The schema check is the command line's.
+- `spot-point.ts` reads the point a spot request gives (#272, ADR 0021), no I/O and no fetching: `coordinatesSection`, the text under an issue form's "### Coordinates" ("_No response_" is empty); `pointFrom`, plain "lat, lon" (a comma, semicolon or space between; no decimal commas), Google Maps (`!3d…!4d…` the place, over `q=`/`query=`, over the view `/@lat,lon,`), OpenStreetMap (`mlat`/`mlon` over `#map=zoom/lat/lon`) and Mapy.cz / mapy.com (`source=coor&id=lon,lat` over `x=lon&y=lat`), null for anything else or outside the schema's ranges (`POINT_RANGE`).
+- `avalanche-region.ts` finds the EAWS micro-region at a point (#272, ADR 0021), no I/O: `regionAt` over the region files' features (`RegionFeed`, a feed per `<feed>_micro-regions.geojson.json`), point in polygon by ray casting, Polygon and MultiPolygon with their holes, only the regions valid on the day (`validOn`: from `start_date`, before `end_date`); the first hit in the feeds' order, or null.
+
 ## Snow
 
 - `snow-cm.ts` is the one place snow water becomes cm (#193):
