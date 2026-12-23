@@ -7,7 +7,8 @@
 // markup in suggest-spot.ts (#274). On the phone page only, the window goes back to the top once the keyboard has
 // closed (#319): that page is fixed to the screen (`body.app`), so it never scrolls by itself, yet a phone slides it
 // up to show the field above its keyboard and leaves it there. The keyboard closed is the visible area
-// (`visualViewport`) back to the window's height; as a fallback, a text field losing focus, after the keyboard's
+// (`visualViewport`) back to the window's height with no text field focused (a resize while typing never resets);
+// as a fallback, a text field losing focus, after the keyboard's
 // animation (300 ms, as iOS settles the page after it: resetting at once didn't hold on an iPhone 13 mini) and only
 // when no other field took it. Plain ES2017, no framework; the page reads fully
 // without it. The CSP lets in this exact text only, by its hash, so the two change together
@@ -48,7 +49,8 @@ export const HOME_SCRIPT = `(() => {
   if (document.body.classList.contains("app")) {
     const view = window.visualViewport;
     if (view) view.addEventListener("resize", () => {
-      if (view.height >= window.innerHeight * 0.9) toTop();
+      const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches(TYPED);
+      if (!typing && view.height >= window.innerHeight * 0.9) toTop();
     });
     document.addEventListener("focusout", (event) => {
       if (!event.target.matches || !event.target.matches(TYPED)) return;
@@ -365,4 +367,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-Kh9F8LeO9IkN2yqBBCvmTpZsMfXMs6gpOv813NSB5Kk='";
+export const HOME_SCRIPT_HASH = "'sha256-UvlovunJ6v50GujokWb3HwaMWuiAcu+oP79DQjDtTiw='";

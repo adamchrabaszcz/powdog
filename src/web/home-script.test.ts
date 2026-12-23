@@ -39,8 +39,13 @@ describe('the home script', () => {
     const phoneOnly = block.slice(block.indexOf('if (document.body.classList.contains("app")) {'));
     expect(phoneOnly).toContain('view.addEventListener("resize"');
     expect(phoneOnly).toContain('document.addEventListener("focusout"');
-    // The keyboard closed: the visible area back to (nearly) the window's height.
-    expect(block).toContain('const view = window.visualViewport;\n    if (view) view.addEventListener("resize", () => {\n      if (view.height >= window.innerHeight * 0.9) toTop();\n    });');
+    // The keyboard closed: the visible area back to (nearly) the window's height, and no text field focused, so a
+    // resize while typing (a floating keyboard, the address bar) never pushes the field under the keyboard.
+    expect(block).toContain(
+      'const view = window.visualViewport;\n    if (view) view.addEventListener("resize", () => {\n' +
+        '      const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches(TYPED);\n' +
+        '      if (!typing && view.height >= window.innerHeight * 0.9) toTop();\n    });',
+    );
     // The fallback: only a text field losing focus (a button tapped, disabled while it sends, or a Tab between links
     // never scrolls), after the keyboard's animation, as resetting at once didn't hold on an iPhone; and not when
     // the next field took the focus, so moving between fields doesn't jump.
