@@ -25,6 +25,16 @@ describe('the home script', () => {
     expect(HOME_SCRIPT).not.toContain('</');
   });
 
+  it('scrolls the window back to the top once focus leaves a text field for none, as the keyboard closes (#319)', () => {
+    // body.app is fixed to the screen, so the page never scrolls by itself; a phone slides it up for the keyboard.
+    expect(HOME_SCRIPT).toContain('const TYPED = "input:not([type=checkbox]):not([type=radio]), textarea, select";');
+    const back = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('document.addEventListener("focusout"'));
+    expect(back).toMatch(/^document\.addEventListener\("focusout", \(\) => \{\n\s+setTimeout\(\(\) => \{/);
+    // A tick later: moving to the next field focuses it first, so nothing jumps in between.
+    expect(back).toContain('const next = document.activeElement;\n      if (next && next.matches(TYPED)) return;');
+    expect(back).toContain('if (window.scrollY) window.scrollTo(0, 0);\n    }, 0);\n  });');
+  });
+
   it('sends a notification button’s step as JSON to its route, and copies the topic from the code beside the Copy button (#172)', () => {
     expect(HOME_SCRIPT).toContain('document.querySelectorAll("button[data-notify]")');
     expect(HOME_SCRIPT).toContain('fetch("/api/me/notifications", {');
