@@ -315,6 +315,23 @@
       "verify": ["topElevationM", "webcams", "basePoint"]
     },
     {
+      "id": "turbacz",
+      "name": "Turbacz",
+      "country": "PL",
+      "range": "Gorce",
+      "lat": 49.54309,
+      "lon": 20.11142,
+      "topElevationM": 1304,
+      "baseElevationM": 768,
+      "lifts": false,
+      "avalanche": null,
+      "dogs": "unknown",
+      "ground": "mixed",
+      "exposure": ["flat"],
+      "webcams": [],
+      "verify": ["lat", "lon", "baseElevationM", "avalanche", "exposure", "webcams"]
+    },
+    {
       "id": "jasna-chopok",
       "name": "Jasná / Chopok",
       "country": "SK",
