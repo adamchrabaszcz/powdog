@@ -16,6 +16,7 @@ export const CSS = `
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,system-ui,Roboto,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 body.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+@media (display-mode:standalone){body.app{height:100lvh}}
 .top,.bottom{flex:none;width:100%;max-width:480px;margin:0 auto;background:var(--bg)}
 .top{padding:calc(env(safe-area-inset-top) + 10px) 16px 0;border-bottom:1px solid var(--line)}
 .brands{position:relative;height:34px}
