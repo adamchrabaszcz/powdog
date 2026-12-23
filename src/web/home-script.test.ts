@@ -29,7 +29,11 @@ describe('the home script', () => {
     // body.app is fixed to the screen, so the page never scrolls by itself; a phone slides it up for the keyboard.
     expect(HOME_SCRIPT).toContain('const TYPED = "input:not([type=checkbox]):not([type=radio]), textarea, select";');
     const back = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('document.addEventListener("focusout"'));
-    expect(back).toMatch(/^document\.addEventListener\("focusout", \(\) => \{\n\s+setTimeout\(\(\) => \{/);
+    // Only on the phone page: a spot's page and the requests page scroll normally, and a jump there would lose the place.
+    expect(HOME_SCRIPT).toContain('if (document.body.classList.contains("app")) document.addEventListener("focusout", (event) => {');
+    expect(HOME_SCRIPT.match(/addEventListener\("focusout"/g)).toHaveLength(1);
+    // Only when a text field loses focus: a button tapped, or disabled while it sends, or a Tab between links never scrolls.
+    expect(back).toMatch(/^document\.addEventListener\("focusout", \(event\) => \{\n\s+if \(!event\.target\.matches \|\| !event\.target\.matches\(TYPED\)\) return;\n\s+setTimeout\(\(\) => \{/);
     // A tick later: moving to the next field focuses it first, so nothing jumps in between.
     expect(back).toContain('const next = document.activeElement;\n      if (next && next.matches(TYPED)) return;');
     expect(back).toContain('if (window.scrollY) window.scrollTo(0, 0);\n    }, 0);\n  });');
