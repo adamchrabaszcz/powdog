@@ -91,7 +91,7 @@ jobs:
             *) echo "the latest check didn't end spot-checked: \`/spot <notes>\` checks it again" > /tmp/reason; exit 1 ;;
           esac
           checking="$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- spot-check:checking -->")))] | length' | awk '{ n += $1 } END { print n + 0 }')"
-          if [ "$checking" != 0 ]; then echo "a check is running (or was cancelled): \`/spot accept\` again after its result" > /tmp/reason; exit 1; fi
+          if [ "$checking" != 0 ]; then echo "a check is running, or one was cancelled: \`/spot accept\` again after its result, or \`/spot recheck\` to finish a cancelled one" > /tmp/reason; exit 1; fi
       - name: Check the GitHub App is set up
         env:
           APP_ID: ${{ secrets.SPOT_APP_ID }}

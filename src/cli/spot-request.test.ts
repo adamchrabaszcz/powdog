@@ -423,6 +423,8 @@ describe('the spot-accept workflow (#273)', () => {
     expect(still).toContain('gh issue view "$ISSUE" --repo "$REPO" --json labels');
     expect(still).toContain('*,spot-checked,*) ;;');
     expect(still).toContain('<!-- spot-check:checking -->');
+    // A cancelled check's comment is no dead end: the message names the way out.
+    expect(still).toContain('or \\`/spot recheck\\` to finish a cancelled one');
     // Before anything is fetched, written or pushed.
     expect(acceptWorkflow.indexOf('name: Check the request is still checked')).toBeLessThan(acceptWorkflow.indexOf('name: Check the GitHub App is set up'));
   });
