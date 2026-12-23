@@ -164,6 +164,27 @@
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
+      "id": "rokytnice-nad-jizerou",
+      "name": "Rokytnice nad Jizerou",
+      "country": "CZ",
+      "range": "Krkonoše",
+      "lat": 50.75361,
+      "lon": 15.51,
+      "topElevationM": 1340,
+      "baseElevationM": 620,
+      "lifts": true,
+      "pisteKm": 12,
+      "liftCount": 9,
+      "liftradar": "cz/rokytnice-nad-jizerou",
+      "avalanche": { "feed": "CZ", "region": "CZ-04" },
+      "dogs": "leash",
+      "ground": "mixed",
+      "exposure": ["SW", "W"],
+      "webcams": [],
+      "basePoint": { "lat": 50.72561, "lon": 15.43357 },
+      "verify": ["lat", "lon", "baseElevationM", "ground", "webcams", "pisteKm", "liftCount"]
+    },
+    {
       "id": "czarna-gora",
       "name": "Czarna Góra",
       "country": "PL",
