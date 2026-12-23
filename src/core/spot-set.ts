@@ -8,7 +8,7 @@ import schemaJson from '../../config/spots.schema.json' with { type: 'json' };
 import wordsJson from '../../config/spot-set-words.json' with { type: 'json' };
 import { type CheckContext, checkLinks } from './spot-verify/check-links.ts';
 import { VERIFIED_FIELDS, type VerifiedField } from './spot-verify/finding.ts';
-import { ICON_D2_FIELD, SOURCES_END, SOURCES_START, cell, show, tableRow } from './spot-verify.ts';
+import { ENTRY_MARKER, ICON_D2_FIELD, SOURCES_END, SOURCES_START, cell, entryBlock, show, tableRow } from './spot-verify.ts';
 import type { Spot } from './spots.ts';
 
 /** config/spot-set-words.json: other names and words, matched ignoring case. */
@@ -296,6 +296,18 @@ export function applySet(entry: Spot, values: SetValue[]): Spot {
   if (verify.length) out.verify = verify;
   else delete out.verify;
   return out as unknown as Spot;
+}
+
+/**
+ * The markdown with the ```json block after its last `ENTRY_MARKER` (where `entryFromComment` reads it) holding the
+ * entry; an error when there's none.
+ */
+export function withEntry(markdown: string, entry: Spot): { markdown: string } | { error: string } {
+  const at = markdown.lastIndexOf(ENTRY_MARKER);
+  if (at < 0) return { error: 'there is no verified entry (its marker is missing)' };
+  const block = /^\s*```json[^\S\r\n]*\r?\n[\s\S]*?\r?\n```/.exec(markdown.slice(at + ENTRY_MARKER.length));
+  if (!block) return { error: 'there is no ```json block after the entry marker' };
+  return { markdown: `${markdown.slice(0, at)}${entryBlock(entry)}${markdown.slice(at + ENTRY_MARKER.length + block[0].length)}` };
 }
 
 /** A row's cells, `\|` inside one kept; the first and last (outside the pipes) dropped. */

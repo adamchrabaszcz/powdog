@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import schema from '../../config/spots.schema.json' with { type: 'json' };
 import wordsJson from '../../config/spot-set-words.json' with { type: 'json' };
 import wordsSchema from '../../config/spot-set-words.schema.json' with { type: 'json' };
-import { DEFAULT_SPOT_SET, applySet, parseSet, setTableRows, skippedNote, understood } from './spot-set.ts';
-import { ENTRY_MARKER, SOURCES_END, SOURCES_START, applyFindings, entryBlock, iconD2Marker, sourceTable } from './spot-verify.ts';
+import { DEFAULT_SPOT_SET, applySet, parseSet, setTableRows, skippedNote, understood, withEntry } from './spot-set.ts';
+import { ENTRY_MARKER, SOURCES_END, SOURCES_START, applyFindings, entryBlock, entryFromComment, iconD2Marker, sourceTable } from './spot-verify.ts';
 import { checkLinks } from './spot-verify/check-links.ts';
 import { sourced, unsourced } from './spot-verify/finding.ts';
 import { EXPOSURES, type Spot } from './spots.ts';
@@ -265,6 +265,15 @@ describe('setTableRows (#303)', () => {
     expect(rowOf(out, 'baseElevationM')!.startsWith('| baseElevationM | 900 | owner (/spot set) | ')).toBe(true);
     expect(out.split('\n').length).toBe(markdown.split('\n').length);
     expect(setTableRows('no table', values, entry)).toEqual({ error: 'the result has no source table (its markers are missing)' });
+  });
+
+  it('withEntry puts the new entry in the block after the last marker, the rest as it was', () => {
+    const next = applySet(verified.entry, set('/spot set ground=mixed').values);
+    const text = `model's &lt;!-- spot-verify:entry --> text\n${markdown}`;
+    const out = (withEntry(text, next) as { markdown: string }).markdown;
+    expect(entryFromComment(out)).toEqual({ entry: next, iconD2: null });
+    expect(out).toBe(text.replace(entryBlock(verified.entry), entryBlock(next)));
+    expect(withEntry('no entry', next)).toEqual({ error: 'there is no verified entry (its marker is missing)' });
   });
 
   it('writes a left-out field as (none)', () => {
