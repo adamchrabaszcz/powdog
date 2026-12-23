@@ -1,0 +1,164 @@
+name: spot-set
+
+# Corrects fields of a checked spot request by code (#303, ADR 0022): the owner's `/spot set <field>=<value> ...`
+# comment on a spot-request issue with spot-checked. No model and no Claude token: `npm run spot-set` reads the
+# values (forgiving about how they're written, strict about what they mean), sets them on the entry in the bot's
+# last result comment, out of `verify`, with the owner as their source in its table, runs spot-check on the new
+# entry and writes code's part of that comment again; the model's part stays as it is. The result comment is
+# edited in place and a reply says what it understood. A value it can't tell, or an entry spot-check doesn't pass,
+# is refused with the reason, and nothing changes. A set that leaves nothing to verify goes on to
+# spot-accept.yml, which opens the pull request. A later `/spot recheck` applies these sets again after the
+# verifiers (spot-check.yml), so the owner's values win.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  set:
+    # The owner's comments only, on a spot request already spot-checked (unclear or duplicate requests need
+    # `/spot <notes>`), never on a pull request: `/spot set`, then a space or a new line (any case, as
+    # expressions compare), so `/spot settle` can't match. fromJSON makes the new line, which an
+    # expression's string can't write.
+    if: >-
+      github.event_name == 'issue_comment' &&
+        !github.event.issue.pull_request &&
+        contains(github.event.issue.labels.*.name, 'spot-request') &&
+        contains(github.event.issue.labels.*.name, 'spot-checked') &&
+        github.event.comment.author_association == 'OWNER' &&
+        (startsWith(github.event.comment.body, '/spot set ') ||
+          startsWith(github.event.comment.body, format('/spot set{0}', fromJSON('"\n"'))) ||
+          startsWith(github.event.comment.body, format('/spot set{0}', fromJSON('"\r\n"'))))
+    # Its own group, one set per request at a time, each waiting for the last: never the check's, whose
+    # cancel-in-progress would cancel a running check. A check running at the same time is caught at run time by
+    # "Check the request is still checked", as the `if:` above reads the labels when queued.
+    concurrency:
+      group: spot-set-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      ready: ${{ steps.set.outputs.ready }}
+    env:
+      # The EAWS region files, at the same commit spot-check.yml pins (a test keeps the two equal), so a set
+      # `avalanche`, `lat` or `lon` is checked against the region at the point.
+      EAWS_REGIONS_SHA: a9df02de2640a2ffe7c5c62726a15e7b9caa5cc5
+      # Issue and comment text never goes into a `run:` script: only through env, quoted, or files.
+      ISSUE: ${{ github.event.issue.number }}
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      # First, before checkout and npm ci, so the owner sees it at once. GITHUB_TOKEN's reactions, comments
+      # and labels start no workflow: no loops.
+      - name: React to the /spot set comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent
+      # Each step that stops writes its reason to /tmp/reason; the last step posts it.
+      # The labels now, not when queued: a check that ended unclear or a duplicate meanwhile stops it, and so
+      # does a check still running ("Checking…" there, by its marker), whose result would replace this one.
+      - name: Check the request is still checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          labels="$(gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '[.labels[].name] | join(",")')"
+          case ",$labels," in
+            *,spot-request,*) ;;
+            *) echo "this isn't a spot request any more" > /tmp/reason; exit 1 ;;
+          esac
+          case ",$labels," in
+            *,spot-checked,*) ;;
+            *) echo "the latest check didn't end spot-checked: \`/spot <notes>\` checks it again" > /tmp/reason; exit 1 ;;
+          esac
+          checking="$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- spot-check:checking -->")))] | length' | awk '{ n += $1 } END { print n + 0 }')"
+          if [ "$checking" != 0 ]; then echo "a check is running, or one was cancelled: \`/spot set\` again after its result, or \`/spot recheck\` to finish a cancelled one" > /tmp/reason; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The bot's latest result, found by its marker, as spot-accept.yml reads it; the owner may have edited it.
+      - name: Read the result comment
+        id: result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id="$(gh api --paginate "repos/$REPO/issues/$ISSUE/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- spot-check:result -->"))) | .id' | tail -n 1)"
+          if [ -z "$id" ]; then echo "no result comment from the spot check" > /tmp/reason; exit 1; fi
+          gh api "repos/$REPO/issues/comments/$id" --jq .body > /tmp/result.md
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Read the /spot set comment
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: printf '%s\n' "$BODY" > /tmp/set.md
+      # As spot-check.yml fetches them: the micro-regions and their names only, in this runner's checkout.
+      - name: Fetch the EAWS region files
+        run: |
+          mkdir eaws-regions
+          cd eaws-regions
+          git init -q
+          git remote add origin https://gitlab.com/eaws/eaws-regions.git
+          git sparse-checkout set public/micro-regions public/micro-regions_names
+          git fetch -q --depth 1 origin "$EAWS_REGIONS_SHA"
+          git checkout -q FETCH_HEAD
+      # Refused (a value it can't tell, or an entry spot-check doesn't pass): the reason, and nothing changes.
+      - name: Set the values
+        id: set
+        run: |
+          if ! npm run --silent spot-set -- /tmp/result.md /tmp/set.md --out /tmp/new.md --reply /tmp/reply.md > /tmp/set.txt; then cp /tmp/set.txt /tmp/reason; exit 1; fi
+          if [ "$(wc -c < /tmp/new.md)" -gt 60000 ]; then echo "the result would be over 60000 bytes" > /tmp/reason; exit 1; fi
+          if [ "$(tr -d '[:space:]' < /tmp/set.txt)" = ready ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; fi
+      # The same result comment edited, so the accept step and the next set read it. The label stays
+      # spot-checked (a set spot-check doesn't pass is refused); `npm run spot-result` says what changes, only
+      # result labels the issue has removed, the issue's other labels never.
+      - name: Post the result and the reply
+        id: post
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ steps.result.outputs.id }}
+        run: |
+          gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID" -F body=@/tmp/new.md --silent
+          # The result is on the issue: a reply or label failing after this must not say nothing was set.
+          echo "posted=true" >> "$GITHUB_OUTPUT"
+          printf '\n[The result](%s/%s/issues/%s#issuecomment-%s)\n' "$GITHUB_SERVER_URL" "$REPO" "$ISSUE" "$COMMENT_ID" >> /tmp/reply.md
+          gh issue comment "$ISSUE" --repo "$REPO" --body-file /tmp/reply.md
+          current="$(gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '[.labels[].name] | join(",")')"
+          actions="$(npm run --silent spot-result -- spot-checked "$current")"
+          for name in $(jq -r '.remove[]' <<< "$actions"); do
+            gh issue edit "$ISSUE" --repo "$REPO" --remove-label "$name"
+          done
+          add="$(jq -r '.add // empty' <<< "$actions")"
+          if [ -n "$add" ]; then gh issue edit "$ISSUE" --repo "$REPO" --add-label "$add"; fi
+      - name: Say nothing was set
+        if: failure() && steps.post.outputs.posted != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reason="see the run"
+          if [ -s /tmp/reason ]; then reason="$(head -c 2000 /tmp/reason)"; fi
+          gh issue comment "$ISSUE" --repo "$REPO" --body "$(printf '⚠️ Nothing set: %s. The result is as it was. [The run](%s)' "$reason" "$RUN_URL")"
+
+  # A set that leaves nothing to verify becomes a pull request at once, by the same workflow a check uses. Its
+  # secrets are the GitHub App's; it runs only after the result is posted.
+  accept:
+    needs: set
+    if: needs.set.outputs.ready == 'true'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/spot-accept.yml
+    with:
+      from_check: true
+    # Only the App's two secrets, not every secret the repository has.
+    secrets:
+      SPOT_APP_ID: ${{ secrets.SPOT_APP_ID }}
+      SPOT_APP_PRIVATE_KEY: ${{ secrets.SPOT_APP_PRIVATE_KEY }}

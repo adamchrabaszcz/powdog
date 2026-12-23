@@ -37,7 +37,8 @@ export interface Verified {
   osm: boolean;
 }
 
-const show = (v: unknown) => (v === undefined ? '(none)' : JSON.stringify(v));
+/** A value as the table shows it: JSON, "(none)" for a field left out. `/spot set` writes its rows with it too (#303). */
+export const show = (v: unknown) => (v === undefined ? '(none)' : JSON.stringify(v));
 
 /**
  * The findings set on the entry: a sourced field takes the source's value and leaves `verify`, unless it's one of
@@ -70,19 +71,25 @@ export function applyFindings(entry: Spot, findings: Finding[], s: Pick<SpotVeri
   return { entry: out, rows, osm };
 }
 
-const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+/** A table cell's text: `|` escaped, one line. */
+export const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 const linked = (source: string) => (/^https:\/\/\S+$/.test(source) ? `[${creditHost(source)}](${source})` : source);
 
 const links = (check: CheckLink[]) => check.map((l) => `[${l.label}](${l.url})`).join(' · ');
+
+/** One row of the source table, as `sourceTable` writes it and `/spot set` adds it (#303). */
+export const tableRow = (r: SourceRow) => `| ${cell(r.field)} | ${cell(r.value)} | ${cell(linked(r.source))}${r.note ? `: ${cell(r.note)}` : ''} | ${cell(links(r.check))} |`;
+
+/** ICON-D2's row's first cell: the table's last row, before which `/spot set` adds a field's row (#303). */
+export const ICON_D2_FIELD = 'ICON-D2 (config/models.json)';
 
 /**
  * The table "field | value | source | check", ICON-D2's row last (its source is already at the point), the OSM
  * credit when used, between the hidden markers.
  */
 export function sourceTable(v: Verified, iconD2: IconD2Finding): string {
-  const row = (r: SourceRow) => `| ${cell(r.field)} | ${cell(r.value)} | ${cell(linked(r.source))}${r.note ? `: ${cell(r.note)}` : ''} | ${cell(links(r.check))} |`;
   const icon: SourceRow = {
-    field: 'ICON-D2 (config/models.json)',
+    field: ICON_D2_FIELD,
     value: iconD2.covered === null ? 'to verify' : iconD2.covered ? 'covers it' : 'outside its area',
     source: iconD2.source,
     note: iconD2.note,
@@ -92,8 +99,8 @@ export function sourceTable(v: Verified, iconD2: IconD2Finding): string {
     SOURCES_START,
     '| field | value | source | check |',
     '| --- | --- | --- | --- |',
-    ...v.rows.map(row),
-    row(icon),
+    ...v.rows.map(tableRow),
+    tableRow(icon),
     ...(v.osm ? ['', `[${OSM_CREDIT}](${OSM_COPYRIGHT_URL})`] : []),
     iconD2Marker(iconD2.covered),
     SOURCES_END,
