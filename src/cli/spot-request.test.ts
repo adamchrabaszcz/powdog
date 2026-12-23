@@ -118,6 +118,17 @@ describe('the spot-check workflow (#272)', () => {
     expect([...workflow.matchAll(/user\.login == '([^']+)'/g)].map((m) => m[1])).toEqual(['powdog-suggest[bot]']);
   });
 
+  it('lets the Claude step run for that App’s bot, the one the job’s if: names, and no other (#318)', () => {
+    // claude-code-action refuses a run a bot started unless the bot is in its allowed_bots: without it, a
+    // request filed from the app passed the if: and then failed in the step (#317).
+    const step = workflow.slice(workflow.indexOf('- name: Check the request'));
+    const allowed = [...workflow.matchAll(/allowed_bots: (.+)/g)].map((m) => m[1]);
+    expect(allowed).toEqual(['powdog-suggest[bot]']);
+    expect(step).toMatch(/\n {8}with:\n(?: {10}.*\n)*? {10}allowed_bots: powdog-suggest\[bot\]\n/);
+    const named = [...workflow.matchAll(/user\.login == '([^']+)'/g)].map((m) => m[1]);
+    expect(allowed).toEqual(named);
+  });
+
   const allowed = workflow.match(/--allowedTools "([^"]+)"/)?.[1] ?? '';
 
   it('may use only the tools ADR 0021 lists: the checkout, the request, its point and notes, its three files, the checker and three hosts', () => {
