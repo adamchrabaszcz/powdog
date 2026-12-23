@@ -1,12 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import catalogueJson from '../../config/spots.json' with { type: 'json' };
-import modelsJson from '../../config/models.json' with { type: 'json' };
 import { type ModelsFile, addIconD2Gap, addSpot, formatModels, formatSpots } from './catalogue-format.ts';
-import type { Catalogue, Spot } from './spots.ts';
+import { type Catalogue, SPOT_FIELDS, type Spot } from './spots.ts';
 
-// The byte-for-byte check on the real files is in src/cli/spot-add.test.ts: the core's tests read no files.
-const catalogue = catalogueJson as Catalogue;
-const entry = (over: Partial<Spot>): Spot => ({ ...catalogue.spots[0]!, id: 'example-peak', name: 'Example Peak', ...over });
+// A made-up catalogue and models file, never config/'s (#305): `npm run spot-add` writes the new spot into those
+// before the accept runs these tests, so tests that assumed today's catalogue failed on the very spot being added.
+// The byte-for-byte check on the real files is in src/cli/spot-add.test.ts.
+const spot = (id: string, country: Spot['country']): Spot => ({
+  id,
+  name: id,
+  country,
+  range: 'Example Range',
+  lat: 49.5,
+  lon: 20.1,
+  topElevationM: 1500,
+  baseElevationM: 900,
+  lifts: false,
+  avalanche: null,
+  dogs: 'unknown',
+  ground: 'mixed',
+  exposure: ['N'],
+  webcams: [],
+});
+const catalogue: Catalogue = { spots: [spot('pl-first', 'PL'), spot('pl-last', 'PL'), spot('cz-last', 'CZ'), spot('sk-last', 'SK')] };
+const models: ModelsFile = {
+  expectedGaps: {
+    icon_d2: { notAt: ['pl-first', 'pl-last', 'sk-last'], pastStartsWithinDays: 7, forecastEndsHours: { min: 30, max: 60 } },
+    icon_d2_eps: { notAt: ['pl-first', 'pl-last', 'sk-last'] },
+    icon_eu: { notAt: [], pastStartsWithinDays: 7 },
+  },
+};
+const entry = (over: Partial<Spot>): Spot => ({ ...spot('example-peak', 'PL'), name: 'Example Peak', ...over });
 
 describe('formatSpots and formatModels (#273)', () => {
   it('puts an object of plain values, and a list of them, on one line; the rest one entry per line', () => {
@@ -20,9 +43,9 @@ describe('formatSpots and formatModels (#273)', () => {
 describe('addSpot (#273)', () => {
   it('puts the new spot after the last spot of its country', () => {
     const ids = addSpot(catalogue, entry({ country: 'CZ' })).spots.map((s) => s.id);
-    expect(ids.indexOf('example-peak')).toBe(ids.indexOf('ramzova') + 1);
-    const sk = addSpot(catalogue, entry({ country: 'SK' })).spots.map((s) => s.id);
-    expect(sk.indexOf('example-peak')).toBe(sk.indexOf('jasna-chopok') + 1);
+    expect(ids).toEqual(['pl-first', 'pl-last', 'cz-last', 'example-peak', 'sk-last']);
+    const pl = addSpot(catalogue, entry({ country: 'PL' })).spots.map((s) => s.id);
+    expect(pl.indexOf('example-peak')).toBe(pl.indexOf('pl-last') + 1);
   });
 
   it('puts it at the end for a country the catalogue hasn’t got, and leaves the catalogue as it was', () => {
@@ -34,18 +57,27 @@ describe('addSpot (#273)', () => {
   it('writes its fields in the catalogue’s order, whatever order the comment had them in', () => {
     const { id, name, ...rest } = entry({ country: 'CH' });
     const added = addSpot(catalogue, { ...rest, name, id } as Spot).spots.at(-1)!;
-    expect(Object.keys(added)).toEqual(Object.keys(catalogue.spots[0]!));
+    expect(Object.keys(added)).toEqual(SPOT_FIELDS.filter((f) => f in added));
+    expect(Object.keys(added).slice(0, 2)).toEqual(['id', 'name']);
   });
 });
 
 describe('addIconD2Gap (#273)', () => {
   it('lists the spot in notAt of ICON-D2 and its ensemble, in the catalogue’s order, nothing else changed', () => {
     const added = addSpot(catalogue, entry({ country: 'PL' }));
-    const models = addIconD2Gap(modelsJson as ModelsFile, 'example-peak', added);
-    const notAt = models.expectedGaps.icon_d2!.notAt;
-    expect(notAt.indexOf('example-peak')).toBe(notAt.indexOf('hala-gasienicowa') + 1);
-    expect(models.expectedGaps.icon_d2_eps!.notAt).toEqual(notAt);
-    expect(models.expectedGaps.icon_eu).toEqual(modelsJson.expectedGaps.icon_eu);
-    expect(Object.keys(models.expectedGaps.icon_d2!)).toEqual(Object.keys(modelsJson.expectedGaps.icon_d2));
+    const out = addIconD2Gap(models, 'example-peak', added);
+    const notAt = out.expectedGaps.icon_d2!.notAt;
+    expect(notAt).toEqual(['pl-first', 'pl-last', 'example-peak', 'sk-last']);
+    expect(out.expectedGaps.icon_d2_eps!.notAt).toEqual(notAt);
+    expect(out.expectedGaps.icon_eu).toEqual(models.expectedGaps.icon_eu);
+    expect(Object.keys(out.expectedGaps.icon_d2!)).toEqual(Object.keys(models.expectedGaps.icon_d2!));
+  });
+
+  it('still works with today’s spot already added, as when the accept runs these tests (#305)', () => {
+    // Turbacz's case: a Polish spot added after the last one, then another.
+    const once = addSpot(catalogue, entry({ id: 'turbacz', country: 'PL' }));
+    const gaps = addIconD2Gap(models, 'turbacz', once);
+    const twice = addSpot(once, entry({ country: 'PL' }));
+    expect(addIconD2Gap(gaps, 'example-peak', twice).expectedGaps.icon_d2!.notAt).toEqual(['pl-first', 'pl-last', 'turbacz', 'example-peak', 'sk-last']);
   });
 });

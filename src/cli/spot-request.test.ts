@@ -410,7 +410,9 @@ describe('the spot-accept workflow (#273)', () => {
     const at = order.map((name) => acceptWorkflow.indexOf(`- name: ${name}\n`));
     expect(at.every((x) => x > -1)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(stepOf(acceptWorkflow, 'Run the tests')).toContain('run: npm test');
+    // The failure comment says the tests stopped it, and only while they run (#305).
+    const tests = stepOf(acceptWorkflow, 'Run the tests');
+    expect(tests).toContain('echo "the tests failed with the new spot in the catalogue: the run\'s log names the test" > /tmp/reason\n          npm test\n          rm /tmp/reason');
   });
 
   it('never makes a second branch or force-pushes: an existing one gets its link and the run stops', () => {

@@ -146,9 +146,13 @@ jobs:
             gh issue comment "$ISSUE" --repo "$REPO" --body "$message"
             echo "url=$url" >> "$GITHUB_OUTPUT"
           fi
+      # The reason first, so the comment says which step stopped it (#305); the log has the failing test.
       - name: Run the tests
         if: steps.existing.outputs.url == ''
-        run: npm test
+        run: |
+          echo "the tests failed with the new spot in the catalogue: the run's log names the test" > /tmp/reason
+          npm test
+          rm /tmp/reason
       - name: Get the GitHub App's token
         id: app
         if: steps.existing.outputs.url == ''
