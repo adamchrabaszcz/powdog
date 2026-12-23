@@ -28,11 +28,21 @@ export interface FakeCall {
 }
 
 /**
- * GitHub's API and Open-Meteo's geocoding: the installation (200), its token (201) and the issue (201), each with
- * the status asked for; the geocoding answers `geocoding` as JSON, or `geocodingStatus`, or throws when `geocodingDown`.
+ * GitHub's API and Open-Meteo's geocoding: the installation (200), its token (201), the issue (201, its answer's
+ * labels `issueLabels`, the request's label unless given) and adding its label (200), each with the status asked
+ * for; the geocoding answers `geocoding` as JSON, or `geocodingStatus`, or throws when `geocodingDown`.
  */
 export function fakeGitHub(
-  opts: { installationStatus?: number; tokenStatus?: number; issueStatus?: number; geocoding?: unknown; geocodingStatus?: number; geocodingDown?: boolean } = {},
+  opts: {
+    installationStatus?: number;
+    tokenStatus?: number;
+    issueStatus?: number;
+    issueLabels?: string[];
+    labelStatus?: number;
+    geocoding?: unknown;
+    geocodingStatus?: number;
+    geocodingDown?: boolean;
+  } = {},
 ) {
   const calls: FakeCall[] = [];
   const fetchFn = (async (url: string, init: RequestInit = {}) => {
@@ -46,7 +56,11 @@ export function fakeGitHub(
     }
     if (url.endsWith('/installation')) return Response.json({ id: INSTALLATION_ID }, { status: opts.installationStatus ?? 200 });
     if (url.endsWith('/access_tokens')) return Response.json({ token: 'ghs_test_not_real', expires_at: '2026-12-23T13:00:00Z' }, { status: opts.tokenStatus ?? 201 });
-    if (url.endsWith('/issues')) return Response.json({ number: ISSUE_NUMBER, html_url: 'https://github.com/example-owner/powdog/issues/314159' }, { status: opts.issueStatus ?? 201 });
+    if (url.endsWith(`/issues/${ISSUE_NUMBER}/labels`)) return Response.json([{ name: 'spot-request' }], { status: opts.labelStatus ?? 200 });
+    if (url.endsWith('/issues')) {
+      const labels = (opts.issueLabels ?? ['spot-request']).map((name) => ({ name }));
+      return Response.json({ number: ISSUE_NUMBER, labels, html_url: 'https://github.com/example-owner/powdog/issues/314159' }, { status: opts.issueStatus ?? 201 });
+    }
     return Response.json({ message: 'Not Found' }, { status: 404 });
   }) as unknown as typeof fetch;
   return { fetchFn, calls };

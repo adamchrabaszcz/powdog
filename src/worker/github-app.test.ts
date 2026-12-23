@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { INSTALLATION_ID, ISSUE_NUMBER, fakeGitHub, readJwt, testAppKey } from './fake-github.ts';
-import { appJwt, appKey, fileIssue, installationToken } from './github-app.ts';
+import { GitHubError, addRequestLabel, appJwt, appKey, fileIssue, installationToken } from './github-app.ts';
 
 // The GitHub App powdog-suggest from the Worker (#274, ADR 0023): its RS256 JWT, checked with the made-up key's
 // public half, and the calls for one suggestion's token and issue.
@@ -36,7 +36,7 @@ describe('a suggestion’s token and issue', () => {
     const { fetchFn, calls } = fakeGitHub();
     const token = await installationToken(fetchFn, { appId: '123456', privateKey: key.pem, repo: REPO }, NOW);
     expect(token).toBe('ghs_test_not_real');
-    expect(await fileIssue(fetchFn, token, REPO, 'Spot: X', 'body')).toBe(ISSUE_NUMBER);
+    expect(await fileIssue(fetchFn, token, REPO, 'Spot: X', 'body')).toEqual({ number: ISSUE_NUMBER, labelled: true });
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       'GET https://api.github.com/repos/example-owner/powdog/installation',
       `POST https://api.github.com/app/installations/${INSTALLATION_ID}/access_tokens`,
@@ -47,6 +47,21 @@ describe('a suggestion’s token and issue', () => {
     expect(calls[1]!.body).toEqual({ permissions: { issues: 'write' }, repositories: ['powdog'] });
     expect(calls[2]!.auth).toBe('Bearer ghs_test_not_real');
     expect(calls[2]!.body).toEqual({ title: 'Spot: X', body: 'body', labels: ['spot-request'] });
+  });
+
+  it('says when GitHub dropped the label, and adds it to the issue with the same token, expecting 200', async () => {
+    const { fetchFn, calls } = fakeGitHub({ issueLabels: [] });
+    expect(await fileIssue(fetchFn, 'ghs_test_not_real', REPO, 't', 'b')).toEqual({ number: ISSUE_NUMBER, labelled: false });
+    await addRequestLabel(fetchFn, 'ghs_test_not_real', REPO, ISSUE_NUMBER);
+    expect(calls[1]).toEqual({
+      method: 'POST',
+      url: `https://api.github.com/repos/example-owner/powdog/issues/${ISSUE_NUMBER}/labels`,
+      auth: 'Bearer ghs_test_not_real',
+      body: { labels: ['spot-request'] },
+    });
+    const refused = await addRequestLabel(fakeGitHub({ labelStatus: 403 }).fetchFn, 'ghs_test_not_real', REPO, ISSUE_NUMBER).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(GitHubError);
+    expect(refused).toMatchObject({ message: 'GitHub label: HTTP 403', status: 403 });
   });
 
   it('names the step and the status when GitHub refuses, never a token', async () => {

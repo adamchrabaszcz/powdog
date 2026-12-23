@@ -196,7 +196,7 @@ export const HOME_SCRIPT = `(() => {
   const NONE_FOUND = "No place found: pick None fits.";
   const NAME_FIRST = "Type the spot's name first.";
   const PICK_FIRST = "Pick a place, or None fits.";
-  const HERE_SET = "Your location is the spot's point.";
+  const HERE_SET = "Your location is the spot's point, public on GitHub: use it on the top only.";
   const NOT_SENT = "Couldn't send: sign in again and retry.";
   const node = (tag, attrs, kids) => {
     const n = document.createElement(tag);
@@ -342,4 +342,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-4zvIwKEsb7jZtQ+YC+MNltbImEbgurBF1Lxs2b1RJZY='";
+export const HOME_SCRIPT_HASH = "'sha256-WSf4mbArzL9qDxSKfJCF8+1f975lSXmfRmjhCNjXJDo='";

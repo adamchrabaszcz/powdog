@@ -921,6 +921,26 @@ describe('suggesting a spot (#274, ADR 0023)', () => {
     expect(JSON.stringify(s.rows())).not.toContain('Ola');
   });
 
+  it('adds the label when GitHub dropped it from the new issue, with the same token, and makes no such call when it’s there', async () => {
+    const kept = suggest();
+    expect((await kept.send(valid)).status).toBe(200);
+    expect(kept.github.calls.some((c) => c.url.endsWith('/labels'))).toBe(false);
+    const dropped = suggest({ github: { issueLabels: [] } });
+    expect(await dropped.send(valid)).toMatchObject({ status: 200, json: { issue: ISSUE_NUMBER } });
+    expect(dropped.github.calls.map((c) => `${c.method} ${c.url}`).at(-1)).toBe(`POST https://api.github.com/repos/example-owner/powdog/issues/${ISSUE_NUMBER}/labels`);
+    expect(dropped.github.calls.at(-1)).toMatchObject({ auth: 'Bearer ghs_test_not_real', body: { labels: ['spot-request'] } });
+    expect(dropped.rows()).toHaveLength(1);
+  });
+
+  it('still answers 200 and stores the row when the label can’t be added, logging one line without values', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = suggest({ github: { issueLabels: [], labelStatus: 500 } });
+    expect(await s.send({ ...valid, credit: { name: 'Ola' } })).toMatchObject({ status: 200, json: { issue: ISSUE_NUMBER, url: `https://github.com/example-owner/powdog/issues/${ISSUE_NUMBER}` } });
+    expect(s.rows()).toHaveLength(1);
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual(["spot suggestion: the label couldn't be added, HTTP 500"]);
+    warn.mockRestore();
+  });
+
   it('says suggesting isn’t open yet, on More and as a 503 on both routes, until the App’s id, its key and the repository are set', async () => {
     for (const env of [{ SUGGEST_APP_ID: '' }, { SUGGEST_APP_PRIVATE_KEY: '' }, { COLLECT_REPO: '' }]) {
       const s = suggest({ env });

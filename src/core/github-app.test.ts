@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_APP_JWT, appJwtClaims, issueRequest, issueUrl, repoOf, tokenRequest } from './github-app.ts';
+import { DEFAULT_APP_JWT, appJwtClaims, hasRequestLabel, issueRequest, issueUrl, labelRequest, repoOf, tokenRequest } from './github-app.ts';
 
 // The GitHub App powdog-suggest as plain data (#274, ADR 0023): the JWT's claims and the requests' shapes.
 
@@ -26,5 +26,12 @@ describe('the requests', () => {
   it('file the issue with the spot-request label, which starts the bot', () => {
     expect(issueRequest('Spot: X', 'body')).toEqual({ title: 'Spot: X', body: 'body', labels: ['spot-request'] });
     expect(issueUrl({ owner: 'o', name: 'r' }, 7)).toBe('https://github.com/o/r/issues/7');
+  });
+
+  it('tell whether GitHub kept the label, and add it when it didn’t', () => {
+    expect(hasRequestLabel({ number: 1, labels: [{ name: 'enhancement' }, { name: 'spot-request' }] })).toBe(true);
+    for (const answer of [{ labels: [] }, { labels: [{ name: 'enhancement' }] }, { labels: ['spot-request'] }, { labels: null }, {}, null, 'x'])
+      expect(hasRequestLabel(answer), JSON.stringify(answer)).toBe(false);
+    expect(labelRequest()).toEqual({ labels: ['spot-request'] });
   });
 });

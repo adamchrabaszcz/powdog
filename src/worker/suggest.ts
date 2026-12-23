@@ -8,7 +8,7 @@ import { geocodingUrl, shapeSearch } from '../core/spot-search.ts';
 import { requestBody, requestTitle } from '../core/spot-request-issue.ts';
 import { DEFAULT_SUGGEST_LIMITS, SUGGESTION_MAX, type SuggestLimits, isCountry, parseSuggestion, spotName, suggestionLimit, utcDayStart } from '../core/spot-suggestion.ts';
 import type { Spot } from '../core/spots.ts';
-import { type AppConfig, fileIssue, installationToken } from './github-app.ts';
+import { type AppConfig, GitHubError, addRequestLabel, fileIssue, installationToken } from './github-app.ts';
 import { addSuggestion, suggestionsSince } from './spot-suggestions.ts';
 
 export interface SuggestEnv {
@@ -71,14 +71,23 @@ export async function suggestSpot(
   const suggestion = parsed.ok;
   const limit = suggestionLimit(await suggestionsSince(db, userId, utcDayStart(deps.now)), limits);
   if (limit) return { status: 429, body: { error: limitReached(limit, limits), limit } };
-  let issue: number;
+  let token: string;
+  let filed: { number: number; labelled: boolean };
   try {
-    const token = await installationToken(deps.fetch, cfg, deps.now);
-    issue = await fileIssue(deps.fetch, token, cfg.repo, requestTitle(suggestion), requestBody(suggestion));
+    token = await installationToken(deps.fetch, cfg, deps.now);
+    filed = await fileIssue(deps.fetch, token, cfg.repo, requestTitle(suggestion), requestBody(suggestion));
   } catch (e) {
     // Its messages name the step and the status only (github-app.ts).
     console.warn(`spot suggestion: ${e instanceof Error ? e.message : 'GitHub failed'}`);
     return { status: 502, body: { error: 'GitHub didn’t take it: nothing was sent, try again later' } };
+  }
+  const issue = filed.number;
+  // GitHub drops a label it won't let the creator set: added after, else the bot never starts. The issue is there
+  // either way, so a failure here is only logged; the owner adding the label by hand starts the check.
+  if (!filed.labelled) {
+    await addRequestLabel(deps.fetch, token, cfg.repo, issue).catch((e: unknown) =>
+      console.warn(`spot suggestion: the label couldn't be added, HTTP ${e instanceof GitHubError && e.status !== null ? e.status : 'none'}`),
+    );
   }
   await addSuggestion(db, userId, issue, suggestion.name, deps.now);
   return { status: 200, body: { issue, url: issueUrl(cfg.repo, issue) } };

@@ -35,5 +35,14 @@ export const tokenRequest = (repo: Repo) => ({ permissions: { issues: 'write' },
 /** The issue's request: its title, body and the label that starts the spot-check bot. */
 export const issueRequest = (title: string, body: string) => ({ title, body, labels: [SPOT_REQUEST_LABEL] });
 
+/** Adding the label to a filed issue, when GitHub dropped it from the issue's request. */
+export const labelRequest = () => ({ labels: [SPOT_REQUEST_LABEL] });
+
+/** Whether GitHub's answer for a new issue (`labels`, each `{name}`) carries the label that starts the bot. */
+export function hasRequestLabel(answer: unknown): boolean {
+  const labels = (answer as { labels?: unknown } | null)?.labels;
+  return Array.isArray(labels) && labels.some((l: unknown) => (l as { name?: unknown } | null)?.name === SPOT_REQUEST_LABEL);
+}
+
 /** An issue's page. */
 export const issueUrl = (repo: Repo, issue: number) => `https://github.com/${repo.owner}/${repo.name}/issues/${issue}`;

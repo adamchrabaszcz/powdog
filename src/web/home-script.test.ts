@@ -171,6 +171,9 @@ describe('Suggest a spot (#274)', () => {
     expect(choose.indexOf('here.lat')).toBeLessThan(choose.indexOf('body.point = link'));
     // The location the same prompt as the home base's; typing a link forgets it.
     expect(handler).toContain('navigator.geolocation.getCurrentPosition(');
+    // The point goes into a public issue: at home it would publish the home.
+    expect(handler).toContain('"Your location is the spot\'s point, public on GitHub: use it on the top only."');
+    expect(handler).toContain('show(status, HERE_SET);');
     expect(handler).toContain('part("point").addEventListener("input", () => {\n      here = null;\n    });');
     expect(handler).toContain('if (part("credit").checked) body.credit = { name: part("credit-name").value };');
     expect(handler).toContain('fetch("/api/me/spot-suggestions", {\n        method: "POST",\n        headers: { "content-type": "application/json" },');

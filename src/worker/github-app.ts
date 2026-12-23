@@ -3,7 +3,7 @@
 // issue filed with it. The claims and the requests' shapes are core's (`github-app.ts`). An error names the step
 // and the status, never the key, a token or the issue's text.
 
-import { type Repo, appJwtClaims, issueRequest, tokenRequest } from '../core/github-app.ts';
+import { type Repo, appJwtClaims, hasRequestLabel, issueRequest, labelRequest, tokenRequest } from '../core/github-app.ts';
 import { GITHUB_API } from './start-collector.ts';
 
 const PKCS1 = '-----BEGIN RSA PRIVATE KEY-----';
@@ -31,8 +31,17 @@ export async function appJwt(appId: string, pem: string, now: number): Promise<s
   return `${input}.${base64url(new Uint8Array(signature))}`;
 }
 
+/** GitHub refusing a step: the message names the step and the status, `status` the status alone (null when there's none). */
+export class GitHubError extends Error {
+  status: number | null;
+  constructor(message: string, status: number | null = null) {
+    super(message);
+    this.status = status;
+  }
+}
+
 /** GitHub's REST API, as the collector's start calls it: JSON, the API version, a User-Agent (it refuses requests without one). */
-async function github(fetchFn: typeof fetch, step: string, path: string, auth: string, body?: unknown): Promise<unknown> {
+async function github(fetchFn: typeof fetch, step: string, path: string, auth: string, body?: unknown, expected = body === undefined ? 200 : 201): Promise<unknown> {
   const res = await fetchFn(`${GITHUB_API}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
@@ -44,8 +53,7 @@ async function github(fetchFn: typeof fetch, step: string, path: string, auth: s
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const expected = body === undefined ? 200 : 201;
-  if (res.status !== expected) throw new Error(`GitHub ${step}: HTTP ${res.status}`);
+  if (res.status !== expected) throw new GitHubError(`GitHub ${step}: HTTP ${res.status}`, res.status);
   return res.json().catch(() => {
     throw new Error(`GitHub ${step}: an answer it can't read`);
   });
@@ -67,9 +75,17 @@ export async function installationToken(fetchFn: typeof fetch, cfg: AppConfig, n
   return token.token;
 }
 
-/** Files the issue with the installation token: its number once GitHub answered 201. */
-export async function fileIssue(fetchFn: typeof fetch, token: string, repo: Repo, title: string, body: string): Promise<number> {
+/**
+ * Files the issue with the installation token: its number once GitHub answered 201, and whether the answer carries
+ * the label (GitHub silently drops labels it won't let the creator set).
+ */
+export async function fileIssue(fetchFn: typeof fetch, token: string, repo: Repo, title: string, body: string): Promise<{ number: number; labelled: boolean }> {
   const issue = (await github(fetchFn, 'issue', `/repos/${repo.owner}/${repo.name}/issues`, token, issueRequest(title, body))) as { number?: unknown };
   if (typeof issue.number !== 'number') throw new Error("GitHub issue: an answer it can't read");
-  return issue.number;
+  return { number: issue.number, labelled: hasRequestLabel(issue) };
+}
+
+/** Adds the label to a filed issue with the same token (Issues write is enough), expecting 200. */
+export async function addRequestLabel(fetchFn: typeof fetch, token: string, repo: Repo, issue: number): Promise<void> {
+  await github(fetchFn, 'label', `/repos/${repo.owner}/${repo.name}/issues/${issue}/labels`, token, labelRequest(), 200);
 }
