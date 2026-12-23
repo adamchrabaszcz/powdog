@@ -41,7 +41,7 @@ One short line per folder here; each part's modules are described in its own fil
 
 | Path | What |
 | --- | --- |
-| `.github/workflows/` | CI, the format check, releases, the Claude review, the spot request check (`spot-check.yml`, ADR 0021) and its pull request (`spot-accept.yml`, ADR 0022), and the collector (`collect.yml`, started by the Worker 4 times a day) |
+| `.github/workflows/` | CI, the format check, releases, the Claude review, the spot request check (`spot-check.yml`, ADR 0021), the owner's corrections (`spot-set.yml`) and its pull request (`spot-accept.yml`, ADR 0022), and the collector (`collect.yml`, started by the Worker 4 times a day) |
 | `docs/` | This file, the part files in `docs/architecture/` and the decision records |
 | `docs/brand/` | The logo in colour and one ink, the simple icon, and the menu bar icons for light and dark menu bars (`menubar-light`, `menubar-dark`: SVG source, PNG at 2x) |
 | `config/` | Versioned shared config: the spots, the snow stations, the scoring weights, each model's known gaps, the parks' dog rules; never personal data. [config.md](architecture/config.md) |
@@ -49,7 +49,7 @@ One short line per folder here; each part's modules are described in its own fil
 | `src/core/picks/` | The local pipeline: real data → per-spot days → scores → the text report. [core.md](architecture/core.md#srccorepicks) |
 | `menubar/`, `src/menubar/` | The SwiftBar plugin and its text. [menubar.md](architecture/menubar.md) |
 | `src/web/` | The phone page (#150, ADR 0002), no I/O; one hash-pinned script for saving settings (ADR 0015). [web.md](architecture/web.md) |
-| `src/cli/` | Command-line entry points (`npm run picks`, `npm run collect`, `npm run spot-check`, `npm run spot-verify`, `npm run spot-add`). [collector.md](architecture/collector.md#srccli) |
+| `src/cli/` | Command-line entry points (`npm run picks`, `npm run collect`, `npm run spot-check`, `npm run spot-verify`, `npm run spot-add`, `npm run spot-set`). [collector.md](architecture/collector.md#srccli) |
 | `src/collector/` | The collector (ADR 0012): fetches, scores, signs and posts a run. [collector.md](architecture/collector.md) |
 | `src/worker/` | The Cloudflare Worker (ADR 0002, 0012). [worker.md](architecture/worker.md) |
 | `wrangler.jsonc` | The Worker's config. [worker.md](architecture/worker.md#wranglerjsonc) |
