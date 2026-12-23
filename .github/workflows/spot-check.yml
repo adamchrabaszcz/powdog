@@ -3,7 +3,8 @@ name: spot-check
 # Checks each spot request (#272, ADR 0021): Claude Code builds one proposed entry for
 # config/spots.json with each value's source, runs `npm run spot-check` on it, and writes one
 # comment and one label (spot-checked, spot-duplicate or spot-unclear) to files. It starts on an
-# issue the owner opened (the job's `if:` checks the issue's author, not who added the label), when
+# issue the owner opened, or the GitHub App powdog-suggest[bot] filed for a signed-in user of the app
+# (#274, ADR 0023; the job's `if:` checks the issue's author, not who added the label), when
 # it's opened with the spot-request label or that label is added; and on the owner's `/spot`
 # comment on any spot-request issue (#289), `/spot <notes>` passing the owner's corrections to the
 # model; a closed issue, from /spot or the label added again, is reopened first. The model has no gh: plain steps read the issue's title and
@@ -28,8 +29,10 @@ permissions:
 
 jobs:
   check:
-    # The owner's own requests and the owner's /spot comments only, until the Worker files requests
-    # (#274): this spends the owner's subscription, and the issue text reaches the model. A comment
+    # The owner's own requests, those the Worker files through the App powdog-suggest (#274, ADR 0023:
+    # signed-in users only, limited per user and per day, plain text), and the owner's /spot comments:
+    # this spends the owner's subscription, and the issue text reaches the model. The App's login is
+    # its bot's, which nobody else can open an issue as; others' requests are read by hand. A comment
     # event fires on pull requests too and for every comment, so it needs exactly `/spot`, `/spot `
     # or `/spot` and a new line (not `/spotlight`); fromJSON makes the new line, which an
     # expression's string can't write. `/spot accept` the same way is spot-accept.yml's (#273), and
@@ -37,7 +40,8 @@ jobs:
     if: >-
       (github.event_name == 'issues' &&
         contains(github.event.issue.labels.*.name, 'spot-request') &&
-        github.event.issue.author_association == 'OWNER' &&
+        (github.event.issue.author_association == 'OWNER' ||
+          github.event.issue.user.login == 'powdog-suggest[bot]') &&
         (github.event.action == 'opened' ||
           (github.event.action == 'labeled' && github.event.label.name == 'spot-request'))) ||
       (github.event_name == 'issue_comment' &&

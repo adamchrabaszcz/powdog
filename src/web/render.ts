@@ -21,6 +21,7 @@ import { BRAND, type Screen, ZONE, esc, head, logo } from './html.ts';
 import { modeScreen } from './mode-screen.ts';
 import { type NotificationsView, type SpotLink, moreScreen } from './more-screen.ts';
 import { snowScreen } from './snow-screen.ts';
+import type { SuggestView } from './suggest-spot.ts';
 import { CSS, motionCss } from './style.ts';
 import { STRIPES, icon } from './visuals.ts';
 
@@ -66,7 +67,8 @@ function bottomBar(v: LatestView): string {
  * The whole page for one user's view. Days before today (Warsaw) are left out, as in the menu bar, so the
  * best pick is never yesterday's. Their notifications (#172) and settings (#224) come apart from the view,
  * so they stay on this page and out of `/api/latest.json`; so does the catalogue's list of spots More links (#230),
- * and for the admin only, how many access requests wait (#270).
+ * for the admin only, how many access requests wait (#270), and whether suggesting is open with the user's own
+ * suggestions (#274).
  */
 export function renderPage(
   v: LatestView,
@@ -75,6 +77,7 @@ export function renderPage(
   settings: Settings = {},
   spots: readonly SpotLink[] = [],
   waitingRequests?: number,
+  suggest?: SuggestView,
 ): string {
   const today = localDate(now, ZONE);
   const days = Object.fromEntries(MODES.filter((m) => v.modes[m] !== undefined).map((m) => [m, v.modes[m].filter((d) => d.date >= today)])) as Partial<
@@ -94,7 +97,7 @@ ${bestScreen(v, best, days, today, notifications, settings)}
 ${favScreen(v, today)}
 ${snowScreen(v, today)}
 ${MODES.map((m) => modeScreen(m, days[m] ?? [], best, v, favourites)).join('\n')}
-${moreScreen(v, notifications, spots, favourites, waitingRequests)}
+${moreScreen(v, notifications, spots, favourites, waitingRequests, suggest)}
 </div>
 ${PAGE_STATUS}
 ${bottomBar(v)}

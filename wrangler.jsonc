@@ -46,7 +46,8 @@
     "ACCESS_GROUP_ID": "6ae0d25c-3bea-4fd3-b59d-b4424a8a92bf"
   },
   // Secrets, set with `wrangler secret put`, never here: INGEST_KEY, NTFY_TOPIC, GITHUB_DISPATCH_TOKEN,
-  // TURNSTILE_SECRET, ADMIN_EMAIL and ACCESS_API_TOKEN (README)
+  // TURNSTILE_SECRET, ADMIN_EMAIL, ACCESS_API_TOKEN, and SUGGEST_APP_ID and SUGGEST_APP_PRIVATE_KEY, the GitHub
+  // App that files spot suggestions in COLLECT_REPO (#274, ADR 0023) (README)
   // Hourly, at 7 past: starts the collector at 04, 10, 16 and 22 UTC (#87, ADR 0013) and runs the
   // missed-run watch (#77, ADR 0012); one of the free plan's five cron triggers
   "triggers": { "crons": ["7 * * * *"] },

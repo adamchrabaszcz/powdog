@@ -4,6 +4,7 @@
 - Date: 2026-12-22
 - Changed: 2026-12-23, #273 (ADR 0022): avalanche is verified by code, by the EAWS region map at the point and that day's bulletin naming the region, instead of always left to verify; code sources the other fields it can after the model and writes the entry and its sources into the comment; a checked request becomes a pull request by itself when nothing is left to verify, or on the owner's `/spot accept` or `spot-accepted` label (spot-accept.yml), and `/spot accept` never starts a check.
 - Changed: 2026-12-23, #303 (ADR 0022): `/spot set` (alone, or then a space or a new line, any case), the owner's correction of a field by code, is spot-set.yml's and never starts a check, as `/spot accept` doesn't; a check applies the owner's earlier `/spot set` values again after code's verifiers.
+- Changed: 2026-12-23, #274 (ADR 0023): who may start it now includes a `spot-request` issue filed by the GitHub App `powdog-suggest` (author `powdog-suggest[bot]`) for a signed-in user of the app, opened or labeled as the owner's; comments still start it for the owner only.
 - Changed: 2026-12-23, #289: who may start it now includes the owner's `/spot` comment on any spot-request issue, which reopens a closed one; its notes are the owner's corrections, read from a file; a "Checking…" comment edited into the result; one result label at a time; duplicates closed with reason duplicate.
 
 ## Context

@@ -1,6 +1,6 @@
-// The phone page's last screen (#150): the home base (#170), notifications (#172), any spot to check (#230), data problems, model
-// coverage, the data sources (#252), what's stored about you, a link to how it works and Sign out (#224); for the admin, the access
-// requests (#270). Plain TypeScript, no I/O.
+// The phone page's last screen (#150): the home base (#170), notifications (#172), any spot to check (#230), suggesting a spot and
+// your suggestions (#274), data problems, model coverage, the data sources (#252), what's stored about you, a link to how it works
+// and Sign out (#224); for the admin, the access requests (#270). Plain TypeScript, no I/O.
 
 import { coverageLines } from '../core/coverage.ts';
 import { LIFTRADAR_CREDIT, LIFTRADAR_URL } from '../core/lift-status.ts';
@@ -8,6 +8,7 @@ import type { LatestView } from '../core/serve.ts';
 import type { Spot } from '../core/spots.ts';
 import { copyable, homeButton, notifyButton, starButton } from './home-script.ts';
 import { ZONE, esc, logo, where } from './html.ts';
+import { NO_SUGGEST, type SuggestView, suggestSpot, yourSuggestions } from './suggest-spot.ts';
 
 /** Where "How it works" leads. */
 const README = 'https://github.com/adamchrabaszcz/powdog#readme';
@@ -63,6 +64,7 @@ const STORED = [
   'Whether you hid the welcome card',
   'Your favourite spots',
   'Until you’re let in: your email and when you asked, deleted once accepted or turned down',
+  'The spots you suggested: each one’s name, its request’s number and when you sent it (never the name you credit)',
 ];
 
 /**
@@ -119,8 +121,8 @@ const requests = (waiting: number | undefined) =>
   waiting === undefined ? '' : `<div class="card list"><a class="row" href="/app/requests">Access requests (${waiting})</a></div>`;
 
 /**
- * More. `waitingRequests` is given for the admin only (#270), apart from the view, so it never reaches
- * `/api/latest.json`.
+ * More. `waitingRequests` is given for the admin only (#270), and suggesting with the user's own requests (#274),
+ * apart from the view, so neither reaches `/api/latest.json`.
  */
 export function moreScreen(
   v: LatestView,
@@ -128,10 +130,11 @@ export function moreScreen(
   spots: readonly SpotLink[] = [],
   favourites: ReadonlySet<string> = new Set(),
   waitingRequests?: number,
+  suggest: SuggestView = NO_SUGGEST,
 ): string {
   const coverage = coverageLines(v.coverage ?? [], v.spotNames, ZONE);
   return `<section class="screen" id="more" aria-label="More"><div class="content">
-${where('More')}${home(v)}${notifications(n)}${requests(waitingRequests)}<div class="card list">${checkSpot(spots, favourites)}${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}${sources()}${stored()}</div>
+${where('More')}${home(v)}${notifications(n)}${requests(waitingRequests)}<div class="card list">${checkSpot(spots, favourites)}${suggestSpot(suggest)}${yourSuggestions(suggest.mine)}${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}${sources()}${stored()}</div>
 <p class="about">${logo(28)}<span>powdog · <a href="${README}">How it works</a> · <a href="${SIGN_OUT}">Sign out</a></span></p>
 </div></section>`;
 }

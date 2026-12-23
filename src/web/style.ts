@@ -135,6 +135,21 @@ button:disabled{opacity:.6;cursor:default}
 .spots h3{margin:12px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .spots ul{margin-top:4px}
 .spots a{color:var(--snow)}
+.suggest{display:flex;flex-direction:column;gap:10px;margin-top:10px;font-size:14px}
+.suggest [hidden]{display:none}
+.suggest .field{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.suggest input:not([type]),.suggest select,.suggest textarea{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-width:0}
+.suggest .field input{flex:1 1 10em}
+.suggest textarea{width:100%;box-sizing:border-box;resize:vertical}
+.suggest a{color:var(--snow)}
+.suggest .matches{padding:0;list-style:none}
+.suggest .matches label{display:inline-flex;gap:6px;align-items:baseline}
+.suggest .note{margin:0}
+.suggest .credit-name{display:none;flex-direction:column;gap:4px;margin:0}
+.suggest label:has([data-suggest-credit]:checked)+.credit-name{display:flex}
+.suggest button .ico{vertical-align:-3px;margin-right:4px}
+.suggest [data-suggest-status]:empty{display:none}
+.suggest [data-suggest-status]{margin:0}
 .steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:14px}
 .steps a{color:var(--snow)}
 .steps code{padding:2px 6px;border-radius:6px;background:var(--track);color:var(--ink);font-size:13px;overflow-wrap:anywhere}

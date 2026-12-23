@@ -2,12 +2,14 @@
 // user their picks from the latest shared run, as JSON and as the phone page at /app (#150) with a page per spot (#230), lets them set
 // their home base, turn their notifications on, hide the welcome card and star their spots from that page (#170, #172, #224, #268, ADR 0015), takes the collector's signed runs (#75),
 // starts the collector (#87) and watches for missed runs (#77). Anyone may ask for access at /ask; the admin
-// accepts or turns requests down at /app/requests (#270, ADR 0020).
+// accepts or turns requests down at /app/requests (#270, ADR 0020). A signed-in user suggests a spot, filed as a
+// "Spot request" issue by the GitHub App powdog-suggest (#274, ADR 0023).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import { type AskOutcome, decideAsk, normaliseEmail, parseDecision } from '../core/access-request.ts';
 import { parseHomeBase } from '../core/drive.ts';
 import { parseFavouriteChange } from '../core/favourites.ts';
+import { issueUrl, repoOf } from '../core/github-app.ts';
 import { TOP_PICKS, latestView } from '../core/serve.ts';
 import { mergeSettings, parseSettingsChange } from '../core/settings.ts';
 import { spotView } from '../core/spot-view.ts';
@@ -23,6 +25,8 @@ import { notify } from './notify.ts';
 import { verifyTurnstile } from './turnstile.ts';
 import { cloudflareStore } from './store.ts';
 import { startCollector } from './start-collector.ts';
+import { NOT_OPEN, type SuggestEnv, searchSpots, suggestConfig, suggestSpot } from './suggest.ts';
+import { suggestionsOf } from './spot-suggestions.ts';
 import { favouritesOf, saveSettings, setFavourite, setHome, settingsOf } from './users.ts';
 import { watchRuns } from './watch.ts';
 import { ASK_PATH, ASK_QUERY, renderAskPage } from '../web/ask-page.ts';
@@ -33,7 +37,7 @@ import { REQUESTS_PATH, renderRequestsPage } from '../web/requests-page.ts';
 import { renderSpotNotFound, renderSpotPage } from '../web/spot-page.ts';
 import { sendAvalancheAlerts, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
 
-export interface Env extends IdentityEnv {
+export interface Env extends IdentityEnv, SuggestEnv {
   POWDOG: KVNamespace;
   /** The collector's signing key, a Worker secret (#75); unset until the owner adds it. */
   INGEST_KEY?: string;
@@ -72,6 +76,8 @@ const ROUTES = [
   'PUT /api/me/notifications',
   'PUT /api/me/settings',
   'PUT /api/me/favourites',
+  'GET /api/me/spot-search',
+  'POST /api/me/spot-suggestions',
   'PUT /api/admin/requests',
   'POST /api/ingest',
 ];
@@ -359,6 +365,18 @@ export function worker(
         return reply(200, { favourites: await catalogueFavourites(env.DB, user.id) });
       }
 
+      // Suggesting a spot (#274, ADR 0023): 503 until the App and the repository are set; the write is already past
+      // the browser and same-origin JSON checks above.
+      if (route === 'GET /api/me/spot-search' || route === 'POST /api/me/spot-suggestions') {
+        const cfg = suggestConfig(env);
+        if (!cfg) return reply(NOT_OPEN.status, NOT_OPEN.body);
+        const { status, body } =
+          route === 'GET /api/me/spot-search'
+            ? await searchSpots(fetchFn, url, spots)
+            : await suggestSpot({ fetch: fetchFn, now: now() }, env.DB, user.id, cfg, await request.json().catch(() => null));
+        return reply(status, body);
+      }
+
       // A spot's page (#230): a catalogue spot only, else 404 before anything is read.
       const spot = spotPath ? spotOf(spotPath[1]!) : null;
       if (spotPath && !spot) return page(404, renderSpotNotFound());
@@ -372,7 +390,11 @@ export function worker(
         const favourites = await catalogueFavourites(env.DB, user.id);
         // The admin's waiting requests (#270): on More only, never in the JSON.
         const waiting = admin ? await waitingRequests(env.DB) : undefined;
-        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS, favourites }), now(), notifications, settings, spots, waiting));
+        // The user's suggestions (#274): on More only, never in the JSON; each linked to its issue on GitHub.
+        const repo = repoOf(env.COLLECT_REPO);
+        const mine = (await suggestionsOf(env.DB, user.id)).map((s) => ({ ...s, url: repo ? issueUrl(repo, s.issue) : null }));
+        const suggest = { open: suggestConfig(env) !== null, mine };
+        return page(200, renderPage(latestView(run, { now: now(), home: user.home, spots, top: TOP_PICKS, favourites }), now(), notifications, settings, spots, waiting, suggest));
       }
       if (spot) {
         if (!run) return page(503, renderNoRun());

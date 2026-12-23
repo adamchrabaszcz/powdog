@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HOME_SCRIPT, HOME_SCRIPT_HASH, PAGE_STATUS, hideWelcomeButton, requestButton, starButton } from './home-script.ts';
+import { suggestSpot } from './suggest-spot.ts';
 
 // The phone page's one script (#170, ADR 0015): pinned by its hash, so it can't change without it.
 
@@ -134,6 +135,54 @@ describe('the admin’s request buttons (#270)', () => {
   it('are buttons by the request’s id, never its email, escaped', () => {
     expect(requestButton('id-1', 'accept', 'Accept')).toBe('<button type="button" data-request="id-1" data-decision="accept">Accept</button>');
     expect(requestButton('a"b', 'decline', 'Turn down')).toBe('<button type="button" class="decline" data-request="a&quot;b" data-decision="decline">Turn down</button>');
+  });
+});
+
+describe('Suggest a spot (#274)', () => {
+  const handler = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('const SEARCH_FAILED'));
+  const form = suggestSpot({ open: true, mine: [] });
+
+  it('finds every part it uses in the form More renders', () => {
+    const parts = [...new Set([...handler.matchAll(/part\("([a-z-]+)"\)/g)].map((m) => m[1]))];
+    expect(parts.sort()).toEqual(['country', 'credit', 'credit-name', 'here', 'matches', 'name', 'none', 'note', 'pick', 'point', 'search', 'send', 'status']);
+    for (const p of parts) expect(form, p).toMatch(new RegExp(`data-suggest-${p}[ >]`));
+    expect(handler).toContain('document.querySelectorAll("[data-suggest]")');
+  });
+
+  it('searches by the name and country, once a name is typed, listing the places as choices and None fits, built as elements', () => {
+    expect(handler).toContain('if (!name) return show(status, NAME_FIRST);');
+    expect(handler).toContain('fetch("/api/me/spot-search?name=" + encodeURIComponent(name) + "&country=" + encodeURIComponent(part("country").value), { credentials: "same-origin" })');
+    expect(handler).toContain('list.replaceChildren(...places.map(placeRow), node("li", {}, [choice("none", "None fits")]));');
+    // A place: its name as the choice, its region and height, its map, and the catalogue spots near it, linked.
+    expect(handler).toContain('[p.admin, p.elevationM === null ? "" : p.elevationM + " m"].filter(Boolean).join(" · ")');
+    expect(handler).toContain('node("a", { href: p.osm, target: "_blank", rel: "noopener" }, ["map ↗"])');
+    expect(handler).toContain('[j ? ", " : " · already here? "]');
+    expect(handler).toContain('node("a", { href: "/app/spot/" + encodeURIComponent(s.id) }, [s.name])');
+    expect(handler).toContain('"Place search failed: try again."');
+    expect(handler).toContain('"No place found: pick None fits."');
+    expect(handler).not.toContain('innerHTML');
+  });
+
+  it('sends the picked place’s point, else the phone’s location, else the map link’s text as is, for the Worker to read', () => {
+    expect(handler).toContain('if (!picked) return show(status, PICK_FIRST);');
+    expect(handler).toContain('const body = { name: part("name").value, country: part("country").value, note: part("note").value };');
+    const choose = handler.slice(handler.indexOf('if (picked.value !== "none")'), handler.indexOf('if (part("credit").checked)'));
+    expect(choose.indexOf('places[Number(picked.value)].lat')).toBeLessThan(choose.indexOf('here.lat'));
+    expect(choose.indexOf('here.lat')).toBeLessThan(choose.indexOf('body.point = link'));
+    // The location the same prompt as the home base's; typing a link forgets it.
+    expect(handler).toContain('navigator.geolocation.getCurrentPosition(');
+    // The point goes into a public issue: at home it would publish the home.
+    expect(handler).toContain('"Your location is the spot\'s point, public on GitHub: use it on the top only."');
+    expect(handler).toContain('show(status, HERE_SET);');
+    expect(handler).toContain('part("point").addEventListener("input", () => {\n      here = null;\n    });');
+    expect(handler).toContain('if (part("credit").checked) body.credit = { name: part("credit-name").value };');
+    expect(handler).toContain('fetch("/api/me/spot-suggestions", {\n        method: "POST",\n        headers: { "content-type": "application/json" },');
+  });
+
+  it('answers with a link to the request, or the Worker’s own plain words', () => {
+    expect(handler).toContain('status.replaceChildren(node("a", { href: answer.url, target: "_blank", rel: "noopener" }, ["Sent: request #" + answer.issue]));');
+    expect(handler).toContain('if (!res.ok) return show(status, answer.error ? "Not sent: " + answer.error : NOT_SENT);');
+    expect(handler).toContain('.catch(() => show(status, NOT_SENT))');
   });
 });
 
