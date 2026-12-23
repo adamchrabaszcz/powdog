@@ -488,6 +488,20 @@ describe('the spot-set workflow (#303)', () => {
     expect(setIf).not.toMatch(/contains\(github\.event\.comment\.body/);
   });
 
+  it('rebuilds what’s left to verify in the very words the check writes, so a set’s comment never differs from a check’s', () => {
+    const cli = read('src/cli/spot-set.ts');
+    const left = '**Still to verify:** %s. `/spot accept` opens the pull request anyway, or `/spot <notes>` corrects the request.';
+    expect(workflow).toContain(`printf '\\n${left}\\n' "$left"`);
+    expect(cli).toContain(left.replace('%s', '${left.join(\', \')}').replace(/`/g, '\\`'));
+    const done = 'Everything is verified: a pull request opens next.';
+    expect(workflow).toContain(`printf '\\n${done}\\n'`);
+    expect(cli).toContain(`'${done}'`);
+    expect(workflow).toContain(`left="\${left:+$left, }ICON-D2's coverage"`);
+    expect(cli).toContain(`["ICON-D2's coverage"]`);
+    expect(cli).toContain("const RESULT_MARKER = '<!-- spot-check:result -->';");
+    expect(workflow).toContain("printf '\\n<!-- spot-check:result -->\\n'");
+  });
+
   it('checks the set entry against the EAWS region files at the commit spot-check.yml pins', () => {
     const sha = (text: string) => /^ {6}EAWS_REGIONS_SHA: ([0-9a-f]{40})$/m.exec(text)?.[1];
     expect(sha(setWorkflow)).toBeDefined();

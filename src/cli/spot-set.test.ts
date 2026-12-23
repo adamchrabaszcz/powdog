@@ -117,8 +117,15 @@ describe('npm run spot-set on the result comment (#303)', () => {
   it('refuses values that make the entry fail spot-check, and writes nothing', () => {
     const r = setOn(result(), '/spot set base=2500');
     expect(r).toEqual({ code: 1, out: "with these values the entry doesn't pass spot-check (invalid): example-peak: base elevation 2500 m is not below top 2400 m", body: null, reply: null });
-    const dup = setOn(result(), '/spot set lat=50.794 lon=15.513 country=PL');
-    expect([dup.code, dup.out, dup.body]).toEqual([1, expect.stringMatching(/^with these values the entry doesn't pass spot-check \(duplicate\): a duplicate of `szrenica`/), null]);
+  });
+
+  it('refuses a new point, which only a check sources again, and writes nothing', () => {
+    // Set, a moved point would keep the old point's avalanche region and ICON-D2 coverage as verified, and a
+    // ready result would open a pull request with them.
+    const moved = setOn(result(), '/spot set base=1500 m ground=Mixed exposure=north west lat=50.794 lon=15.513');
+    expect([moved.code, moved.body, moved.reply]).toEqual([1, null, null]);
+    expect(moved.out).toContain("`lat` can't be set: a new point needs every field sourced there again: `/spot <lat, lon>` checks the request at it");
+    expect(moved.out).toContain("`lon` can't be set");
   });
 
   it('refuses a result with no entry, and a usage line without its files', () => {

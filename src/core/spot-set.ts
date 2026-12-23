@@ -45,8 +45,12 @@ export interface SpotSetSettings {
   properties: Record<string, FieldSchema>;
   /** The fields a spot must have: only the others may be set to `null`, which leaves them out. */
   required: readonly string[];
-  /** Never set: the id is the spot's key for good, and `verify` follows the values. */
-  never: readonly string[];
+  /**
+   * Never set, each with why: the id is the spot's key for good, `verify` follows the values, and a new point
+   * (`lat`, `lon`) needs every field sourced there again, which only a check does (a set would leave the avalanche
+   * region and ICON-D2's coverage of the old point looking verified).
+   */
+  never: Readonly<Record<string, string>>;
   /** The field whose values are sides, read with `words.sides`. */
   sidesField: string;
   /** The source column of a row the owner set. */
@@ -59,7 +63,12 @@ export const DEFAULT_SPOT_SET: SpotSetSettings = {
   words: wordsJson as SpotSetWords,
   properties: spotSchema.properties as unknown as Record<string, FieldSchema>,
   required: spotSchema.required,
-  never: ['id', 'verify'],
+  never: {
+    id: 'it’s the spot’s key for good',
+    verify: 'a field set leaves it by itself',
+    lat: 'a new point needs every field sourced there again: `/spot <lat, lon>` checks the request at it',
+    lon: 'a new point needs every field sourced there again: `/spot <lat, lon>` checks the request at it',
+  },
   sidesField: 'exposure',
   source: 'owner (/spot set)',
 };
@@ -82,7 +91,7 @@ const quote = (text: string) => `\`${text.replace(/`/g, "'").replace(/<!--/g, '&
 const fold = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
 const lookup = (table: Record<string, string>, text: string) => Object.entries(table).find(([word]) => fold(word) === fold(text))?.[1];
 
-const settable = (s: SpotSetSettings) => Object.keys(s.properties).filter((f) => !s.never.includes(f));
+const settable = (s: SpotSetSettings) => Object.keys(s.properties).filter((f) => !(f in s.never));
 
 /** The field a key names, in any case, by its own name or another from the words; undefined for none. */
 function fieldOf(key: string, s: SpotSetSettings): string | undefined {
@@ -274,7 +283,7 @@ export function parseSet(body: string, s: SpotSetSettings = DEFAULT_SPOT_SET): P
   const values: SetValue[] = [];
   for (const { key, raw, quoted, field } of last.values()) {
     if (!key) errors.push('an `=` with no field before it');
-    else if (field && s.never.includes(field)) errors.push(`\`${field}\` can't be set: ${field === 'id' ? 'it’s the spot’s key for good' : 'a field set leaves it by itself'}`);
+    else if (field && field in s.never) errors.push(`\`${field}\` can't be set: ${s.never[field]}`);
     else if (!field) errors.push(`${quote(key)} isn't a field: ${settable(s).join(', ')} (a value with spaces before another field, or an \`=\` in it, goes in double quotes); ${example('ground', s)}`);
     else {
       const read = readValue(field, raw, quoted, s);

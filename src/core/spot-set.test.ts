@@ -47,7 +47,7 @@ describe('the /spot set words (#303)', () => {
     for (const target of Object.values(wordsJson.fields)) expect(fields).toContain(target);
     expect(Object.values(wordsJson.fields)).not.toContain('id');
     expect(Object.values(wordsJson.fields)).not.toContain('verify');
-    expect(Object.keys(wordsJson.examples).sort()).toEqual(fields.filter((f) => f !== 'id' && f !== 'verify').sort());
+    expect(Object.keys(wordsJson.examples).sort()).toEqual(fields.filter((f) => !['id', 'verify', 'lat', 'lon'].includes(f)).sort());
     for (const field of Object.keys(wordsJson.values)) expect(fields).toContain(field);
   });
 
@@ -84,7 +84,14 @@ describe('parseSet (#303)', () => {
     expect(value('/spot set base=900 m n.p.m.')).toEqual({ baseElevationM: 900 });
     expect(value('/spot set top=1300 m a.s.l.')).toEqual({ topElevationM: 1300 });
     expect(value('/spot set pisteKm=12,5 km')).toEqual({ pisteKm: 12.5 });
-    expect(value('/spot set lat=49,55 lon=20.12')).toEqual({ lat: 49.55, lon: 20.12 });
+  });
+
+  it('never moves the point: lat and lon, by any name, point to a check (#303 review)', () => {
+    expect(set('/spot set latitude=49,55 LON=20.12').errors).toEqual([
+      "`lat` can't be set: a new point needs every field sourced there again: `/spot <lat, lon>` checks the request at it",
+      "`lon` can't be set: a new point needs every field sourced there again: `/spot <lat, lon>` checks the request at it",
+    ]);
+    expect(set('/spot set lat=49.55').values).toEqual([]);
   });
 
   it('refuses a number with another unit, a fraction for a whole number, and one outside the schema’s range', () => {
@@ -170,7 +177,7 @@ describe('parseSet (#303)', () => {
     expect(set('/spot set id=other').errors).toEqual(["`id` can't be set: it’s the spot’s key for good"]);
     expect(set('/spot set verify=[]').errors).toEqual(["`verify` can't be set: a field set leaves it by itself"]);
     const [unknown] = set('/spot set colour=blue').errors;
-    expect(unknown).toMatch(/^`colour` isn't a field: name, country, range, lat, lon, topElevationM, baseElevationM, lifts, pisteKm, liftCount, liftradar, topLifts, avalanche, dogs, ground, exposure, webcams, basePoint \(/);
+    expect(unknown).toMatch(/^`colour` isn't a field: name, country, range, topElevationM, baseElevationM, lifts, pisteKm, liftCount, liftradar, topLifts, avalanche, dogs, ground, exposure, webcams, basePoint \(/);
     expect(unknown).not.toMatch(/\bid\b|verify/);
   });
 
