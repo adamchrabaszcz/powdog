@@ -4,7 +4,10 @@
 // removes it (#268), flipping every star of that spot in place and then fetching /app to swap the new Your spots in (#276), and on the
 // admin's requests page Accept or Turn down sends the decision, an accepted row becoming a mailto link (#270); on More, Suggest a
 // spot searches places, lists them as choices with "None fits" (a map link, or the phone's location) and sends the suggestion, its
-// markup in suggest-spot.ts (#274). Plain ES2017, no framework; the page reads fully
+// markup in suggest-spot.ts (#274). On the phone page only, when focus leaves a text field for none, the window scrolls
+// back to the top (#319): that page is fixed to the screen (`body.app`), so it never scrolls by itself, yet a phone slides it
+// up to show the field above its keyboard and leaves it there once the keyboard closes; the check waits a tick, so
+// moving to the next field doesn't jump. Plain ES2017, no framework; the page reads fully
 // without it. The CSP lets in this exact text only, by its hash, so the two change together
 // (home-script.test.ts checks it). It never writes the place or the topic into the page or the console.
 
@@ -35,6 +38,15 @@ export const HOME_SCRIPT = `(() => {
     say(button, text);
     button.disabled = false;
   };
+  const TYPED = "input:not([type=checkbox]):not([type=radio]), textarea, select";
+  if (document.body.classList.contains("app")) document.addEventListener("focusout", (event) => {
+    if (!event.target.matches || !event.target.matches(TYPED)) return;
+    setTimeout(() => {
+      const next = document.activeElement;
+      if (next && next.matches(TYPED)) return;
+      if (window.scrollY) window.scrollTo(0, 0);
+    }, 0);
+  });
   const save = (button, coords) => {
     fetch("/api/me/home", {
       method: "PUT",
@@ -342,4 +354,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-WSf4mbArzL9qDxSKfJCF8+1f975lSXmfRmjhCNjXJDo='";
+export const HOME_SCRIPT_HASH = "'sha256-jt62pd2Yv1PlM+HEUqpBRcHtwcDHU2utqCH5pi2+PDc='";

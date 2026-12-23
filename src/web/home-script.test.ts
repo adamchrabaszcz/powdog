@@ -25,6 +25,20 @@ describe('the home script', () => {
     expect(HOME_SCRIPT).not.toContain('</');
   });
 
+  it('scrolls the window back to the top once focus leaves a text field for none, as the keyboard closes (#319)', () => {
+    // body.app is fixed to the screen, so the page never scrolls by itself; a phone slides it up for the keyboard.
+    expect(HOME_SCRIPT).toContain('const TYPED = "input:not([type=checkbox]):not([type=radio]), textarea, select";');
+    const back = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('document.addEventListener("focusout"'));
+    // Only on the phone page: a spot's page and the requests page scroll normally, and a jump there would lose the place.
+    expect(HOME_SCRIPT).toContain('if (document.body.classList.contains("app")) document.addEventListener("focusout", (event) => {');
+    expect(HOME_SCRIPT.match(/addEventListener\("focusout"/g)).toHaveLength(1);
+    // Only when a text field loses focus: a button tapped, or disabled while it sends, or a Tab between links never scrolls.
+    expect(back).toMatch(/^document\.addEventListener\("focusout", \(event\) => \{\n\s+if \(!event\.target\.matches \|\| !event\.target\.matches\(TYPED\)\) return;\n\s+setTimeout\(\(\) => \{/);
+    // A tick later: moving to the next field focuses it first, so nothing jumps in between.
+    expect(back).toContain('const next = document.activeElement;\n      if (next && next.matches(TYPED)) return;');
+    expect(back).toContain('if (window.scrollY) window.scrollTo(0, 0);\n    }, 0);\n  });');
+  });
+
   it('sends a notification button’s step as JSON to its route, and copies the topic from the code beside the Copy button (#172)', () => {
     expect(HOME_SCRIPT).toContain('document.querySelectorAll("button[data-notify]")');
     expect(HOME_SCRIPT).toContain('fetch("/api/me/notifications", {');
