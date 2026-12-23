@@ -72,8 +72,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COMMENT_ID: ${{ github.event.comment.id }}
         run: gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent
+      # Any check of a closed request, from /spot or the label added again (#295): a duplicate that
+      # now passes mustn't stay closed.
       - name: Reopen a closed request
-        if: github.event_name == 'issue_comment' && github.event.issue.state == 'closed'
+        if: github.event.issue.state == 'closed'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PATCH "repos/$REPO/issues/$ISSUE" -f state=open --silent
@@ -118,7 +120,8 @@ jobs:
             notes="${BODY:5}"
             notes="${notes#"${notes%%[![:space:]]*}"}"
             notes="${notes%"${notes##*[![:space:]]}"}"
-            if [ -n "$notes" ] && [ "$notes" != recheck ]; then printf '%s\n' "$notes" > /tmp/notes.txt; fi
+            # `recheck` in any case, as the job's match ignores case (#295).
+            if [ -n "$notes" ] && [ "${notes,,}" != recheck ]; then printf '%s\n' "$notes" > /tmp/notes.txt; fi
           fi
       # The request's coordinates or map link, read by code, so the model never parses them itself.
       # --silent: only the JSON goes to the file, not npm's header lines.
