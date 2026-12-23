@@ -51,6 +51,18 @@ export function addSpot<C extends Catalogue>(catalogue: C, entry: Spot): C {
   return { ...catalogue, spots };
 }
 
+/**
+ * The catalogue with the spot of the entry's id replaced where it is, in the catalogue's field order (#309: a
+ * `/spot set` on the spot's open pull request); null when the catalogue has no spot of that id.
+ */
+export function replaceSpot<C extends Catalogue>(catalogue: C, entry: Spot): C | null {
+  const at = catalogue.spots.findIndex((s) => s.id === entry.id);
+  if (at < 0) return null;
+  const spots = [...catalogue.spots];
+  spots[at] = inFieldOrder(entry);
+  return { ...catalogue, spots };
+}
+
 /** The models whose area a spot outside ICON-D2's is listed in: the deterministic run and its ensemble (#102). */
 export const ICON_D2_MODELS = ['icon_d2', 'icon_d2_eps'] as const;
 

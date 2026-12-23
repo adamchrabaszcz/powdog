@@ -543,25 +543,27 @@ describe('the spot-set workflow (#303)', () => {
     expect(setWorkflow).not.toContain('claude-code-action');
     expect(setWorkflow).not.toContain('CLAUDE_CODE_OAUTH_TOKEN');
     const uses = [...setWorkflow.matchAll(/uses: (\S+)( # \S+)?/g)].filter(([, ref]) => ref !== './.github/workflows/spot-accept.yml');
-    expect(uses.length).toBe(2);
-    for (const [line, ref, version] of uses) expect(workflow, line).toContain(`${ref}${version}`);
+    expect(uses.length).toBe(3);
+    for (const [line, ref, version] of uses) expect(workflow + acceptWorkflow, line).toContain(`${ref}${version}`);
     expect(setWorkflow).toMatch(/uses: actions\/checkout@\S+ # \S+\n\s+with:\n(\s+.+\n)*?\s+persist-credentials: false\n/);
-    expect(setWorkflow).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}issues: write\n {4}outputs:/m);
+    expect(setWorkflow).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}issues: write\n {6}pull-requests: read\n {4}outputs:/m);
   });
 
   it('edits the last result comment with spot-set’s body, replies, and keeps the label from spot-result', () => {
     expect(step('Read the result comment')).toContain('select(.user.login == "github-actions[bot]" and (.body | contains("<!-- spot-check:result -->")))');
     const set = step('Set the values');
-    expect(set).toContain('if ! npm run --silent spot-set -- /tmp/result.md /tmp/set.md --out /tmp/new.md --reply /tmp/reply.md > /tmp/set.txt; then cp /tmp/set.txt /tmp/reason; exit 1; fi');
+    expect(set).toContain('if ! npm run --silent spot-set -- /tmp/result.md /tmp/set.md --out /tmp/new.md --reply /tmp/reply.md "${open[@]}" > /tmp/set.txt; then cp /tmp/set.txt /tmp/reason; exit 1; fi');
     expect(set).toContain('-gt 60000');
     expect(set).toContain('echo "ready=true" >> "$GITHUB_OUTPUT"');
-    const post = step('Post the result and the reply');
+    const post = step('Post the result');
     expect(post).toContain('COMMENT_ID: ${{ steps.result.outputs.id }}');
     expect(post).toContain('gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID" -F body=@/tmp/new.md');
     expect(post.indexOf('echo "posted=true" >> "$GITHUB_OUTPUT"')).toBeGreaterThan(post.indexOf('-F body=@/tmp/new.md'));
-    expect(post).toContain('--body-file /tmp/reply.md');
-    expect(post).toContain('actions="$(npm run --silent spot-result -- spot-checked "$current")"');
-    const order = ['Read the result comment', 'Read the /spot set comment', 'Set the values', 'Post the result and the reply', 'Say nothing was set'];
+    const reply = step('Post the reply');
+    expect(reply).toContain("if: ${{ !cancelled() && steps.post.outputs.posted == 'true' }}");
+    expect(reply).toContain('--body-file /tmp/reply.md');
+    expect(reply).toContain('actions="$(npm run --silent spot-result -- spot-checked "$current")"');
+    const order = ['Read the result comment', 'Read the /spot set comment', 'Find the spot\'s pull request', 'Set the values', 'Post the result', 'Update the pull request', 'Post the reply', 'Say nothing was set'];
     const at = order.map((name) => setWorkflow.indexOf(`- name: ${name}\n`));
     expect(at.every((x) => x > -1)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
@@ -587,7 +589,7 @@ describe('the spot-set workflow (#303)', () => {
       [
         '  accept:',
         '    needs: set',
-        "    if: needs.set.outputs.ready == 'true'",
+        "    if: needs.set.outputs.ready == 'true' && needs.set.outputs.pr == ''",
         '    permissions:',
         '      contents: read',
         '      issues: write',
@@ -601,7 +603,38 @@ describe('the spot-set workflow (#303)', () => {
       ].join('\n'),
     );
     expect(setWorkflow).not.toContain('secrets: inherit');
-    expect(setWorkflow.match(/secrets\./g)?.length).toBe(2);
+    // The two for the accept, and the same two for the token that updates an open pull request (#309).
+    expect(setWorkflow.match(/secrets\.SPOT_APP_ID\b/g)?.length).toBe(2);
+    expect(setWorkflow.match(/secrets\.SPOT_APP_PRIVATE_KEY\b/g)?.length).toBe(2);
+    expect(setWorkflow.match(/secrets\./g)?.length).toBe(4);
+  });
+
+  it('finds the spot’s open pull request by the branch spot-accept.yml names, and then opens no second one (#309)', () => {
+    const find = step("Find the spot's pull request");
+    expect(find).toContain('if ! npm run --silent spot-set -- --id-of /tmp/result.md > /tmp/id.txt; then cp /tmp/id.txt /tmp/reason; exit 1; fi');
+    expect(find).toContain('branch="feat/spot-$id"');
+    expect(acceptWorkflow).toContain('echo "branch=feat/spot-$id" >> "$GITHUB_OUTPUT"');
+    expect(find).toContain('gh pr list --repo "$REPO" --head "$branch" --state open');
+    expect(step('Set the values')).toContain('if [ -n "$PR" ]; then open=(--pr-open); fi');
+    expect(setWorkflow).toMatch(/^ {6}pr: \$\{\{ steps\.pr\.outputs\.number \}\}$/m);
+  });
+
+  it('updates an open pull request with the App’s token, after the result, never force-pushed, always saying what happened (#309)', () => {
+    const app = step("Get the GitHub App's token");
+    expect(app).toContain("if: steps.pr.outputs.number != ''");
+    expect(app).toContain('continue-on-error: true');
+    expect(setWorkflow.indexOf("- name: Get the GitHub App's token\n")).toBeGreaterThan(setWorkflow.indexOf('- name: Post the result\n'));
+    const update = step('Update the pull request');
+    expect(update).toContain("if: steps.pr.outputs.number != ''");
+    expect(update).toContain('GH_TOKEN: ${{ steps.app.outputs.token }}');
+    expect(update).toContain('"$GITHUB_WORKSPACE/src/cli/spot-set.ts" --branch /tmp/set.md "$ID"');
+    expect(update).toContain('git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "fix: correct $fields of $name (#$ISSUE)"');
+    expect(update).toContain('git push -q "$remote" "HEAD:refs/heads/$BRANCH" || not_updated');
+    expect(update).toContain('gh pr comment "$PR" --repo "$REPO" --body-file /tmp/pr-comment.md');
+    expect(update).toContain('🔁 Pull request #%s updated: %s.');
+    expect(update).not.toContain('exit 1');
+    expect(setWorkflow).not.toMatch(/--force|push -f|\+HEAD|\+refs/);
+    expect(step('Post the reply')).toContain('if [ "$UPDATE" = failure ]; then');
   });
 });
 

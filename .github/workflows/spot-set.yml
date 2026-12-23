@@ -8,7 +8,8 @@ name: spot-set
 # edited in place and a reply says what it understood. A value it can't tell, or an entry spot-check doesn't pass,
 # is refused with the reason, and nothing changes. A set that leaves nothing to verify goes on to
 # spot-accept.yml, which opens the pull request. A later `/spot recheck` applies these sets again after the
-# verifiers (spot-check.yml), so the owner's values win.
+# verifiers (spot-check.yml), so the owner's values win. With the spot's pull request already open (#309), its
+# branch gets the same values as a new commit by the GitHub App, and a comment there says what changed.
 on:
   issue_comment:
     types: [created]
@@ -38,11 +39,14 @@ jobs:
       group: spot-set-${{ github.event.issue.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    # pull-requests read finds the spot's pull request; writing to it takes the App's token, never this one.
     permissions:
       contents: read
       issues: write
+      pull-requests: read
     outputs:
       ready: ${{ steps.set.outputs.ready }}
+      pr: ${{ steps.pr.outputs.number }}
     env:
       # The EAWS region files, at the same commit spot-check.yml pins (a test keeps the two equal), so a set
       # `avalanche`, `lat` or `lon` is checked against the region at the point.
@@ -100,6 +104,18 @@ jobs:
         env:
           BODY: ${{ github.event.comment.body }}
         run: printf '%s\n' "$BODY" > /tmp/set.md
+      # The spot's open pull request, by the branch spot-accept.yml names (#309): its branch gets the same values
+      # and no second one is opened. The id can't be set, so the result's entry names the branch.
+      - name: Find the spot's pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! npm run --silent spot-set -- --id-of /tmp/result.md > /tmp/id.txt; then cp /tmp/id.txt /tmp/reason; exit 1; fi
+          id="$(tr -d '[:space:]' < /tmp/id.txt)"
+          branch="feat/spot-$id"
+          number="$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          { echo "id=$id"; echo "branch=$branch"; echo "number=$number"; } >> "$GITHUB_OUTPUT"
       # As spot-check.yml fetches them: the micro-regions and their names only, in this runner's checkout.
       - name: Fetch the EAWS region files
         run: |
@@ -113,23 +129,76 @@ jobs:
       # Refused (a value it can't tell, or an entry spot-check doesn't pass): the reason, and nothing changes.
       - name: Set the values
         id: set
+        env:
+          PR: ${{ steps.pr.outputs.number }}
         run: |
-          if ! npm run --silent spot-set -- /tmp/result.md /tmp/set.md --out /tmp/new.md --reply /tmp/reply.md > /tmp/set.txt; then cp /tmp/set.txt /tmp/reason; exit 1; fi
+          open=()
+          if [ -n "$PR" ]; then open=(--pr-open); fi
+          if ! npm run --silent spot-set -- /tmp/result.md /tmp/set.md --out /tmp/new.md --reply /tmp/reply.md "${open[@]}" > /tmp/set.txt; then cp /tmp/set.txt /tmp/reason; exit 1; fi
           if [ "$(wc -c < /tmp/new.md)" -gt 60000 ]; then echo "the result would be over 60000 bytes" > /tmp/reason; exit 1; fi
           if [ "$(tr -d '[:space:]' < /tmp/set.txt)" = ready ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; fi
       # The same result comment edited, so the accept step and the next set read it. The label stays
       # spot-checked (a set spot-check doesn't pass is refused); `npm run spot-result` says what changes, only
       # result labels the issue has removed, the issue's other labels never.
-      - name: Post the result and the reply
+      - name: Post the result
         id: post
         env:
           GH_TOKEN: ${{ github.token }}
           COMMENT_ID: ${{ steps.result.outputs.id }}
         run: |
           gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID" -F body=@/tmp/new.md --silent
-          # The result is on the issue: a reply or label failing after this must not say nothing was set.
+          # The result is on the issue: a pull request, reply or label failing after this must not say nothing was set.
           echo "posted=true" >> "$GITHUB_OUTPUT"
           printf '\n[The result](%s/%s/issues/%s#issuecomment-%s)\n' "$GITHUB_SERVER_URL" "$REPO" "$ISSUE" "$COMMENT_ID" >> /tmp/reply.md
+      # After the result, which stays the record: a failure from here on is said in the reply, the set kept.
+      - name: Get the GitHub App's token
+        id: app
+        if: steps.pr.outputs.number != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.SPOT_APP_ID }}
+          private-key: ${{ secrets.SPOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      # The same values on the pull request's own entry (`spot-set --branch`, main's script in a worktree of the
+      # branch), so its hand edits stay; committed as the App's bot, as spot-accept.yml does, never force-pushed: a
+      # branch that moved meanwhile refuses the push. Always exits 0: the reply says what happened.
+      - name: Update the pull request
+        id: update
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT: powdog-spot-bot[bot]
+          ID: ${{ steps.pr.outputs.id }}
+          BRANCH: ${{ steps.pr.outputs.branch }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          not_updated() { printf '\n⚠️ Pull request #%s not updated: %s. [The run](%s)\n' "$PR" "$1" "$RUN_URL" >> /tmp/reply.md; exit 0; }
+          if [ -z "$GH_TOKEN" ]; then not_updated "the GitHub App gave no token"; fi
+          remote="https://x-access-token:$GH_TOKEN@github.com/$REPO.git"
+          git fetch -q --depth 1 "$remote" "refs/heads/$BRANCH" || not_updated "its branch couldn't be fetched"
+          git worktree add -q --detach /tmp/pr FETCH_HEAD || not_updated "its branch couldn't be checked out"
+          cd /tmp/pr
+          if ! fields="$(node --disable-warning=ExperimentalWarning "$GITHUB_WORKSPACE/src/cli/spot-set.ts" --branch /tmp/set.md "$ID")"; then not_updated "$fields"; fi
+          if git diff --quiet -- config/spots.json; then printf '\nPull request #%s already has these values.\n' "$PR" >> /tmp/reply.md; exit 0; fi
+          name="$(jq -r --arg id "$ID" '.spots[] | select(.id == $id) | .name' config/spots.json)"
+          user_id="$(gh api 'users/powdog-spot-bot%5Bbot%5D' --jq .id)" || not_updated "the App's bot user couldn't be read"
+          git add config/spots.json
+          git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "fix: correct $fields of $name (#$ISSUE)"
+          git push -q "$remote" "HEAD:refs/heads/$BRANCH" || not_updated "the push was refused (the branch moved meanwhile?): \`/spot set\` again"
+          printf '✏️ Updated by `/spot set` on #%s, no model: %s. [The request](%s/%s/issues/%s)\n' "$ISSUE" "$fields" "$GITHUB_SERVER_URL" "$REPO" "$ISSUE" > /tmp/pr-comment.md
+          gh pr comment "$PR" --repo "$REPO" --body-file /tmp/pr-comment.md || true
+          printf '\n🔁 Pull request #%s updated: %s.\n' "$PR" "$fields" >> /tmp/reply.md
+      # Once the result is posted, whatever the pull request's step did: a step that broke is said, never silent.
+      - name: Post the reply
+        if: ${{ !cancelled() && steps.post.outputs.posted == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE: ${{ steps.update.outcome }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          if [ "$UPDATE" = failure ]; then printf '\n⚠️ Pull request #%s not updated: its step broke. [The run](%s)\n' "$PR" "$RUN_URL" >> /tmp/reply.md; fi
           gh issue comment "$ISSUE" --repo "$REPO" --body-file /tmp/reply.md
           current="$(gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '[.labels[].name] | join(",")')"
           actions="$(npm run --silent spot-result -- spot-checked "$current")"
@@ -147,11 +216,12 @@ jobs:
           if [ -s /tmp/reason ]; then reason="$(head -c 2000 /tmp/reason)"; fi
           gh issue comment "$ISSUE" --repo "$REPO" --body "$(printf '⚠️ Nothing set: %s. The result is as it was. [The run](%s)' "$reason" "$RUN_URL")"
 
-  # A set that leaves nothing to verify becomes a pull request at once, by the same workflow a check uses. Its
-  # secrets are the GitHub App's; it runs only after the result is posted.
+  # A set that leaves nothing to verify becomes a pull request at once, by the same workflow a check uses, unless
+  # the spot's pull request is already open (#309: its branch was updated instead). Its secrets are the GitHub
+  # App's; it runs only after the result is posted.
   accept:
     needs: set
-    if: needs.set.outputs.ready == 'true'
+    if: needs.set.outputs.ready == 'true' && needs.set.outputs.pr == ''
     permissions:
       contents: read
       issues: write

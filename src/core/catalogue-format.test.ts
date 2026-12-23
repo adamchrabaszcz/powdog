@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type ModelsFile, addIconD2Gap, addSpot, formatModels, formatSpots } from './catalogue-format.ts';
+import { type ModelsFile, addIconD2Gap, addSpot, formatModels, formatSpots, replaceSpot } from './catalogue-format.ts';
 import { type Catalogue, SPOT_FIELDS, type Spot } from './spots.ts';
 
 // A made-up catalogue and models file, never config/'s (#305): `npm run spot-add` writes the new spot into those
@@ -59,6 +59,22 @@ describe('addSpot (#273)', () => {
     const added = addSpot(catalogue, { ...rest, name, id } as Spot).spots.at(-1)!;
     expect(Object.keys(added)).toEqual(SPOT_FIELDS.filter((f) => f in added));
     expect(Object.keys(added).slice(0, 2)).toEqual(['id', 'name']);
+  });
+});
+
+describe('replaceSpot (#309)', () => {
+  it('replaces the spot of the entry’s id where it is, in the catalogue’s field order, and nothing else', () => {
+    const { id, ...rest } = { ...spot('pl-last', 'PL'), ground: 'rocky' as const };
+    const out = replaceSpot(catalogue, { ...rest, id } as Spot)!;
+    expect(out.spots.map((s) => s.id)).toEqual(catalogue.spots.map((s) => s.id));
+    expect(out.spots[1]).toMatchObject({ id: 'pl-last', ground: 'rocky' });
+    expect(Object.keys(out.spots[1]!)).toEqual(SPOT_FIELDS.filter((f) => f in out.spots[1]!));
+    expect(out.spots[0]).toBe(catalogue.spots[0]);
+    expect(catalogue.spots[1]!.ground).toBe('mixed');
+  });
+
+  it('is null for an id the catalogue hasn’t got', () => {
+    expect(replaceSpot(catalogue, spot('elsewhere', 'PL'))).toBeNull();
   });
 });
 
