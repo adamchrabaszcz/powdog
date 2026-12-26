@@ -140,7 +140,7 @@ function loopFeatures(model: ModelResult, input: ToursInput, s: ToursSettings, z
       out.push(feature('loop-out', MODEL_SOURCE, lineString(f), { ...ids, grade: f.grade }));
     }
     if (up)
-      for (const piece of besidePieces(up.points, rideOut?.points ?? [], s.beside)) {
+      for (const piece of besidePieces(up.points, [rideOut?.points ?? [], main.points], s.beside)) {
         const f = finishTrack(up, tol, piece.from, piece.to);
         out.push(feature('loop-up', MODEL_SOURCE, lineString(f), { ...ids, beside: piece.beside, grade: f.grade }));
       }

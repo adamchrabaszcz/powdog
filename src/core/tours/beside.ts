@@ -1,6 +1,6 @@
-// The way up beside the ride-out (#337, decision 6): where a way up stays within `withinM` of its loop's ride-out
-// for at least `minM`, that stretch is its own piece marked `beside`, so the page offsets only it and both lines
-// show where they share a track. No I/O.
+// The way up beside the loop's other lines (#337, decision 6): where a way up stays within `withinM` of its loop's
+// ride-out or descent for at least `minM`, that stretch is its own piece marked `beside`, so the page offsets only it
+// and both lines show where they share a track. No I/O.
 
 import { lineDistanceM, metresBetween } from './geometry.ts';
 
@@ -11,10 +11,12 @@ export interface Piece {
   beside: boolean;
 }
 
-/** The way up's points cut into pieces beside the ride-out and away from it. */
-export function besidePieces(up: readonly [number, number, ...number[]][], out: readonly [number, number, ...number[]][], s: { withinM: number; minM: number }): Piece[] {
+type Line = readonly [number, number, ...number[]][];
+
+/** The way up's points cut into pieces beside the loop's other lines (its ride-out and its descent) and away from them. */
+export function besidePieces(up: Line, others: readonly Line[], s: { withinM: number; minM: number }): Piece[] {
   if (up.length < 2) return [];
-  const near = up.map((p) => out.length > 0 && lineDistanceM(p, out) <= s.withinM);
+  const near = up.map((p) => others.some((line) => line.length > 0 && lineDistanceM(p, line) <= s.withinM));
   // runs of near points, kept as beside only when long enough
   const beside = near.map(() => false);
   for (let k = 0; k < up.length; ) {

@@ -157,7 +157,7 @@ One spot's tours file (#337, ADR 0024): modelled loops, ways down and steep slop
 - `ride-out.ts` is the ride-out back to a base (`rideOut`, `traceOut`): the least climbing and flat walking along mapped lines, capped per mode.
 - `loops.ts` finds each base's loop (`findLoops`): a kept run belongs to the base with the cheapest way up plus ride-out; split loops start at least `minTopShare` of the way up; the loop's lines, its descent (`mainDescent`), its one way up (the cheapest track from the base, or a lift's top station, to where the descent starts), its ride-out, its busiest top.
 - `merge-loop.ts` draws a loop's descent as one line (`mainDescent`): each 15 m band's centre of its lines, weighted by runs, near the band above, smoothed, ending where the ride-out starts.
-- `beside.ts` cuts a way up into pieces (`besidePieces`), `beside` where it stays within 25 m of the ride-out for at least 50 m.
+- `beside.ts` cuts a way up into pieces (`besidePieces`), `beside` where it stays within 25 m of the ride-out or the descent for at least 50 m.
 - `grade.ts` is a line's own grade per point (`grades`: the height lost over ± 4 points of 10 m, about 90 m).
 - `track.ts` turns a modelled line into what the file carries (`trackOf`, `finishTrack`): points every 10 m with heights and grades, simplified to 5 m with both ends kept, rounded.
 - `geometry.ts` holds the line maths: metres between points, Chaikin smoothing, densifying, Douglas–Peucker in metres that never drops a line, distance to a line, rounding.

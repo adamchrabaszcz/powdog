@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { metresBetween } from './geometry.ts';
+import { lineDistanceM, metresBetween } from './geometry.ts';
 import { DEFAULT_TOURS as S, settingsHash } from './settings.ts';
 import { ROAD_ROW, at, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
 import { MODELLED, TOURS_LAYERS, TRACK_LAYERS, type ToursFile, type ToursInput, buildToursFile } from './tours-file.ts';
@@ -87,7 +87,8 @@ describe('buildToursFile (#337, decision 8)', () => {
     expect(beside.length).toBeGreaterThan(0);
     expect(ups.some((f) => f.properties.beside === false)).toBe(true);
     const toOut = (p: number[]) => Math.min(...out.map((q) => metresBetween([p[0]!, p[1]!], [q[0]!, q[1]!])));
-    for (const f of beside) for (const p of coords(f)) expect(toOut(p)).toBeLessThan(S.beside.withinM + 15);
+    // the stretch along the valley is beside the ride-out (the one beside the descent: the next test)
+    expect(beside.some((f) => coords(f).every((p) => toOut(p) < S.beside.withinM + 15))).toBe(true);
     for (const f of ups.filter((x) => x.properties.beside === false)) expect(coords(f).some((p) => toOut(p) > S.beside.withinM)).toBe(true);
   });
 
@@ -108,6 +109,17 @@ describe('buildToursFile (#337, decision 8)', () => {
       expect(metresBetween([first[0]!, first[1]!], [base[0]!, base[1]!]), `loop ${id} from its base`).toBeLessThan(60);
       expect([last[0], last[1]], `loop ${id} to its descent`).toEqual([start[0], start[1]]);
     }
+  });
+
+  it('marks the way up beside the descent too, and not where it’s away from both the descent and the ride-out', () => {
+    const toLine = (line: number[][]) => (p: number[]) => lineDistanceM([p[0]!, p[1]!], line.map((q) => [q[0]!, q[1]!] as [number, number]));
+    const toOut = toLine(coords(of(file, 'loop-out')[0]!));
+    const toMain = toLine(coords(of(file, 'loop-main')[0]!));
+    const ups = of(file, 'loop-up').filter((f) => f.properties.loop === 0);
+    const byMain = ups.filter((f) => f.properties.beside === true && coords(f).some((p) => toOut(p) > S.beside.withinM + 15));
+    expect(byMain.length).toBeGreaterThan(0);
+    for (const f of byMain) for (const p of coords(f)) expect(Math.min(toOut(p), toMain(p))).toBeLessThan(S.beside.withinM + 15);
+    for (const f of ups.filter((x) => x.properties.beside === false)) expect(coords(f).some((p) => Math.min(toOut(p), toMain(p)) > S.beside.withinM)).toBe(true);
   });
 
   it('counts each run option’s metres over each steep class (none on an 18° slope)', () => {
