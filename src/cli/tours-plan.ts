@@ -1,0 +1,107 @@
+// `npm run --silent tours-plan -- --before <sha> | --spots "<ids>"`: which spots the tours workflow builds (#337,
+// ADR 0024, decision 8), printed as JSON `{ build: [{ id, tiles }], removed: [id] }` for its matrix (`tiles`: the
+// height tiles the spot's area spans, joined by +, the key of their cache). After a push (`--before`, the sha it
+// replaced): every spot when the model's code or settings or the dog rules changed, else only the spots the
+// catalogue added or moved (point or avalanche region); by hand (`--spots`): the ids given, none given: every spot.
+// `removed`: files in docs/app/tours for spots no longer in the catalogue. Exit 1 with the reason for a bad id.
+// Reads config/ and docs/app/tours in the current folder, and git.
+
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
+import type { Catalogue, Spot } from '../core/spots.ts';
+import { areaBox, tilesFor } from '../core/tours/grid.ts';
+import { DEFAULT_TOURS } from '../core/tours/settings.ts';
+import { SPOT_ID, checkIds } from './tours-build.ts';
+import { tileName } from './tours-fetch.ts';
+
+export interface ToursPlan {
+  /** Spot ids to build, in the catalogue's order. */
+  build: string[];
+  /** Ids whose file is deleted: it's there, the spot is not in the catalogue. */
+  removed: string[];
+}
+
+/** A change under any of these rebuilds every spot: the model, its settings, the dog rules it reads. */
+export const ALL_SPOTS_PATHS = ['src/core/tours/', 'config/tours.json', 'config/dog-rules.json'];
+const TOURS_DIR = 'docs/app/tours';
+
+const movedOrNew = (before: Spot | undefined, now: Spot) =>
+  !before || before.lat !== now.lat || before.lon !== now.lon || JSON.stringify(before.avalanche) !== JSON.stringify(now.avalanche);
+
+/** The files whose spot isn't in the catalogue any more: nothing else is left to delete. */
+function removedOf(after: Spot[], existing: string[]): string[] {
+  const now = new Set(after.map((s) => s.id));
+  return existing.filter((id) => !now.has(id));
+}
+
+/**
+ * What a push to main builds. `changed`: the paths it changed (null: not known, so every spot); `before`: the
+ * catalogue before it (null: none, so every spot is new); `existing`: the ids that have a file now, of which those
+ * no longer in the catalogue are `removed`.
+ */
+export function planPush(input: { changed: string[] | null; before: Spot[] | null; after: Spot[]; existing: string[] }): ToursPlan {
+  const { changed, before, after, existing } = input;
+  const everything = changed === null || changed.some((p) => ALL_SPOTS_PATHS.some((a) => (a.endsWith('/') ? p.startsWith(a) : p === a)));
+  const was = new Map((before ?? []).map((s) => [s.id, s]));
+  const build = after.filter((s) => everything || movedOrNew(was.get(s.id), s)).map((s) => s.id);
+  return { build, removed: removedOf(after, existing) };
+}
+
+/** What a run by hand builds: the ids given, or every spot when none; an id not in the catalogue is an error. */
+export function planManual(ids: string[], after: Spot[], existing: string[]): ToursPlan | { error: string } {
+  const bad = checkIds(ids);
+  if (bad) return { error: bad };
+  const missing = ids.find((id) => !after.some((s) => s.id === id));
+  if (missing !== undefined) return { error: `"${missing}" isn't in the catalogue` };
+  return { build: ids.length ? after.filter((s) => ids.includes(s.id)).map((s) => s.id) : after.map((s) => s.id), removed: removedOf(after, existing) };
+}
+
+const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+
+/** The paths changed since `sha` and the catalogue then; null where git can't say (a sha it doesn't have, none at all). */
+function sinceCommit(sha: string): { changed: string[] | null; before: Spot[] | null } {
+  try {
+    const changed = git('diff', '--name-only', sha, 'HEAD').split('\n').filter(Boolean);
+    try {
+      return { changed, before: (JSON.parse(git('show', `${sha}:config/spots.json`)) as Catalogue).spots };
+    } catch {
+      return { changed, before: null };
+    }
+  } catch {
+    return { changed: null, before: null };
+  }
+}
+
+function existingIds(): string[] {
+  try {
+    return readdirSync(TOURS_DIR).filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -'.json'.length)).filter((id) => SPOT_ID.test(id));
+  } catch {
+    return [];
+  }
+}
+
+/** The plan as the workflow reads it: each spot to build with its tiles. */
+function output(plan: ToursPlan, catalogue: Spot[]) {
+  const build = plan.build.map((id) => {
+    const spot = catalogue.find((s) => s.id === id)!;
+    return { id, tiles: tilesFor(areaBox(spot.lat, spot.lon, DEFAULT_TOURS.areaKm)).map(tileName).join('+') };
+  });
+  return { build, removed: plan.removed };
+}
+
+function main(): void {
+  const args = process.argv.slice(2);
+  const after = (JSON.parse(readFileSync('config/spots.json', 'utf8')) as Catalogue).spots;
+  const existing = existingIds();
+  const sha = args[0] === '--before' ? args[1] : undefined;
+  const plan = sha ? planPush({ ...sinceCommit(sha), after, existing }) : args[0] === '--spots' ? planManual((args[1] ?? '').split(/\s+/).filter(Boolean), after, existing) : { error: 'usage: npm run tours-plan -- --before <sha> | --spots "<ids>"' };
+  if ('error' in plan) {
+    console.log(plan.error);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(JSON.stringify(output(plan, after)));
+}
+
+// Run as a command; imported by the tests it only offers its functions.
+if (process.argv[1]?.endsWith('/tours-plan.ts')) main();

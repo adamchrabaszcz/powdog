@@ -123,9 +123,20 @@ powdog is built on free, open data. Thanks to:
 - [ČHMÚ](https://opendata.chmi.cz): snow depth, CC BY 4.0
 - [GeoSphere Austria](https://data.hub.geosphere.at): snow depth, CC BY 4.0
 - [LiftRadar (liftradar.eu)](https://liftradar.eu): which lifts and routes are open, CC BY 4.0, from the resorts' own reports and [Intermaps](https://www.intermaps.com); each resort's card links the sources LiftRadar asks to credit
-- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright): the lifts' heights, through OpenSkiData and LiftRadar, ODbL
+- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright): the lifts' heights, through OpenSkiData and LiftRadar, and the lifts, pistes, trails, car parks, huts and parks the tours maps are modelled from, ODbL
+- [Copernicus GLO-30](https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model): the terrain heights the tours maps are modelled from. © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA
 
 The phone page lists the same under More, "Data sources".
+
+### The tours files
+
+`docs/app/tours/<spot id>.json` hold each spot's modelled tours (ADR 0024): loops, ways down and steep slopes worked out from the terrain, not ridden tracks, with OpenStreetMap's lifts, pistes and trails. They are derived from OpenStreetMap, so those files are under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) (each file's header credits OpenStreetMap and Copernicus); the code stays under the MIT licence. The tours workflow (`.github/workflows/tours.yml`) rebuilds them and opens a pull request when the catalogue, the model or the dog rules change. To build one by hand (Node 24, no install needed; the first run downloads the spot's 30–42 MB height tile into the git-ignored `.cache/tours/`):
+
+```sh
+npm run tours-build -- --spot pilsko
+```
+
+`--spot` can be repeated, `--all` builds every spot, `--out <folder>` says where the files go (default `docs/app/tours`), `--cache <folder>` where the tiles are kept and `--result <file>` writes what was built, what failed and what was removed as JSON. A spot that fails keeps its previous file.
 
 ## Licence
 

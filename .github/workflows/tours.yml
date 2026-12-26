@@ -1,0 +1,265 @@
+name: tours
+
+# Builds each catalogue spot's tours file (#337, ADR 0024) and opens one pull request with the files. On a push to
+# main that changes the catalogue, the model's code or settings or the dog rules (`npm run tours-plan` says which
+# spots: all for the model, the dog rules and its settings, else the spots added or moved), and by hand
+# (`spots`: ids separated by spaces, empty: every spot). One job per spot, three at a time to be kind to Overpass
+# (`npm run tours-build`); a spot that fails keeps its previous file, doesn't stop the others and doesn't make the
+# run red: it is listed in the pull request and warned about on the run page; the run is red, and there's no pull
+# request, only when every spot failed. One last job copies
+# the files into docs/app/tours, deletes those of spots that left the catalogue and opens the pull request with the
+# GitHub App powdog-spot-bot's token (secrets SPOT_APP_ID, SPOT_APP_PRIVATE_KEY): one opened with GITHUB_TOKEN
+# starts no workflow, so the required checks would never run. Merging it, and the deploy after, are the owner's.
+on:
+  push:
+    branches: [main]
+    paths:
+      - config/spots.json
+      - config/tours.json
+      - config/dog-rules.json
+      - 'src/core/tours/**'
+  workflow_dispatch:
+    inputs:
+      spots:
+        description: Spot ids to build, separated by spaces; empty builds every spot.
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# One run at a time: two would build the same files and open two pull requests for them.
+concurrency:
+  group: tours
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'adamchrabaszcz/powdog'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      removed: ${{ steps.plan.outputs.removed }}
+      work: ${{ steps.plan.outputs.work }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit before the push is read to see what changed.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # No `npm ci`: the plan reads only config/ and Node's own modules. Its text from outside (the spot ids
+      # typed for a run by hand) goes in through env, quoted.
+      - name: Plan which spots to build
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SPOTS: ${{ inputs.spots }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            plan="$(npm run --silent tours-plan -- --before "$BEFORE")" || { echo "$plan"; exit 1; }
+          else
+            plan="$(npm run --silent tours-plan -- --spots "$SPOTS")" || { echo "$plan"; exit 1; }
+          fi
+          build="$(jq -c .build <<< "$plan")"
+          removed="$(jq -c .removed <<< "$plan")"
+          work=false
+          if [ "$build" != '[]' ] || [ "$removed" != '[]' ]; then work=true; fi
+          {
+            echo "build=$build"
+            echo "removed=$removed"
+            echo "work=$work"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Plan"
+            echo "- To build: $(jq -r 'map(.id) | join(", ") | if . == "" then "none" else . end' <<< "$build")"
+            echo "- Files to remove: $(jq -r 'join(", ") | if . == "" then "none" else . end' <<< "$removed")"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: plan
+    if: github.repository == 'adamchrabaszcz/powdog' && needs.plan.outputs.build != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # A spot that fails doesn't stop the others; at most three at once, one Overpass query each.
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        spot: ${{ fromJSON(needs.plan.outputs.build) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The height tiles (30–42 MB each) by the tiles the spot spans, so spots with the same tiles share them.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/tours
+          key: tours-tiles-${{ matrix.spot.tiles }}
+      # The spot's id comes from the plan, which took it from the catalogue; it goes in through env all the same.
+      # `continue-on-error`: a spot that fails doesn't make the run red; the `pr` job does when every spot failed.
+      - name: Build the spot's file
+        continue-on-error: true
+        env:
+          ID: ${{ matrix.spot.id }}
+        run: |
+          mkdir -p tours-result
+          npm run tours-build -- --spot "$ID" --out tours-out --result "tours-result/$ID.json"
+      # Also after a failure: the result says why, and the pull request lists it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tours-${{ matrix.spot.id }}
+          path: |
+            tours-out
+            tours-result
+          if-no-files-found: ignore
+          retention-days: 7
+
+  pr:
+    needs: [plan, build]
+    # Also when some spots failed (the others' files still go in a pull request) and when only files are to be
+    # removed (no build job ran).
+    if: ${{ !cancelled() && github.repository == 'adamchrabaszcz/powdog' && needs.plan.result == 'success' && needs.plan.outputs.work == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Text from outside never goes into a `run:` script: only through env, quoted, or files.
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      BUILD: ${{ needs.plan.outputs.build }}
+      REMOVED: ${{ needs.plan.outputs.removed }}
+      BRANCH: chore/tours-${{ github.run_id }}
+      # The App's bot user, the pull request's author (ADR 0022).
+      BOT: powdog-spot-bot[bot]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          # The push uses the App's token, given to that one command: none left in .git/config.
+          persist-credentials: false
+      # No artifact at all (every build job failed before it could upload) is no error here: every spot is listed
+      # as failed below.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tours-*
+          path: artifacts
+          merge-multiple: true
+      # The files of the spots that were built are copied in, those of spots that left the catalogue deleted; the
+      # lists for the pull request and the job summary are made from the plan and each job's result.
+      - name: Collect the files
+        id: collect
+        run: |
+          id_ok='^[a-z0-9]+(-[a-z0-9]+)*$'
+          mkdir -p docs/app/tours
+          : > /tmp/built.txt
+          : > /tmp/failed.txt
+          : > /tmp/removed.txt
+          : > /tmp/dates.txt
+          for id in $(jq -r '.[].id' <<< "$BUILD"); do
+            [[ "$id" =~ $id_ok ]] || continue
+            result="artifacts/tours-result/$id.json"
+            if [ -f "$result" ] && [ -f "artifacts/tours-out/$id.json" ] && jq -e --arg id "$id" '.built | index($id)' "$result" > /dev/null; then
+              cp "artifacts/tours-out/$id.json" "docs/app/tours/$id.json"
+              echo "\`$id\`" >> /tmp/built.txt
+              jq -r .meta.osmDate "docs/app/tours/$id.json" >> /tmp/dates.txt
+            elif [ -f "$result" ]; then
+              jq -r --arg id "$id" '.failed[] | select(.id == $id) | "- `\($id)`: \(.reason | gsub("[\r\n]+"; " ") | .[0:300]) (the previous file stays)"' "$result" >> /tmp/failed.txt
+            else
+              echo "- \`$id\`: the build job didn't finish, see the run (the previous file stays)" >> /tmp/failed.txt
+            fi
+          done
+          for id in $(jq -r '.[]' <<< "$REMOVED"); do
+            [[ "$id" =~ $id_ok ]] || continue
+            git rm -q --ignore-unmatch "docs/app/tours/$id.json"
+            echo "\`$id\`" >> /tmp/removed.txt
+          done
+          oldest="$(sort /tmp/dates.txt | head -n 1)"
+          newest="$(sort /tmp/dates.txt | tail -n 1)"
+          {
+            printf '**Built (%s):** %s\n\n' "$(wc -l < /tmp/built.txt | tr -d ' ')" "$(paste -sd, /tmp/built.txt | sed 's/,/, /g')"
+            if [ -s /tmp/failed.txt ]; then printf '**Failed (%s), each keeps its previous file:**\n%s\n\n' "$(wc -l < /tmp/failed.txt | tr -d ' ')" "$(cat /tmp/failed.txt)"; fi
+            if [ -s /tmp/removed.txt ]; then printf '**Removed (%s), no longer in the catalogue:** %s\n\n' "$(wc -l < /tmp/removed.txt | tr -d ' ')" "$(paste -sd, /tmp/removed.txt | sed 's/,/, /g')"; fi
+            if [ -n "$oldest" ]; then
+              if [ "$oldest" = "$newest" ]; then printf '**OpenStreetMap data from:** %s\n' "$oldest"; else printf '**OpenStreetMap data from:** %s to %s\n' "$oldest" "$newest"; fi
+            fi
+          } > /tmp/summary.md
+          cat /tmp/summary.md >> "$GITHUB_STEP_SUMMARY"
+          # Each failed spot shows on the run page; the run is red only when every spot failed.
+          while IFS= read -r line; do echo "::warning::${line#- }"; done < /tmp/failed.txt
+          if [ ! -s /tmp/built.txt ] && [ -s /tmp/failed.txt ]; then
+            echo "::error::every spot failed: no pull request"
+            exit 1
+          fi
+          git add -A docs/app/tours
+          if git diff --cached --quiet -- docs/app/tours; then
+            echo "Nothing changed in docs/app/tours: no pull request." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Never a second branch, never a force-push: say so and stop.
+      - name: Stop if the branch is there
+        if: steps.collect.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$REPO/git/matching-refs/heads/$BRANCH" --jq "map(select(.ref == \"refs/heads/$BRANCH\")) | length")" != 0 ]; then
+            echo "::error::the branch $BRANCH is already there (a run started again?): delete it, then run the workflow again"
+            exit 1
+          fi
+      - name: Check the GitHub App is set up
+        if: steps.collect.outputs.changed == 'true'
+        env:
+          APP_ID: ${{ secrets.SPOT_APP_ID }}
+          APP_KEY: ${{ secrets.SPOT_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$APP_ID" ] || [ -z "$APP_KEY" ]; then
+            echo "::error::the GitHub App isn't set up: SPOT_APP_ID / SPOT_APP_PRIVATE_KEY"
+            exit 1
+          fi
+      - name: Get the GitHub App's token
+        id: app
+        if: steps.collect.outputs.changed == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.SPOT_APP_ID }}
+          private-key: ${{ secrets.SPOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      # Authored and committed by the App's bot user, its id from its login, so GitHub shows the App.
+      - name: Commit and push the branch
+        if: steps.collect.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          user_id="$(gh api 'users/powdog-spot-bot%5Bbot%5D' --jq .id)"
+          git switch -q -c "$BRANCH"
+          git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "chore(tours): rebuild the tours maps"
+          git push -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" "$BRANCH"
+      # The template's shape (.github/pull_request_template.md), with no `Closes` line: the format check lets these
+      # pull requests (chore/tours-*) through without one.
+      - name: Open the pull request
+        if: steps.collect.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          {
+            printf '### What and why\nThe tours maps rebuilt by the tours workflow (ADR 0024, [the run](%s)): each spot'\''s file in `docs/app/tours/`, modelled from terrain (Copernicus GLO-30) and OpenStreetMap, not from ridden tracks. The files are derived from OpenStreetMap, so under the ODbL, credited in each file'\''s header.\n\n' "$RUN_URL"
+            cat /tmp/summary.md
+            printf '\n**Free budget:** GitHub Actions minutes only (a public repository); one Overpass query per built spot, at most three at a time, and the height tiles from the public Copernicus bucket. No KV, D1 or scheduled run is added.\n\n'
+            printf '### Checks\n- [x] every file passed `validateToursFile` before it was written\n- [ ] No personal data or secrets\n'
+          } > /tmp/pr.md
+          url="$(gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "chore(tours): rebuild the tours maps" --body-file /tmp/pr.md)"
+          echo "Pull request: $url" >> "$GITHUB_STEP_SUMMARY"
