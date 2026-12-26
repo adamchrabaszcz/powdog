@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/adamchrabaszcz/powdog/config/tours.schema.json",
+  "title": "powdog tours model settings",
+  "description": "The tours model's settings (#337, ADR 0024): where runs start, how they ride, what counts as a way out and a loop, and how the file's lines and steep slopes are drawn. src/core/tours/settings.ts reads it; a change rebuilds every spot's tours file. Shared, never personal data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["method", "areaKm", "seed", "snowCm", "starts", "cover", "friction", "runs", "wayOut", "down", "up", "loops", "bases", "mainLine", "lines", "beside", "steep", "facts"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "method": { "type": "string", "pattern": "^tours-[1-9][0-9]*$", "description": "The model's version, in every file's header." },
+    "areaKm": { "type": "number", "exclusiveMinimum": 0, "maximum": 30, "description": "A spot's area reaches this far out from its point, each way, km." },
+    "seed": { "type": "integer" },
+    "snowCm": { "type": "number", "minimum": 0, "description": "Snow depth over the dwarf pine, cm." },
+    "starts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["perPeak", "perLiftTop", "perHut", "perShelter", "jitterCells", "gridStride", "perGridCell", "gridMinElevM", "ridgeRadiusCells", "ridgeMinRiseM", "ridgeMinElevM", "ridgeStride", "perRidgeCell", "trailTopShare", "trailStride", "perTrailCell"],
+      "properties": {
+        "perPeak": { "$ref": "#/$defs/count" },
+        "perLiftTop": { "$ref": "#/$defs/count" },
+        "perHut": { "$ref": "#/$defs/count" },
+        "perShelter": { "$ref": "#/$defs/count" },
+        "jitterCells": { "$ref": "#/$defs/count" },
+        "gridStride": { "$ref": "#/$defs/stride" },
+        "perGridCell": { "$ref": "#/$defs/count" },
+        "gridMinElevM": { "type": "number" },
+        "ridgeRadiusCells": { "$ref": "#/$defs/stride" },
+        "ridgeMinRiseM": { "type": "number", "minimum": 0 },
+        "ridgeMinElevM": { "type": "number" },
+        "ridgeStride": { "$ref": "#/$defs/stride" },
+        "perRidgeCell": { "$ref": "#/$defs/count" },
+        "trailTopShare": { "$ref": "#/$defs/share" },
+        "trailStride": { "$ref": "#/$defs/stride" },
+        "perTrailCell": { "$ref": "#/$defs/count" }
+      }
+    },
+    "cover": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["forest", "forestOnTrail", "scrubOnTrail", "scrubBareCut", "town", "trail", "piste", "skitour", "corridor", "corridorMinForestCells", "laneStay"],
+      "properties": {
+        "forest": { "$ref": "#/$defs/factor" },
+        "forestOnTrail": { "$ref": "#/$defs/factor" },
+        "scrubOnTrail": { "$ref": "#/$defs/factor" },
+        "scrubBareCut": { "$ref": "#/$defs/share" },
+        "town": { "$ref": "#/$defs/factor" },
+        "trail": { "$ref": "#/$defs/factor" },
+        "piste": { "$ref": "#/$defs/factor" },
+        "skitour": { "$ref": "#/$defs/factor" },
+        "corridor": { "$ref": "#/$defs/factor" },
+        "corridorMinForestCells": { "type": "integer", "minimum": 0, "maximum": 25 },
+        "laneStay": { "$ref": "#/$defs/factor" }
+      }
+    },
+    "friction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snow", "forest", "scrubBare", "scrubHeightCm"],
+      "properties": {
+        "snow": { "type": "number", "minimum": 0 },
+        "forest": { "type": "number", "minimum": 0 },
+        "scrubBare": { "type": "number", "minimum": 0 },
+        "scrubHeightCm": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "runs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rounds", "maxSteps", "startSpeed2", "maxSpeed2", "maxSlopeDeg", "steepFromDeg", "steepWeight", "dropPower", "turnWeights", "townStopMaxSlopeDeg", "keepMinDropM", "keepMinCells", "markWeight", "markFade", "openBonus"],
+      "properties": {
+        "rounds": { "type": "integer", "minimum": 1 },
+        "maxSteps": { "type": "integer", "minimum": 1 },
+        "startSpeed2": { "type": "number", "minimum": 0 },
+        "maxSpeed2": { "type": "number", "exclusiveMinimum": 0 },
+        "maxSlopeDeg": { "$ref": "#/$defs/degrees" },
+        "steepFromDeg": { "$ref": "#/$defs/degrees" },
+        "steepWeight": { "$ref": "#/$defs/factor" },
+        "dropPower": { "type": "number", "exclusiveMinimum": 0 },
+        "turnWeights": { "type": "array", "items": { "$ref": "#/$defs/factor" }, "minItems": 5, "maxItems": 5, "description": "Going on straight, then turning 45°, 90°, 135° and 180°." },
+        "townStopMaxSlopeDeg": { "$ref": "#/$defs/degrees" },
+        "keepMinDropM": { "type": "number", "minimum": 0 },
+        "keepMinCells": { "type": "integer", "minimum": 1 },
+        "markWeight": { "type": "number", "minimum": 0 },
+        "markFade": { "$ref": "#/$defs/share" },
+        "openBonus": { "type": "number", "minimum": 0 }
+      }
+    },
+    "wayOut": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["split", "lift", "rideMinDrop", "flatWalkFactor"],
+      "properties": {
+        "split": { "$ref": "#/$defs/wayOut" },
+        "lift": { "$ref": "#/$defs/wayOut" },
+        "rideMinDrop": { "type": "number", "minimum": 0 },
+        "flatWalkFactor": { "type": "number", "minimum": 0 }
+      }
+    },
+    "down": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lineMinCount", "lineMinCells", "splitAbove", "splitBelow"],
+      "properties": {
+        "lineMinCount": { "type": "integer", "minimum": 1 },
+        "lineMinCells": { "type": "integer", "minimum": 1 },
+        "splitAbove": { "type": "number", "minimum": 1 },
+        "splitBelow": { "$ref": "#/$defs/share" }
+      }
+    },
+    "up": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxSlopeDeg", "switchbackGrade", "climbWeight", "avoidFromDeg", "avoidPerDeg", "skitour", "trail", "piste", "scrub", "forest"],
+      "properties": {
+        "maxSlopeDeg": { "$ref": "#/$defs/degrees" },
+        "switchbackGrade": { "type": "number", "exclusiveMinimum": 0 },
+        "climbWeight": { "type": "number", "minimum": 0 },
+        "avoidFromDeg": { "$ref": "#/$defs/degrees" },
+        "avoidPerDeg": { "type": "number", "exclusiveMinimum": 0 },
+        "skitour": { "$ref": "#/$defs/factor" },
+        "trail": { "$ref": "#/$defs/factor" },
+        "piste": { "$ref": "#/$defs/factor" },
+        "scrub": { "$ref": "#/$defs/factor" },
+        "forest": { "$ref": "#/$defs/factor" }
+      }
+    },
+    "loops": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxParkElevM", "maxRideOutM", "parkReachCells", "minTopShare", "lineMinRuns", "topMergeCells", "liftMaxRideOutM", "liftMaxHikeM", "liftStartBelowTopM", "liftLinkCells"],
+      "properties": {
+        "maxParkElevM": { "type": "number" },
+        "maxRideOutM": { "type": "number", "minimum": 0 },
+        "parkReachCells": { "$ref": "#/$defs/count" },
+        "minTopShare": { "$ref": "#/$defs/share" },
+        "lineMinRuns": { "type": "integer", "minimum": 1 },
+        "topMergeCells": { "$ref": "#/$defs/count" },
+        "liftMaxRideOutM": { "type": "number", "minimum": 0 },
+        "liftMaxHikeM": { "type": "number", "minimum": 0 },
+        "liftStartBelowTopM": { "type": "number", "minimum": 0 },
+        "liftLinkCells": { "$ref": "#/$defs/count" }
+      }
+    },
+    "bases": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mergeM"],
+      "properties": { "mergeM": { "type": "number", "minimum": 0 } }
+    },
+    "mainLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bandM", "nearM", "smoothPoints"],
+      "properties": {
+        "bandM": { "type": "number", "exclusiveMinimum": 0 },
+        "nearM": { "type": "number", "exclusiveMinimum": 0 },
+        "smoothPoints": { "$ref": "#/$defs/count" }
+      }
+    },
+    "lines": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["densifyM", "gradePoints", "simplifyM"],
+      "properties": {
+        "densifyM": { "type": "number", "exclusiveMinimum": 0 },
+        "gradePoints": { "type": "integer", "minimum": 1 },
+        "simplifyM": { "type": "number", "minimum": 0 }
+      }
+    },
+    "beside": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["withinM", "minM"],
+      "properties": {
+        "withinM": { "type": "number", "minimum": 0 },
+        "minM": { "type": "number", "minimum": 0 }
+      }
+    },
+    "steep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classesDeg", "closingCells", "smoothPasses"],
+      "properties": {
+        "classesDeg": { "type": "array", "items": { "$ref": "#/$defs/degrees" }, "minItems": 1, "uniqueItems": true, "description": "Slopes over each of these are drawn, the gentlest first." },
+        "closingCells": { "$ref": "#/$defs/count" },
+        "smoothPasses": { "$ref": "#/$defs/count" }
+      }
+    },
+    "facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["aspectMinShare", "topNameWithinM"],
+      "properties": {
+        "aspectMinShare": { "$ref": "#/$defs/share" },
+        "topNameWithinM": { "type": "number", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "stride": { "type": "integer", "minimum": 1 },
+    "share": { "type": "number", "minimum": 0, "maximum": 1 },
+    "factor": { "type": "number", "minimum": 0 },
+    "degrees": { "type": "number", "minimum": 0, "maximum": 90 },
+    "wayOut": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["radiusCells", "maxClimbM", "maxEffortOutM"],
+      "properties": {
+        "radiusCells": { "$ref": "#/$defs/count" },
+        "maxClimbM": { "type": "number", "minimum": 0 },
+        "maxEffortOutM": { "type": ["number", "null"], "minimum": 0, "description": "null: no limit." }
+      }
+    }
+  }
+}
