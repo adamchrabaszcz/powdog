@@ -47,6 +47,7 @@ One short line per folder here; each part's modules are described in its own fil
 | `config/` | Versioned shared config: the spots, the snow stations, the scoring weights, each model's known gaps, the parks' dog rules; never personal data. [config.md](architecture/config.md) |
 | `src/core/` | The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010). [core.md](architecture/core.md) |
 | `src/core/picks/` | The local pipeline: real data → per-spot days → scores → the text report. [core.md](architecture/core.md#srccorepicks) |
+| `src/core/tours/` | One spot's tours file (ADR 0024): modelled loops, ways down and steep slopes from heights and OpenStreetMap. [core.md](architecture/core.md#srccoretours) |
 | `menubar/`, `src/menubar/` | The SwiftBar plugin and its text. [menubar.md](architecture/menubar.md) |
 | `src/web/` | The phone page (#150, ADR 0002), no I/O; one hash-pinned script for saving settings (ADR 0015). [web.md](architecture/web.md) |
 | `src/cli/` | Command-line entry points (`npm run picks`, `npm run collect`, `npm run spot-check`, `npm run spot-verify`, `npm run spot-add`, `npm run spot-set`). [collector.md](architecture/collector.md#srccli) |

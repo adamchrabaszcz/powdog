@@ -135,3 +135,35 @@ The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010)
 The local pipeline: real data → per-spot days → scores → the text report.
 
 - `report.ts` words the report and holds the day's lists shared with `serve.ts`: `nearMisses` (#54) and `nearbyPicks` (#248), the best spots within `nearby.maxDriveHours` of the home base that aren't top picks and aren't out, only when a top pick is farther.
+
+## `src/core/tours/`
+
+One spot's tours file (#337, ADR 0024): modelled loops, ways down and steep slopes from Copernicus GLO-30 heights and OpenStreetMap, as one GeoJSON file. No I/O and no Node: the command line fetches the tiles and Overpass, passes Node's inflate, and writes the file. The settings are `DEFAULT_TOURS` from `config/tours.json`.
+
+- `types.ts` holds the shapes the modules share: a height `Raster`, a `Box`, OpenStreetMap's elements as Overpass gives them (`OsmElement`), and the `MODES`, split and lift.
+- `settings.ts` is the model's settings (`ToursSettings`, `DEFAULT_TOURS`, checked against `config/tours.json` at compile time and its schema in the tests) and `settingsHash`, the settings' fingerprint in each file's header.
+- `geotiff.ts` reads a Copernicus height tile's bytes (`readGeoTiff`: a classic TIFF's first image, float32, tiled or in strips, uncompressed or deflate, predictor 1 or 3) with the inflate it's given.
+- `grid.ts` is the grid the model runs on: `areaBox` (6 km out from the spot each way), `tilesFor` (the 1° tiles a box touches), `mosaic` (one grid from them, refusing a missing tile), `terrainOf` (cell size in metres, Horn's slope), `aspectDeg`, `heightAt`, and the cell helpers.
+- `heap.ts` is the searches' min-heap of cells, 64-bit costs (the prototype found 32-bit rounding skipped cells).
+- `osm.ts` reads OpenStreetMap's elements: their lines and rings (relations' members joined by `joinRings`), and what each is by its tags (forest, a trail, a road, an old piste, a lift, a car park, a hut, a shelter, a park zone, a trail's colour), shared by the masks and the file's layers.
+- `masks.ts` draws OpenStreetMap onto the grid (`buildMasks`): cover (forest, dwarf pine, village), cliffs, mapped lines by kind (`TRAIL`), roads, trail colours and corridors (open cells hemmed in by forest). The model's inputs only: forest and meadows never go into the file.
+- `cover.ts` is how a run rides each cell (`coverOf`): how much it likes it and the friction, with the dwarf pine buried by `snowCm`.
+- `way-out.ts` decides where a run may end, per mode (`wayOutCells`, from `effortOut`: the least climbing and flat walking along mapped lines to a road, village or piste).
+- `starts.ts` seeds the runs (`startCells`: peaks, lift tops, huts, shelters, every few high cells, ridge lines, either side of marked trails high up) with a seeded random (`seededRandom`), so the same data draws the same lines.
+- `runs.ts` runs the ways down (`runDown`): runs carry speed under friction, in rounds leaning to earlier runs' marks; the last round's kept runs (cut at their last way out, dropping at least `keepMinDropM`), and how many took each cell and step.
+- `down-lines.ts` turns the runs into the massif's ways down (`downLines`: busy cells chained, split where the count jumps, thin short chains dropped) and gives each its `top` (`withTops`: the named peak most of its runs started nearest).
+- `ways-up.ts` is the skin track (`upCost`, `waysUp`, `traceUp`): switchbacks and climbing cost, ski-touring routes, trails and forest roads are cheaper, forest and dwarf pine dearer, slopes over 30° avoided.
+- `bases.ts` finds the bases: car parks below 1,100 m (`carParks`), those within 400 m one base at their centroid (`splitBases`, `mergeNear`), and lift systems (`liftsOf`, `liftBases`), lifts chained top to bottom or sharing a bottom station.
+- `ride-out.ts` is the ride-out back to a base (`rideOut`, `traceOut`): the least climbing and flat walking along mapped lines, capped per mode.
+- `loops.ts` finds each base's loop (`findLoops`): a kept run belongs to the base with the cheapest way up plus ride-out; split loops start at least `minTopShare` of the way up; the loop's lines, its way up's branches, its ride-out, its busiest top.
+- `merge-loop.ts` draws a loop's descent as one line (`mainDescent`): each 15 m band's centre of its lines, weighted by runs, near the band above, smoothed, ending where the ride-out starts.
+- `beside.ts` cuts a way up into pieces (`besidePieces`), `beside` where it stays within 25 m of the ride-out for at least 50 m.
+- `grade.ts` is a line's own grade per point (`grades`: the height lost over ± 4 points of 10 m, about 90 m).
+- `track.ts` turns a modelled line into what the file carries (`trackOf`, `finishTrack`): points every 10 m with heights and grades, simplified to 5 m with both ends kept, rounded.
+- `geometry.ts` holds the line maths: metres between points, Chaikin smoothing, densifying, Douglas–Peucker in metres that never drops a line, distance to a line, rounding.
+- `steep.ts` draws the steep slopes (`steepPolygons`): cells over 30, 35 and 40°, closed by one cell (`closeMask`), outlined with their holes (`traceRings`, `polygonsOf`), smoothed (`smoothRing`: midpoints, then 3 Chaikin passes); nothing dropped, a lone cell kept.
+- `facts.ts` is a loop's facts: its top's name (`nameNear`), the steepest terrain under it, the sides it faces (`aspects`), the park zones it crosses with their dog rules from `config/dog-rules.json` (`zonesCrossed`), and its avalanche region (`avalancheOf`: `regionAt` at its top when the region files are given, else the spot's own).
+- `osm-layers.ts` is OpenStreetMap's layers in the file (`osmLayers`): lifts, pistes, ski-touring routes, trails (paths, tracks, hiking routes in their colour), named peaks, huts and park zones (`parkZones`, with `protection_title`), credited to OpenStreetMap.
+- `model.ts` runs the model for one spot (`runModel`): masks, runs per mode, loops per mode's bases, the ways down from split's runs.
+- `tours-file.ts` assembles the file (`buildToursFile`, `assembleToursFile`): the `meta` header (spot, built, OSM date, method, settings hash, sources, attribution, "modelled from terrain, not ridden tracks"), then per loop its `base`, `loop-main` with the facts, `loop-out`, `loop-up` pieces and `runs` (with metres per steep class, `steepMetres`), the `down` lines, the `steep` classes and the OSM layers; a spot without a loop gets no base or loop layers. `TOURS_LAYERS` are the names the spot page reads.
+- `validate.ts` is the check before a file is written (`validateToursFile`): the header whole, known layers each with a source and the right geometry, every coordinate a real place, a height and a grade per point on the modelled tracks. By hand: ajv stays a dev dependency.
