@@ -1184,6 +1184,14 @@ describe('renderPage', () => {
     expect(more).toContain('<a href="https://liftradar.eu" target="_blank" rel="noopener">LiftRadar (liftradar.eu)</a> <span class="muted">lifts and routes open, CC BY 4.0, from the resorts and Intermaps</span>');
     expect(more).toContain('<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>');
   });
+
+  it('credits the tours’ data on More: Copernicus GLO-30 in the credit’s own words, and that the tours are modelled from terrain and OpenStreetMap (#337)', () => {
+    const more = screen(renderPage(view(), NOW), 'more');
+    expect(more).toContain('<a href="https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model" target="_blank" rel="noopener">Copernicus GLO-30</a>');
+    expect(more).toContain('© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA');
+    expect(more).toContain('the terrain the tours are modelled from (not ridden tracks)');
+    expect(more).toContain('the lifts, pistes, trails and parks the tours maps are modelled from, ODbL');
+  });
 });
 
 describe('your spots (#268)', () => {
