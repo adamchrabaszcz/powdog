@@ -61,8 +61,33 @@ export const isHut = (t: Record<string, string>) => /^(alpine_hut|wilderness_hut
 /** A shelter or a named place on the ridge (Česká budka): where people stop and drop in. */
 export const isShelter = (t: Record<string, string>) =>
   (t.amenity === 'shelter' && !/picnic|pavilion|public_transport|gazebo/.test(t.shelter_type ?? '')) || (t.place === 'locality' && /budka|bouda/i.test(t.name ?? ''));
-/** A national park, protected area or nature reserve: drawn hatched, its dog rule on the loops crossing it. */
-export const isParkZone = (t: Record<string, string>) => t.boundary === 'national_park' || t.boundary === 'protected_area' || t.leisure === 'nature_reserve';
+/** Which protected areas are park zones, by their `protect_class` (config/tours.json `zones`). */
+export interface ZoneClasses {
+  /** Nature reserves with one of these classes are park zones… */
+  reserveClasses: string[];
+  /** …and those without a class. */
+  reserveWithoutClass: boolean;
+  /** Protected areas with one of these classes (strict reserves) are park zones. */
+  protectedAreaClasses: string[];
+}
+
+/** Krkonoše's quiet zone, by its name or its `protection_title`. */
+const QUIET_ZONE_TITLE = 'Klidová zóna národního parku';
+
+/**
+ * A park zone's rule away from marked routes, or null for an area that isn't one (the prototype's reading of the
+ * rules, to check per park): Krkonoše's quiet zone, national parks, nature reserves and strict protected areas.
+ * Landscape parks (class 5), Natura 2000 sites and the other classes aren't: OSM also tags them as protected, but
+ * skiing is fine there. A park zone is drawn hatched, with its dog rule on the loops crossing it.
+ */
+export function parkZoneRule(t: Record<string, string>, s: ZoneClasses): string | null {
+  if (/Klidová/.test(t.name ?? '') || t.protection_title === QUIET_ZONE_TITLE) return 'KRNAP quiet zone: marked routes only';
+  if (t.boundary === 'national_park') return 'national park: marked trails only';
+  const cls = t.protect_class;
+  if (t.leisure === 'nature_reserve' && (cls === undefined ? s.reserveWithoutClass : s.reserveClasses.includes(cls))) return 'nature reserve: marked trails only';
+  if (t.boundary === 'protected_area' && cls !== undefined && s.protectedAreaClasses.includes(cls)) return 'strict reserve: marked trails only';
+  return null;
+}
 
 /** Marked trails' colours, in the order the trail mask stores them (index + 1), and how they're drawn. */
 export const TRAIL_COLOURS = ['red', 'blue', 'green', 'yellow', 'black'] as const;

@@ -5,7 +5,7 @@
   "description": "The tours model's settings (#337, ADR 0024): where runs start, how they ride, what counts as a way out and a loop, and how the file's lines and steep slopes are drawn. src/core/tours/settings.ts reads it; a change rebuilds every spot's tours file. Shared, never personal data.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["method", "areaKm", "seed", "snowCm", "starts", "cover", "friction", "runs", "wayOut", "down", "up", "loops", "bases", "mainLine", "lines", "beside", "steep", "facts"],
+  "required": ["method", "areaKm", "seed", "snowCm", "starts", "cover", "friction", "runs", "wayOut", "down", "up", "loops", "bases", "mainLine", "lines", "beside", "steep", "facts", "zones"],
   "properties": {
     "$schema": { "type": "string" },
     "method": { "type": "string", "pattern": "^tours-[1-9][0-9]*$", "description": "The model's version, in every file's header." },
@@ -194,6 +194,17 @@
       "properties": {
         "aspectMinShare": { "$ref": "#/$defs/share" },
         "topNameWithinM": { "type": "number", "minimum": 0 }
+      }
+    },
+    "zones": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reserveClasses", "reserveWithoutClass", "protectedAreaClasses"],
+      "description": "Which protected areas are park zones, by their OSM protect_class; Krkonoše's quiet zone and national parks always are.",
+      "properties": {
+        "reserveClasses": { "type": "array", "items": { "type": "string" }, "description": "Nature reserves with one of these classes." },
+        "reserveWithoutClass": { "type": "boolean", "description": "Nature reserves without a class." },
+        "protectedAreaClasses": { "type": "array", "items": { "type": "string" }, "description": "Protected areas with one of these classes (strict reserves; landscape parks are 5)." }
       }
     }
   },

@@ -9,8 +9,8 @@ import {
   TRAIL_COLOUR_HEX,
   isHikingRoute,
   isHut,
+  type ZoneClasses,
   isLift,
-  isParkZone,
   isPathOrTrack,
   isPeak,
   isPiste,
@@ -18,6 +18,7 @@ import {
   lineOf,
   memberLines,
   osmRef,
+  parkZoneRule,
   pointOf,
   ringsOf,
   tagsOf,
@@ -48,17 +49,16 @@ export function eleOf(tag: string | undefined): number | null {
   return m ? Math.round(Number(m[1])) : null;
 }
 
-/** Park zones as polygons, each outer ring with the inner rings inside it as its holes. */
-export function parkZones(elements: OsmElement[]): ParkZone[] {
-  return elements
-    .filter((el) => el.type !== 'node' && isParkZone(tagsOf(el)))
-    .map((el) => {
-      const { outer, inner } = ringsOf(el);
-      const t = tagsOf(el);
-      const polygons = outer.map((o) => [o, ...inner.filter((i) => inPolygon(i[0]![0], i[0]![1], [o]))]);
-      return { osm: osmRef(el), name: t.name ?? null, protectionTitle: t.protection_title ?? null, polygons };
-    })
-    .filter((z) => z.polygons.length > 0);
+/** Park zones (`parkZoneRule`) as polygons, each outer ring with the inner rings inside it as its holes. */
+export function parkZones(elements: OsmElement[], classes: ZoneClasses): ParkZone[] {
+  return elements.flatMap((el) => {
+    const t = tagsOf(el);
+    const rule = el.type === 'node' ? null : parkZoneRule(t, classes);
+    if (!rule) return [];
+    const { outer, inner } = ringsOf(el);
+    const polygons = outer.map((o) => [o, ...inner.filter((i) => inPolygon(i[0]![0], i[0]![1], [o]))]);
+    return polygons.length ? [{ osm: osmRef(el), name: t.name ?? null, protectionTitle: t.protection_title ?? null, rule, polygons }] : [];
+  });
 }
 
 function boxOf(rings: LonLat[][]): Box {
@@ -81,7 +81,7 @@ function finishRing(ring: LonLat[], tolM: number): [number, number][] {
   return r.length >= 4 ? r : ring.map(([lon, lat]) => [round5(lon), round5(lat)]);
 }
 
-export function osmLayers(elements: OsmElement[], box: Box, tolM: number): OsmFeature[] {
+export function osmLayers(elements: OsmElement[], box: Box, tolM: number, classes: ZoneClasses): OsmFeature[] {
   const out: OsmFeature[] = [];
   const line = (layer: OsmLayer, l: LonLat[], props: Record<string, unknown>) => {
     if (l.length >= 2 && touches(box, l)) out.push({ type: 'Feature', properties: { layer, source: OSM_LAYER_SOURCE, ...props }, geometry: { type: 'LineString', coordinates: finishLine2d(l, tolM) } });
@@ -118,12 +118,12 @@ export function osmLayers(elements: OsmElement[], box: Box, tolM: number): OsmFe
     }
   }
   // park zones drawn hatched, never hidden (ADR 0024): every polygon reaching into the area, even one around it all
-  for (const z of parkZones(elements)) {
+  for (const z of parkZones(elements, classes)) {
     const polys = z.polygons.filter((p) => overlaps(boxOf(p), box));
     if (polys.length)
       out.push({
         type: 'Feature',
-        properties: { layer: 'park-zone', source: OSM_LAYER_SOURCE, osm: z.osm, name: z.name, protection_title: z.protectionTitle },
+        properties: { layer: 'park-zone', source: OSM_LAYER_SOURCE, osm: z.osm, name: z.name, protection_title: z.protectionTitle, rule: z.rule },
         geometry: { type: 'MultiPolygon', coordinates: polys.map((p) => p.map((r) => finishRing(r, tolM))) },
       });
   }

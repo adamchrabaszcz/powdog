@@ -2,6 +2,7 @@
 // below is checked against that file at compile time, and its schema in the tests, so the three can't drift apart.
 
 import toursJson from '../../../config/tours.json' with { type: 'json' };
+import type { ZoneClasses } from './osm.ts';
 
 /** How a run may end: a mapped line or village this close and no higher, and from there out to a road. */
 export interface WayOutSettings {
@@ -168,6 +169,8 @@ export interface ToursSettings {
     /** The loop's top takes the name of a peak, hut or lift top this close, m. */
     topNameWithinM: number;
   };
+  /** Which protected areas are park zones, by their `protect_class` (Krkonoše's quiet zone and national parks always are). */
+  zones: ZoneClasses;
 }
 
 const { $schema: _schema, ...settings } = toursJson;

@@ -181,12 +181,12 @@ function steepFeatures(t: Terrain, s: ToursSettings): ToursFeature[] {
 
 /** The file from the model's result: the model runs once in `buildToursFile`; tests can pass a smaller one. */
 export function assembleToursFile(model: ModelResult, input: ToursInput, s: ToursSettings = DEFAULT_TOURS): ToursFile {
-  const zones = parkZones(input.elements);
+  const zones = parkZones(input.elements, s.zones);
   const features: ToursFeature[] = [
     ...loopFeatures(model, input, s, zones),
     ...downFeatures(model, s.lines.simplifyM),
     ...steepFeatures(model.terrain, s),
-    ...osmLayers(input.elements, input.box, s.lines.simplifyM),
+    ...osmLayers(input.elements, input.box, s.lines.simplifyM, s.zones),
   ];
   return {
     type: 'FeatureCollection',

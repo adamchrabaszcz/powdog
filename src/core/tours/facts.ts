@@ -11,11 +11,13 @@ import { metresBetween } from './geometry.ts';
 import { type Terrain, aspectDeg, slopeAt, xOf, yOf } from './grid.ts';
 import type { LatLon, LonLat } from './types.ts';
 
-/** A park zone the model knows: its OSM object, name, `protection_title`, and its polygons (outer ring, then holes). */
+/** A park zone the model knows: its OSM object, name, `protection_title`, its rule, and its polygons (outer ring, then holes). */
 export interface ParkZone {
   osm: string;
   name: string | null;
   protectionTitle: string | null;
+  /** The rule away from marked routes (`parkZoneRule`). */
+  rule: string;
   polygons: LonLat[][][];
 }
 
@@ -23,6 +25,7 @@ export interface ZoneCrossed {
   osm: string;
   name: string | null;
   protection_title: string | null;
+  rule: string;
   dogs: DogRule;
 }
 
@@ -56,7 +59,7 @@ export function aspects(t: Terrain, line: readonly LonLat[], minShare: number): 
 /** The park zones any of the lines' points lie in, each once, with its dog rule from config/dog-rules.json. */
 export function zonesCrossed(lines: readonly (readonly LonLat[])[], zones: ParkZone[], rules: DogRules): ZoneCrossed[] {
   const hit = zones.filter((z) => lines.some((l) => l.some(([lon, lat]) => z.polygons.some((p) => inPolygon(lon, lat, p)))));
-  return hit.map((z) => ({ osm: z.osm, name: z.name, protection_title: z.protectionTitle, dogs: rules.rules.find((r) => r.osm === z.osm)?.dogs ?? 'unknown' }));
+  return hit.map((z) => ({ osm: z.osm, name: z.name, protection_title: z.protectionTitle, rule: z.rule, dogs: rules.rules.find((r) => r.osm === z.osm)?.dogs ?? 'unknown' }));
 }
 
 /** A named place: a peak, hut or lift top. */

@@ -72,7 +72,7 @@ describe('buildToursFile (#337, decision 8)', () => {
     expect(main.gainM as number).toBeGreaterThan(500);
     expect(main.lengthM as number).toBeGreaterThan(main.descentM as number);
     expect(main.steepestDeg).toBe(18);
-    expect(main.zones).toEqual([{ osm: 'way/30', name: 'Example National Park', protection_title: 'Národní park', dogs: 'leash' }]);
+    expect(main.zones).toEqual([{ osm: 'way/30', name: 'Example National Park', protection_title: 'Národní park', rule: 'national park: marked trails only', dogs: 'leash' }]);
     // the descent runs down the slope and ends at the ride-out's start
     const line = coords(of(file, 'loop-main')[0]!);
     expect(line[0]![2]!).toBeGreaterThan(line.at(-1)![2]! + 500);
