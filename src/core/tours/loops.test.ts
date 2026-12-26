@@ -18,7 +18,9 @@ describe('findLoops (#337, ADR 0024)', () => {
     expect(loop.runs).toBeGreaterThanOrEqual(S.loops.lineMinRuns * 3);
     expect(loop.topRoot).toBe(cellAt(model.terrain, at(...CAR_PARK)));
     expect(model.terrain.z[loop.top]! - model.terrain.z[loop.topRoot]!).toBeGreaterThan(500);
-    expect(loop.ups.every((u) => u.length >= 2)).toBe(true);
+    // one way up, from the car park to the cell where the descent starts
+    expect(loop.up[0]).toBe(cellAt(model.terrain, at(...CAR_PARK)));
+    expect(loop.up.at(-1)).toBe(cellAt(model.terrain, { lon: loop.main[0]![0], lat: loop.main[0]![1] }));
     expect(loop.rideOutM).toBeLessThanOrEqual(S.loops.maxRideOutM);
   });
 

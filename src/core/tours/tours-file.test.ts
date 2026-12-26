@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { metresBetween } from './geometry.ts';
 import { DEFAULT_TOURS as S, settingsHash } from './settings.ts';
-import { ROAD_ROW, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
+import { ROAD_ROW, at, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
 import { MODELLED, TOURS_LAYERS, TRACK_LAYERS, type ToursFile, type ToursInput, buildToursFile } from './tours-file.ts';
 import { validateToursFile } from './validate.ts';
 
@@ -89,6 +89,25 @@ describe('buildToursFile (#337, decision 8)', () => {
     const toOut = (p: number[]) => Math.min(...out.map((q) => metresBetween([p[0]!, p[1]!], [q[0]!, q[1]!])));
     for (const f of beside) for (const p of coords(f)) expect(toOut(p)).toBeLessThan(S.beside.withinM + 15);
     for (const f of ups.filter((x) => x.properties.beside === false)) expect(coords(f).some((p) => toOut(p) > S.beside.withinM)).toBe(true);
+  });
+
+  it('draws one way up per loop, not one to every top: its pieces joined end to end, from the base to the descent’s start', () => {
+    const twoTops = buildToursFile(input({ elements: [...syntheticElements({ lift: true }), { type: 'node', id: 3, tags: { natural: 'peak', name: 'Example West Peak' }, ...at(12, 3) }] }));
+    const loops = of(twoTops, 'loop-main');
+    expect(loops.length).toBeGreaterThan(1);
+    for (const main of loops) {
+      const id = main.properties.loop;
+      const pieces = of(twoTops, 'loop-up').filter((f) => f.properties.loop === id).map(coords);
+      expect(pieces.length, `loop ${id}`).toBeGreaterThan(0);
+      for (let k = 1; k < pieces.length; k++) expect(pieces[k]![0], `loop ${id} piece ${k}`).toEqual(pieces[k - 1]!.at(-1));
+      // split: from the car park; lift: from the lift's top station
+      const base = main.properties.mode === 'lift' ? lonLatAt(65, 10) : (coords(of(twoTops, 'base').find((f) => f.properties.id === id)!) as unknown as number[]);
+      const first = pieces[0]![0]!;
+      const last = pieces.at(-1)!.at(-1)!;
+      const start = coords(main)[0]!;
+      expect(metresBetween([first[0]!, first[1]!], [base[0]!, base[1]!]), `loop ${id} from its base`).toBeLessThan(60);
+      expect([last[0], last[1]], `loop ${id} to its descent`).toEqual([start[0], start[1]]);
+    }
   });
 
   it('counts each run option’s metres over each steep class (none on an 18° slope)', () => {

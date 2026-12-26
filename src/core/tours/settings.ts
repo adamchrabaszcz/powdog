@@ -142,8 +142,6 @@ export interface ToursSettings {
     minTopShare: number;
     /** A cell joins a loop's lines from this many of its runs; a loop needs three times as many. */
     lineMinRuns: number;
-    /** Starts this many cells apart are one top. */
-    topMergeCells: number;
     /** Lift: back to a bottom station with at most this much climbing or flat walking, m… */
     liftMaxRideOutM: number;
     /** …from a top station up to the descent's start at most this much, m… */

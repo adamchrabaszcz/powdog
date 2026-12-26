@@ -12,7 +12,6 @@ import { besidePieces } from './beside.ts';
 import { avalancheOf, aspects, nameNear, steepestDeg, zonesCrossed } from './facts.ts';
 import { chaikinLine, finishLine2d, lengthM, round5 } from './geometry.ts';
 import { type Terrain, cellLonLat, heightAt, latOf, lonOf, slopeAt } from './grid.ts';
-import { mainDescent } from './merge-loop.ts';
 import { type ModelResult, runModel } from './model.ts';
 import { osmLayers, parkZones } from './osm-layers.ts';
 import { DEFAULT_TOURS, type ToursSettings, settingsHash } from './settings.ts';
@@ -114,9 +113,9 @@ function loopFeatures(model: ModelResult, input: ToursInput, s: ToursSettings, z
       feature('base', MODEL_SOURCE, { type: 'Point', coordinates: [round5(base.lon), round5(base.lat)] }, { id, mode: loop.mode, name: baseName, ele: Math.round(heightAt(t, base.lon, base.lat)) }),
     );
     const rideOut = loop.out.length >= 2 ? trackOf(t, cellsLine(t, loop.out), s.lines) : null;
-    const outStart: [number, number] = loop.out.length ? cellLonLat(t, loop.out[0]!) : [base.lon, base.lat];
-    const main = trackOf(t, mainDescent(t, loop.lines, outStart, s.mainLine), s.lines);
-    const ups = loop.ups.map((cells) => trackOf(t, cellsLine(t, cells), s.lines));
+    const main = trackOf(t, loop.main, s.lines);
+    // the one way up, from the base to the descent's first point
+    const up = loop.up.length >= 2 ? trackOf(t, [...cellsLine(t, loop.up), loop.main[0]!], s.lines) : null;
     const topAt = { lon: lonOf(t, loop.top % t.w), lat: latOf(t, Math.floor(loop.top / t.w)) };
     const mainFlat = flat(main);
     const mainLine = finishTrack(main, tol);
@@ -127,12 +126,12 @@ function loopFeatures(model: ModelResult, input: ToursInput, s: ToursSettings, z
         runs: loop.runs,
         top: { name: nameNear(topAt, model.places, s.facts.topNameWithinM), ele: Math.round(t.z[loop.top]!) },
         gainM: Math.round(t.z[loop.top]! - t.z[loop.topRoot]!),
-        lengthM: Math.round(lengthM(main.points) + (rideOut ? lengthM(rideOut.points) : 0) + ups.reduce((a, u) => a + lengthM(u.points), 0)),
+        lengthM: Math.round(lengthM(main.points) + (rideOut ? lengthM(rideOut.points) : 0) + (up ? lengthM(up.points) : 0)),
         descentM: Math.round(lengthM(main.points)),
         rideOutM: loop.rideOutM,
         steepestDeg: steepestDeg(t, mainFlat),
         aspects: aspects(t, mainFlat, s.facts.aspectMinShare),
-        zones: zonesCrossed([mainFlat, ...(rideOut ? [flat(rideOut)] : []), ...ups.map(flat)], zones, input.dogRules),
+        zones: zonesCrossed([mainFlat, ...(rideOut ? [flat(rideOut)] : []), ...(up ? [flat(up)] : [])], zones, input.dogRules),
         avalanche: avalancheOf(topAt, input.spot.avalanche, input.regions),
       }),
     );
@@ -140,7 +139,7 @@ function loopFeatures(model: ModelResult, input: ToursInput, s: ToursSettings, z
       const f = finishTrack(rideOut, tol);
       out.push(feature('loop-out', MODEL_SOURCE, lineString(f), { ...ids, grade: f.grade }));
     }
-    for (const up of ups)
+    if (up)
       for (const piece of besidePieces(up.points, rideOut?.points ?? [], s.beside)) {
         const f = finishTrack(up, tol, piece.from, piece.to);
         out.push(feature('loop-up', MODEL_SOURCE, lineString(f), { ...ids, beside: piece.beside, grade: f.grade }));

@@ -128,14 +128,13 @@
     "loops": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["maxParkElevM", "maxRideOutM", "parkReachCells", "minTopShare", "lineMinRuns", "topMergeCells", "liftMaxRideOutM", "liftMaxHikeM", "liftStartBelowTopM", "liftLinkCells"],
+      "required": ["maxParkElevM", "maxRideOutM", "parkReachCells", "minTopShare", "lineMinRuns","liftMaxRideOutM", "liftMaxHikeM", "liftStartBelowTopM", "liftLinkCells"],
       "properties": {
         "maxParkElevM": { "type": "number" },
         "maxRideOutM": { "type": "number", "minimum": 0 },
         "parkReachCells": { "$ref": "#/$defs/count" },
         "minTopShare": { "$ref": "#/$defs/share" },
         "lineMinRuns": { "type": "integer", "minimum": 1 },
-        "topMergeCells": { "$ref": "#/$defs/count" },
         "liftMaxRideOutM": { "type": "number", "minimum": 0 },
         "liftMaxHikeM": { "type": "number", "minimum": 0 },
         "liftStartBelowTopM": { "type": "number", "minimum": 0 },

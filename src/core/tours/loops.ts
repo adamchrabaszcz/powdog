@@ -5,13 +5,14 @@
 // a hike from a top station (never down to the start), a ride-out to one of the system's bottom stations. No I/O.
 
 import type { Base } from './bases.ts';
-import { DIRS, type Terrain, inside } from './grid.ts';
+import { DIRS, type Terrain, cellAt, cellLonLat, inside } from './grid.ts';
 import type { Masks } from './masks.ts';
+import { mainDescent } from './merge-loop.ts';
 import { type RideOut, rideOut, traceOut } from './ride-out.ts';
 import type { KeptRun } from './runs.ts';
 import type { ToursSettings } from './settings.ts';
 import type { Mode } from './types.ts';
-import { type UpSearch, waysUp } from './ways-up.ts';
+import { type UpSearch, traceUp, waysUp } from './ways-up.ts';
 
 /** One of a loop's lines: cells most of its runs pass, chained busiest next cell to busiest next cell. */
 export interface LoopLine {
@@ -25,8 +26,10 @@ export interface Loop {
   /** How many runs make this loop. */
   runs: number;
   lines: LoopLine[];
-  /** The way up's branches, each from where it leaves another (or the base) up to a top. */
-  ups: number[][];
+  /** Its descent as one line (`mainDescent`), from the top down to where the ride-out starts. */
+  main: [number, number][];
+  /** The one way up: the cheapest skin track (split) or hike from a top station (lift) to where `main` starts. */
+  up: number[];
   /** The ride-out, from the busiest end's way out to the base. */
   out: number[];
   /** The busiest start, and where its way up begins (a car park, or a lift's top station). */
@@ -113,7 +116,7 @@ function loopLines(t: Terrain, runs: KeptRun[], minRuns: number): LoopLine[] {
 
 const busiest = (counts: Map<number, number>) => [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0];
 
-export function findLoops(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mode, s: Pick<ToursSettings, 'loops' | 'wayOut' | 'up'>): Loop[] {
+export function findLoops(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mode, s: Pick<ToursSettings, 'loops' | 'wayOut' | 'up' | 'mainLine'>): Loop[] {
   const L = s.loops;
   const rideOutMax = mode === 'split' ? L.maxRideOutM : L.liftMaxRideOutM;
   const exits = exitsOf(t, m, kept, s.wayOut[mode].radiusCells);
@@ -186,35 +189,21 @@ export function findLoops(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], 
         exitCell = j;
       }
     }
-    // skin up to the tops the descents start from: starts close together are one top (the busiest stands for it);
-    // one search from the base, so the tracks share their way and branch, each branch drawn from its top down to
-    // where it joins one already drawn
-    const tops: { cell: number; runs: number }[] = [];
-    const R = L.topMergeCells;
-    for (const [c, n] of [...starts].sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
-      const near = tops.find((tp) => Math.abs((tp.cell % t.w) - (c % t.w)) <= R && Math.abs(Math.floor(tp.cell / t.w) - Math.floor(c / t.w)) <= R);
-      if (near) near.runs += n;
-      else tops.push({ cell: c, runs: n });
-    }
-    const ups: number[][] = [];
-    const onUp = new Set<number>();
-    for (const tp of tops.filter((x) => x.runs >= L.lineMinRuns).sort((a, b) => t.z[b.cell]! - t.z[a.cell]!)) {
-      const seg: number[] = [];
-      for (let i = tp.cell, guard = 0; i >= 0 && guard < t.n; i = up.from[i]!, guard++) {
-        seg.push(i);
-        if (onUp.has(i)) break;
-        onUp.add(i);
-      }
-      if (seg.length >= 2) ups.push(seg.reverse());
-    }
+    const outCells = exitCell >= 0 ? traceOut(out, exitCell) : [];
+    const lines = loopLines(t, runs, L.lineMinRuns);
+    const main = mainDescent(t, lines, outCells.length ? cellLonLat(t, outCells[0]!) : [base.lon, base.lat], s.mainLine);
+    // one way up, as the approved design: the cheapest track from the base to where the descent starts (else to
+    // the busiest start), not one to every top
+    const wayUp = traceUp(up, cellAt(t, { lon: main[0]![0], lat: main[0]![1] }));
     const place = busiest(roots);
     loops.push({
       mode,
       base,
       runs: runs.length,
-      lines: loopLines(t, runs, L.lineMinRuns),
-      ups,
-      out: exitCell >= 0 ? traceOut(out, exitCell) : [],
+      lines,
+      main,
+      up: wayUp.length ? wayUp : traceUp(up, top),
+      out: outCells,
       top,
       topRoot: up.root[top]!,
       busiestPlace: Math.max(0, base.places.findIndex((pl) => pl.cell === place)),
