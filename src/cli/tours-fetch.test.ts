@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { areaBox } from '../core/tours/grid.ts';
 import { OSM_DATE, SPOT, fakeFetch, overpassAnswer } from './tours.fixture.ts';
-import { DEFAULT_RETRY, fetchOverpass, fetchTile, fetchToursInputs, retrying, tileName, toursQuery } from './tours-fetch.ts';
+import { DEFAULT_RETRY, fetchOverpass, fetchTile, fetchToursInputs, retrying, tileName } from './tours-fetch.ts';
 
 // `tours-fetch.ts` (#337, ADR 0024) on a `fetch` that serves the made-up valley: no network, no real waiting.
 
@@ -16,18 +16,6 @@ describe('tileName', () => {
     expect(tileName({ lat: 49, lon: 19 })).toBe('Copernicus_DSM_COG_10_N49_00_E019_00_DEM');
     expect(tileName({ lat: 5, lon: -7 })).toBe('Copernicus_DSM_COG_10_N05_00_W007_00_DEM');
     expect(tileName({ lat: -1, lon: 100 })).toBe('Copernicus_DSM_COG_10_S01_00_E100_00_DEM');
-  });
-});
-
-describe('toursQuery', () => {
-  it('asks for every layer in the box with its geometry, in one query', () => {
-    const q = toursQuery(BOX);
-    expect(q).toContain(`(${BOX.s},${BOX.w},${BOX.n},${BOX.e})`);
-    expect(q).toMatch(/^\[out:json\]\[timeout:\d+\];/);
-    expect(q.trim().endsWith('out geom;')).toBe(true);
-    for (const part of ['"aerialway"', '"piste:type"', '"disused:piste:type"', '"route"', '"highway"', '"landuse"', '"natural"="peak"', '"amenity"="parking"', '"amenity"="shelter"', '"tourism"', '"boundary"', '"leisure"="nature_reserve"', '"waterway"'])
-      expect(q, part).toContain(part);
-    expect(q.match(/out geom;/g)).toHaveLength(1);
   });
 });
 

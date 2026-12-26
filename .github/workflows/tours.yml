@@ -1,8 +1,8 @@
 name: tours
 
 # Builds each catalogue spot's tours file (#337, ADR 0024) and opens one pull request with the files. On a push to
-# main that changes the catalogue, the model's code or settings or the dog rules (`npm run tours-plan` says which
-# spots: all for the model, the dog rules and its settings, else the spots added or moved), and by hand
+# main that changes the catalogue or anything the files are made from (`npm run tours-plan` says which spots: all
+# when the files' inputs changed, else the spots added or moved and any spot still without its file), and by hand
 # (`spots`: ids separated by spaces, empty: every spot). One job per spot, three at a time to be kind to Overpass
 # (`npm run tours-build`); a spot that fails keeps its previous file, doesn't stop the others and doesn't make the
 # run red: it is listed in the pull request and warned about on the run page; the run is red, and there's no pull
@@ -13,11 +13,19 @@ name: tours
 on:
   push:
     branches: [main]
+    # The catalogue, and everything the files are made from (TOURS_INPUTS in src/cli/tours-plan.ts; a test keeps
+    # the two lists in step).
     paths:
       - config/spots.json
+      - 'src/core/tours/**'
+      - src/cli/tours-build.ts
+      - src/cli/tours-fetch.ts
       - config/tours.json
       - config/dog-rules.json
-      - 'src/core/tours/**'
+      - src/core/avalanche-region.ts
+      - src/core/spot-verify/geo.ts
+      - src/core/spot-verify/overpass.ts
+      - src/core/stations.ts
   workflow_dispatch:
     inputs:
       spots:

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { OVERPASS_URL } from '../core/spot-verify/overpass.ts';
 import { areaBox, mosaic, tilesFor } from '../core/tours/grid.ts';
 import { type Inflate, readGeoTiff } from '../core/tours/geotiff.ts';
+import { toursQuery } from '../core/tours/osm-query.ts';
 import { DEFAULT_TOURS } from '../core/tours/settings.ts';
 import type { Box, OsmElement, Raster } from '../core/tours/types.ts';
 
@@ -27,8 +28,6 @@ export const DEFAULT_RETRY: RetrySettings = { tries: 5, firstWaitMs: 10_000, sta
 /** How long one request may take, ms: Overpass runs up to its own query timeout, a tile is 30–42 MB. */
 const OVERPASS_REQUEST_MS = 300_000;
 const TILE_REQUEST_MS = 600_000;
-/** Overpass's own limit on a query's run time, s. */
-const OVERPASS_QUERY_S = 180;
 
 /** What the fetching needs from outside, so a test can give its own. */
 export interface FetchEnv {
@@ -69,50 +68,6 @@ function statusProblem(res: Response, what: string, retry: RetrySettings): Attem
   if (res.ok) return null;
   if (retry.statuses.includes(res.status)) return { again: `HTTP ${res.status}` };
   throw new Error(`${what}: HTTP ${res.status}`);
-}
-
-/** The one Overpass query: everything the model and the map layers read, over the area, with geometry. */
-export function toursQuery(box: Box): string {
-  const b = `(${box.s},${box.w},${box.n},${box.e})`;
-  return [
-    `[out:json][timeout:${OVERPASS_QUERY_S}];`,
-    '(',
-    // lifts, stations, pistes (and the old ones, a cleared line through the forest), routes
-    `  way["aerialway"]${b};`,
-    `  node["aerialway"="station"]${b};`,
-    `  way["piste:type"]${b};`,
-    `  relation["piste:type"]${b};`,
-    `  way["disused:piste:type"]${b};`,
-    `  way["abandoned:piste:type"]${b};`,
-    `  way["piste:abandoned"="yes"]${b};`,
-    `  way["piste:status"~"^(disused|abandoned|closed)$"]${b};`,
-    `  way["was:piste:type"]${b};`,
-    `  relation["route"~"^(hiking|ski)$"]${b};`,
-    // paths, tracks and roads (a run's way out)
-    `  way["highway"~"^(path|track|footway|bridleway|primary|secondary|tertiary|unclassified|residential|service|living_street)$"]${b};`,
-    // what's on the ground
-    `  way["natural"~"^(wood|scrub|heath|grassland|scree|bare_rock|cliff)$"]${b};`,
-    `  relation["natural"~"^(wood|scrub|heath|grassland|scree|bare_rock)$"]${b};`,
-    `  way["landuse"~"^(forest|residential|meadow)$"]${b};`,
-    `  relation["landuse"="forest"]${b};`,
-    `  way["waterway"~"^(stream|river)$"]["name"]${b};`,
-    // where people start and stop
-    `  node["natural"="peak"]${b};`,
-    `  node["amenity"="parking"]${b};`,
-    `  way["amenity"="parking"]${b};`,
-    `  node["amenity"="shelter"]${b};`,
-    `  way["amenity"="shelter"]${b};`,
-    `  node["place"="locality"]["name"~"budka|bouda",i]${b};`,
-    `  node["tourism"~"^(alpine_hut|wilderness_hut|chalet)$"]${b};`,
-    `  way["tourism"~"^(alpine_hut|wilderness_hut)$"]${b};`,
-    // parks and reserves
-    `  relation["boundary"~"^(protected_area|national_park)$"]${b};`,
-    `  way["boundary"~"^(protected_area|national_park)$"]${b};`,
-    `  relation["leisure"="nature_reserve"]${b};`,
-    `  way["leisure"="nature_reserve"]${b};`,
-    ');',
-    'out geom;',
-  ].join('\n');
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

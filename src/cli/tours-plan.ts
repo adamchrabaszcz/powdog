@@ -1,8 +1,8 @@
 // `npm run --silent tours-plan -- --before <sha> | --spots "<ids>"`: which spots the tours workflow builds (#337,
 // ADR 0024, decision 8), printed as JSON `{ build: [{ id, tiles }], removed: [id] }` for its matrix (`tiles`: the
 // height tiles the spot's area spans, joined by +, the key of their cache). After a push (`--before`, the sha it
-// replaced): every spot when the model's code or settings or the dog rules changed, else only the spots the
-// catalogue added or moved (point or avalanche region); by hand (`--spots`): the ids given, none given: every spot.
+// replaced): every spot when anything the files are made from changed (`TOURS_INPUTS`), else the spots the
+// catalogue added or moved (point or avalanche region) and any spot still without its file; by hand (`--spots`): the ids given, none given: every spot.
 // `removed`: files in docs/app/tours for spots no longer in the catalogue. Exit 1 with the reason for a bad id.
 // Reads config/ and docs/app/tours in the current folder, and git.
 
@@ -21,8 +21,23 @@ export interface ToursPlan {
   removed: string[];
 }
 
-/** A change under any of these rebuilds every spot: the model, its settings, the dog rules it reads. */
-export const ALL_SPOTS_PATHS = ['src/core/tours/', 'config/tours.json', 'config/dog-rules.json'];
+/**
+ * What the tours files are made from: a change under any of these rebuilds every spot. The model and its Overpass
+ * query (src/core/tours/), the commands that fetch, build and write (src/cli/tours-*), its settings, the dog rules
+ * it reads, and the shared core files src/core/tours/ takes values from (a test keeps this list and those imports,
+ * and the workflow's push paths, in step). Type-only imports change no file, so they aren't here.
+ */
+export const TOURS_INPUTS = [
+  'src/core/tours/',
+  'src/cli/tours-build.ts',
+  'src/cli/tours-fetch.ts',
+  'config/tours.json',
+  'config/dog-rules.json',
+  'src/core/avalanche-region.ts',
+  'src/core/spot-verify/geo.ts',
+  'src/core/spot-verify/overpass.ts',
+  'src/core/stations.ts',
+];
 const TOURS_DIR = 'docs/app/tours';
 
 const movedOrNew = (before: Spot | undefined, now: Spot) =>
@@ -41,9 +56,12 @@ function removedOf(after: Spot[], existing: string[]): string[] {
  */
 export function planPush(input: { changed: string[] | null; before: Spot[] | null; after: Spot[]; existing: string[] }): ToursPlan {
   const { changed, before, after, existing } = input;
-  const everything = changed === null || changed.some((p) => ALL_SPOTS_PATHS.some((a) => (a.endsWith('/') ? p.startsWith(a) : p === a)));
+  const everything = changed === null || changed.some((p) => TOURS_INPUTS.some((a) => (a.endsWith('/') ? p.startsWith(a) : p === a)));
   const was = new Map((before ?? []).map((s) => [s.id, s]));
-  const build = after.filter((s) => everything || movedOrNew(was.get(s.id), s)).map((s) => s.id);
+  // A spot with no file yet is built whatever changed: its first build failed, or the run that would have built it
+  // was dropped (GitHub keeps one pending run per concurrency group).
+  const has = new Set(existing);
+  const build = after.filter((s) => everything || movedOrNew(was.get(s.id), s) || !has.has(s.id)).map((s) => s.id);
   return { build, removed: removedOf(after, existing) };
 }
 
