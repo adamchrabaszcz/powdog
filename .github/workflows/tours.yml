@@ -4,7 +4,9 @@ name: tours
 # main that changes the catalogue, the model's code or settings or the dog rules (`npm run tours-plan` says which
 # spots: all for the model, the dog rules and its settings, else the spots added or moved), and by hand
 # (`spots`: ids separated by spaces, empty: every spot). One job per spot, three at a time to be kind to Overpass
-# (`npm run tours-build`); a spot that fails keeps its previous file and doesn't stop the others. One last job copies
+# (`npm run tours-build`); a spot that fails keeps its previous file, doesn't stop the others and doesn't make the
+# run red: it is listed in the pull request and warned about on the run page; the run is red, and there's no pull
+# request, only when every spot failed. One last job copies
 # the files into docs/app/tours, deletes those of spots that left the catalogue and opens the pull request with the
 # GitHub App powdog-spot-bot's token (secrets SPOT_APP_ID, SPOT_APP_PRIVATE_KEY): one opened with GITHUB_TOKEN
 # starts no workflow, so the required checks would never run. Merging it, and the deploy after, are the owner's.
@@ -106,7 +108,9 @@ jobs:
           path: .cache/tours
           key: tours-tiles-${{ matrix.spot.tiles }}
       # The spot's id comes from the plan, which took it from the catalogue; it goes in through env all the same.
+      # `continue-on-error`: a spot that fails doesn't make the run red; the `pr` job does when every spot failed.
       - name: Build the spot's file
+        continue-on-error: true
         env:
           ID: ${{ matrix.spot.id }}
         run: |
@@ -125,8 +129,8 @@ jobs:
 
   pr:
     needs: [plan, build]
-    # Also when some spots failed (their jobs are red, the others' files still go in a pull request) and when only
-    # files are to be removed (no build job ran).
+    # Also when some spots failed (the others' files still go in a pull request) and when only files are to be
+    # removed (no build job ran).
     if: ${{ !cancelled() && github.repository == 'adamchrabaszcz/powdog' && needs.plan.result == 'success' && needs.plan.outputs.work == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -192,6 +196,12 @@ jobs:
             fi
           } > /tmp/summary.md
           cat /tmp/summary.md >> "$GITHUB_STEP_SUMMARY"
+          # Each failed spot shows on the run page; the run is red only when every spot failed.
+          while IFS= read -r line; do echo "::warning::${line#- }"; done < /tmp/failed.txt
+          if [ ! -s /tmp/built.txt ] && [ -s /tmp/failed.txt ]; then
+            echo "::error::every spot failed: no pull request"
+            exit 1
+          fi
           git add -A docs/app/tours
           if git diff --cached --quiet -- docs/app/tours; then
             echo "Nothing changed in docs/app/tours: no pull request." | tee -a "$GITHUB_STEP_SUMMARY"
