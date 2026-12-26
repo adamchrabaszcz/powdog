@@ -18,10 +18,10 @@ beforeAll(async () => {
   team = await testTeam();
 });
 
-const setup = (now = NOW) => {
+const setup = (now = NOW, extra: Partial<Env> = {}) => {
   const { d1, sqlite } = fakeD1();
   const kv = fakeKV();
-  const env: Env = { POWDOG: kv, DB: d1, ACCESS_TEAM_DOMAIN: CFG.teamDomain, ACCESS_AUD: CFG.aud };
+  const env: Env = { POWDOG: kv, DB: d1, ACCESS_TEAM_DOMAIN: CFG.teamDomain, ACCESS_AUD: CFG.aud, ...extra };
   /** The topics ntfy was sent to (the test message, #172); nothing leaves the test. */
   const sent: string[] = [];
   const fetchFn = (async (_url: string, init: RequestInit) => {
@@ -214,6 +214,37 @@ describe('worker', () => {
       // Not a spot's page: one part after /app/spot/, no more, no less.
       expect((await call('GET', '/app/spot/')).status).toBe(404);
       expect((await call('GET', '/app/spot/praded/more')).status).toBe(404);
+    });
+  });
+
+  describe('a spot’s tours file at /app/tours/<id>.json (#337)', () => {
+    /** The served files: only praded's tours file is there. */
+    const assets = {
+      fetch: async (input: RequestInfo | URL) => {
+        const { pathname } = new URL(String(input instanceof Request ? input.url : input));
+        return pathname === '/app/tours/praded.json' ? new Response('{"type":"FeatureCollection"}') : new Response('', { status: 404 });
+      },
+    } as unknown as Fetcher;
+
+    it('serves it to a signed-in caller, private, as JSON', async () => {
+      const { call } = setup(NOW, { ASSETS: assets });
+      const res = await call('GET', '/app/tours/praded.json');
+      expect(res.status).toBe(200);
+      expect(res.json).toEqual({ type: 'FeatureCollection' });
+      expect(res.cache).toBe('private, max-age=3600');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    });
+
+    it('refuses it without a sign-in, 404 for a spot without its file or not in the catalogue, 503 without the files', async () => {
+      const { call } = setup(NOW, { ASSETS: assets });
+      expect((await call('GET', '/app/tours/praded.json', { token: null })).status).toBe(403);
+      expect((await call('PUT', '/app/tours/praded.json')).status).toBe(405);
+      const missing = await call('GET', '/app/tours/hintertux.json');
+      expect(missing.status).toBe(404);
+      expect(missing.json).toEqual({ error: 'no tours file for this spot yet' });
+      for (const p of ['/app/tours/nowhere.json', '/app/tours/praded', '/app/tours/../spots.json', '/app/tours/Praded.json', '/app/tours/praded.json/x'])
+        expect((await call('GET', p)).status, p).toBe(404);
+      expect((await setup().call('GET', '/app/tours/praded.json')).status).toBe(503);
     });
   });
 

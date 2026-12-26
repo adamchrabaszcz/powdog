@@ -6,6 +6,7 @@ import { coverageLines } from '../core/coverage.ts';
 import { LIFTRADAR_CREDIT, LIFTRADAR_URL } from '../core/lift-status.ts';
 import type { LatestView } from '../core/serve.ts';
 import type { Spot } from '../core/spots.ts';
+import { COPERNICUS_CREDIT } from '../core/tours/tours-file.ts';
 import { copyable, homeButton, notifyButton, starButton } from './home-script.ts';
 import { ZONE, esc, logo, where } from './html.ts';
 import { NO_SUGGEST, type SuggestView, suggestSpot, yourSuggestions } from './suggest-spot.ts';
@@ -78,7 +79,9 @@ export const SOURCES: { name: string; url: string; what: string }[] = [
   { name: 'ČHMÚ', url: 'https://opendata.chmi.cz', what: 'snow depth, CC BY 4.0' },
   { name: 'GeoSphere Austria', url: 'https://data.hub.geosphere.at', what: 'snow depth, CC BY 4.0' },
   { name: LIFTRADAR_CREDIT, url: LIFTRADAR_URL, what: 'lifts and routes open, CC BY 4.0, from the resorts and Intermaps' },
-  { name: 'OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright', what: 'lift heights through OpenSkiData, ODbL' },
+  { name: 'OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright', what: 'lift heights through OpenSkiData, and the lifts, pistes, trails and parks the tours maps are modelled from, ODbL' },
+  // The credit's own words after "Copernicus GLO-30 heights: ", the one text for the maps' files and this list
+  { name: 'Copernicus GLO-30', url: 'https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model', what: `the terrain the tours are modelled from (not ridden tracks): ${COPERNICUS_CREDIT.replace(/^[^:]*: /, '')}` },
 ];
 
 const sources = () =>

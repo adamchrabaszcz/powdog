@@ -22,8 +22,12 @@ jobs:
       - uses: adamchrabaszcz/github-steward-actions/format@735258dd549b212c92c664873667121c1b4e1a98 # v1.0.0
 
   pull-request:
-    # Dependabot's pull requests have no issue to close; they're reviewed like any pull request.
-    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    # Dependabot's pull requests have no issue to close; they're reviewed like any pull request. Neither have the
+    # tours workflow's (#337): the spot bot's rebuilt maps on a chore/tours-* branch.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !(github.event.pull_request.user.login == 'powdog-spot-bot[bot]' && startsWith(github.event.pull_request.head.ref, 'chore/tours-'))
     runs-on: ubuntu-latest
     steps:
       - uses: adamchrabaszcz/github-steward-actions/format@735258dd549b212c92c664873667121c1b4e1a98 # v1.0.0

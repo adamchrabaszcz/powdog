@@ -24,6 +24,12 @@ describe('the app’s address (#257)', () => {
     expect(config.match(/"ACCESS_ACCOUNT_ID":\s*"([^"]+)"/)?.[1]).toBe(account);
   });
 
+  it('hands out the tours files only through the Worker, after the sign-in (#337)', () => {
+    const config = read('wrangler.jsonc');
+    expect(config).toMatch(/"assets":\s*\{[^}]*"binding":\s*"ASSETS"/);
+    expect(config).toMatch(/"assets":\s*\{[^}]*"run_worker_first":\s*\["\/app\/tours\/\*"\]/);
+  });
+
   it('is where the collector sends its runs and the menu bar reads, unless overridden', () => {
     expect(APP_URL).toBe('https://powdog.app');
     expect(ingestUrl()).toBe('https://powdog.app/api/ingest');

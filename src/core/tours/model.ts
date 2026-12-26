@@ -1,0 +1,96 @@
+// The tours model end to end for one spot (#337, ADR 0024): the terrain and OpenStreetMap's masks, the runs down
+// per mode (each mode decides what a way out is), the loops for each mode's bases, and the massif's ways down from
+// the split runs. Plain data in, plain data out; the file is assembled from it in `tours-file.ts`. No I/O.
+
+import { type Base, carParks, liftBases, liftTops, liftsOf, splitBases } from './bases.ts';
+import { coverOf } from './cover.ts';
+import { type DownLine, downLines, withTops } from './down-lines.ts';
+import { type Terrain, cellAt, terrainOf } from './grid.ts';
+import { type Loop, findLoops } from './loops.ts';
+import { type Masks, buildMasks } from './masks.ts';
+import { isHut, isPeak, isShelter, osmRef, pointOf, tagsOf } from './osm.ts';
+import { type Runs, runDown } from './runs.ts';
+import type { ToursSettings } from './settings.ts';
+import { seededRandom, startCells } from './starts.ts';
+import { MODES, type LatLon, type Mode, type OsmElement, type Raster } from './types.ts';
+import { effortOut, wayOutCells } from './way-out.ts';
+
+/** A named peak: the tops the massif's ways down are told apart by. */
+export interface Peak extends LatLon {
+  id: string;
+  name: string;
+}
+
+export interface ModelResult {
+  terrain: Terrain;
+  masks: Masks;
+  /** The massif's ways down (from split mode's runs), each with its top as an index into `peaks`. */
+  down: DownLine[];
+  peaks: Peak[];
+  /** Huts and lift tops by name, for naming a loop's top. */
+  places: { name: string; lat: number; lon: number }[];
+  loops: Loop[];
+  /** Per mode: runs kept and dropped per round, how many bases. */
+  log: Record<Mode, { rounds: Runs['rounds']; kept: number; bases: number; loops: number }>;
+}
+
+function pointsWhere(elements: OsmElement[], test: (el: OsmElement) => boolean): LatLon[] {
+  return elements.flatMap((el) => {
+    const p = test(el) ? pointOf(el) : null;
+    return p ? [p] : [];
+  });
+}
+
+/** Each kept run's top: the named peak nearest its start, by index, or -1 without any. */
+function runTops(t: Terrain, runs: Runs, peaks: Peak[]): Int32Array {
+  const cells = peaks.map((p) => cellAt(t, p));
+  return Int32Array.from(runs.kept, (r) => {
+    let best = -1;
+    let bestD = Infinity;
+    const x = r.start % t.w;
+    const y = Math.floor(r.start / t.w);
+    cells.forEach((c, k) => {
+      if (c < 0) return;
+      const d = ((c % t.w) - x) ** 2 * t.dx ** 2 + (Math.floor(c / t.w) - y) ** 2 * t.dy ** 2;
+      if (d < bestD) [best, bestD] = [k, d];
+    });
+    return best;
+  });
+}
+
+export function runModel(raster: Raster, elements: OsmElement[], s: ToursSettings): ModelResult {
+  const t = terrainOf(raster);
+  const masks = buildMasks(t, elements, s.cover.corridorMinForestCells);
+  const cover = coverOf(masks, s);
+  const effort = effortOut(t, masks, s.wayOut);
+  const allPeaks = pointsWhere(elements, isPeak).filter((p) => cellAt(t, p) >= 0);
+  const peaks: Peak[] = elements.flatMap((el) => {
+    const p = isPeak(el) && tagsOf(el).name ? pointOf(el) : null;
+    return p && cellAt(t, p) >= 0 ? [{ id: osmRef(el), name: tagsOf(el).name!, lat: p.lat, lon: p.lon }] : [];
+  });
+  const tops = liftTops(t, elements);
+  const huts = elements.flatMap((el) => {
+    const p = isHut(tagsOf(el)) ? pointOf(el) : null;
+    return p ? [{ name: tagsOf(el).name ?? null, ...p }] : [];
+  });
+  const starts = { peaks: allPeaks, liftTops: tops, huts, shelters: pointsWhere(elements, (el) => isShelter(tagsOf(el))) };
+  const basesOf = (mode: Mode): Base[] =>
+    mode === 'split' ? splitBases(carParks(t, elements, s.loops.maxParkElevM), s.bases.mergeM) : liftBases(t, liftsOf(t, elements), s.loops);
+
+  const loops: Loop[] = [];
+  const log = {} as ModelResult['log'];
+  let splitRuns: Runs | null = null;
+  for (const mode of MODES) {
+    const rand = seededRandom(s.seed);
+    const seeds = startCells(t, masks, starts, s.starts, rand);
+    const runs = runDown({ terrain: t, masks, cover, wayOut: wayOutCells(t, masks, effort, s.wayOut[mode]), starts: seeds }, s, rand);
+    const bases = basesOf(mode);
+    const found = findLoops(t, masks, runs.kept, bases, mode, s);
+    loops.push(...found);
+    log[mode] = { rounds: runs.rounds, kept: runs.kept.length, bases: bases.length, loops: found.length };
+    if (mode === 'split') splitRuns = runs;
+  }
+  const down = splitRuns ? withTops(downLines(t, splitRuns, s.down), splitRuns.kept, runTops(t, splitRuns, peaks)) : [];
+  const places = [...peaks, ...huts.flatMap((h) => (h.name ? [{ name: h.name, lat: h.lat, lon: h.lon }] : [])), ...tops];
+  return { terrain: t, masks, down, peaks, places, loops: loops.sort((a, b) => b.runs - a.runs), log };
+}

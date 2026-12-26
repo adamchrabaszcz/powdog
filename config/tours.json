@@ -1,0 +1,103 @@
+{
+  "$schema": "./tours.schema.json",
+  "method": "tours-1",
+  "areaKm": 6,
+  "seed": 335,
+  "snowCm": 150,
+  "starts": {
+    "perPeak": 300,
+    "perLiftTop": 150,
+    "perHut": 300,
+    "perShelter": 150,
+    "jitterCells": 2,
+    "gridStride": 4,
+    "perGridCell": 3,
+    "gridMinElevM": 1250,
+    "ridgeRadiusCells": 4,
+    "ridgeMinRiseM": 6,
+    "ridgeMinElevM": 900,
+    "ridgeStride": 2,
+    "perRidgeCell": 4,
+    "trailTopShare": 0.3,
+    "trailStride": 2,
+    "perTrailCell": 6
+  },
+  "cover": {
+    "forest": 0.4,
+    "forestOnTrail": 0.9,
+    "scrubOnTrail": 0.9,
+    "scrubBareCut": 0.75,
+    "town": 0.3,
+    "trail": 1.15,
+    "piste": 1.5,
+    "skitour": 2,
+    "corridor": 2.5,
+    "corridorMinForestCells": 14,
+    "laneStay": 2
+  },
+  "friction": {
+    "snow": 0.06,
+    "forest": 0.16,
+    "scrubBare": 0.3,
+    "scrubHeightCm": 130
+  },
+  "runs": {
+    "rounds": 5,
+    "maxSteps": 900,
+    "startSpeed2": 36,
+    "maxSpeed2": 400,
+    "maxSlopeDeg": 50,
+    "steepFromDeg": 40,
+    "steepWeight": 0.15,
+    "dropPower": 1.5,
+    "turnWeights": [1.6, 1, 0.45, 0.1, 0.02],
+    "townStopMaxSlopeDeg": 8,
+    "keepMinDropM": 80,
+    "keepMinCells": 6,
+    "markWeight": 4,
+    "markFade": 0.5,
+    "openBonus": 4
+  },
+  "wayOut": {
+    "split": { "radiusCells": 3, "maxClimbM": 60, "maxEffortOutM": null },
+    "lift": { "radiusCells": 2, "maxClimbM": 5, "maxEffortOutM": 40 },
+    "rideMinDrop": 0.05,
+    "flatWalkFactor": 0.05
+  },
+  "down": {
+    "lineMinCount": 12,
+    "lineMinCells": 6,
+    "splitAbove": 1.6,
+    "splitBelow": 0.6
+  },
+  "up": {
+    "maxSlopeDeg": 45,
+    "switchbackGrade": 0.3,
+    "climbWeight": 2,
+    "avoidFromDeg": 30,
+    "avoidPerDeg": 4,
+    "skitour": 0.35,
+    "trail": 0.5,
+    "piste": 0.7,
+    "scrub": 6,
+    "forest": 2.5
+  },
+  "loops": {
+    "maxParkElevM": 1100,
+    "maxRideOutM": 60,
+    "parkReachCells": 3,
+    "minTopShare": 0.6,
+    "lineMinRuns": 3,
+    "liftMaxRideOutM": 40,
+    "liftMaxHikeM": 300,
+    "liftStartBelowTopM": 30,
+    "liftLinkCells": 5
+  },
+  "bases": { "mergeM": 400 },
+  "mainLine": { "bandM": 15, "nearM": 250, "smoothPoints": 2 },
+  "lines": { "densifyM": 10, "gradePoints": 4, "simplifyM": 5 },
+  "beside": { "withinM": 25, "minM": 50 },
+  "steep": { "classesDeg": [30, 35, 40], "closingCells": 1, "smoothPasses": 3 },
+  "facts": { "aspectMinShare": 0.2, "topNameWithinM": 500 },
+  "zones": { "reserveClasses": ["1", "1a", "1b", "4"], "reserveWithoutClass": true, "protectedAreaClasses": ["1", "1a", "1b"] }
+}
