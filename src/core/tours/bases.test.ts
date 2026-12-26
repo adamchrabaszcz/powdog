@@ -24,8 +24,9 @@ describe('split bases (#337, decision 7)', () => {
     expect(splitBases([place('Example West', 0, 1), place('Example East', 500, 2)], 400)).toHaveLength(2);
   });
 
-  it('chains: a car park between two others joins them all', () => {
-    expect(mergeNear([eastBy(0), eastBy(350), eastBy(700)], 400)).toEqual([[0, 1, 2]]);
+  it('doesn’t chain: three car parks in a line 300 m apart are two bases, none farther than 400 m from its first', () => {
+    expect(mergeNear([eastBy(0), eastBy(300), eastBy(600)], 400)).toEqual([[0, 1], [2]]);
+    expect(splitBases([place('Example A', 0, 1), place('Example B', 300, 2), place('Example C', 600, 3)], 400)).toHaveLength(2);
     expect(mergeNear([eastBy(0), eastBy(700)], 400)).toEqual([[0], [1]]);
   });
 });

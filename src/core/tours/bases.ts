@@ -25,22 +25,34 @@ export interface Base extends LatLon {
   outs: number[];
 }
 
-/** Single linkage: places within `mergeM` of any member join its group. Each group's indices, in input order. */
+/**
+ * Seed clustering, no chaining: in the given order, each place not yet in a group starts one and takes every
+ * ungrouped place within `mergeM` of it, so no member is farther than that from its group's first place (a town's
+ * car parks a few hundred metres apart each don't become one base kilometres wide). Each group's indices, in order.
+ */
 export function mergeNear(points: LatLon[], mergeM: number): number[][] {
-  const root = points.map((_, k) => k);
-  const find = (k: number): number => (root[k] === k ? k : (root[k] = find(root[k]!)));
-  for (let a = 0; a < points.length; a++)
-    for (let b = a + 1; b < points.length; b++) if (distanceKm(points[a]!, points[b]!) * 1000 <= mergeM) root[find(a)] = find(b);
-  const groups = new Map<number, number[]>();
-  points.forEach((_, k) => groups.set(find(k), [...(groups.get(find(k)) ?? []), k]));
-  return [...groups.values()].sort((a, b) => a[0]! - b[0]!);
+  const taken = new Uint8Array(points.length);
+  const groups: number[][] = [];
+  for (let seed = 0; seed < points.length; seed++) {
+    if (taken[seed]) continue;
+    const group = [seed];
+    taken[seed] = 1;
+    for (let k = seed + 1; k < points.length; k++)
+      if (!taken[k] && distanceKm(points[seed]!, points[k]!) * 1000 <= mergeM) {
+        group.push(k);
+        taken[k] = 1;
+      }
+    groups.push(group);
+  }
+  return groups;
 }
 
-/** The car parks on the grid below the limit, one per cell. */
+/** The car parks on the grid below the limit, one per cell, by OSM id: a stable order for the merge's seeds. */
 export function carParks(t: Terrain, elements: OsmElement[], maxElevM: number): BasePlace[] {
   const seen = new Set<number>();
   const out: BasePlace[] = [];
-  for (const el of elements) {
+  const byId = elements.filter((el) => isParking(tagsOf(el))).sort((a, b) => a.type.localeCompare(b.type) || a.id - b.id);
+  for (const el of byId) {
     const tags = tagsOf(el);
     if (!isParking(tags)) continue;
     // a way's first point, as the prototype: its centre may lie off the tarmac
