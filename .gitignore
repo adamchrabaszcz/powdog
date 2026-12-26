@@ -4,3 +4,5 @@
 *.local.json
 node_modules/
 .wrangler/
+# The height tiles `npm run tours-build` downloads (30–42 MB each, #337).
+.cache/

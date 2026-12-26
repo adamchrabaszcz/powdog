@@ -18,16 +18,31 @@ declare module 'node:child_process' {
 // `npm run spot-check` reads the entry at the path it's given and the EAWS region files' folder (#272);
 // `npm run spot-verify` writes the verified entry and its table, `npm run spot-add` the catalogue (#273), whose
 // test runs it in a folder of its own.
+// `npm run tours-build` keeps the height tiles in a cache folder and writes each spot's file next to a temporary
+// name (#337); its test runs it on made-up tiles in a folder of its own.
 declare module 'node:fs' {
   export function readFileSync(path: URL): { toString(encoding: 'base64'): string };
+  export function readFileSync(path: string): Uint8Array;
   export function readFileSync(path: URL | string, encoding: 'utf8'): string;
   export function readdirSync(path: URL, options: { recursive: true }): string[];
   export function readdirSync(path: string): string[];
-  export function writeFileSync(path: string, data: string): void;
+  export function writeFileSync(path: string, data: string | Uint8Array): void;
   export function mkdtempSync(prefix: string): string;
-  export function mkdirSync(path: string): void;
+  export function mkdirSync(path: string, options?: { recursive: true }): void;
+  export function existsSync(path: string): boolean;
+  export function renameSync(from: string, to: string): void;
+  export function rmSync(path: string, options: { force: true }): void;
 }
 
 declare module 'node:os' {
   export function tmpdir(): string;
+}
+
+declare module 'node:path' {
+  export function join(...parts: string[]): string;
+}
+
+// The tile's deflate (#337): `inflateSync`, which the height reader gets as a parameter.
+declare module 'node:zlib' {
+  export function inflateSync(bytes: Uint8Array): Uint8Array;
 }
