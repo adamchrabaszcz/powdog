@@ -1296,8 +1296,9 @@ describe('the brand files the page links (#156)', () => {
     for (const icon of manifest.icons) expect(read(icon.src).length).toBeGreaterThan(0);
   });
 
-  it('are the only files served: docs/.assetsignore lets through docs/brand/ alone', () => {
-    expect(read('/.assetsignore').split('\n').filter((l) => l && !l.startsWith('#'))).toEqual(['*', '!brand/', '!brand/**']);
+  it('are the only files served with the tours files: docs/.assetsignore lets through docs/brand/ and docs/app/tours/*.json alone', () => {
+    // the tours files (#337) are read by the Worker after the sign-in (run_worker_first in wrangler.jsonc)
+    expect(read('/.assetsignore').split('\n').filter((l) => l && !l.startsWith('#'))).toEqual(['*', '!brand/', '!brand/**', '!app/', '!app/tours/', '!app/tours/*.json']);
   });
 });
 

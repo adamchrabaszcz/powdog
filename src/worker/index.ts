@@ -58,11 +58,16 @@ export interface Env extends IdentityEnv, SuggestEnv {
   /** The account and the Access group accepting a request adds to (#270); vars in wrangler.jsonc. */
   ACCESS_ACCOUNT_ID?: string;
   ACCESS_GROUP_ID?: string;
+  /** The served files (wrangler.jsonc "assets"): the tours files are read through it, after the sign-in (#337). */
+  ASSETS?: Fetcher;
 }
 
 /** A spot's page (#230): one pattern, its id the last part of the path. */
 const SPOT_PAGE = '/app/spot/<id>';
 const SPOT_PATH = /^\/app\/spot\/([^/]+)$/;
+/** A spot's tours file (#337, ADR 0024): built by the tours Action into docs/app/tours/, signed-in users only. */
+const TOURS_FILE = '/app/tours/<id>.json';
+const TOURS_PATH = /^\/app\/tours\/([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/;
 
 const ROUTES = [
   'GET /',
@@ -70,6 +75,7 @@ const ROUTES = [
   `POST ${ASK_PATH}`,
   'GET /app',
   `GET ${SPOT_PAGE}`,
+  `GET ${TOURS_FILE}`,
   `GET ${REQUESTS_PATH}`,
   'GET /api/latest.json',
   'PUT /api/me/home',
@@ -184,6 +190,23 @@ export function sameOriginJson(request: Request): { status: number; error: strin
   return null;
 }
 
+/**
+ * A spot's tours file (#337, ADR 0024), for a signed-in caller only: read from the served files (the Worker runs
+ * first on /app/tours/*, wrangler.jsonc), so the sign-in is checked here as on every /app route. A catalogue spot
+ * without its file yet is a 404 saying so; no assets binding (a copy without them) is a 503.
+ */
+export async function toursFile(id: string, url: URL, env: Pick<Env, 'ASSETS'>): Promise<Response> {
+  if (!isCatalogueSpot(id)) return reply(404, { error: 'not found' });
+  if (!env.ASSETS) return reply(503, { error: 'no served files here' });
+  const res = await env.ASSETS.fetch(new URL(`/app/tours/${id}.json`, url.origin));
+  if (!res.ok) return reply(404, { error: 'no tours file for this spot yet' });
+  return new Response(res.body, {
+    status: 200,
+    // Private: behind the sign-in, never in a shared cache; an hour, as a file changes only with a deploy.
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' },
+  });
+}
+
 /** The Worker, with its clock, Access keys, outgoing fetch (ntfy) and the wait between lock tries passed in so tests can fake them. */
 export function worker(
   deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {},
@@ -276,7 +299,8 @@ export function worker(
       const url = new URL(request.url);
       const { pathname } = url;
       const spotPath = SPOT_PATH.exec(pathname);
-      const path = spotPath ? SPOT_PAGE : pathname;
+      const toursPath = TOURS_PATH.exec(pathname);
+      const path = spotPath ? SPOT_PAGE : toursPath ? TOURS_FILE : pathname;
       const route = `${request.method} ${path}`;
       if (!ROUTES.some((r) => r.endsWith(` ${path}`))) return reply(404, { error: 'not found' });
       if (!ROUTES.includes(route)) return reply(405, { error: 'method not allowed' });
@@ -331,6 +355,8 @@ export function worker(
         const refused = sameOriginJson(request);
         if (refused) return reply(refused.status, { error: refused.error });
       }
+
+      if (route === `GET ${TOURS_FILE}`) return toursFile(toursPath![1]!, url, env);
 
       if (route === 'PUT /api/admin/requests') return decide(request, env);
       if (route === `GET ${REQUESTS_PATH}`) return page(200, renderRequestsPage(await listRequests(env.DB), await userCount(env.DB)));
