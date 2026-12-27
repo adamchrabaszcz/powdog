@@ -70,7 +70,7 @@ function setUp(card, config) {
   const say = (text) => {
     status.textContent = text;
   };
-  const state = { view: "simple", picked: null, pieces: EMPTY, face: [], on: {}, file: null, map: null, pin: null, ready: false, styleLoaded: false, blank: false };
+  const state = { view: "simple", picked: null, pieces: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false };
   config.switches.forEach((s) => {
     state.on[s.id] = s.on;
   });
@@ -211,7 +211,9 @@ function setUp(card, config) {
     const map = state.map;
     const style = map.getStyle();
     const label = (style.layers.find((l) => l.type === "symbol") || {}).id;
-    if (!map.hasImage("pd-pin")) map.addImage("pd-pin", state.pin, { pixelRatio: 2 });
+    Object.keys(state.pins).forEach((id) => {
+      if (!map.hasImage(id)) map.addImage(id, state.pins[id], { pixelRatio: 2 });
+    });
     if (!map.hasImage("pd-hatch")) map.addImage("pd-hatch", hatch(), { pixelRatio: 2 });
     Object.keys(config.sources).forEach((id) => {
       if (map.getSource(id)) return;
@@ -338,14 +340,18 @@ function setUp(card, config) {
   function drawMap() {
     if (!webgl()) return noMap(NO_WEBGL);
     document.head.append(node("link", { rel: "stylesheet", href: config.maplibre.css }, []));
-    const pin = new Image(48, 59);
-    const pinReady = new Promise((resolve, reject) => {
-      pin.onload = resolve;
-      pin.onerror = reject;
+    // the pins, one image per base kind (P car park, L lift station, #369)
+    const pinsReady = Object.keys(config.pins).map((id) => {
+      const pin = new Image(48, 59);
+      state.pins[id] = pin;
+      const ready = new Promise((resolve, reject) => {
+        pin.onload = resolve;
+        pin.onerror = reject;
+      });
+      pin.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(config.pins[id]);
+      return ready;
     });
-    pin.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(config.pin);
-    state.pin = pin;
-    Promise.all([import(config.maplibre.module), pinReady]).then((loaded) => start(loaded[0]), () => noMap(NO_MAP));
+    Promise.all([import(config.maplibre.module)].concat(pinsReady)).then((loaded) => start(loaded[0]), () => noMap(NO_MAP));
   }
 
   const toggle = part("layers");
