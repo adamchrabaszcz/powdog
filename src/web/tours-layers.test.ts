@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TOURS_LAYERS } from '../core/tours/tours-file.ts';
-import { MAPLIBRE, MODELLED_LOOP, TOURS_MAP, TOURS_SWITCHES, climbShown, descentPieces, faceLines, layersRead, loopFilter, toursLayers, toursMapConfig, toursUrl, toursViews } from './tours-layers.ts';
+import { MAPLIBRE, MODELLED_LOOP, PIN_IMAGE, TOURS_MAP, pinSvg, TOURS_SWITCHES, climbShown, descentPieces, faceLines, layersRead, loopFilter, toursLayers, toursMapConfig, toursUrl, toursViews } from './tours-layers.ts';
 
 // The tours map's layers (#338): built from the settings, checked against a small made-up tours file.
 
@@ -110,6 +110,16 @@ describe('toursMapConfig', () => {
     expect(views['3d']).toMatchObject({ style: views.simple.style, neutral: true, terrain: true });
     expect(JSON.stringify(views.topo.style)).toContain('https://a.tile.opentopomap.org/{z}/{x}/{y}.png');
     expect(JSON.stringify(views.topo.style)).toContain('© OpenTopoMap (CC-BY-SA)');
+  });
+
+  it('pins a lift loop’s bottom station with an L and a split loop’s car park with a P (#369)', () => {
+    const base = toursLayers().find((l) => l.spec.id === 'pd-base')!.spec.layout!['icon-image'];
+    expect(base).toEqual(['match', ['get', 'mode'], 'lift', PIN_IMAGE.lift, PIN_IMAGE.split]);
+    // the page carries both images, each with its own letter
+    expect(Object.keys(config.pins).sort()).toEqual([PIN_IMAGE.lift, PIN_IMAGE.split].sort());
+    expect(config.pins[PIN_IMAGE.split]).toBe(pinSvg('split'));
+    expect(config.pins[PIN_IMAGE.lift]).toBe(pinSvg('lift'));
+    expect(pinSvg('lift')).not.toBe(pinSvg('split'));
   });
 });
 

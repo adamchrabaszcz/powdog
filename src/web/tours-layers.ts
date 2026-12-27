@@ -211,11 +211,12 @@ export function toursLayers(s: ToursMapSettings = TOURS_MAP): ToursMapLayer[] {
     },
     {
       spec: {
-        id: 'pd-base',
+        id: BASE_LAYER,
         type: 'symbol',
         source: FILE,
         filter: isLayer('base'),
-        layout: { 'icon-image': 'pd-pin', 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-size': interpolate(['zoom'], s.base.size) },
+        // A lift loop starts at a lift's bottom station, not a car park: its own letter (#369)
+        layout: { 'icon-image': ['match', ['get', 'mode'], 'lift', PIN_IMAGE.lift, PIN_IMAGE.split], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-size': interpolate(['zoom'], s.base.size) },
       },
       loopKey: 'id',
     },
@@ -262,9 +263,18 @@ export function toursViews(s: ToursMapSettings = TOURS_MAP): Record<ViewId, View
   };
 }
 
-/** The car park's pin as SVG: a teardrop in the loop's green, ink outline, a pale P. */
-export const pinSvg = (s: ToursMapSettings = TOURS_MAP) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="59" viewBox="-12 -5.5 24 29.5"><path d="M0 22 C0 22 -10 12 -10 6 A10 10 0 0 1 10 6 C10 12 0 22 0 22 Z" fill="${s.base.fill}" stroke="${s.base.outline}" stroke-width="1.8" stroke-linejoin="round"/><path d="M-3 11 V1.5 H1 A3 3 0 0 1 1 7.5 H-3" fill="none" stroke="${s.base.letter}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+/** The pins' layer: the map script picks a pin's loop when it's tapped (#369). */
+export const BASE_LAYER = 'pd-base';
+
+/** A base's pin image by its mode (#369): a split loop's car park, P; a lift loop's bottom station, L. */
+export const PIN_IMAGE = { split: 'pd-pin-split', lift: 'pd-pin-lift' } as const;
+
+/** The letter on each pin, as a path in the pin's box. */
+const PIN_LETTER: Record<keyof typeof PIN_IMAGE, string> = { split: 'M-3 11 V1.5 H1 A3 3 0 0 1 1 7.5 H-3', lift: 'M-2.5 1.5 V11 H3.5' };
+
+/** A base's pin as SVG: a teardrop in the loop's green, ink outline, a pale letter (P car park, L lift station). */
+export const pinSvg = (mode: keyof typeof PIN_IMAGE, s: ToursMapSettings = TOURS_MAP) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="59" viewBox="-12 -5.5 24 29.5"><path d="M0 22 C0 22 -10 12 -10 6 A10 10 0 0 1 10 6 C10 12 0 22 0 22 Z" fill="${s.base.fill}" stroke="${s.base.outline}" stroke-width="1.8" stroke-linejoin="round"/><path d="${PIN_LETTER[mode]}" fill="none" stroke="${s.base.letter}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /**
  * Everything the map script needs for a spot, embedded in its page as JSON: the file's address, MapLibre's files, the
@@ -294,7 +304,8 @@ export function toursMapConfig(spotId: string, avalanche: AvalancheRegion | null
     switches: TOURS_SWITCHES,
     links: TOURS_LINKS,
     credits: [OPENFREEMAP_CREDIT, TOPO_CREDIT, TERRAIN_CREDIT],
-    pin: pinSvg(s),
+    baseLayer: BASE_LAYER,
+    pins: { [PIN_IMAGE.split]: pinSvg('split', s), [PIN_IMAGE.lift]: pinSvg('lift', s) },
     zone: { colour: s.zone.colour, hatchPx: s.zone.hatchPx, hatchOpacity: s.zone.hatchOpacity },
     neutral: s.neutral,
     terrain: s.terrain,
