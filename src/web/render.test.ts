@@ -1304,9 +1304,9 @@ describe('the brand files the page links (#156)', () => {
     for (const icon of manifest.icons) expect(read(icon.src).length).toBeGreaterThan(0);
   });
 
-  it('are the only files served: docs/.assetsignore lets through docs/brand/ alone', () => {
+  it('are the only files served with MapLibre’s copy: docs/.assetsignore lets through docs/brand/ and docs/vendor/ alone (#338)', () => {
     // so /app/tours/… always reaches the Worker, which checks the sign-in and reads the tours files from R2 (#353)
-    expect(read('/.assetsignore').split('\n').filter((l) => l && !l.startsWith('#'))).toEqual(['*', '!brand/', '!brand/**']);
+    expect(read('/.assetsignore').split('\n').filter((l) => l && !l.startsWith('#'))).toEqual(['*', '!brand/', '!brand/**', '!vendor/', '!vendor/**']);
   });
 });
 

@@ -1,6 +1,9 @@
-# The Worker serves this folder as files (wrangler.jsonc "assets", #156), but only docs/brand/: the
-# logo, the app icons and the web app manifest, public, outside Access (ADR 0019). Nothing
-# else in docs/ is served: the tours files are in R2, read by the Worker after the sign-in (ADR 0025).
+# The Worker serves this folder as files (wrangler.jsonc "assets", #156), but only docs/brand/ and docs/vendor/,
+# public, outside Access (ADR 0019): the logo, the app icons and the web app manifest; and MapLibre GL's committed
+# copy for the tours map (#338, ADR 0024), its module, worker and stylesheet with its licence. Nothing else in docs/
+# is served: the tours files are in R2, read by the Worker after the sign-in (ADR 0025).
 *
 !brand/
 !brand/**
+!vendor/
+!vendor/**
