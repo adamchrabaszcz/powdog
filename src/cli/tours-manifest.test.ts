@@ -1,0 +1,237 @@
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import { describe, expect, it } from 'vitest';
+import schema from '../../config/tours-builds.schema.json' with { type: 'json' };
+import type { ToursBuild, ToursBuilds } from '../core/tours-builds.ts';
+import {
+  KEEP_RUNS,
+  cleanReason,
+  fileFacts,
+  manifestText,
+  nextManifest,
+  parseArgs,
+  prTable,
+  pruneRuns,
+  runOutcome,
+  spotOutcome,
+  uploadsOf,
+  withUploadFailures,
+} from './tours-manifest.ts';
+
+// `npm run tours-manifest` (#353, ADR 0025): the tours workflow's manifest, its pull request's table, the keys to
+// upload and the old builds to delete, on made-up spots and files.
+
+const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
+/** A file as read, with a made-up hash from its length. */
+const read = (text: string) => ({ text, sha256: text.length.toString(16).padStart(64, '0') });
+const CATALOGUE = ['aa', 'bb', 'cc', 'dd'];
+const RUN = '900';
+
+/** A tours file's text for the spot, with this many loops and the OSM data's date. */
+const fileText = (spot: string, loops: number, osmDate = '2026-12-20T08:00:00Z') =>
+  JSON.stringify({
+    type: 'FeatureCollection',
+    meta: { spot, osmDate },
+    features: [
+      ...Array.from({ length: loops }, () => ({ type: 'Feature', properties: { layer: 'loop-main' } })),
+      { type: 'Feature', properties: { layer: 'loop-up' } },
+      { type: 'Feature', properties: { layer: 'steep' } },
+    ],
+  });
+const old = (run: string, over: Partial<ToursBuild> = {}, spot = 'aa'): ToursBuild => ({
+  run,
+  key: `builds/${run}/${spot}.json`,
+  bytes: 800_000,
+  sha256: 'a'.repeat(64),
+  osmDate: '2026-12-01T08:00:00Z',
+  loops: 10,
+  ...over,
+});
+const result = (built: string[], failed: { id: string; reason: string }[] = []) => ({ built, failed, removed: [] });
+
+describe('spotOutcome', () => {
+  it('takes a built spot’s file: its size, hash, OSM date and loops', () => {
+    const file = read(fileText('aa', 3));
+    expect(spotOutcome('aa', result(['aa']), file)).toEqual({ id: 'aa', bytes: file.text.length, sha256: file.sha256, osmDate: '2026-12-20T08:00:00Z', loops: 3 });
+  });
+
+  it('counts the size in bytes, not characters', () => {
+    const text = fileText('aa', 0).replace('FeatureCollection', 'FeatureCollection’');
+    expect((spotOutcome('aa', result(['aa']), read(text)) as { bytes: number }).bytes).toBe(text.length + 2);
+  });
+
+  it('says why a spot failed: its own reason, a job that never finished, a file missing or not its own', () => {
+    expect(spotOutcome('aa', result([], [{ id: 'aa', reason: 'Overpass: HTTP 503, 5 tries' }]), null)).toEqual({ id: 'aa', reason: 'Overpass: HTTP 503, 5 tries' });
+    expect(spotOutcome('aa', null, read(fileText('aa', 1)))).toEqual({ id: 'aa', reason: "the build job didn't finish, see the run" });
+    expect(spotOutcome('aa', result(['aa']), null)).toEqual({ id: 'aa', reason: 'the built file is missing' });
+    expect(spotOutcome('aa', result(['aa']), read(fileText('bb', 1)))).toEqual({ id: 'aa', reason: "the built file isn't this spot's" });
+    expect(spotOutcome('aa', result(['aa']), read('{"meta":'))).toEqual({ id: 'aa', reason: "the built file isn't JSON" });
+    expect(fileFacts('aa', read(JSON.stringify({ meta: { spot: 'aa' } })))).toBe('the built file has no OpenStreetMap date');
+  });
+});
+
+describe('cleanReason', () => {
+  it('keeps a reason on one line, at most 300 characters, and out of the table’s and the page’s markup', () => {
+    expect(cleanReason('tile X:\n  HTTP 404\r\n')).toBe('tile X: HTTP 404');
+    expect(cleanReason('a | b <script> `c`')).toBe("a \\| b &lt;script> 'c'");
+    expect(cleanReason('x'.repeat(400))).toHaveLength(300);
+    expect(cleanReason(' \n ')).toBe('failed');
+  });
+});
+
+describe('withUploadFailures and uploadsOf', () => {
+  const outcome = runOutcome([spotOutcome('aa', result(['aa']), read(fileText('aa', 1))), spotOutcome('bb', result(['bb']), read(fileText('bb', 2))), { id: 'cc', reason: 'x' }]);
+
+  it('uploads each built spot to builds/<run>/<id>.json, and only those', () => {
+    expect(uploadsOf(RUN, outcome)).toEqual([
+      { id: 'aa', key: 'builds/900/aa.json' },
+      { id: 'bb', key: 'builds/900/bb.json' },
+    ]);
+  });
+
+  it('makes a spot whose upload failed a failed one: its previous build stays', () => {
+    const after = withUploadFailures(outcome, ['bb']);
+    expect(after.built.map((b) => b.id)).toEqual(['aa']);
+    expect(after.failed).toEqual([
+      { id: 'cc', reason: 'x' },
+      { id: 'bb', reason: 'the upload to R2 failed' },
+    ]);
+  });
+});
+
+describe('nextManifest', () => {
+  it('puts the run’s builds over the old ones, keeps a failed spot’s previous build, in the catalogue’s order', () => {
+    const before: ToursBuilds = { spots: { bb: old('800', {}, 'bb'), aa: old('800') } };
+    const outcome = runOutcome([spotOutcome('aa', result(['aa']), read(fileText('aa', 4))), { id: 'bb', reason: 'x' }, spotOutcome('cc', result(['cc']), read(fileText('cc', 0)))]);
+    const { manifest, removed } = nextManifest(before, RUN, outcome, CATALOGUE);
+    expect(Object.keys(manifest.spots)).toEqual(['aa', 'bb', 'cc']);
+    expect(manifest.spots.aa).toMatchObject({ run: '900', key: 'builds/900/aa.json', loops: 4 });
+    expect(manifest.spots.bb).toEqual(before.spots.bb);
+    expect(manifest.spots.cc).toMatchObject({ run: '900', key: 'builds/900/cc.json', loops: 0 });
+    expect(removed).toEqual([]);
+    expect(validate(manifest)).toBe(true);
+  });
+
+  it('drops the spots that left the catalogue and lists them', () => {
+    const before: ToursBuilds = { spots: { aa: old('800'), gone: old('800', {}, 'gone') } };
+    const { manifest, removed } = nextManifest(before, RUN, { built: [], failed: [] }, CATALOGUE);
+    expect(manifest).toEqual({ spots: { aa: before.spots.aa } });
+    expect(removed).toEqual(['gone']);
+  });
+
+  it('writes a file that matches its schema, its fields in order, one per line', () => {
+    const { manifest } = nextManifest({ spots: {} }, RUN, runOutcome([spotOutcome('aa', result(['aa']), read(fileText('aa', 2)))]), CATALOGUE);
+    const text = manifestText(manifest);
+    expect(validate(JSON.parse(text))).toBe(true);
+    expect(text).toMatch(/^\{\n {2}"\$schema": "\.\/tours-builds\.schema\.json",\n {2}"spots": \{\n {4}"aa": \{\n {6}"run": "900",\n {6}"key": "builds\/900\/aa\.json",\n {6}"bytes": /);
+    expect(text.endsWith('}\n')).toBe(true);
+    expect(manifestText({ spots: {} })).toBe('{\n  "$schema": "./tours-builds.schema.json",\n  "spots": {}\n}\n');
+  });
+});
+
+describe('prTable', () => {
+  it('has one line per spot built or failed: loops, size, OSM date, the change since the last build; failed spots plainly', () => {
+    const before: ToursBuilds = {
+      spots: { aa: old('800', { loops: 10, bytes: 800_000 }), bb: old('800', { loops: 5, bytes: 1_500_000 }, 'bb'), cc: old('800', {}, 'cc'), gone: old('800', {}, 'gone') },
+    };
+    const outcome = runOutcome([
+      { id: 'aa', bytes: 831_000, sha256: 'b'.repeat(64), osmDate: '2026-12-20T08:05:00Z', loops: 12 },
+      { id: 'bb', bytes: 1_500_000, sha256: 'b'.repeat(64), osmDate: '2026-12-20T08:05:00Z', loops: 4 },
+      { id: 'cc', reason: 'Overpass: HTTP 503, 5 tries' },
+      { id: 'dd', reason: "the build job didn't finish, see the run" },
+    ]);
+    const { manifest, removed } = nextManifest(before, RUN, outcome, CATALOGUE);
+    expect(prTable(before, manifest, outcome, removed, CATALOGUE)).toBe(
+      [
+        '**Built:** 2 of 4, **failed:** 2',
+        '',
+        '| Spot | Loops | Size | OpenStreetMap data | Since the last build |',
+        '| --- | ---: | ---: | --- | --- |',
+        '| `aa` | 12 | 831 kB | 2026-12-20 08:05 UTC | +2 loops, +31 kB |',
+        '| `bb` | 4 | 1.5 MB | 2026-12-20 08:05 UTC | −1 loop |',
+        '| `cc` | 10 | 800 kB | 2026-12-01 08:00 UTC | **failed**, the previous build stays: Overpass: HTTP 503, 5 tries |',
+        "| `dd` | – | – | – | **failed**, no file yet: the build job didn't finish, see the run |",
+        '',
+        '**Removed (1), no longer in the catalogue:** `gone`',
+        '',
+        '**Live once merged and deployed:** 3 spots, 3.1 MB in all.',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('says a new spot is new, the same file is the same, and a different file of the same size and loops so', () => {
+    const before: ToursBuilds = { spots: { bb: old('800', {}, 'bb'), cc: old('800', {}, 'cc') } };
+    const outcome = runOutcome([
+      { id: 'aa', bytes: 5_000, sha256: 'c'.repeat(64), osmDate: '2026-12-20T08:00:00Z', loops: 0 },
+      { id: 'bb', bytes: 800_000, sha256: 'a'.repeat(64), osmDate: '2026-12-01T08:00:00Z', loops: 10 },
+      { id: 'cc', bytes: 800_000, sha256: 'd'.repeat(64), osmDate: '2026-12-20T08:00:00Z', loops: 10 },
+    ]);
+    const table = prTable(before, nextManifest(before, RUN, outcome, CATALOGUE).manifest, outcome, [], CATALOGUE);
+    expect(table).toContain('| `aa` | 0 | 5 kB | 2026-12-20 08:00 UTC | new |');
+    expect(table).toContain('| `bb` | 10 | 800 kB | 2026-12-01 08:00 UTC | same file |');
+    expect(table).toContain('| `cc` | 10 | 800 kB | 2026-12-20 08:00 UTC | same loops and size |');
+    expect(table.startsWith('**Built:** 3 of 3\n')).toBe(true);
+    expect(table).not.toContain('Removed');
+  });
+
+  it('for a run that only removes spots: no table, the removed ones and what stays live', () => {
+    const before: ToursBuilds = { spots: { aa: old('800'), gone: old('800', {}, 'gone') } };
+    const { manifest, removed } = nextManifest(before, RUN, { built: [], failed: [] }, CATALOGUE);
+    expect(prTable(before, manifest, { built: [], failed: [] }, removed, CATALOGUE)).toBe(
+      '**Built:** 0 of 0\n\n**Removed (1), no longer in the catalogue:** `gone`\n\n**Live once merged and deployed:** 1 spot, 800 kB in all.\n',
+    );
+  });
+});
+
+describe('pruneRuns', () => {
+  const listed = (runs: number[]) => runs.map((r) => `builds/${r}/`);
+
+  it('deletes the run folders no manifest names, past the newest five', () => {
+    expect(KEEP_RUNS).toBe(5);
+    const live: ToursBuilds = { spots: { aa: old('101'), bb: old('103', {}, 'bb') } };
+    const pending: ToursBuilds = { spots: { aa: old('110'), bb: old('103', {}, 'bb') } };
+    // newest first: 110…106 stay as the newest five; 103 and 101 are named; 105, 104 and 102 go
+    expect(pruneRuns(listed([101, 102, 103, 104, 105, 106, 107, 108, 109, 110]), [pending, live])).toEqual(['builds/105/', 'builds/104/', 'builds/102/']);
+  });
+
+  it('keeps everything while there are five runs or fewer, and sorts run ids as numbers', () => {
+    expect(pruneRuns(listed([3, 1, 2]), [{ spots: {} }])).toEqual([]);
+    expect(pruneRuns(listed([9, 10, 11, 12, 13, 100]), [{ spots: {} }])).toEqual(['builds/9/']);
+    expect(pruneRuns(listed([9, 10, 11]), [{ spots: {} }], 1)).toEqual(['builds/10/', 'builds/9/']);
+  });
+
+  it('never touches anything that isn’t a run’s folder', () => {
+    expect(pruneRuns(['builds/', 'builds/x/', 'builds/../', 'other/1/', 'builds/01/', 'None', ...listed([1, 2, 3, 4, 5, 6, 6])], [{ spots: {} }])).toEqual(['builds/1/']);
+  });
+});
+
+describe('parseArgs', () => {
+  it('reads the three uses', () => {
+    expect(parseArgs(['--run', '900', '--spots', 'aa bb', '--keys'])).toEqual({ mode: 'keys', run: '900', spots: ['aa', 'bb'], artifacts: 'artifacts', uploadFailed: null, body: null });
+    expect(parseArgs(['--run', '900', '--spots', '', '--artifacts', 'a', '--upload-failed', 'f.txt', '--body', 'b.md'])).toEqual({
+      mode: 'write',
+      run: '900',
+      spots: [],
+      artifacts: 'a',
+      uploadFailed: 'f.txt',
+      body: 'b.md',
+    });
+    expect(parseArgs(['--prune', 'runs.txt', '--manifest', 'a.json', '--manifest', 'b.json'])).toEqual({ mode: 'prune', listing: 'runs.txt', manifests: ['a.json', 'b.json'] });
+  });
+
+  it('refuses a bad run id or spot id, both or neither of --keys and --body, a prune without a manifest, an unknown option', () => {
+    for (const args of [
+      ['--run', '../1', '--spots', 'aa', '--keys'],
+      ['--run', '900', '--spots', '../aa', '--keys'],
+      ['--spots', 'aa', '--keys'],
+      ['--run', '900', '--keys'],
+      ['--run', '900', '--spots', 'aa'],
+      ['--run', '900', '--spots', 'aa', '--keys', '--body', 'b.md'],
+      ['--run', '900', '--spots', 'aa', '--body'],
+      ['--prune', 'runs.txt'],
+      ['--prune', 'runs.txt', '--manifest', 'a.json', '--run', '900'],
+      ['--wat'],
+    ])
+      expect(parseArgs(args), args.join(' ')).toHaveProperty('error');
+  });
+});

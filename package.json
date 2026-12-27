@@ -17,7 +17,8 @@
     "spot-add": "node --disable-warning=ExperimentalWarning src/cli/spot-add.ts",
     "spot-set": "node --disable-warning=ExperimentalWarning src/cli/spot-set.ts",
     "tours-build": "node --disable-warning=ExperimentalWarning src/cli/tours-build.ts",
-    "tours-plan": "node --disable-warning=ExperimentalWarning src/cli/tours-plan.ts"
+    "tours-plan": "node --disable-warning=ExperimentalWarning src/cli/tours-plan.ts",
+    "tours-manifest": "node --disable-warning=ExperimentalWarning src/cli/tours-manifest.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261127.1",

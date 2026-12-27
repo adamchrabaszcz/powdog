@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/adamchrabaszcz/powdog/config/tours-builds.schema.json",
+  "title": "powdog tours builds",
+  "description": "Each spot's live tours file (#353, ADR 0025), kept in the R2 bucket powdog-tours: written by `npm run tours-manifest` in the tours workflow's pull request, read by the Worker, which bundles it. A spot without an entry has no file yet. src/core/tours-builds.ts holds its type. Shared, never personal data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spots"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "spots": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+      "additionalProperties": { "$ref": "#/$defs/build" },
+      "description": "Per spot id in config/spots.json, its live build."
+    }
+  },
+  "$defs": {
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run", "key", "bytes", "sha256", "osmDate", "loops"],
+      "properties": {
+        "run": { "type": "string", "pattern": "^[1-9][0-9]*$", "description": "The tours workflow's run that built it: GitHub's run id." },
+        "key": { "type": "string", "pattern": "^builds/[1-9][0-9]*/[a-z0-9]+(-[a-z0-9]+)*\\.json$", "description": "Its key in the bucket: builds/<run>/<spot id>.json." },
+        "bytes": { "type": "integer", "minimum": 1, "description": "The file's size, bytes." },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The file's SHA-256, lowercase hex." },
+        "osmDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$", "description": "The OpenStreetMap data's date, from the file's header, UTC." },
+        "loops": { "type": "integer", "minimum": 0, "description": "How many loops the file holds." }
+      }
+    }
+  }
+}

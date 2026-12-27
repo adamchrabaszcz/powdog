@@ -3,12 +3,14 @@
 // height tiles the spot's area spans, joined by +, the key of their cache). After a push (`--before`, the sha it
 // replaced): every spot when anything the files are made from changed (`TOURS_INPUTS`), else the spots the
 // catalogue added or moved (point or avalanche region) and any spot still without its file; by hand (`--spots`): the ids given, none given: every spot.
-// `removed`: files in docs/app/tours for spots no longer in the catalogue. Exit 1 with the reason for a bad id.
-// Reads config/ and docs/app/tours in the current folder, and git.
+// A spot has its file when config/tours-builds.json names its build (#353, ADR 0025); the manifest is no input of
+// the files, so a change to it alone builds nothing. `removed`: spots the manifest names that are no longer in the
+// catalogue. Exit 1 with the reason for a bad id. Reads config/ in the current folder, and git.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import type { Catalogue, Spot } from '../core/spots.ts';
+import type { ToursBuilds } from '../core/tours-builds.ts';
 import { areaBox, tilesFor } from '../core/tours/grid.ts';
 import { DEFAULT_TOURS } from '../core/tours/settings.ts';
 import { SPOT_ID, checkIds } from './tours-build.ts';
@@ -17,7 +19,7 @@ import { tileName } from './tours-fetch.ts';
 export interface ToursPlan {
   /** Spot ids to build, in the catalogue's order. */
   build: string[];
-  /** Ids whose file is deleted: it's there, the spot is not in the catalogue. */
+  /** Ids the manifest drops: it names their build, the spot is not in the catalogue. */
   removed: string[];
 }
 
@@ -38,12 +40,12 @@ export const TOURS_INPUTS = [
   'src/core/spot-verify/overpass.ts',
   'src/core/stations.ts',
 ];
-const TOURS_DIR = 'docs/app/tours';
+const MANIFEST = 'config/tours-builds.json';
 
 const movedOrNew = (before: Spot | undefined, now: Spot) =>
   !before || before.lat !== now.lat || before.lon !== now.lon || JSON.stringify(before.avalanche) !== JSON.stringify(now.avalanche);
 
-/** The files whose spot isn't in the catalogue any more: nothing else is left to delete. */
+/** The builds whose spot isn't in the catalogue any more: nothing else is left to drop. */
 function removedOf(after: Spot[], existing: string[]): string[] {
   const now = new Set(after.map((s) => s.id));
   return existing.filter((id) => !now.has(id));
@@ -51,7 +53,7 @@ function removedOf(after: Spot[], existing: string[]): string[] {
 
 /**
  * What a push to main builds. `changed`: the paths it changed (null: not known, so every spot); `before`: the
- * catalogue before it (null: none, so every spot is new); `existing`: the ids that have a file now, of which those
+ * catalogue before it (null: none, so every spot is new); `existing`: the ids the manifest names a build for, of which those
  * no longer in the catalogue are `removed`.
  */
 export function planPush(input: { changed: string[] | null; before: Spot[] | null; after: Spot[]; existing: string[] }): ToursPlan {
@@ -90,13 +92,8 @@ function sinceCommit(sha: string): { changed: string[] | null; before: Spot[] | 
   }
 }
 
-function existingIds(): string[] {
-  try {
-    return readdirSync(TOURS_DIR).filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -'.json'.length)).filter((id) => SPOT_ID.test(id));
-  } catch {
-    return [];
-  }
-}
+/** The ids the manifest names a build for (#353): a spot that has its file. */
+export const existingIds = (builds: ToursBuilds): string[] => Object.keys(builds.spots).filter((id) => SPOT_ID.test(id));
 
 /** The plan as the workflow reads it: each spot to build with its tiles. */
 function output(plan: ToursPlan, catalogue: Spot[]) {
@@ -110,7 +107,7 @@ function output(plan: ToursPlan, catalogue: Spot[]) {
 function main(): void {
   const args = process.argv.slice(2);
   const after = (JSON.parse(readFileSync('config/spots.json', 'utf8')) as Catalogue).spots;
-  const existing = existingIds();
+  const existing = existingIds(JSON.parse(readFileSync(MANIFEST, 'utf8')) as ToursBuilds);
   const sha = args[0] === '--before' ? args[1] : undefined;
   const plan = sha ? planPush({ ...sinceCommit(sha), after, existing }) : args[0] === '--spots' ? planManual((args[1] ?? '').split(/\s+/).filter(Boolean), after, existing) : { error: 'usage: npm run tours-plan -- --before <sha> | --spots "<ids>"' };
   if ('error' in plan) {

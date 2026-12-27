@@ -107,7 +107,8 @@ describe('buildTours', () => {
 
 describe('parseArgs', () => {
   it('reads spots or --all, and the folders with their defaults', () => {
-    expect(parseArgs(['--spot', 'a-b', '--spot', 'c'])).toEqual({ spots: ['a-b', 'c'], out: 'docs/app/tours', cache: '.cache/tours', result: null });
+    // the files go to a git-ignored scratch folder: the workflow keeps them in R2, not in git (#353)
+    expect(parseArgs(['--spot', 'a-b', '--spot', 'c'])).toEqual({ spots: ['a-b', 'c'], out: '.cache/tours-out', cache: '.cache/tours', result: null });
     expect(parseArgs(['--all', '--out', 'o', '--cache', 'c', '--result', 'r.json'])).toEqual({ spots: 'all', out: 'o', cache: 'c', result: 'r.json' });
   });
 

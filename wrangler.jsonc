@@ -15,10 +15,12 @@
   // /app and /api only; / and /brand are public, the Worker the gate (ADR 0019)
   "routes": [{ "pattern": "powdog.app", "custom_domain": true }],
   // The brand files as plain files at /brand/… (#156): the logo, the app icons, the web app manifest.
-  // Only docs/brand/ and docs/app/tours/ are served (docs/.assetsignore). /brand is public, outside Access (ADR 0019).
-  // The tours files (#337, ADR 0024) go through the Worker first, which checks the sign-in and reads them through
-  // the ASSETS binding, so they never leave without it, whatever Access does at the edge
-  "assets": { "directory": "./docs", "binding": "ASSETS", "run_worker_first": ["/app/tours/*"] },
+  // Only docs/brand/ is served (docs/.assetsignore); public, outside Access (ADR 0019). A path with no file
+  // there, /app/tours/… among them, goes to the Worker, which checks the sign-in
+  "assets": { "directory": "./docs", "binding": "ASSETS" },
+  // The tours files (#353, ADR 0025): each spot's build, uploaded by the tours workflow, read by the Worker
+  // at the key config/tours-builds.json names, after the sign-in. The bucket is made once (README)
+  "r2_buckets": [{ "binding": "TOURS", "bucket_name": "powdog-tours" }],
   // Version preview addresses sit outside the Access app; not used
   "preview_urls": false,
   "kv_namespaces": [

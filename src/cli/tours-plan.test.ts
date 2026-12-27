@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Spot } from '../core/spots.ts';
 import { SPOT } from './tours.fixture.ts';
-import { TOURS_INPUTS, planManual, planPush } from './tours-plan.ts';
+import { TOURS_INPUTS, existingIds, planManual, planPush } from './tours-plan.ts';
 
 // Which spots the tours workflow builds (#337, ADR 0024, decision 8).
 
@@ -26,7 +26,7 @@ describe('planPush', () => {
       expect(planPush({ ...same, changed: ['README.md', path] }).build, path).toEqual(['aa', 'bb', 'cc']);
   });
 
-  it('builds a spot still without its file, whatever changed (a failed first build, a dropped run)', () => {
+  it('builds a spot the manifest names no build for, whatever changed (a failed first build, a dropped run, an unmerged pull request)', () => {
     expect(planPush({ ...same, changed: ['README.md'], existing: ['aa', 'cc'] }).build).toEqual(['bb']);
   });
 
@@ -47,7 +47,11 @@ describe('planPush', () => {
     expect(planPush({ ...same, changed: ['README.md', 'src/core/scoring/settings.ts', 'src/core/spots.ts', 'src/cli/tours-plan.ts'] }).build).toEqual([]);
   });
 
-  it('lists the files of spots that left the catalogue, and nothing for a spot with no file', () => {
+  it('builds nothing when only the manifest changed: merging a tours pull request is no input of the files (#353)', () => {
+    expect(planPush({ ...same, changed: ['config/tours-builds.json', 'config/tours-builds.schema.json', 'src/core/tours-builds.ts', 'src/cli/tours-manifest.ts'] })).toEqual({ build: [], removed: [] });
+  });
+
+  it('lists the builds of spots that left the catalogue, and nothing for a spot with no build', () => {
     const after = [spot('aa'), spot('cc')];
     expect(planPush({ changed: ['config/spots.json'], before, after, existing: ['aa', 'bb', 'cc'] })).toEqual({ build: [], removed: ['bb'] });
     expect(planPush({ changed: ['config/spots.json'], before, after, existing: ['aa', 'cc'] }).removed).toEqual([]);
@@ -82,6 +86,19 @@ describe('TOURS_INPUTS', () => {
     const yml = read('.github/workflows/tours.yml');
     const paths = yml.slice(yml.indexOf('paths:'), yml.indexOf('workflow_dispatch:')).match(/^\s+- '?([^'\n]+)'?$/gm)!.map((l) => l.replace(/^\s+- '?|'?$/g, ''));
     expect(paths.sort()).toEqual(['config/spots.json', ...TOURS_INPUTS.map((p) => (p.endsWith('/') ? `${p}**` : p))].sort());
+  });
+});
+
+describe('existingIds', () => {
+  const build = { run: '1', key: 'builds/1/aa.json', bytes: 1, sha256: '0'.repeat(64), osmDate: '2026-12-20T08:00:00Z', loops: 0 };
+
+  it('is the spots the manifest names a build for, never a name that is no spot id (#353)', () => {
+    expect(existingIds({ spots: { aa: build, 'bb-cc': build, '../x': build } })).toEqual(['aa', 'bb-cc']);
+  });
+
+  it('is none for the empty manifest, the first run after #353: every spot is built', () => {
+    expect(existingIds({ spots: {} })).toEqual([]);
+    expect(planPush({ changed: ['README.md'], before, after: before, existing: existingIds({ spots: {} }) }).build).toEqual(['aa', 'bb', 'cc']);
   });
 });
 
