@@ -1,0 +1,172 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { TOURS_LAYERS } from '../core/tours/tours-file.ts';
+import { MAPLIBRE, MODELLED_LOOP, TOURS_MAP, TOURS_SWITCHES, descentPieces, faceLines, layersRead, loopFilter, toursLayers, toursMapConfig, toursUrl, toursViews } from './tours-layers.ts';
+
+// The tours map's layers (#338): built from the settings, checked against a small made-up tours file.
+
+/** A made-up file: one split loop (a three-point descent, a ride-out, a way up beside it), its base, two ways down. */
+const FILE = {
+  type: 'FeatureCollection',
+  meta: { spot: 'praded' },
+  features: [
+    { type: 'Feature', properties: { layer: 'base', id: 0, mode: 'split' }, geometry: { type: 'Point', coordinates: [17.24, 50.08] } },
+    {
+      type: 'Feature',
+      properties: { layer: 'loop-main', loop: 0, base: 0, mode: 'split', grade: [10, 20, 30], runs: 40 },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [17.23, 50.1, 1400],
+          [17.235, 50.095, 1300],
+          [17.24, 50.09, 1150],
+        ],
+      },
+    },
+    { type: 'Feature', properties: { layer: 'loop-out', loop: 0, base: 0, grade: [2, 1] }, geometry: { type: 'LineString', coordinates: [[17.24, 50.09], [17.24, 50.08]] } },
+    { type: 'Feature', properties: { layer: 'loop-up', loop: 0, base: 0, beside: true, grade: [5, 6] }, geometry: { type: 'LineString', coordinates: [[17.24, 50.08], [17.23, 50.1]] } },
+    // ~70 m east of the descent's middle: on its face
+    { type: 'Feature', properties: { layer: 'down', runs: 20 }, geometry: { type: 'LineString', coordinates: [[17.236, 50.0952], [17.237, 50.094]] } },
+    // ~3 km away: not
+    { type: 'Feature', properties: { layer: 'down', runs: 20 }, geometry: { type: 'LineString', coordinates: [[17.28, 50.095], [17.281, 50.094]] } },
+  ],
+};
+
+describe('toursLayers', () => {
+  const layers = toursLayers();
+
+  it('prefixes every id with pd-, once each, so none clashes with a base style’s', () => {
+    const ids = layers.map((l) => l.spec.id);
+    expect(ids.every((id) => id.startsWith('pd-'))).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('reads only the file’s own layer names, and draws every one: the descent from the picked loop’s pieces', () => {
+    const read = layersRead(layers);
+    for (const name of read) expect(TOURS_LAYERS, name).toContain(name);
+    expect([...read, 'loop-main'].sort()).toEqual([...TOURS_LAYERS].sort());
+    const descent = layers.find((l) => l.spec.id === 'pd-descent')!;
+    expect(descent.spec.source).toBe('pd-pick');
+    expect(layers.filter((l) => l.spec.id !== 'pd-descent').every((l) => l.spec.source === 'pd-tours')).toBe(true);
+  });
+
+  it('filters each layer by the file’s `layer`, and a picked loop’s lines and base by its number', () => {
+    const up = layers.find((l) => l.spec.id === 'pd-up')!;
+    expect(up.spec.filter).toEqual(['==', ['get', 'layer'], 'loop-up']);
+    expect(up.loopKey).toBe('loop');
+    expect(loopFilter(up.spec.filter, 'loop', 3)).toEqual(['all', ['==', ['get', 'layer'], 'loop-up'], ['==', ['get', 'loop'], 3]]);
+    expect(loopFilter(up.spec.filter, 'loop', null)).toBe(up.spec.filter);
+    expect(layers.find((l) => l.spec.id === 'pd-base')!.loopKey).toBe('id');
+    // Only with a loop picked: its ride-out, its descent, its options on the face.
+    expect(layers.filter((l) => l.picked || l.face).map((l) => l.spec.id)).toEqual(['pd-face', 'pd-out', 'pd-descent']);
+  });
+
+  it('never puts park zones or steep slopes behind a switch; every other layer is behind one of the sheet’s', () => {
+    for (const id of ['pd-steep', 'pd-zone', 'pd-zone-edge']) expect(layers.find((l) => l.spec.id === id)!.group, id).toBeUndefined();
+    const switches = new Set(TOURS_SWITCHES.map((s) => s.id));
+    for (const l of layers) if (l.group) expect(switches, l.spec.id).toContain(l.group);
+    expect(TOURS_SWITCHES.filter((s) => s.on).map((s) => s.id)).toEqual(['heat', 'lifts', 'places']);
+  });
+
+  it('takes its colours, widths and zooms from the settings', () => {
+    const paint = (ls: ReturnType<typeof toursLayers>, id: string) => ls.find((l) => l.spec.id === id)!.spec.paint!;
+    expect(paint(layers, 'pd-descent')['line-color']).toEqual(['interpolate', ['linear'], ['get', 'grade'], 0, '#45a87c', 8, '#1f9467', 15, '#00804f', 22, '#00613d', 28, '#003f28']);
+    expect(paint(layers, 'pd-descent')['line-width']).toBe(4);
+    expect(paint(layers, 'pd-out')['line-color']).toBe('#86c9a8');
+    expect(paint(layers, 'pd-up')['line-offset']).toEqual(['case', ['==', ['get', 'beside'], true], 4, 0]);
+    expect(paint(layers, 'pd-steep')['fill-color']).toEqual(['step', ['to-number', ['get', 'deg'], 0], 'rgba(0,0,0,0)', 30, '#e8c51a', 35, '#f97316', 40, '#d13a2a']);
+    // The heat: (log2(runs) ÷ 11)^3, fading in from transparent.
+    expect(paint(layers, 'pd-heat')['heatmap-weight']).toEqual(['^', ['/', ['log2', ['max', 1, ['to-number', ['get', 'runs'], 1]]], 11], 3]);
+    expect(paint(layers, 'pd-heat')['heatmap-color']).toEqual(['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,128,79,0)', 0.1, 'rgba(0,128,79,0.08)', 0.3, 'rgba(0,128,79,0.25)', 0.6, 'rgba(0,128,79,0.5)', 1, 'rgba(0,128,79,0.75)']);
+    expect(layers.find((l) => l.spec.id === 'pd-base')!.spec.layout!['icon-size']).toEqual(['interpolate', ['linear'], ['zoom'], 11, 0.6, 14, 1]);
+    // Other settings, other colours: nothing hard-coded.
+    const other = toursLayers({ ...TOURS_MAP, rideOut: { colour: '#123456', widthPx: 2 }, heat: { ...TOURS_MAP.heat, rgb: '1,2,3', weightPower: 2 } });
+    expect(paint(other, 'pd-out')).toEqual({ 'line-color': '#123456', 'line-width': 2 });
+    expect(paint(other, 'pd-heat')['heatmap-weight']).toEqual(['^', ['/', ['log2', ['max', 1, ['to-number', ['get', 'runs'], 1]]], 11], 2]);
+    expect(JSON.stringify(paint(other, 'pd-heat')['heatmap-color'])).toContain('rgba(1,2,3,0.75)');
+  });
+});
+
+describe('toursMapConfig', () => {
+  const config = toursMapConfig('praded', { feed: 'CZ', region: 'CZ-06' });
+
+  it('draws the file from its address unsimplified, its features numbered for the face’s filter', () => {
+    expect(config.url).toBe('/app/tours/praded.json');
+    expect(toursUrl('a b')).toBe('/app/tours/a%20b.json');
+    expect(config.sources['pd-tours']).toEqual({ type: 'geojson', data: '/app/tours/praded.json', tolerance: 0, generateId: true });
+    expect(config.sources['pd-pick']).toMatchObject({ type: 'geojson', tolerance: 0 });
+    expect(config.sources['pd-dem']).toMatchObject({ type: 'raster-dem', encoding: 'terrarium', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'] });
+    expect(config.maplibre).toEqual(MAPLIBRE);
+    expect(config.avalanche).toEqual({ feed: 'CZ', region: 'CZ-06' });
+    expect(config.faceWithinM).toBe(150);
+    expect(config.modelled).toBe(MODELLED_LOOP);
+    expect(Object.keys(config.sources).every((id) => id.startsWith('pd-'))).toBe(true);
+  });
+
+  it('has three views: Simple first, on the toned vector base; Topo, OpenTopoMap’s tiles credited; 3D, Simple on the terrain', () => {
+    const views = toursViews();
+    expect(Object.entries(views).map(([id, v]) => [id, v.label])).toEqual([['simple', 'Simple'], ['topo', 'Topo'], ['3d', '3D']]);
+    expect(views.simple).toMatchObject({ style: 'https://tiles.openfreemap.org/styles/liberty', neutral: true, terrain: false });
+    expect(views['3d']).toMatchObject({ style: views.simple.style, neutral: true, terrain: true });
+    expect(JSON.stringify(views.topo.style)).toContain('https://a.tile.opentopomap.org/{z}/{x}/{y}.png');
+    expect(JSON.stringify(views.topo.style)).toContain('© OpenTopoMap (CC-BY-SA)');
+  });
+});
+
+describe('the steps the map script runs on a picked loop', () => {
+  const main = FILE.features[1]!;
+
+  it('splits a descent into a piece per segment, each its mean grade; a two-point descent is one piece', () => {
+    const pieces = descentPieces(main.geometry.coordinates as number[][], [10, 20, 30]);
+    expect(pieces.features.map((f) => [f.properties.grade, f.geometry.coordinates])).toEqual([
+      [15, [[17.23, 50.1], [17.235, 50.095]]],
+      [25, [[17.235, 50.095], [17.24, 50.09]]],
+    ]);
+    expect(descentPieces([[0, 0], [1, 1]], [4, 5]).features).toHaveLength(1);
+    expect(descentPieces([[0, 0]], [4]).features).toEqual([]);
+  });
+
+  it('finds the ways down within the setting’s metres of the descent, by their place in the file', () => {
+    expect(faceLines(FILE.features, main.geometry.coordinates as number[][], 150, 'down')).toEqual([4]);
+    expect(faceLines(FILE.features, main.geometry.coordinates as number[][], 10, 'down')).toEqual([]);
+    expect(faceLines(FILE.features, [], 150, 'down')).toEqual([]);
+  });
+
+  it('stand alone, so the script can carry their source: no helper outside them, no named function inside', () => {
+    for (const fn of [descentPieces, faceLines, loopFilter]) {
+      const source = String(fn);
+      expect(source, fn.name).not.toMatch(/\b(const|let|var)\s+\w+\s*=\s*(async\s*)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)/);
+      expect(source.slice(source.indexOf('{')), fn.name).not.toMatch(/\bfunction\s+\w+\s*\(/);
+    }
+    // Rebuilt from its source alone, each answers the same.
+    const copy = new Function(`return (${String(descentPieces)});`)() as typeof descentPieces;
+    expect(copy(main.geometry.coordinates as number[][], [10, 20, 30])).toEqual(descentPieces(main.geometry.coordinates as number[][], [10, 20, 30]));
+    const face = new Function(`return (${String(faceLines)});`)() as typeof faceLines;
+    expect(face(FILE.features, main.geometry.coordinates as number[][], 150, 'down')).toEqual([4]);
+    const filter = new Function(`return (${String(loopFilter)});`)() as typeof loopFilter;
+    expect(filter(['x'], 'loop', 2)).toEqual(loopFilter(['x'], 'loop', 2));
+  });
+});
+
+describe('MapLibre’s committed copy (docs/vendor/maplibre-gl/)', () => {
+  // Read as the brand files' test does: base64, the one form the project's Node types allow; a missing file throws.
+  const read = (path: string) => {
+    const base64 = readFileSync(new URL(`../../${path}`, import.meta.url)).toString('base64');
+    return new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
+  };
+
+  it('is the installed package’s version: a bump without copying again fails here', () => {
+    const { version } = JSON.parse(read('node_modules/maplibre-gl/package.json')) as { version: string };
+    for (const file of ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs']) {
+      const copy = read(`docs/vendor/maplibre-gl/${file}`);
+      expect(copy.slice(0, 200), file).toContain(`blob/v${version}/LICENSE.txt`);
+      expect(copy, file).toBe(read(`node_modules/maplibre-gl/dist/${file}`));
+    }
+    expect(read('docs/vendor/maplibre-gl/maplibre-gl.css')).toBe(read('node_modules/maplibre-gl/dist/maplibre-gl.css'));
+    expect(read('docs/vendor/maplibre-gl/LICENSE.txt')).toContain('BSD');
+  });
+
+  it('is where the page loads it from', () => {
+    expect(MAPLIBRE).toEqual({ module: '/vendor/maplibre-gl/maplibre-gl.mjs', css: '/vendor/maplibre-gl/maplibre-gl.css' });
+  });
+});
