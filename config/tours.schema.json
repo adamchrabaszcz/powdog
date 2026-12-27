@@ -5,7 +5,7 @@
   "description": "The tours model's settings (#337, ADR 0024): where runs start, how they ride, what counts as a way out and a loop, and how the file's lines and steep slopes are drawn. src/core/tours/settings.ts reads it; a change rebuilds every spot's tours file. Shared, never personal data.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["method", "areaKm", "seed", "snowCm", "starts", "cover", "friction", "runs", "wayOut", "down", "up", "loops", "bases", "mainLine", "lines", "beside", "steep", "facts", "zones"],
+  "required": ["method", "areaKm", "seed", "snowCm", "starts", "cover", "friction", "runs", "wayOut", "down", "up", "loops", "bases", "mainLine", "lines", "beside", "steep", "facts", "zones", "area", "heat"],
   "properties": {
     "$schema": { "type": "string" },
     "method": { "type": "string", "pattern": "^tours-[1-9][0-9]*$", "description": "The model's version, in every file's header." },
@@ -205,6 +205,38 @@
         "reserveWithoutClass": { "type": "boolean", "description": "Nature reserves without a class." },
         "protectedAreaClasses": { "type": "array", "items": { "type": "string" }, "description": "Protected areas with one of these classes (strict reserves; landscape parks are 5)." }
       }
+    },
+    "area": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startWithinM", "topMatchM", "peakMatchM", "seedLiftM", "liftMinRiseM", "outletM", "capM", "liftBaseM", "splitNearM", "corridorM", "villageM", "hereM", "marginM", "keepPlacesM"],
+      "description": "The spot's own ski area (#350): the start, the lifts that drain into it, the loops that belong, and the margin; metres.",
+      "properties": {
+        "startWithinM": { "$ref": "#/$defs/metres", "description": "The start is a lift top (lift spots) or the peak at the spot's height this close to the spot's point." },
+        "topMatchM": { "$ref": "#/$defs/metres", "description": "The spot's point is its top when its height is this close to topElevationM; otherwise it's a village spot." },
+        "peakMatchM": { "$ref": "#/$defs/metres", "description": "A peak this close to topElevationM is the spot's top." },
+        "seedLiftM": { "$ref": "#/$defs/metres", "description": "Lifts with a top this close to the start seed the area; split loops with a top this close are summit tours." },
+        "liftMinRiseM": { "$ref": "#/$defs/metres", "description": "A lift rising less than this neither seeds nor joins the area." },
+        "outletM": { "$ref": "#/$defs/metres", "description": "A joined lift adds the faces draining into this disk around its bottom station." },
+        "capM": { "$ref": "#/$defs/metres", "description": "…only those this close to its own line." },
+        "liftBaseM": { "$ref": "#/$defs/metres", "description": "A lift loop belongs when its base is this close to a joined lift's bottom." },
+        "splitNearM": { "$ref": "#/$defs/metres", "description": "A split loop from a car park this close to the lift area belongs whole." },
+        "corridorM": { "$ref": "#/$defs/metres", "description": "A kept loop adds a strip this wide each side of its lines." },
+        "villageM": { "$ref": "#/$defs/metres", "description": "Village spots: split loops from car parks this close to the spot's point belong." },
+        "hereM": { "$ref": "#/$defs/metres", "description": "No summit tours and no lift at the start: split loops whose descent passes this close to the spot's point." },
+        "marginM": { "$ref": "#/$defs/metres", "description": "The area grows this much, and as much around the pistes and lifts touching it." },
+        "keepPlacesM": { "$ref": "#/$defs/metres", "description": "Peaks and huts this close to the area are kept." }
+      }
+    },
+    "heat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pisteM", "flatDeg"],
+      "description": "The ways down's heat (#350): none along the pistes or on the flat.",
+      "properties": {
+        "pisteM": { "$ref": "#/$defs/metres", "description": "No heat this close to a mapped piste." },
+        "flatDeg": { "$ref": "#/$defs/degrees", "description": "No heat on ground flatter than this." }
+      }
     }
   },
   "$defs": {
@@ -213,6 +245,7 @@
     "share": { "type": "number", "minimum": 0, "maximum": 1 },
     "factor": { "type": "number", "minimum": 0 },
     "degrees": { "type": "number", "minimum": 0, "maximum": 90 },
+    "metres": { "type": "number", "minimum": 0 },
     "wayOut": {
       "type": "object",
       "additionalProperties": false,

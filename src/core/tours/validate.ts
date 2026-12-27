@@ -10,7 +10,6 @@ const GEOMETRY: Record<ToursLayer, string[]> = {
   'loop-main': ['LineString'],
   'loop-out': ['LineString'],
   'loop-up': ['LineString'],
-  runs: ['LineString'],
   down: ['LineString'],
   steep: ['MultiPolygon'],
   lift: ['LineString'],

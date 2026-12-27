@@ -169,6 +169,44 @@ export interface ToursSettings {
   };
   /** Which protected areas are park zones, by their `protect_class` (Krkonoše's quiet zone and national parks always are). */
   zones: ZoneClasses;
+  /** The spot's own ski area (#350): what of the model's box the file keeps, m. */
+  area: {
+    /** The start is a lift top (lift spots) or the peak at the spot's height this close to the spot's point. */
+    startWithinM: number;
+    /** The spot's point is its top when its height is this close to `topElevationM`; otherwise it's a village spot. */
+    topMatchM: number;
+    /** A peak this close to `topElevationM` is the spot's top. */
+    peakMatchM: number;
+    /** Lifts with a top this close to the start seed the area; split loops with a top this close are summit tours. */
+    seedLiftM: number;
+    /** A lift rising less than this (a tow) neither seeds nor joins the area. */
+    liftMinRiseM: number;
+    /** A joined lift adds the faces draining into this disk around its bottom station… */
+    outletM: number;
+    /** …only those this close to its own line (a valley lift doesn't take the whole valley). */
+    capM: number;
+    /** A lift loop belongs when its base is this close to a joined lift's bottom. */
+    liftBaseM: number;
+    /** A split loop from a car park this close to the lift area belongs whole. */
+    splitNearM: number;
+    /** A kept loop adds a strip this wide each side of its lines. */
+    corridorM: number;
+    /** Village spots: split loops from car parks this close to the spot's point belong, whatever top they climb. */
+    villageM: number;
+    /** No summit tours and no lift at the start: split loops whose descent passes this close to the spot's point. */
+    hereM: number;
+    /** The area grows this much, and as much around the pistes and lifts touching it. */
+    marginM: number;
+    /** Peaks and huts this close to the area are kept. */
+    keepPlacesM: number;
+  };
+  /** The ways down's heat: none along the pistes or on the flat. */
+  heat: {
+    /** No heat this close to a mapped piste, m. */
+    pisteM: number;
+    /** No heat on ground flatter than this, degrees. */
+    flatDeg: number;
+  };
 }
 
 const { $schema: _schema, ...settings } = toursJson;
