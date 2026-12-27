@@ -28,6 +28,13 @@ export interface AvalancheRegion {
   region: string;
 }
 
+/** A named top a spot's summit tours may start from (#372), from OpenStreetMap. */
+export interface TourTop {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
 export interface Spot {
   id: string;
   name: string;
@@ -66,7 +73,7 @@ export interface Spot {
    * Other tops the tours map's summit tours start from (#372), beyond the spot's own start: a split loop whose descent
    * starts within `area.seedLiftM` of one belongs to the spot. Each lies inside the spot's tours area.
    */
-  tourTops?: { name: string; lat: number; lon: number }[];
+  tourTops?: TourTop[];
   /** Fields still to be checked against a primary source. */
   verify?: string[];
 }

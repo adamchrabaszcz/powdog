@@ -2,7 +2,8 @@
 // ADR 0024, decision 8), printed as JSON `{ build: [{ id, tiles }], removed: [id] }` for its matrix (`tiles`: the
 // height tiles the spot's area spans, joined by +, the key of their cache). After a push (`--before`, the sha it
 // replaced): every spot when anything the files are made from changed (`TOURS_INPUTS`), else the spots the
-// catalogue added or moved (point or avalanche region) and any spot still without its file; by hand (`--spots`): the ids given, none given: every spot.
+// catalogue added or changed (any of `SPOT_TOURS_FIELDS`: point, top height, lifts, avalanche region, extra tops)
+// and any spot still without its file; by hand (`--spots`): the ids given, none given: every spot.
 // A spot has its file when config/tours-builds.json names its build (#353, ADR 0025); the manifest is no input of
 // the files, so a change to it alone builds nothing. `removed`: spots the manifest names that are no longer in the
 // catalogue. Exit 1 with the reason for a bad id. Reads config/ in the current folder, and git.
@@ -42,8 +43,14 @@ export const TOURS_INPUTS = [
 ];
 const MANIFEST = 'config/tours-builds.json';
 
-const movedOrNew = (before: Spot | undefined, now: Spot) =>
-  !before || before.lat !== now.lat || before.lon !== now.lon || JSON.stringify(before.avalanche) !== JSON.stringify(now.avalanche);
+/**
+ * The catalogue fields a spot's tours file is made from (what tours-build.ts passes the model; a test keeps the two
+ * in step): a change to any of them rebuilds that spot (#376).
+ */
+export const SPOT_TOURS_FIELDS = ['lat', 'lon', 'topElevationM', 'lifts', 'avalanche', 'tourTops'] as const satisfies readonly (keyof Spot)[];
+
+const changedOrNew = (before: Spot | undefined, now: Spot) =>
+  !before || SPOT_TOURS_FIELDS.some((f) => JSON.stringify(before[f]) !== JSON.stringify(now[f]));
 
 /** The builds whose spot isn't in the catalogue any more: nothing else is left to drop. */
 function removedOf(after: Spot[], existing: string[]): string[] {
@@ -63,7 +70,7 @@ export function planPush(input: { changed: string[] | null; before: Spot[] | nul
   // A spot with no file yet is built whatever changed: its first build failed, or the run that would have built it
   // was dropped (GitHub keeps one pending run per concurrency group).
   const has = new Set(existing);
-  const build = after.filter((s) => everything || movedOrNew(was.get(s.id), s) || !has.has(s.id)).map((s) => s.id);
+  const build = after.filter((s) => everything || changedOrNew(was.get(s.id), s) || !has.has(s.id)).map((s) => s.id);
   return { build, removed: removedOf(after, existing) };
 }
 

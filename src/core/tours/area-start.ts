@@ -2,6 +2,7 @@
 // near the spot whose top is closest to the spot's height; otherwise the spot's point when it lies at that height,
 // or the OpenStreetMap peak at that height nearest it, or else the point itself. No I/O.
 
+import type { TourTop } from '../spots.ts';
 import type { Lift } from './bases.ts';
 import { metresBetween } from './geometry.ts';
 import { type Terrain, heightAt } from './grid.ts';
@@ -15,7 +16,7 @@ export interface AreaSpot {
   topElevationM: number;
   lifts: boolean;
   /** Other tops its summit tours start from (#372), beyond its own start; absent: only its own start. */
-  tourTops?: { name: string; lat: number; lon: number }[];
+  tourTops?: TourTop[];
 }
 
 /** A peak with its mapped height, m a.s.l. (null without an `ele` tag). */

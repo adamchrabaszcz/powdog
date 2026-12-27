@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Spot } from '../core/spots.ts';
 import { SPOT } from './tours.fixture.ts';
-import { TOURS_INPUTS, existingIds, planManual, planPush } from './tours-plan.ts';
+import { SPOT_TOURS_FIELDS, TOURS_INPUTS, existingIds, planManual, planPush } from './tours-plan.ts';
 
 // Which spots the tours workflow builds (#337, ADR 0024, decision 8).
 
@@ -41,8 +41,15 @@ describe('planPush', () => {
     expect(planPush({ changed: ['config/spots.json'], before: was, after, existing: ['aa', 'bb', 'cc', 'dd', 'ee'] }).build).toEqual(['aa', 'bb', 'cc', 'ee']);
   });
 
+  it('builds a spot whose top height, lifts or extra tops changed: its file is made from them too (#376)', () => {
+    const top = { name: 'Top', lat: SPOT.lat + 0.01, lon: SPOT.lon };
+    const was = [spot('aa'), spot('bb'), spot('cc', { tourTops: [top] }), spot('dd', { tourTops: [top] }), spot('ee')];
+    const after = [spot('aa', { topElevationM: SPOT.topElevationM + 100 }), spot('bb', { lifts: !SPOT.lifts }), spot('cc', { tourTops: [top, { ...top, name: 'Other' }] }), spot('dd'), spot('ee', { tourTops: [top] })];
+    expect(planPush({ changed: ['config/spots.json'], before: was, after, existing: ['aa', 'bb', 'cc', 'dd', 'ee'] }).build).toEqual(['aa', 'bb', 'cc', 'dd', 'ee']);
+  });
+
   it('leaves alone a spot whose other fields changed, and a push that changed nothing it reads', () => {
-    const after = [spot('aa', { name: 'Renamed', topElevationM: 1800 }), spot('bb'), spot('cc')];
+    const after = [spot('aa', { name: 'Renamed', webcams: ['https://example.com/cam'] }), spot('bb'), spot('cc')];
     expect(planPush({ changed: ['config/spots.json'], before, after, existing: ['aa', 'bb', 'cc'] }).build).toEqual([]);
     expect(planPush({ ...same, changed: ['README.md', 'src/core/scoring/settings.ts', 'src/core/spots.ts', 'src/cli/tours-plan.ts'] }).build).toEqual([]);
   });
@@ -66,6 +73,14 @@ describe('planPush', () => {
 describe('TOURS_INPUTS', () => {
   const ROOT = new URL('../../', import.meta.url);
   const read = (path: string) => readFileSync(new URL(path, ROOT), 'utf8');
+
+  it('names every catalogue field the build passes the model, so a change to one rebuilds that spot (#376)', () => {
+    const src = read('src/cli/tours-build.ts');
+    const input = src.slice(src.indexOf('spot: { id: spot.id'), src.indexOf('...fetched'));
+    const fields = new Set([...input.matchAll(/spot\.(\w+)/g)].map((m) => m[1]!).filter((f) => f !== 'id'));
+    expect(fields.size).toBeGreaterThan(0);
+    expect([...fields].sort()).toEqual([...SPOT_TOURS_FIELDS].sort());
+  });
 
   it('holds every shared core file src/core/tours/ takes values from, so a change there rebuilds the files', () => {
     const dir = 'src/core/tours/';
