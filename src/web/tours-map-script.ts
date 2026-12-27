@@ -105,6 +105,12 @@ function setUp(card, config) {
     return [region.region + " ", node("a", { href: BULLETINS, target: "_blank", rel: "noopener" }, ["bulletin ↗"])];
   }
 
+  // The legend's level is the picked loop's region's: the spot's level only for the spot's own region, never another's.
+  function legendLevel(f) {
+    const level = card.querySelector(".tlegend .tlevel");
+    if (level) level.replaceChildren(...avalanche(f ? f.properties.avalanche || null : config.avalanche));
+  }
+
   function details(f) {
     const box = part("details");
     if (!f) {
@@ -264,6 +270,7 @@ function setUp(card, config) {
     state.face = f ? faceLines(state.file.features, f.geometry.coordinates, config.faceWithinM, config.names.down) : [];
     card.querySelectorAll("[data-loop]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-loop") === String(n))));
     details(f);
+    legendLevel(f);
     if (!state.ready) return;
     state.map.getSource(config.pick).setData(state.pieces);
     refresh();

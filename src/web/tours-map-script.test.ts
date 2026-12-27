@@ -65,6 +65,15 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT).toContain('return [region.region + " ", node("a", { href: BULLETINS, target: "_blank", rel: "noopener" }, ["bulletin ↗"])];');
   });
 
+  it('gives the legend the picked loop’s region with the same builder as its details, and the spot’s level back when cleared', () => {
+    // avalanche(): the spot's region gets the page's level template, another region its name and a bulletin link.
+    expect(TOURS_MAP_SCRIPT).toContain('if (level) level.replaceChildren(...avalanche(f ? f.properties.avalanche || null : config.avalanche));');
+    expect(TOURS_MAP_SCRIPT).toContain('const level = card.querySelector(".tlegend .tlevel");');
+    // Every pick, and clearing it (pick(null)), runs it after the details.
+    expect(TOURS_MAP_SCRIPT).toContain('    details(f);\n    legendLevel(f);\n');
+    expect(TOURS_MAP_SCRIPT.match(/avalanche\(/g)!.length).toBe(3);
+  });
+
   it('builds its markup as elements: no HTML written as text, nothing logged', () => {
     for (const gone of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'console', 'eval(']) expect(TOURS_MAP_SCRIPT, gone).not.toContain(gone);
   });
