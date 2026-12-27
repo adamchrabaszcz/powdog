@@ -211,7 +211,7 @@ export function toursLayers(s: ToursMapSettings = TOURS_MAP): ToursMapLayer[] {
     },
     {
       spec: {
-        id: 'pd-base',
+        id: BASE_LAYER,
         type: 'symbol',
         source: FILE,
         filter: isLayer('base'),
@@ -263,6 +263,9 @@ export function toursViews(s: ToursMapSettings = TOURS_MAP): Record<ViewId, View
   };
 }
 
+/** The pins' layer: the map script picks a pin's loop when it's tapped (#369). */
+export const BASE_LAYER = 'pd-base';
+
 /** A base's pin image by its mode (#369): a split loop's car park, P; a lift loop's bottom station, L. */
 export const PIN_IMAGE = { split: 'pd-pin-split', lift: 'pd-pin-lift' } as const;
 
@@ -301,6 +304,7 @@ export function toursMapConfig(spotId: string, avalanche: AvalancheRegion | null
     switches: TOURS_SWITCHES,
     links: TOURS_LINKS,
     credits: [OPENFREEMAP_CREDIT, TOPO_CREDIT, TERRAIN_CREDIT],
+    baseLayer: BASE_LAYER,
     pins: { [PIN_IMAGE.split]: pinSvg('split', s), [PIN_IMAGE.lift]: pinSvg('lift', s) },
     zone: { colour: s.zone.colour, hatchPx: s.zone.hatchPx, hatchOpacity: s.zone.hatchOpacity },
     neutral: s.neutral,

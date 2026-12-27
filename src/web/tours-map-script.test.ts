@@ -74,6 +74,13 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT.match(/avalanche\(/g)!.length).toBe(3);
   });
 
+  it('picks a pin’s loop when the pin is tapped, the busiest of its base’s loops (#369)', () => {
+    expect(toursMapConfig('praded', null).baseLayer).toBe('pd-base');
+    expect(TOURS_MAP_SCRIPT).toContain('map.on("click", config.baseLayer, (e) => {');
+    expect(TOURS_MAP_SCRIPT).toContain('loops().filter((l) => l.properties.base === id).sort((a, b) => b.properties.runs - a.properties.runs)');
+    expect(TOURS_MAP_SCRIPT).toContain('if (own.length) pick(own[0].properties.loop);');
+  });
+
   it('builds its markup as elements: no HTML written as text, nothing logged', () => {
     for (const gone of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'console', 'eval(']) expect(TOURS_MAP_SCRIPT, gone).not.toContain(gone);
   });

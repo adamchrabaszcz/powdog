@@ -335,6 +335,14 @@ function setUp(card, config) {
       map.setStyle(config.blank, { diff: false });
     });
     map.on("moveend", links);
+    // A pin picks its base's loop, as its row in the list does (#369); the busiest when a base has more than one.
+    map.on("click", config.baseLayer, (e) => {
+      const id = e.features && e.features[0] ? e.features[0].properties.id : null;
+      const own = loops().filter((l) => l.properties.base === id).sort((a, b) => b.properties.runs - a.properties.runs);
+      if (own.length) pick(own[0].properties.loop);
+    });
+    map.on("mouseenter", config.baseLayer, () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", config.baseLayer, () => { map.getCanvas().style.cursor = ""; });
   }
 
   function drawMap() {
