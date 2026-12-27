@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { run } from '../core/store.fixture.ts';
 import type { LatestView } from '../core/serve.ts';
+import bundledBuilds from '../../config/tours-builds.json' with { type: 'json' };
 import type { ToursBuilds } from '../core/tours-builds.ts';
 import { CFG, testTeam } from './access-fixture.ts';
 import { fakeAccessApi, fakeD1, fakeKV } from './fake-cloudflare.ts';
@@ -274,11 +275,13 @@ describe('worker', () => {
       expect(none.json).toEqual({ error: 'no tours store here' });
     });
 
-    it('reads the bundled manifest by default: empty until the first build is merged, so no spot has a file yet', async () => {
-      const { tours, asked } = bucket();
-      const res = await setup(NOW, { TOURS: tours }).call('GET', '/app/tours/praded.json');
-      expect(res.status).toBe(404);
-      expect(asked).toEqual([]);
+    it('reads the bundled manifest by default: a spot it names is read at that key, one it doesn’t name asks the bucket nothing', async () => {
+      const bundled = (bundledBuilds as ToursBuilds).spots;
+      for (const id of ['praded', 'szrenica', 'kitzsteinhorn']) {
+        const { tours, asked } = bucket();
+        await setup(NOW, { TOURS: tours }).call('GET', `/app/tours/${id}.json`);
+        expect(asked).toEqual(bundled[id] ? [bundled[id]!.key] : []);
+      }
     });
   });
 

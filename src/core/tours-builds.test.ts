@@ -10,11 +10,11 @@ const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema)
 const BUILD: ToursBuild = { run: '20512345678', key: buildKey('20512345678', 'pilsko'), bytes: 812_345, sha256: 'ab'.repeat(32), osmDate: '2026-12-20T08:00:00Z', loops: 12 };
 
 describe('config/tours-builds.json (#353)', () => {
-  it('matches its schema, and starts empty: no spot has a build until the first one is merged', () => {
+  it('matches its schema, each entry at the key buildKey gives its run and spot, however many builds it names', () => {
     const ok = validate(manifest);
     expect(validate.errors ?? []).toEqual([]);
     expect(ok).toBe(true);
-    expect(manifest.spots).toEqual({});
+    for (const [id, build] of Object.entries(manifest.spots as Record<string, ToursBuild>)) expect(build.key).toBe(buildKey(build.run, id));
   });
 
   it('has the fields of the type, in the schema and in the code', () => {
