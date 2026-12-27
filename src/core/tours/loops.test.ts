@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { liftBases, liftsOf } from './bases.ts';
-import { cellAt } from './grid.ts';
+import { cellAt, heightAt } from './grid.ts';
 import { runModel } from './model.ts';
 import { DEFAULT_TOURS as S } from './settings.ts';
 import { CAR_PARK, ROAD_ROW, at, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
@@ -53,5 +53,17 @@ describe('findLoops (#337, ADR 0024)', () => {
   it('finds no split loop from a car park at or above 1,100 m', () => {
     const high = runModel(syntheticRaster(() => 400), syntheticElements(), S); // the whole valley 400 m higher
     expect(high.loops).toEqual([]);
+  });
+
+  it('keeps a loop only when its descent drops at least minDescentDropM: none is a stub (#349)', () => {
+    const t = model.terrain;
+    const drop = (l: (typeof model.loops)[number]) => heightAt(t, l.main[0]![0], l.main[0]![1]) - heightAt(t, l.main.at(-1)![0], l.main.at(-1)![1]);
+    for (const l of model.loops) expect(drop(l)).toBeGreaterThanOrEqual(S.loops.minDescentDropM);
+    // just above the split loop's own drop, it's no longer a loop; the lift loop is decided on its own
+    const split = model.loops.find((l) => l.mode === 'split')!;
+    const strict = { ...S, loops: { ...S.loops, minDescentDropM: drop(split) + 1 } };
+    const fewer = runModel(syntheticRaster(), syntheticElements({ lift: true }), strict);
+    expect(fewer.loops.filter((l) => l.mode === 'split')).toEqual([]);
+    for (const l of fewer.loops) expect(drop(l)).toBeGreaterThanOrEqual(strict.loops.minDescentDropM);
   });
 });

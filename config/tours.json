@@ -88,6 +88,7 @@
     "parkReachCells": 3,
     "minTopShare": 0.6,
     "lineMinRuns": 3,
+    "minDescentDropM": 100,
     "liftMaxRideOutM": 40,
     "liftMaxHikeM": 300,
     "liftStartBelowTopM": 30,

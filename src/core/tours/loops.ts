@@ -5,7 +5,7 @@
 // a hike from a top station (never down to the start), a ride-out to one of the system's bottom stations. No I/O.
 
 import type { Base } from './bases.ts';
-import { DIRS, type Terrain, cellAt, cellLonLat, inside } from './grid.ts';
+import { DIRS, type Terrain, cellAt, cellLonLat, heightAt, inside } from './grid.ts';
 import type { Masks } from './masks.ts';
 import { mainDescent } from './merge-loop.ts';
 import { type RideOut, rideOut, traceOut } from './ride-out.ts';
@@ -192,6 +192,8 @@ export function findLoops(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], 
     const outCells = exitCell >= 0 ? traceOut(out, exitCell) : [];
     const lines = loopLines(t, runs, L.lineMinRuns);
     const main = mainDescent(t, lines, outCells.length ? cellLonLat(t, outCells[0]!) : [base.lon, base.lat], s.mainLine);
+    // runs that only share their way down near the ride-out leave no descent to draw: not a loop (#349)
+    if (heightAt(t, main[0]![0], main[0]![1]) - heightAt(t, main.at(-1)![0], main.at(-1)![1]) < L.minDescentDropM) continue;
     // one way up, as the approved design: the cheapest track from the base to where the descent starts (else to
     // the busiest start), not one to every top
     const wayUp = traceUp(up, cellAt(t, { lon: main[0]![0], lat: main[0]![1] }));
