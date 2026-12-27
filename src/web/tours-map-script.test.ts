@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { MAPLIBRE, descentPieces, faceLines, loopFilter } from './tours-layers.ts';
+import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT } from './tours-map-script.ts';
+
+// The tours map's module (#338): read as text, as the Worker serves it.
+
+describe('the tours map’s script', () => {
+  it('is served from the app’s own address and compiles as a script body', () => {
+    expect(TOURS_MAP_PATH).toBe('/app/tours-map.js');
+    expect(() => new Function(TOURS_MAP_SCRIPT)).not.toThrow();
+  });
+
+  it('carries the tested steps for a picked loop as their own source', () => {
+    for (const fn of [descentPieces, faceLines, loopFilter]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
+  });
+
+  it('loads MapLibre and its stylesheet only on the tap, from the embedded addresses: no script host, no other fetch than the file', () => {
+    // The module from the config (MAPLIBRE: our copy), imported when the file has come; nothing at the top.
+    expect(TOURS_MAP_SCRIPT).toContain('import(config.maplibre.module)');
+    expect(TOURS_MAP_SCRIPT).toContain('node("link", { rel: "stylesheet", href: config.maplibre.css }, [])');
+    expect(TOURS_MAP_SCRIPT).not.toMatch(/^import /m);
+    expect(TOURS_MAP_SCRIPT.match(/fetch\(/g)).toHaveLength(1);
+    expect(TOURS_MAP_SCRIPT).toContain('fetch(config.url, { credentials: "same-origin" })');
+    expect(TOURS_MAP_SCRIPT).not.toMatch(/https:\/\/(?!www\.avalanches\.org\/)/);
+    expect(MAPLIBRE.module.startsWith('/vendor/')).toBe(true);
+    expect(TOURS_MAP_SCRIPT.indexOf('drawMap();')).toBeGreaterThan(TOURS_MAP_SCRIPT.indexOf('opener.addEventListener('));
+  });
+
+  it('adds our layers at every style.load, never at load, and replaces the style whole on a view switch', () => {
+    expect(TOURS_MAP_SCRIPT).toContain('map.on("style.load", () => {');
+    expect(TOURS_MAP_SCRIPT).not.toMatch(/\.on\("load"/);
+    expect(TOURS_MAP_SCRIPT).toContain('state.map.setStyle(config.views[v].style, { diff: false });');
+  });
+
+  it('says so for a spot without a file, a failed file, no WebGL, a map that didn’t load and a base map that failed', () => {
+    for (const words of [
+      'No tours map for this spot yet.',
+      'Tours map unavailable right now.',
+      "This browser can't draw the map: the loops are listed below.",
+      "The map didn't load: the loops are listed below.",
+      "The base map didn't load: the lines are on a plain background.",
+    ])
+      expect(TOURS_MAP_SCRIPT).toContain(JSON.stringify(words));
+    expect(TOURS_MAP_SCRIPT).toContain('if (res.status === 404) throw new Error(NO_FILE);');
+    expect(TOURS_MAP_SCRIPT).toContain('map.setStyle(config.blank, { diff: false });');
+  });
+
+  it('shows a loop’s avalanche level only for the spot’s own region, from the page’s template; another region by its name and a link', () => {
+    expect(TOURS_MAP_SCRIPT).toContain('if (sameRegion(region, config.avalanche)) return [card.querySelector("template[data-tours-level]").content.cloneNode(true)];');
+    expect(TOURS_MAP_SCRIPT).toContain('return [region.region + " ", node("a", { href: BULLETINS, target: "_blank", rel: "noopener" }, ["bulletin ↗"])];');
+  });
+
+  it('builds its markup as elements: no HTML written as text, nothing logged', () => {
+    for (const gone of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'console', 'eval(']) expect(TOURS_MAP_SCRIPT, gone).not.toContain(gone);
+  });
+});

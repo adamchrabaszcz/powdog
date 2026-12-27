@@ -1,0 +1,394 @@
+// The tours map's script (#338, ADR 0024): an ES module the Worker serves at /app/tours-map.js, loaded by a spot's
+// page with `<script type="module" src>` (`script-src 'self'`). It reads the layers the page embeds (`#pd-tours`,
+// `toursMapConfig`), and on the card's button fetches the spot's tours file once, lists its loops, and imports
+// MapLibre from our own copy (docs/vendor/) to draw it: our sources and layers go on at every `style.load` (a view
+// switch replaces the style), never at `load`, which waits for every tile. A picked loop's descent is split by grade,
+// its options on the face and its filter by the steps in tours-layers.ts, carried here as their own source. A
+// missing file, a failed file, no WebGL or a base map that doesn't load each say so; the list works without the map.
+// Plain DOM, no framework, no markup written as text; it fetches nothing but the file and MapLibre's own requests.
+
+import { descentPieces, faceLines, loopFilter } from './tours-layers.ts';
+
+/** Where the Worker serves the script, behind the sign-in as every /app route. */
+export const TOURS_MAP_PATH = '/app/tours-map.js';
+
+/** The script, exactly as served. */
+export const TOURS_MAP_SCRIPT = `const NO_FILE = "No tours map for this spot yet.";
+const UNAVAILABLE = "Tours map unavailable right now.";
+const NO_WEBGL = "This browser can't draw the map: the loops are listed below.";
+const NO_MAP = "The map didn't load: the loops are listed below.";
+const NO_BASE = "The base map didn't load: the lines are on a plain background.";
+const LOADING = "Loading the tours map…";
+const BULLETINS = "https://www.avalanches.org/";
+const EMPTY = { type: "FeatureCollection", features: [] };
+const descentPieces = ${String(descentPieces)};
+const faceLines = ${String(faceLines)};
+const loopFilter = ${String(loopFilter)};
+
+const node = (tag, attrs, kids) => {
+  const n = document.createElement(tag);
+  Object.keys(attrs).forEach((k) => n.setAttribute(k, attrs[k]));
+  n.append(...kids);
+  return n;
+};
+
+const webgl = () => {
+  try {
+    const canvas = document.createElement("canvas");
+    return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+  } catch (e) {
+    return false;
+  }
+};
+
+const bounds = (features) => {
+  const b = [[180, 90], [-180, -90]];
+  const walk = (c) => {
+    if (typeof c[0] !== "number") return c.forEach(walk);
+    b[0][0] = Math.min(b[0][0], c[0]);
+    b[0][1] = Math.min(b[0][1], c[1]);
+    b[1][0] = Math.max(b[1][0], c[0]);
+    b[1][1] = Math.max(b[1][1], c[1]);
+  };
+  features.forEach((f) => walk(f.geometry.coordinates));
+  return b[0][0] <= b[1][0] ? b : null;
+};
+
+const facing = (c) => {
+  const a = c[c.length - 1];
+  const b = c[0];
+  const dx = (b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180);
+  return ((Math.atan2(dx, b[1] - a[1]) * 180) / Math.PI + 360) % 360;
+};
+
+const sameRegion = (a, b) => (!a && !b) || (!!a && !!b && a.feed === b.feed && a.region === b.region);
+
+function setUp(card, config) {
+  const part = (name) => card.querySelector("[data-tours-" + name + "]");
+  const status = part("status");
+  const say = (text) => {
+    status.textContent = text;
+  };
+  const state = { view: "simple", picked: null, pieces: EMPTY, face: [], on: {}, file: null, map: null, pin: null, ready: false, styleLoaded: false, blank: false };
+  config.switches.forEach((s) => {
+    state.on[s.id] = s.on;
+  });
+
+  const loops = () => state.file.features.filter((f) => f.properties.layer === config.names.main);
+  const mainOf = (n) => loops().find((f) => f.properties.loop === n);
+  const drop = (f) => {
+    const c = f.geometry.coordinates;
+    return Math.round((c[0][2] || 0) - (c[c.length - 1][2] || 0));
+  };
+  const km = (m) => Math.round(m / 100) / 10 + " km";
+  const topName = (p) => ((p.top && p.top.name) || "Unnamed top") + (p.top ? " " + p.top.ele + " m" : "");
+  const spotFeatures = () => {
+    const mine = state.file.features.filter((f) => f.properties.layer === config.names.base || f.properties.layer === config.names.main);
+    return mine.length ? mine : state.file.features;
+  };
+  const icon = (mode) => {
+    const t = card.querySelector('template[data-tours-icon="' + mode + '"]');
+    return t ? t.content.cloneNode(true) : document.createTextNode("");
+  };
+  const steepChip = (deg) => {
+    const chip = node("span", { class: "tsteep", role: "img", "aria-label": "steepest " + deg + "°" }, [deg + "°"]);
+    config.steep.forEach((c) => {
+      if (deg >= c[0]) chip.style.background = c[1];
+    });
+    return chip;
+  };
+
+  function avalanche(region) {
+    if (sameRegion(region, config.avalanche)) return [card.querySelector("template[data-tours-level]").content.cloneNode(true)];
+    if (!region) return [node("span", { class: "muted" }, ["no bulletin region found"])];
+    return [region.region + " ", node("a", { href: BULLETINS, target: "_blank", rel: "noopener" }, ["bulletin ↗"])];
+  }
+
+  function details(f) {
+    const box = part("details");
+    if (!f) {
+      box.hidden = true;
+      return box.replaceChildren();
+    }
+    const p = f.properties;
+    const line = (label, kids) => node("div", {}, [node("dt", {}, [label]), node("dd", {}, kids)]);
+    const zones = (p.zones || []).map((z) => node("li", {}, [node("b", {}, [z.name || "Park zone"]), " " + (z.rule || "") + (z.dogs && z.dogs !== "unknown" ? " · dogs: " + z.dogs : "")]));
+    const close = node("button", { type: "button", class: "tclose", "aria-label": "Show all loops" }, ["×"]);
+    close.addEventListener("click", () => pick(null));
+    const facts = [
+      line("Climb", ["↑ " + p.gainM + " m"]),
+      line("Descent", ["↓ " + drop(f) + " m · " + km(p.descentM)]),
+      line("Loop", [km(p.lengthM)]),
+      line("Ride out", [p.rideOutM + " m"]),
+      line("Steepest", [steepChip(p.steepestDeg)]),
+      line("Aspects", [(p.aspects || []).join(", ") || "–"]),
+      line("Avalanche", avalanche(p.avalanche || null)),
+    ];
+    if (zones.length) facts.push(line("Park zones", [node("ul", { class: "tzones" }, zones)]));
+    box.replaceChildren(node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [topName(p)]), close]), node("dl", { class: "tfacts" }, facts), node("p", { class: "muted" }, [config.modelled]));
+    box.hidden = false;
+  }
+
+  function row(f) {
+    const p = f.properties;
+    const button = node("button", { type: "button", class: "tloop", "data-loop": String(p.loop), "aria-pressed": "false" }, [
+      icon(p.mode),
+      node("span", { class: "tname" }, [topName(p)]),
+      node("span", { class: "tfig", "aria-label": "climb " + p.gainM + " m" }, ["↑" + p.gainM]),
+      node("span", { class: "tfig", "aria-label": "descent " + drop(f) + " m" }, ["↓" + drop(f)]),
+      steepChip(p.steepestDeg),
+    ]);
+    button.addEventListener("click", () => pick(state.picked === p.loop ? null : p.loop));
+    return node("li", {}, [button]);
+  }
+
+  function list() {
+    const all = loops().slice().sort((a, b) => b.properties.runs - a.properties.runs);
+    const kids = [];
+    [["split", "Split"], ["lift", "Lift"]].forEach((g) => {
+      const mine = all.filter((f) => f.properties.mode === g[0]);
+      if (mine.length) kids.push(node("h3", {}, [g[1]]), node("ul", { class: "tloops" }, mine.map(row)));
+    });
+    part("list").replaceChildren(...(kids.length ? kids : [node("p", { class: "muted" }, ["No loops modelled here."])]));
+  }
+
+  function credits() {
+    const kids = [];
+    (state.file.meta && state.file.meta.sources ? state.file.meta.sources : []).forEach((s) => kids.push(node("a", { href: s.url, target: "_blank", rel: "noopener" }, [s.credit]), " · "));
+    part("credits").replaceChildren(...kids, config.credits.join(" · "));
+  }
+
+  function links() {
+    const map = state.map;
+    let b = null;
+    let c = null;
+    let z = 13;
+    if (map) {
+      const v = map.getBounds();
+      b = [[v.getWest(), v.getSouth()], [v.getEast(), v.getNorth()]];
+      c = map.getCenter();
+      z = Math.round(map.getZoom());
+    } else if (state.file) {
+      b = bounds(spotFeatures());
+      if (b) c = { lng: (b[0][0] + b[1][0]) / 2, lat: (b[0][1] + b[1][1]) / 2 };
+    }
+    if (!b || !c) return;
+    const r = (x) => String(Math.round(x * 1e5) / 1e5);
+    const values = { z: String(z), lat: r(c.lat), lon: r(c.lng), s: r(b[0][1]), w: r(b[0][0]), n: r(b[1][1]), e: r(b[1][0]) };
+    part("sheet").querySelectorAll("a[data-link]").forEach((a) => {
+      a.href = a.getAttribute("data-link").replace(/\\{(z|lat|lon|s|w|n|e)\\}/g, (m, k) => values[k]);
+    });
+  }
+
+  function hatch() {
+    const size = config.zone.hatchPx * 2;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    ctx.strokeStyle = config.zone.colour;
+    ctx.globalAlpha = config.zone.hatchOpacity;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    [-size, 0, size].forEach((d) => {
+      ctx.moveTo(d, size);
+      ctx.lineTo(d + size, 0);
+    });
+    ctx.stroke();
+    return ctx.getImageData(0, 0, size, size);
+  }
+
+  function addOurs() {
+    const map = state.map;
+    const style = map.getStyle();
+    const label = (style.layers.find((l) => l.type === "symbol") || {}).id;
+    if (!map.hasImage("pd-pin")) map.addImage("pd-pin", state.pin, { pixelRatio: 2 });
+    if (!map.hasImage("pd-hatch")) map.addImage("pd-hatch", hatch(), { pixelRatio: 2 });
+    Object.keys(config.sources).forEach((id) => {
+      if (map.getSource(id)) return;
+      const data = id === config.file ? state.file : id === config.pick ? state.pieces : null;
+      map.addSource(id, data ? Object.assign({}, config.sources[id], { data: data }) : config.sources[id]);
+    });
+    const view = config.views[state.view];
+    if (view.hillshade !== null && !map.getLayer("pd-hillshade")) map.addLayer({ id: "pd-hillshade", type: "hillshade", source: config.shade, paint: { "hillshade-exaggeration": view.hillshade } }, label);
+    config.layers.forEach((l) => {
+      if (!map.getLayer(l.spec.id) && !(l.text && !style.glyphs)) map.addLayer(l.spec);
+    });
+  }
+
+  function applyView() {
+    const map = state.map;
+    const view = config.views[state.view];
+    if (view.neutral) {
+      const ground = new RegExp(config.neutral.layers);
+      map.getStyle().layers.forEach((l) => {
+        if (l.type !== "fill" || l.id.indexOf("pd-") === 0 || !ground.test(l.id)) return;
+        map.setPaintProperty(l.id, "fill-color", config.neutral.colour);
+        map.setPaintProperty(l.id, "fill-opacity", config.neutral.opacity);
+      });
+    }
+    map.setTerrain(view.terrain ? { source: config.dem, exaggeration: config.terrain.exaggeration } : null);
+  }
+
+  function refresh() {
+    const map = state.map;
+    config.layers.forEach((l) => {
+      const id = l.spec.id;
+      if (!map.getLayer(id)) return;
+      let on = l.group ? state.on[l.group] : true;
+      if ((l.picked || l.face) && state.picked === null) on = false;
+      map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+      if (l.loopKey) map.setFilter(id, loopFilter(l.spec.filter, l.loopKey, state.picked));
+      if (l.face) map.setFilter(id, ["all", l.spec.filter, ["in", ["id"], ["literal", state.face]]]);
+    });
+  }
+
+  function camera() {
+    const view = config.views[state.view];
+    const f = state.picked === null ? null : mainOf(state.picked);
+    const box = bounds(f ? state.file.features.filter((x) => x.properties.loop === state.picked) : spotFeatures());
+    if (!box) return;
+    const bearing = view.terrain && f ? facing(f.geometry.coordinates) : 0;
+    const pitch = view.terrain ? (f ? config.terrain.pitchLoop : config.terrain.pitchNone) : 0;
+    const at = state.map.cameraForBounds(box, { padding: config.paddingPx, bearing: bearing });
+    if (at) state.map.jumpTo(Object.assign({}, at, { bearing: bearing, pitch: pitch }));
+  }
+
+  function pick(n) {
+    state.picked = n;
+    const f = n === null ? null : mainOf(n);
+    state.pieces = f ? descentPieces(f.geometry.coordinates, f.properties.grade || []) : EMPTY;
+    state.face = f ? faceLines(state.file.features, f.geometry.coordinates, config.faceWithinM, config.names.down) : [];
+    card.querySelectorAll("[data-loop]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-loop") === String(n))));
+    details(f);
+    if (!state.ready) return;
+    state.map.getSource(config.pick).setData(state.pieces);
+    refresh();
+    camera();
+  }
+
+  function setView(v) {
+    if (!state.map || v === state.view || !config.views[v]) return;
+    const before = JSON.stringify(config.views[state.view].style);
+    state.view = v;
+    part("views").querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-view") === v)));
+    if (state.blank || JSON.stringify(config.views[v].style) !== before) {
+      state.ready = false;
+      state.styleLoaded = false;
+      state.blank = false;
+      say("");
+      state.map.setStyle(config.views[v].style, { diff: false });
+    } else if (state.ready) {
+      applyView();
+      camera();
+    }
+  }
+
+  function noMap(text) {
+    say(text);
+    part("frame").hidden = true;
+  }
+
+  function start(gl) {
+    let map;
+    try {
+      const box = bounds(spotFeatures());
+      map = new gl.Map(Object.assign({ container: part("map"), style: config.views.simple.style, maxPitch: config.terrain.maxPitch }, box ? { bounds: box, fitBoundsOptions: { padding: config.paddingPx } } : {}));
+    } catch (e) {
+      return noMap(NO_WEBGL);
+    }
+    state.map = map;
+    map.addControl(new gl.NavigationControl({ visualizePitch: true }), "top-right");
+    map.addControl(new gl.ScaleControl(), "bottom-left");
+    map.on("style.load", () => {
+      state.styleLoaded = true;
+      addOurs();
+      applyView();
+      state.ready = true;
+      map.getSource(config.pick).setData(state.pieces);
+      refresh();
+      camera();
+    });
+    map.on("error", () => {
+      if (state.styleLoaded || state.blank) return;
+      state.blank = true;
+      say(NO_BASE);
+      map.setStyle(config.blank, { diff: false });
+    });
+    map.on("moveend", links);
+  }
+
+  function drawMap() {
+    if (!webgl()) return noMap(NO_WEBGL);
+    document.head.append(node("link", { rel: "stylesheet", href: config.maplibre.css }, []));
+    const pin = new Image(48, 59);
+    const pinReady = new Promise((resolve, reject) => {
+      pin.onload = resolve;
+      pin.onerror = reject;
+    });
+    pin.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(config.pin);
+    state.pin = pin;
+    Promise.all([import(config.maplibre.module), pinReady]).then((loaded) => start(loaded[0]), () => noMap(NO_MAP));
+  }
+
+  const toggle = part("layers");
+  const sheet = part("sheet");
+  sheet.replaceChildren(
+    node("fieldset", {}, [
+      node("legend", {}, ["Layers"]),
+      ...config.switches.map((s) => {
+        const input = node("input", { type: "checkbox" }, []);
+        input.checked = state.on[s.id];
+        input.addEventListener("change", () => {
+          state.on[s.id] = input.checked;
+          if (state.ready) refresh();
+        });
+        return node("label", {}, [input, " " + s.label]);
+      }),
+    ]),
+    node("ul", { class: "tlinks" }, config.links.map((l) => node("li", {}, [node("a", { "data-link": l.url, target: "_blank", rel: "noopener" }, [l.label + " ↗"])]))),
+    node("p", { class: "muted tcredits", "data-tours-credits": "" }, []),
+  );
+  toggle.addEventListener("click", () => {
+    const open = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(open));
+    sheet.hidden = !open;
+    if (open) links();
+  });
+  part("views").querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.getAttribute("data-view"))));
+
+  const opener = part("open");
+  opener.addEventListener(
+    "click",
+    () => {
+      opener.hidden = true;
+      part("box").hidden = false;
+      say(LOADING);
+      fetch(config.url, { credentials: "same-origin" })
+        .then((res) => {
+          if (res.status === 404) throw new Error(NO_FILE);
+          if (!res.ok || !(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(UNAVAILABLE);
+          return res.json();
+        })
+        .then(
+          (file) => {
+            say("");
+            state.file = file;
+            list();
+            credits();
+            drawMap();
+          },
+          (error) => {
+            say(error.message === NO_FILE ? NO_FILE : UNAVAILABLE);
+            part("frame").hidden = true;
+          },
+        );
+    },
+    { once: true },
+  );
+}
+
+const card = document.querySelector("[data-tours-card]");
+const embedded = document.getElementById("pd-tours");
+if (card && embedded) setUp(card, JSON.parse(embedded.textContent));
+`;
