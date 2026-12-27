@@ -4,7 +4,7 @@
 // mapped piste (everyone knows the piste is there) and on the flat (valley floors where the descents meet); a
 // piece leaving a piste starts at the piste's edge. The loops' own lines are kept by `area-loops.ts`. No I/O.
 
-import { type CellMask, cellOfLonLat, grownMask, inMask, lineTouches, markStrip, nearMask, ringTouches } from './area-mask.ts';
+import { type CellMask, cellOfLonLat, grownMask, inMask, lineEnters, lineTouches, markStrip, nearMask, ringTouches } from './area-mask.ts';
 import { type Terrain, slopeAt } from './grid.ts';
 import type { ToursSettings } from './settings.ts';
 import type { ToursFeature } from './tours-file.ts';
@@ -69,7 +69,7 @@ export interface KeepContext {
 /** The features the file keeps (the loops' own layers aren't passed here): whole, by whether they touch the area. */
 export function keepInArea(t: Terrain, features: ToursFeature[], ctx: KeepContext, s: Pick<ToursSettings['area'], 'keepPlacesM'> & Pick<ToursSettings, 'heat'>): ToursFeature[] {
   const touches = (line: LonLat[]) => lineTouches(t, ctx.area, line);
-  return features.flatMap((f): ToursFeature[] => {
+  const kept = features.flatMap((f): ToursFeature[] => {
     const layer = f.properties.layer;
     if (layer === 'down') {
       const line = f.geometry.coordinates as LonLat[];
@@ -82,11 +82,21 @@ export function keepInArea(t: Terrain, features: ToursFeature[], ctx: KeepContex
       const polys = (f.geometry.coordinates as LonLat[][][]).filter((poly) => ringTouches(t, ctx.area, poly[0]!));
       return [{ ...f, geometry: { ...f.geometry, coordinates: polys } }];
     }
-    if (layer === 'park-zone') {
-      const polys = f.geometry.coordinates as LonLat[][][];
-      return ctx.loopZones.has(f.properties.osm as string) || polys.some((poly) => ringTouches(t, ctx.area, poly[0]!)) ? [f] : [];
-    }
+    // park zones go last, once the lines they might hold are known
+    if (layer === 'park-zone') return [f];
     if (layer === 'peak' || layer === 'hut') return nearMask(t, ctx.area, f.geometry.coordinates as LonLat, s.keepPlacesM) ? [f] : [];
     return [f];
+  });
+  // a park zone is never hidden where the map draws anything: it touches the area, a kept loop crosses it, or a line
+  // kept whole runs into it past the area's edge
+  const keptLines = kept.filter((f) => f.properties.layer === 'down' || LINE_LAYERS.has(f.properties.layer)).flatMap(linesOf);
+  return kept.filter((f) => {
+    if (f.properties.layer !== 'park-zone') return true;
+    const polys = f.geometry.coordinates as LonLat[][][];
+    return (
+      ctx.loopZones.has(f.properties.osm as string) ||
+      polys.some((poly) => ringTouches(t, ctx.area, poly[0]!)) ||
+      polys.some((poly) => keptLines.some((line) => lineEnters(t, line, poly)))
+    );
   });
 }

@@ -63,12 +63,52 @@ export function nearMask(t: Terrain, mask: CellMask, p: LonLat, m: number): bool
 /** Whether a line (or a ring's edge) crosses a cell of the mask anywhere along it. */
 export const lineTouches = (t: Terrain, mask: CellMask, line: readonly LonLat[]): boolean => alongLine(t, line).some((p) => inMask(t, mask, p));
 
-/** Whether a ring has the mask inside it (a big patch around a small area): the mask's first cell stands for it. */
+/** One cell of each separate piece of the mask (pieces touching by a side or a corner are one), worked out once per mask. */
+const piecesOf = new WeakMap<CellMask, number[]>();
+export function pieceCells(t: Terrain, mask: CellMask): number[] {
+  const known = piecesOf.get(mask);
+  if (known) return known;
+  const seen = new Uint8Array(t.n);
+  const firsts: number[] = [];
+  for (let i = 0; i < t.n; i++) {
+    if (!mask[i] || seen[i]) continue;
+    firsts.push(i);
+    seen[i] = 1;
+    const queue = [i];
+    while (queue.length) {
+      const c = queue.pop()!;
+      const cx = c % t.w;
+      const cy = (c - cx) / t.w;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const n = (cy + dy) * t.w + cx + dx;
+          if (!inside(t, cx + dx, cy + dy) || !mask[n] || seen[n]) continue;
+          seen[n] = 1;
+          queue.push(n);
+        }
+    }
+  }
+  piecesOf.set(mask, firsts);
+  return firsts;
+}
+
+/** Whether a ring has a piece of the mask inside it (a big patch around a small area, or around one of its strips). */
 export function ringCovers(t: Terrain, mask: CellMask, ring: LonLat[]): boolean {
-  const first = mask.indexOf(1);
-  if (first < 0) return false;
-  const [lon, lat] = cellLonLat(t, first);
-  return inPolygon(lon, lat, [ring]);
+  return pieceCells(t, mask).some((i) => {
+    const [lon, lat] = cellLonLat(t, i);
+    return inPolygon(lon, lat, [ring]);
+  });
+}
+
+/** Whether a line enters a polygon (outer ring, then holes) anywhere along it. */
+export function lineEnters(t: Terrain, line: readonly LonLat[], polygon: LonLat[][]): boolean {
+  const outer = polygon[0];
+  if (!outer?.length) return false;
+  // a box test first: most lines are nowhere near the polygon
+  let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [lon, lat] of outer) [w, s, e, n] = [Math.min(w, lon), Math.min(s, lat), Math.max(e, lon), Math.max(n, lat)];
+  if (!line.some(([lon, lat]) => lon >= w - t.dlon && lon <= e + t.dlon && lat >= s - t.dlat && lat <= n + t.dlat)) return false;
+  return alongLine(t, line).some(([lon, lat]) => inPolygon(lon, lat, polygon));
 }
 
 /** Whether a ring touches the mask: its edge crosses it, or it has the mask inside. */

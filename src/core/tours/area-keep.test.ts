@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { heatPieces, keepInArea, pisteMask, withMargin } from './area-keep.ts';
-import { emptyMask, grownMask, inMask, markDisk } from './area-mask.ts';
+import { emptyMask, grownMask, inMask, markDisk, pieceCells, ringCovers } from './area-mask.ts';
 import { terrainOf } from './grid.ts';
 import { DEFAULT_TOURS } from './settings.ts';
 import { VALLEY_ROW, at, syntheticRaster } from './synthetic.fixture.ts';
@@ -75,6 +75,27 @@ describe('keepInArea (#350)', () => {
     const zone = feature('park-zone', { type: 'MultiPolygon', coordinates: [[square(60, 80, 75, 95)]] }, { osm: 'way/30' });
     expect(keepInArea(t, [zone], none, S)).toEqual([]);
     expect(keepInArea(t, [zone], { ...none, loopZones: new Set(['way/30']) }, S)).toEqual([zone]);
+  });
+
+  it('keeps a park zone a kept line runs into past the area’s edge, and keeps it in place', () => {
+    const zone = feature('park-zone', { type: 'MultiPolygon', coordinates: [[square(60, 80, 75, 95)]] }, { osm: 'way/31' });
+    // a trail from the area down into the zone, which lies wholly outside the area
+    const trail = lineFeature('trail', line([40, 40], [68, 88]));
+    expect(keepInArea(t, [zone, trail], none, S)).toEqual([zone, trail]);
+    // without a line into it, it goes
+    expect(keepInArea(t, [zone, lineFeature('trail', line([40, 40], [40, 5]))], none, S).map((f) => f.properties.layer)).toEqual(['trail']);
+  });
+});
+
+describe('ringCovers (#350)', () => {
+  it('sees a ring around any separate piece of the area, not only the first one', () => {
+    // two pieces: the first (by cell order) up north, the second a strip far south
+    const twoPieces = emptyMask(t);
+    markDisk(t, twoPieces, lonLat(40, 15), 100);
+    markDisk(t, twoPieces, lonLat(40, 85), 100);
+    expect(pieceCells(t, twoPieces)).toHaveLength(2);
+    expect(ringCovers(t, twoPieces, square(30, 75, 50, 95))).toBe(true);
+    expect(ringCovers(t, twoPieces, square(60, 40, 75, 60))).toBe(false);
   });
 });
 
