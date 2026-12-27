@@ -24,10 +24,11 @@ Worker /api/ingest ─► store(): checks the signature, keeps only a newer run,
 Worker: scheduled() ─► hourly: at 04, 10, 16 and 22 UTC starts the collector; alerts the owner when the latest run is over 8 h old
 Worker: fetch()   ─► /api/latest.json: shared result + the user's personal step, flagged out of date after 8 h (behind Cloudflare Access)
                   ─► /app: the phone page, the same view as HTML the Worker builds, one hash-pinned script for saving settings (#150, ADR 0015, behind Cloudflare Access)
-                  ─► /app/spot/<id>: one catalogue spot's scores in every mode, no script (#230, behind Cloudflare Access)
+                  ─► /app/spot/<id>: one catalogue spot's scores in every mode and its tours map, the map's module from /app/tours-map.js (#230, #338, behind Cloudflare Access)
                   ─► /: the public landing page, no script; signed in, on to /app (#259, ADR 0019)
                     D1: users, home base, favourites, trips, ratings
 Static assets     ─► /brand/…: docs/brand/ as plain files, the logo, app icons and web app manifest (#156; public, outside Access, ADR 0019)
+                  ─► /vendor/maplibre-gl/…: MapLibre GL's copy for a spot's tours map (#338; public)
                     later, parts of the dashboard that need a script, like the fronts map (#8; behind Cloudflare Access)
 macOS             ─► a SwiftBar script that reads /api/latest.json with a read-only Access service token from the Keychain
 ```
@@ -44,6 +45,7 @@ One short line per folder here; each part's modules are described in its own fil
 | `.github/workflows/` | CI, the format check, releases, the Claude review, the spot request check (`spot-check.yml`, ADR 0021), the owner's corrections (`spot-set.yml`) and its pull request (`spot-accept.yml`, ADR 0022), the collector (`collect.yml`, started by the Worker 4 times a day) and the tours files (`tours.yml`, ADR 0024) |
 | `docs/` | This file, the part files in `docs/architecture/` and the decision records |
 | `docs/brand/` | The logo in colour and one ink, the simple icon, the menu bar icons for light and dark menu bars (`menubar-light`, `menubar-dark`: SVG source, PNG at 2x), and the GitHub App `powdog-suggest`'s logo (`suggest-bot`: SVG source, PNG 512×512, #274) |
+| `docs/vendor/` | MapLibre GL's committed copy for the tours map (#338, ADR 0024): `maplibre-gl/` with its module, worker, stylesheet and licence, served as files like `docs/brand/`; a test checks it is the installed package's version |
 | `config/` | Versioned shared config: the spots, the snow stations, the scoring weights, each model's known gaps, the parks' dog rules, the tours model and the manifest of its builds in R2; never personal data. [config.md](architecture/config.md) |
 | `src/core/` | The model, scoring and snowpack: plain TypeScript, no Cloudflare APIs (ADR 0010). [core.md](architecture/core.md) |
 | `src/core/picks/` | The local pipeline: real data → per-spot days → scores → the text report. [core.md](architecture/core.md#srccorepicks) |
