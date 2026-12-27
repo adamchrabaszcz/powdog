@@ -1,6 +1,7 @@
 // A loop's descent as one line (#337, the approved design's "descent"): from the top down, each height band's
 // centre of the loop's lines weighted by their runs, only from points near the band above so stray runs don't pull
-// it off, down to where the ride-out starts (or the base, when there's none), then smoothed. No I/O.
+// it off, down to where the ride-out starts (or the base, when there's none), then smoothed, its last point kept
+// exactly there so the ride-out carries on from it (#348). No I/O.
 
 import { metresBetween } from './geometry.ts';
 import { type Terrain, cellLonLat, heightAt } from './grid.ts';
@@ -28,8 +29,11 @@ export function mainDescent(t: Terrain, lines: LoopLine[], end: [number, number]
   }
   raw.push(end);
   const k = s.smoothPoints;
-  return raw.map((_, i) => {
+  const smooth = raw.map((_, i): [number, number] => {
     const win = raw.slice(Math.max(0, i - k), i + k + 1);
     return [win.reduce((a, p) => a + p[0], 0) / win.length, win.reduce((a, p) => a + p[1], 0) / win.length];
   });
+  // the descent ends where the ride-out starts (#348): smoothing would pull its last point back up the line
+  smooth[smooth.length - 1] = end;
+  return smooth;
 }
