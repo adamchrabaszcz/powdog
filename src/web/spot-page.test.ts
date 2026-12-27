@@ -5,6 +5,7 @@ import type { SpotView } from '../core/spot-view.ts';
 import { HOME_SCRIPT, starButton } from './home-script.ts';
 import { renderSpotNotFound, renderSpotPage } from './spot-page.ts';
 import { CSS } from './style.ts';
+import { toursMapConfig } from './tours-layers.ts';
 
 // A spot's page (#230): made-up scores for one spot, the page read back as text.
 
@@ -268,6 +269,67 @@ describe('renderSpotPage', () => {
       expect(page).toContain('<p class="card">Not scored in this run yet.</p>');
       expect(page).not.toContain('class="row scored');
     }
+  });
+});
+
+describe('the tours map’s card (#338)', () => {
+  const region = { feed: 'CZ', region: 'CZ-06' };
+  const tours = (loops: number | null = 9) => ({ loops, avalanche: region });
+  const cardOf = (page: string) => page.slice(page.indexOf('<section class="card tours"'), page.indexOf('</section>', page.indexOf('<section class="card tours"')) + 10);
+  /** The scripts the browser runs inline: none but the home script (JSON data and the module from our address aren't). */
+  const inline = (page: string) => [...page.matchAll(/<script>([^]*?)<\/script>/g)].map((m) => m[1]);
+
+  it('comes after the day cards and before the range’s snow', () => {
+    const page = renderSpotPage(view(), NOW, new Set(), 'more', tours());
+    expect(page.indexOf('Tue 1 Dec')).toBeLessThan(page.indexOf('<section class="card tours"'));
+    expect(page.indexOf('<section class="card tours"')).toBeLessThan(page.indexOf('No big snowfall coming'));
+  });
+
+  it('says so for a spot without a live build: no button, no map, nothing loaded', () => {
+    for (const page of [renderSpotPage(view(), NOW), renderSpotPage(view(), NOW, new Set(), 'more', tours(null))]) {
+      expect(cardOf(page)).toBe('<section class="card tours"><h2 class="kicker"><span>Tours map</span></h2><p class="muted">No tours map for this spot yet.</p></section>');
+      expect(page.match(/<script/g)).toHaveLength(1);
+      expect(page).not.toContain('/vendor/');
+    }
+  });
+
+  it('shows the loop count and a button; the map, its views, the layers button, the legend and the list wait hidden for the tap', () => {
+    const html = cardOf(renderSpotPage(view(), NOW, new Set(), 'more', tours()));
+    expect(html).toContain('<h2 class="kicker"><span>Tours map</span><span>9 loops</span></h2>');
+    expect(cardOf(renderSpotPage(view(), NOW, new Set(), 'more', tours(1)))).toContain('<span>1 loop</span>');
+    expect(html).toContain('<button type="button" data-tours-open>Show the tours map</button>');
+    expect(html).toContain('<div class="tbox" data-tours-box hidden>');
+    expect(html).toContain(
+      '<span class="views" role="group" aria-label="View" data-tours-views><button type="button" data-view="simple" aria-pressed="true">Simple</button><button type="button" data-view="topo" aria-pressed="false">Topo</button><button type="button" data-view="3d" aria-pressed="false">3D</button></span><button type="button" class="tlayers" data-tours-layers aria-expanded="false">Layers</button>',
+    );
+    for (const part of ['data-tours-map', 'data-tours-sheet hidden', 'data-tours-details hidden', 'data-tours-list', 'data-tours-status role="status"', 'class="tlegend"']) expect(html, part).toContain(part);
+    // The legend in the map's own colours: the descent's ramp, the safety colours of the steep slopes.
+    expect(html).toContain('aria-label="descent, darker where steeper" style="background:linear-gradient(90deg,#45a87c,#1f9467,#00804f,#00613d,#003f28)"');
+    expect(html).toContain('<span class="tsteep" style="background:#e8c51a">30°</span><span class="tsteep" style="background:#f97316">35°</span><span class="tsteep" style="background:#d13a2a">40°</span>');
+    expect(html).toContain('<template data-tours-icon="lift"><svg class="ico ico-lift"');
+    expect(html).toContain('<template data-tours-icon="split"><svg class="ico ico-splitboard"');
+  });
+
+  it('embeds the layers as JSON and loads the map’s module from our own address: no other inline script', () => {
+    const page = renderSpotPage(view(), NOW, new Set(), 'more', tours());
+    const json = page.match(/<script type="application\/json" id="pd-tours">([^]*?)<\/script>/)![1]!;
+    expect(JSON.parse(json)).toEqual(toursMapConfig('praded', region));
+    expect(json).not.toContain('<');
+    expect(page).toContain('<script type="module" src="/app/tours-map.js"></script>');
+    expect(inline(page)).toEqual([HOME_SCRIPT]);
+    expect(page.match(/<script/g)).toHaveLength(3);
+  });
+
+  it('carries today’s avalanche level as the day’s chips say it, and an ended bulletin grey and labelled, never as current', () => {
+    const level = (over: Partial<SpotView>) => cardOf(renderSpotPage(view(over), NOW, new Set(), 'more', tours())).match(/<template data-tours-level>([^]*?)<\/template>/)![1]!;
+    expect(level({})).toMatch(/^<span class="lvl" role="img" aria-label="avalanche danger 2">.*<\/span> <span>avalanche danger 2<\/span>$/);
+    const ended = level({ avalanche: { praded: { '2026-11-30': { until: '2026-11-30T11:00:00Z', expired: true } } } } as Partial<SpotView>);
+    expect(ended).toContain('<span class="muted">avalanche danger 2, bulletin for Mon 30 Nov, expired</span>');
+    expect(level({ outOfDate: true, ageHours: 9.2 })).toContain('<span class="muted">avalanche danger 2, not current</span>');
+    expect(level({ days: [] })).toBe('<span class="muted">avalanche level not available</span>');
+    // The legend shows the same level beside the steep slopes.
+    const html = cardOf(renderSpotPage(view({ outOfDate: true, ageHours: 9.2 }), NOW, new Set(), 'more', tours()));
+    expect(html).toContain('<span class="tlevel"><span class="lvl" role="img" aria-label="avalanche danger 2, not current">');
   });
 });
 

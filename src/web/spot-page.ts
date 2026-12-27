@@ -1,16 +1,20 @@
 // A spot's page (#230), picked from More's "Check a spot": that spot's score in every mode on each day from
-// today, excluded ones too, then its range's snow as on Snow. A page of its own in the app's look, built by the
-// Worker. Plain TypeScript, no I/O; the home script for its star (#268), the page reading fully without it.
+// today, excluded ones too, then its tours map (#338) and its range's snow as on Snow. A page of its own in the
+// app's look, built by the Worker. Plain TypeScript, no I/O; the home script for its star (#268) and the tours map's
+// module (`tours-map-script.ts`), the page reading fully without them.
 
 import { dayLabel, localDate } from '../core/labels.ts';
 import type { Score } from '../core/scoring/index.ts';
 import type { SpotDayScores, SpotView } from '../core/spot-view.ts';
+import type { AvalancheRegion } from '../core/spots.ts';
 import { HOME_SCRIPT, PAGE_STATUS, starButton } from './home-script.ts';
 import { ZONE, esc, head } from './html.ts';
 import { noteMark, outOfDateWarn, reasonLines, scoreRow, staleWords } from './score-detail.ts';
 import { SNOW_LEGEND, byRange, dayAxis, daysRead, rangeCard } from './snow-screen.ts';
 import { CSS, SPOT_CSS } from './style.ts';
-import { type Line, STRIPES, chipRow, chipsFor, groupedLines, liftBlock, problemRow } from './visuals.ts';
+import { TOURS_MAP_PATH } from './tours-map-script.ts';
+import { TOURS_MAP, toursMapConfig, toursViews } from './tours-layers.ts';
+import { type Line, STRIPES, chipRow, chipsFor, groupedLines, icon, levelMark, liftBlock, problemRow } from './visuals.ts';
 
 /** Where the back link goes (#276): Your spots when the page was opened from there, else the list on More. */
 export type BackTo = 'fav' | 'more';
@@ -101,11 +105,63 @@ function rangeSnow(v: SpotView, today: string): string {
 }
 
 /**
+ * What the Worker knows of a spot's tours map without reading its file (#338): the loop count of its live build in
+ * config/tours-builds.json (null: no build yet) and the spot's own avalanche region, whose level is today's below.
+ */
+export interface ToursCard {
+  loops: number | null;
+  avalanche: AvalancheRegion | null;
+}
+
+const NO_TOURS: ToursCard = { loops: null, avalanche: null };
+
+/**
+ * Today's avalanche level as the day's chips show it (`levelMark`), with its words: grey and said so when its
+ * bulletin has ended or the run is out of date (`noteMark`), never as current. No score today: not available.
+ */
+function levelLine(v: SpotView, today: string, stale: string | null): string {
+  const top = v.days.find((d) => d.date === today)?.scores[0];
+  if (!top) return '<span class="muted">avalanche level not available</span>';
+  return `${levelMark(top, v)} <span${noteMark(top, v, stale) ? ' class="muted"' : ''}>${esc(chipsFor(top, v)[0]!.said)}</span>`;
+}
+
+/** The map's legend as swatches, in the map's own colours: descent by grade, ride-out, way up, park zone, steep slopes and the day's level. */
+function toursLegend(level: string): string {
+  const s = TOURS_MAP;
+  const sw = (label: string, style: string, cls = '') => `<span class="sw${cls}" role="img" aria-label="${label}" style="${style}"></span>`;
+  const steep = s.steep.classes.map(([deg, c]) => `<span class="tsteep" style="background:${c}">${deg}°</span>`).join('');
+  return `<div class="tlegend">${sw('descent, darker where steeper', `background:linear-gradient(90deg,${s.descent.ramp.map(([, c]) => c).join(',')})`)}${sw('ride out', `background:${s.rideOut.colour}`)}${sw('way up', `border-top-color:${s.wayUp.colour}`, ' up')}${sw('park zone', `border-color:${s.zone.colour};color:${s.zone.colour}`, ' zone')}<span class="tsteeps" role="img" aria-label="slopes over 30°, 35° and 40°">${steep}</span><span class="tlevel">${level}</span></div>`;
+}
+
+/**
+ * The tours map's card (#338), after the scores: its loop count and a button; the map, its views (Simple, Topo,
+ * 3D), the layers button, the legend and the loop list appear on tap, by the module script, which reads the
+ * layers embedded as JSON. Nothing loads before the tap. A spot without a live build says so, no button.
+ */
+function toursCard(v: SpotView, tours: ToursCard, today: string, stale: string | null): string {
+  const kicker = (count: string) => `<h2 class="kicker"><span>Tours map</span>${count}</h2>`;
+  if (tours.loops === null) return `<section class="card tours">${kicker('')}<p class="muted">No tours map for this spot yet.</p></section>`;
+  const views = Object.entries(toursViews())
+    .map(([id, view], i) => `<button type="button" data-view="${id}" aria-pressed="${i === 0}">${view.label}</button>`)
+    .join('');
+  const level = levelLine(v, today, stale);
+  // `<` written as <: the data can't end its own tag.
+  const config = JSON.stringify(toursMapConfig(v.spot.id, tours.avalanche)).replace(/</g, '\\u003c');
+  return `<section class="card tours" data-tours-card>${kicker(`<span>${tours.loops === 1 ? '1 loop' : `${tours.loops} loops`}</span>`)}
+<button type="button" data-tours-open>Show the tours map</button>
+<div class="tbox" data-tours-box hidden><div class="tframe" data-tours-frame><div class="tbar"><span class="views" role="group" aria-label="View" data-tours-views>${views}</span><button type="button" class="tlayers" data-tours-layers aria-expanded="false">Layers</button></div><div class="tsheet" data-tours-sheet hidden></div><div class="tmap" data-tours-map></div>${toursLegend(level)}</div><p class="muted tstatus" data-tours-status role="status" aria-live="polite"></p><div class="tdetails" data-tours-details hidden></div><div class="tlist" data-tours-list></div></div>
+<template data-tours-level>${level}</template><template data-tours-icon="lift">${icon('lift', 18)}</template><template data-tours-icon="split">${icon('splitboard', 18)}</template>
+<script type="application/json" id="pd-tours">${config}</script>
+<script type="module" src="${TOURS_MAP_PATH}"></script>
+</section>`;
+}
+
+/**
  * A spot's page: a back link to More (`back`: to Your spots when it was opened from there, #276), the spot's name with its star (filled when it's one of the user's
  * `favourites`, #268) and range, the out-of-date warning as on the mode screens, a card per day from today (Warsaw,
- * as the phone page), then its range's snow.
+ * as the phone page), then its tours map's card (`tours`, #338) and its range's snow.
  */
-export function renderSpotPage(v: SpotView, now: number, favourites: ReadonlySet<string> = new Set(), back: BackTo = 'more'): string {
+export function renderSpotPage(v: SpotView, now: number, favourites: ReadonlySet<string> = new Set(), back: BackTo = 'more', tours: ToursCard = NO_TOURS): string {
   const today = localDate(now, ZONE);
   const stale = staleWords(v);
   const days = v.days.filter((d) => d.date >= today);
@@ -114,6 +170,7 @@ export function renderSpotPage(v: SpotView, now: number, favourites: ReadonlySet
   return frame(
     `<header class="spothead"><div class="named"><h1>${esc(v.spot.name)}</h1>${star}</div><p class="muted">${esc(v.spot.range)}</p></header>${outOfDateWarn(v)}
 ${cards}
+${toursCard(v, tours, today, stale)}
 ${rangeSnow(v, today)}`,
     true,
     back,

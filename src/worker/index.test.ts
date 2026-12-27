@@ -7,6 +7,7 @@ import { CFG, testTeam } from './access-fixture.ts';
 import { fakeAccessApi, fakeD1, fakeKV } from './fake-cloudflare.ts';
 import { INSTALLATION_ID, ISSUE_NUMBER, fakeGitHub, testAppKey } from './fake-github.ts';
 import { HOME_SCRIPT, HOME_SCRIPT_HASH } from '../web/home-script.ts';
+import { TOURS_MAP_SCRIPT } from '../web/tours-map-script.ts';
 import { type Env, worker } from './index.ts';
 import { cloudflareStore } from './store.ts';
 
@@ -154,13 +155,18 @@ describe('worker', () => {
   });
 
   describe('a spot’s page at /app/spot/<id> (#230)', () => {
-    it('serves a catalogue spot’s page to the signed-in user, as /app is served: never cached, the same policy, the home script for its star (#268)', async () => {
+    it('serves a catalogue spot’s page to the signed-in user, as /app is served: never cached, the home script for its star (#268), its policy opened for the tours map only (#338)', async () => {
       const { call, store } = setup();
       await store();
       const [app, res] = [await call('GET', '/app'), await call('GET', '/app/spot/praded')];
       expect(res).toMatchObject({ status: 200, cache: 'private, no-store' });
       expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
-      expect(res.headers.get('content-security-policy')).toBe(app.headers.get('content-security-policy'));
+      // Scripts from its own address too (the map's module, MapLibre's copy), the three tile services, MapLibre's workers.
+      const hosts = 'https://tiles.openfreemap.org https://a.tile.opentopomap.org https://b.tile.opentopomap.org https://c.tile.opentopomap.org https://s3.amazonaws.com/elevation-tiles-prod/';
+      expect(res.headers.get('content-security-policy')).toBe(
+        `default-src 'none'; script-src 'self' ${HOME_SCRIPT_HASH}; connect-src 'self' ${hosts}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${hosts}; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      );
+      for (const header of ['permissions-policy', 'referrer-policy', 'x-content-type-options']) expect(res.headers.get(header), header).toBe(app.headers.get(header));
       expect(res.text).toMatch(/^<!doctype html>/);
       expect(res.text).toContain('<h1>Praděd</h1><button type="button" class="star" data-fav="praded" aria-pressed="false"');
       expect(res.text).toContain('<p class="muted">Jeseníky</p>');
@@ -171,6 +177,33 @@ describe('worker', () => {
       expect(app.text).toContain('<a href="/app/spot/hintertux">Hintertux Glacier</a>');
       // The catalogue stays out of the JSON view.
       expect((await call('GET', '/api/latest.json')).text).not.toContain('hintertux');
+    });
+
+    it('shows the tours map’s card from the manifest’s loop count, the file never read; a spot without a build says so (#338)', async () => {
+      const read: string[] = [];
+      const TOURS = { get: async (key: string) => (read.push(key), null) } as unknown as R2Bucket;
+      const build = { run: '42', key: 'builds/42/praded.json', bytes: 28, sha256: '0'.repeat(64), osmDate: '2026-12-20T08:00:00Z', loops: 7 };
+      const { call, store } = setup(NOW, { TOURS }, { spots: { praded: build } });
+      await store();
+      const res = await call('GET', '/app/spot/praded');
+      expect(res.text).toContain('<h2 class="kicker"><span>Tours map</span><span>7 loops</span></h2>');
+      expect(res.text).toContain('<script type="module" src="/app/tours-map.js"></script>');
+      // The spot's own region goes to the map, for its loops' level.
+      expect(res.text).toContain('"avalanche":{"feed":"CZ","region":"CZ-06"}');
+      expect(read).toEqual([]);
+      const none = await call('GET', '/app/spot/hintertux');
+      expect(none.text).toContain('<p class="muted">No tours map for this spot yet.</p>');
+      expect(none.text).not.toContain('/app/tours-map.js');
+    });
+
+    it('serves the tours map’s module behind the same sign-in, as JavaScript a browser may keep (#338)', async () => {
+      const { call } = setup();
+      expect((await call('GET', '/app/tours-map.js', { token: null })).status).toBe(403);
+      expect((await call('PUT', '/app/tours-map.js')).status).toBe(405);
+      const res = await call('GET', '/app/tours-map.js');
+      expect(res).toMatchObject({ status: 200, cache: 'private, max-age=3600', text: TOURS_MAP_SCRIPT });
+      expect(res.headers.get('content-type')).toBe('application/javascript; charset=utf-8');
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     });
 
     it('goes back to Your spots only for ?from=fav, to More otherwise, and writes nothing of the query into the page (#276)', async () => {
