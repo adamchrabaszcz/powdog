@@ -296,13 +296,20 @@ function setUp(card, config) {
     let map;
     try {
       const box = bounds(spotFeatures());
-      map = new gl.Map(Object.assign({ container: part("map"), style: config.views.simple.style, maxPitch: config.terrain.maxPitch }, box ? { bounds: box, fitBoundsOptions: { padding: config.paddingPx } } : {}));
+      map = new gl.Map(Object.assign({ container: part("map"), style: config.views.simple.style, maxPitch: config.terrain.maxPitch, attributionControl: false }, box ? { bounds: box, fitBoundsOptions: { padding: config.paddingPx } } : {}));
     } catch (e) {
       return noMap(NO_WEBGL);
     }
     state.map = map;
     map.addControl(new gl.NavigationControl({ visualizePitch: true }), "top-right");
     map.addControl(new gl.ScaleControl(), "bottom-left");
+    // The credits compact on every width: open as the map appears, folded after a while (as a drag folds them); the
+    // control opens them by itself only when it's added, so a view switch leaves them as they are; ⓘ toggles them.
+    map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");
+    setTimeout(() => {
+      const box = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+      if (box) box.classList.remove("maplibregl-compact-show");
+    }, config.creditsOpenMs);
     map.on("style.load", () => {
       state.styleLoaded = true;
       addOurs();

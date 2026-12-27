@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAPLIBRE, climbShown, descentPieces, faceLines, loopFilter } from './tours-layers.ts';
+import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT } from './tours-map-script.ts';
 
 // The tours map's module (#338): read as text, as the Worker serves it.
@@ -37,6 +37,14 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT).toContain('map.on("style.load", () => {');
     expect(TOURS_MAP_SCRIPT).not.toMatch(/\.on\("load"/);
     expect(TOURS_MAP_SCRIPT).toContain('state.map.setStyle(config.views[v].style, { diff: false });');
+  });
+
+  it('shows the map’s credits compact on every width, open as the map appears, folded after the setting’s delay', () => {
+    expect(TOURS_MAP.creditsOpenMs).toBe(5000);
+    expect(toursMapConfig('praded', null).creditsOpenMs).toBe(TOURS_MAP.creditsOpenMs);
+    expect(TOURS_MAP_SCRIPT).toContain('attributionControl: false');
+    expect(TOURS_MAP_SCRIPT).toContain('map.addControl(new gl.AttributionControl({ compact: true }), "bottom-right");');
+    expect(TOURS_MAP_SCRIPT).toContain('if (box) box.classList.remove("maplibregl-compact-show");\n    }, config.creditsOpenMs);');
   });
 
   it('says so for a spot without a file, a failed file, no WebGL, a map that didn’t load and a base map that failed', () => {

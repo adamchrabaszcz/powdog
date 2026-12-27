@@ -61,6 +61,8 @@ export const TOURS_MAP = {
   hillshade: 0.25,
   terrain: { exaggeration: 1.4, pitchLoop: 58, pitchNone: 55, maxPitch: 80 },
   paddingPx: 30,
+  /** The map's credits (MapLibre's compact control, ⓘ): open when the map first appears, folded after this many ms. */
+  creditsOpenMs: 5000,
   /** A lift loop's ↑ is its hike above the top station: shown from this many metres, else none (the lift icon says it rides up). */
   liftHikeMinM: 20,
   /** The plain background when the base map doesn't load: our lines still drawn. */
@@ -299,6 +301,7 @@ export function toursMapConfig(spotId: string, avalanche: AvalancheRegion | null
     paddingPx: s.paddingPx,
     faceWithinM: s.face.withinM,
     liftHikeMinM: s.liftHikeMinM,
+    creditsOpenMs: s.creditsOpenMs,
     steep: s.steep.classes,
     blank: { version: 8, sources: {}, layers: [{ id: 'pd-blank', type: 'background', paint: { 'background-color': s.blank } }] },
     avalanche,
