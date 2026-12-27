@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TOURS_LAYERS } from '../core/tours/tours-file.ts';
-import { MAPLIBRE, MODELLED_LOOP, TOURS_MAP, TOURS_SWITCHES, descentPieces, faceLines, layersRead, loopFilter, toursLayers, toursMapConfig, toursUrl, toursViews } from './tours-layers.ts';
+import { MAPLIBRE, MODELLED_LOOP, TOURS_MAP, TOURS_SWITCHES, climbShown, descentPieces, faceLines, layersRead, loopFilter, toursLayers, toursMapConfig, toursUrl, toursViews } from './tours-layers.ts';
 
 // The tours map's layers (#338): built from the settings, checked against a small made-up tours file.
 
@@ -132,8 +132,22 @@ describe('the steps the map script runs on a picked loop', () => {
     expect(faceLines(FILE.features, [], 150, 'down')).toEqual([]);
   });
 
+  it('shows a lift loop’s ↑ only from the setting’s metres of hiking above the top station; a split loop’s always', () => {
+    const min = TOURS_MAP.liftHikeMinM;
+    expect(min).toBe(20);
+    expect(toursMapConfig('praded', null).liftHikeMinM).toBe(min);
+    expect(climbShown('lift', -12, min)).toBeNull();
+    expect(climbShown('lift', 1, min)).toBeNull();
+    expect(climbShown('lift', 19, min)).toBeNull();
+    expect(climbShown('lift', 20, min)).toBe(20);
+    expect(climbShown('lift', 40, min)).toBe(40);
+    expect(climbShown('split', 1, min)).toBe(1);
+    expect(climbShown('split', 451, min)).toBe(451);
+    expect(climbShown('lift', 40, 50)).toBeNull();
+  });
+
   it('stand alone, so the script can carry their source: no helper outside them, no named function inside', () => {
-    for (const fn of [descentPieces, faceLines, loopFilter]) {
+    for (const fn of [descentPieces, faceLines, loopFilter, climbShown]) {
       const source = String(fn);
       expect(source, fn.name).not.toMatch(/\b(const|let|var)\s+\w+\s*=\s*(async\s*)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)/);
       expect(source.slice(source.indexOf('{')), fn.name).not.toMatch(/\bfunction\s+\w+\s*\(/);
@@ -145,6 +159,8 @@ describe('the steps the map script runs on a picked loop', () => {
     expect(face(FILE.features, main.geometry.coordinates as number[][], 150, 'down')).toEqual([4]);
     const filter = new Function(`return (${String(loopFilter)});`)() as typeof loopFilter;
     expect(filter(['x'], 'loop', 2)).toEqual(loopFilter(['x'], 'loop', 2));
+    const climb = new Function(`return (${String(climbShown)});`)() as typeof climbShown;
+    expect([climb('lift', -12, 20), climb('lift', 40, 20)]).toEqual([null, 40]);
   });
 });
 

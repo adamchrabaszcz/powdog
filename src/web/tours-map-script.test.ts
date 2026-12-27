@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAPLIBRE, descentPieces, faceLines, loopFilter } from './tours-layers.ts';
+import { MAPLIBRE, climbShown, descentPieces, faceLines, loopFilter } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT } from './tours-map-script.ts';
 
 // The tours map's module (#338): read as text, as the Worker serves it.
@@ -11,7 +11,14 @@ describe('the tours map’s script', () => {
   });
 
   it('carries the tested steps for a picked loop as their own source', () => {
-    for (const fn of [descentPieces, faceLines, loopFilter]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
+    for (const fn of [descentPieces, faceLines, loopFilter, climbShown]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
+  });
+
+  it('writes a loop’s ↑ in the list and the details only as climbShown allows: none for a lift loop’s stub hike', () => {
+    expect(TOURS_MAP_SCRIPT.match(/const climb = climbShown\(p\.mode, p\.gainM, config\.liftHikeMinM\);/g)).toHaveLength(2);
+    expect(TOURS_MAP_SCRIPT).toContain('...(climb === null ? [] : [line("Climb", ["↑ " + climb + " m"])]),');
+    expect(TOURS_MAP_SCRIPT).toContain('...(climb === null ? [] : [node("span", { class: "tfig", "aria-label": "climb " + climb + " m" }, ["↑" + climb])]),');
+    expect(TOURS_MAP_SCRIPT).not.toContain('p.gainM + " m"');
   });
 
   it('loads MapLibre and its stylesheet only on the tap, from the embedded addresses: no script host, no other fetch than the file', () => {

@@ -1,9 +1,9 @@
 // The tours map on a spot's page (#338, ADR 0024): what the map draws from the spot's tours file, as MapLibre
 // sources and layers (ids prefixed `pd-`, so they never clash with a base style's), its three views, the layer
 // switches and the links, all from one settings object with defaults (ADR 0011). Plus the pure steps the map script
-// runs on a picked loop: its descent split into pieces by its own grade, its ways down on the face, its filter. Plain
+// runs on a loop: its descent split into pieces by its own grade, its ways down on the face, its filter, its ↑. Plain
 // TypeScript, no I/O: the page embeds `toursMapConfig` as JSON, and the script (`tours-map-script.ts`) carries the
-// three steps' own source, so they are tested here and run there unchanged.
+// steps' own source, so they are tested here and run there unchanged.
 
 import type { AvalancheRegion } from '../core/spots.ts';
 import type { ToursLayer } from '../core/tours/tours-file.ts';
@@ -61,6 +61,8 @@ export const TOURS_MAP = {
   hillshade: 0.25,
   terrain: { exaggeration: 1.4, pitchLoop: 58, pitchNone: 55, maxPitch: 80 },
   paddingPx: 30,
+  /** A lift loop's ↑ is its hike above the top station: shown from this many metres, else none (the lift icon says it rides up). */
+  liftHikeMinM: 20,
   /** The plain background when the base map doesn't load: our lines still drawn. */
   blank: '#f6f4ef',
 };
@@ -296,6 +298,7 @@ export function toursMapConfig(spotId: string, avalanche: AvalancheRegion | null
     terrain: s.terrain,
     paddingPx: s.paddingPx,
     faceWithinM: s.face.withinM,
+    liftHikeMinM: s.liftHikeMinM,
     steep: s.steep.classes,
     blank: { version: 8, sources: {}, layers: [{ id: 'pd-blank', type: 'background', paint: { 'background-color': s.blank } }] },
     avalanche,
@@ -308,7 +311,7 @@ export type ToursMapConfig = ReturnType<typeof toursMapConfig>;
 /** Every layer name a filter of ours reads: a test checks each is the file's own (TOURS_LAYERS). */
 export const layersRead = (layers: ToursMapLayer[]) => [...new Set(layers.flatMap((l) => (l.spec.filter[0] === '==' ? [l.spec.filter[2] as string] : [])))];
 
-// The three steps below run in the browser as their own source (`String(fn)`, tours-map-script.ts): each stands
+// The steps below run in the browser as their own source (`String(fn)`, tours-map-script.ts): each stands
 // alone, with no helper outside it and no named function inside it (the Worker's bundler would wrap a named one in
 // a helper the browser hasn't got; a test checks).
 
@@ -362,6 +365,14 @@ export function faceLines(features: { properties: { layer: string }; geometry: {
     if (near) out.push(i);
   }
   return out;
+}
+
+/**
+ * A loop's ↑ in metres, or null for none: a split loop's climb always; a lift loop's `gainM` is its hike above the
+ * top station, 0 or below for a descent starting at or under it, so shown only from `liftHikeMinM`.
+ */
+export function climbShown(mode: string, gainM: number, liftHikeMinM: number): number | null {
+  return mode === 'lift' && !(gainM >= liftHikeMinM) ? null : gainM;
 }
 
 /** A layer's filter with a loop picked: only that loop's features, by `key`; none picked, the filter as it is. */

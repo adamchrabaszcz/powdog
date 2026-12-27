@@ -7,7 +7,7 @@
 // missing file, a failed file, no WebGL or a base map that doesn't load each say so; the list works without the map.
 // Plain DOM, no framework, no markup written as text; it fetches nothing but the file and MapLibre's own requests.
 
-import { descentPieces, faceLines, loopFilter } from './tours-layers.ts';
+import { climbShown, descentPieces, faceLines, loopFilter } from './tours-layers.ts';
 
 /** Where the Worker serves the script, behind the sign-in as every /app route. */
 export const TOURS_MAP_PATH = '/app/tours-map.js';
@@ -24,6 +24,7 @@ const EMPTY = { type: "FeatureCollection", features: [] };
 const descentPieces = ${String(descentPieces)};
 const faceLines = ${String(faceLines)};
 const loopFilter = ${String(loopFilter)};
+const climbShown = ${String(climbShown)};
 
 const node = (tag, attrs, kids) => {
   const n = document.createElement(tag);
@@ -115,8 +116,9 @@ function setUp(card, config) {
     const zones = (p.zones || []).map((z) => node("li", {}, [node("b", {}, [z.name || "Park zone"]), " " + (z.rule || "") + (z.dogs && z.dogs !== "unknown" ? " · dogs: " + z.dogs : "")]));
     const close = node("button", { type: "button", class: "tclose", "aria-label": "Show all loops" }, ["×"]);
     close.addEventListener("click", () => pick(null));
+    const climb = climbShown(p.mode, p.gainM, config.liftHikeMinM);
     const facts = [
-      line("Climb", ["↑ " + p.gainM + " m"]),
+      ...(climb === null ? [] : [line("Climb", ["↑ " + climb + " m"])]),
       line("Descent", ["↓ " + drop(f) + " m · " + km(p.descentM)]),
       line("Loop", [km(p.lengthM)]),
       line("Ride out", [p.rideOutM + " m"]),
@@ -131,10 +133,11 @@ function setUp(card, config) {
 
   function row(f) {
     const p = f.properties;
+    const climb = climbShown(p.mode, p.gainM, config.liftHikeMinM);
     const button = node("button", { type: "button", class: "tloop", "data-loop": String(p.loop), "aria-pressed": "false" }, [
       icon(p.mode),
       node("span", { class: "tname" }, [topName(p)]),
-      node("span", { class: "tfig", "aria-label": "climb " + p.gainM + " m" }, ["↑" + p.gainM]),
+      ...(climb === null ? [] : [node("span", { class: "tfig", "aria-label": "climb " + climb + " m" }, ["↑" + climb])]),
       node("span", { class: "tfig", "aria-label": "descent " + drop(f) + " m" }, ["↓" + drop(f)]),
       steepChip(p.steepestDeg),
     ]);
