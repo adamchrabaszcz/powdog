@@ -105,6 +105,14 @@
       "osmDate": "2026-12-27T16:11:05Z",
       "loops": 1
     },
+    "romanka": {
+      "run": "52139589957",
+      "key": "builds/52139589957/romanka.json",
+      "bytes": 330008,
+      "sha256": "eb70a45b46aba2a1c1a011ff9d2a0219fea554161513396f2f46d7beaaef776d",
+      "osmDate": "2026-12-27T16:42:38Z",
+      "loops": 2
+    },
     "skrzyczne": {
       "run": "52135290737",
       "key": "builds/52135290737/skrzyczne.json",
@@ -144,6 +152,14 @@
       "sha256": "1ec667c241f3e9803cd069798dc20287490a557a99d5ba527abafbb5f7cbe519",
       "osmDate": "2026-12-27T16:14:06Z",
       "loops": 14
+    },
+    "krippenstein": {
+      "run": "52139589957",
+      "key": "builds/52139589957/krippenstein.json",
+      "bytes": 1499280,
+      "sha256": "fcc2a44302e48bb0eabd865c87ee8e03dc06c36629812035e39bd2d56eea2484",
+      "osmDate": "2026-12-27T16:42:38Z",
+      "loops": 8
     },
     "kitzsteinhorn": {
       "run": "52135290737",
