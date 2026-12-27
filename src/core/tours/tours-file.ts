@@ -187,6 +187,7 @@ function spotArea(model: ModelResult, input: ToursInput, osm: ToursFeature[], s:
       joinedBottoms: lift.joined.map((k) => [lifts[k]!.bottomAt.lon, lifts[k]!.bottomAt.lat]),
       liftTops: lifts.map((l) => [l.topAt.lon, l.topAt.lat]),
       start,
+      tops: (input.spot.tourTops ?? []).map((p) => [p.lon, p.lat]),
       point: [input.spot.lon, input.spot.lat],
       village: !pointAtTop(t, input.spot, s.area),
       spotLifts: input.spot.lifts,

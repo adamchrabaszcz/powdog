@@ -68,6 +68,7 @@ export const DEFAULT_SPOT_SET: SpotSetSettings = {
     verify: 'a field set leaves it by itself',
     lat: 'a new point needs every field sourced there again: `/spot <lat, lon>` checks the request at it',
     lon: 'a new point needs every field sourced there again: `/spot <lat, lon>` checks the request at it',
+    tourTops: 'edited in config/spots.json by hand (#372)',
   },
   sidesField: 'exposure',
   source: 'owner (/spot set)',

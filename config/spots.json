@@ -20,6 +20,11 @@
       "exposure": ["N"],
       "webcams": [],
       "basePoint": { "lat": 50.781746, "lon": 15.420036 },
+      "tourTops": [
+        { "name": "Łabski Szczyt", "lat": 50.7804462, "lon": 15.5456429 },
+        { "name": "Wielki Szyszak", "lat": 50.7769175, "lon": 15.5677871 },
+        { "name": "Śmielec", "lat": 50.7802778, "lon": 15.5783333 }
+      ],
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {

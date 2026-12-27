@@ -15,7 +15,7 @@ const line = (from: [number, number], to: [number, number]): LonLat[] => {
   return Array.from({ length: n + 1 }, (_, k) => lonLat(Math.round(from[0] + ((to[0] - from[0]) * k) / n), Math.round(from[1] + ((to[1] - from[1]) * k) / n)));
 };
 const split = (base: [number, number], top: [number, number], end: [number, number]): LoopShape => ({ mode: 'split', base: lonLat(...base), main: line(top, end), out: line(end, base), up: line(base, top) });
-const ctx = (over: Partial<LoopContext> = {}): LoopContext => ({ liftMask: emptyMask(t), joinedBottoms: [], liftTops: [], start: lonLat(70, 3), point: lonLat(20, 80), village: false, spotLifts: false, ...over });
+const ctx = (over: Partial<LoopContext> = {}): LoopContext => ({ liftMask: emptyMask(t), joinedBottoms: [], liftTops: [], start: lonLat(70, 3), tops: [], point: lonLat(20, 80), village: false, spotLifts: false, ...over });
 
 describe('loopsInArea (#350)', () => {
   it('a village spot keeps the tour from a car park near the village, up to another top, whole', () => {
@@ -56,6 +56,17 @@ describe('loopsInArea (#350)', () => {
     expect(joined.kept).toEqual([0]);
     expect(inMask(t, joined.mask, lonLat(55, 30))).toBe(true);
     expect(inMask(t, joined.mask, lonLat(75, 98))).toBe(false);
+  });
+
+  it('keeps a summit tour from one of the spot’s extra tops, far from its start, with only its descent (#372)', () => {
+    // its descent starts about 2.9 km from the start, and passes nowhere near the spot's point
+    const start = lonLat(1, 1);
+    const fromTop = split([40, 98], [78, 60], [78, 95]);
+    expect(loopsInArea(t, [fromTop], ctx({ start }), S).kept).toEqual([]);
+    const got = loopsInArea(t, [fromTop], ctx({ start, tops: [lonLat(76, 58)] }), S);
+    expect(got.kept).toEqual([0]);
+    expect(inMask(t, got.mask, lonLat(78, 80))).toBe(true);
+    expect(inMask(t, got.mask, lonLat(40, 98))).toBe(false);
   });
 
   it('with no summit tour and no lift at the start, keeps the tours whose descent passes the spot’s point', () => {

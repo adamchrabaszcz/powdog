@@ -1,7 +1,7 @@
 // Which of the model's loops belong to the spot's own ski area (#350), by where they start, and the strips they
 // add to it. Lift loops from a joined lift's bottom; split loops from a car park next to the lift area (whole), or
-// whose way up enters it (their descent only); summit tours, whose top is near the start (their descent only:
-// draining into a descent's end pulls in whole valleys); for a village spot, split loops from car parks near the
+// whose way up enters it (their descent only); summit tours, whose top is near the start or one of the spot's extra
+// tops (#372; their descent only: draining into a descent's end pulls in whole valleys); for a village spot, split loops from car parks near the
 // village, whatever top they climb; and, with no summit tour and no lift at the start, split loops whose descent
 // passes the spot's point. One step: a loop kept doesn't let others in. No I/O.
 
@@ -35,6 +35,8 @@ export interface LoopContext {
   /** Every lift's top station, joined or not. */
   liftTops: LonLat[];
   start: LonLat;
+  /** The spot's extra tops its summit tours start from too (`tourTops`, #372); empty when it has none. */
+  tops: LonLat[];
   /** The spot's catalogue point, whether it's a village spot (its point isn't its top), and whether it has lifts. */
   point: LonLat;
   village: boolean;
@@ -45,10 +47,14 @@ type LoopSettings = Pick<ToursSettings['area'], 'seedLiftM' | 'liftBaseM' | 'spl
 
 const within = (a: LonLat, b: LonLat, m: number) => metresBetween(a, b) <= m;
 
-/** Split loops from the top: their descent starts near the start; with none and no lift there, those passing the point. */
+/**
+ * Split loops from the top: their descent starts near the start or an extra top; with none and no lift at the start,
+ * those passing the point.
+ */
 export function summitTours(shapes: LoopShape[], ctx: LoopContext, s: LoopSettings): Set<number> {
   const splits = shapes.flatMap((sh, k) => (sh.mode === 'split' ? [k] : []));
-  const fromTop = new Set(splits.filter((k) => shapes[k]!.main.length && within(shapes[k]!.main[0]!, ctx.start, s.seedLiftM)));
+  const tops = [ctx.start, ...ctx.tops];
+  const fromTop = new Set(splits.filter((k) => shapes[k]!.main.length && tops.some((p) => within(shapes[k]!.main[0]!, p, s.seedLiftM))));
   const liftAtStart = ctx.spotLifts && ctx.liftTops.some((p) => within(p, ctx.start, s.seedLiftM));
   if (fromTop.size || liftAtStart) return fromTop;
   return new Set(splits.filter((k) => shapes[k]!.main.some((p) => within(p, ctx.point, s.hereM))));

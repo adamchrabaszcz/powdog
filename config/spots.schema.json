@@ -77,6 +77,21 @@
           },
           "description": "Where the bottom's temperature is asked (#236): a weather station at the bottom's height, in its valley. Open-Meteo is asked there at baseElevationM. Absent: the top's temperature moved down at base.lapseRateCPer100m."
         },
+        "tourTops": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name", "lat", "lon"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "lat": { "type": "number", "minimum": 35, "maximum": 72 },
+              "lon": { "type": "number", "minimum": -25, "maximum": 45 }
+            }
+          },
+          "description": "Other tops the tours map's summit tours start from (#372), beyond the spot's own start: a split loop whose descent starts within area.seedLiftM of one belongs to the spot. Absent: only the spot's own start."
+        },
         "verify": {
           "type": "array",
           "items": { "type": "string" },
