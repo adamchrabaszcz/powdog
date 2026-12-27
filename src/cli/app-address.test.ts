@@ -24,10 +24,12 @@ describe('the app’s address (#257)', () => {
     expect(config.match(/"ACCESS_ACCOUNT_ID":\s*"([^"]+)"/)?.[1]).toBe(account);
   });
 
-  it('hands out the tours files only through the Worker, after the sign-in (#337)', () => {
+  it('hands out the tours files only through the Worker, after the sign-in, from the R2 bucket (#353)', () => {
     const config = read('wrangler.jsonc');
     expect(config).toMatch(/"assets":\s*\{[^}]*"binding":\s*"ASSETS"/);
-    expect(config).toMatch(/"assets":\s*\{[^}]*"run_worker_first":\s*\["\/app\/tours\/\*"\]/);
+    // No served file at /app/tours/ (docs/.assetsignore, checked with the brand files), so nothing needs the Worker first.
+    expect(config).not.toMatch(/run_worker_first/);
+    expect(config).toMatch(/"r2_buckets":\s*\[\{\s*"binding":\s*"TOURS",\s*"bucket_name":\s*"powdog-tours"\s*\}\]/);
   });
 
   it('is where the collector sends its runs and the menu bar reads, unless overridden', () => {

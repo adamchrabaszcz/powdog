@@ -1,15 +1,19 @@
 name: tours
 
-# Builds each catalogue spot's tours file (#337, ADR 0024) and opens one pull request with the files. On a push to
-# main that changes the catalogue or anything the files are made from (`npm run tours-plan` says which spots: all
-# when the files' inputs changed, else the spots added or moved and any spot still without its file), and by hand
-# (`spots`: ids separated by spaces, empty: every spot). One job per spot, three at a time to be kind to Overpass
-# (`npm run tours-build`); a spot that fails keeps its previous file, doesn't stop the others and doesn't make the
-# run red: it is listed in the pull request and warned about on the run page; the run is red, and there's no pull
-# request, only when every spot failed. One last job copies
-# the files into docs/app/tours, deletes those of spots that left the catalogue and opens the pull request with the
-# GitHub App powdog-spot-bot's token (secrets SPOT_APP_ID, SPOT_APP_PRIVATE_KEY): one opened with GITHUB_TOKEN
-# starts no workflow, so the required checks would never run. Merging it, and the deploy after, are the owner's.
+# Builds each catalogue spot's tours file (#337, ADR 0024), keeps the files in R2 and opens one pull request with
+# the manifest that names them (#353, ADR 0025). On a push to main that changes the catalogue or anything the files
+# are made from (`npm run tours-plan` says which spots: all when the files' inputs changed, else the spots added or
+# moved and any spot config/tours-builds.json names no build for), and by hand (`spots`: ids separated by spaces,
+# empty: every spot). One job per spot, three at a time to be kind to Overpass (`npm run tours-build`); a spot that
+# fails keeps its previous build, doesn't stop the others and doesn't make the run red: it is listed in the pull
+# request and warned about on the run page; the run is red, and there's no pull request, only when every spot
+# failed. One last job uploads the files to the bucket powdog-tours under builds/<run id>/<spot id>.json (R2's S3
+# API with the runner's AWS CLI; secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, a key for that bucket
+# only), writes the manifest and the table (`npm run tours-manifest`: spots that left the catalogue drop out of it),
+# opens the pull request with the GitHub App powdog-spot-bot's token (secrets SPOT_APP_ID, SPOT_APP_PRIVATE_KEY): one
+# opened with GITHUB_TOKEN starts no workflow, so the required checks would never run; and deletes the old builds
+# that neither manifest names, past the newest five runs. Merging it, and the deploy after, which make the builds
+# live, are the owner's.
 on:
   push:
     branches: [main]
@@ -60,7 +64,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      # No `npm ci`: the plan reads only config/ and Node's own modules. Its text from outside (the spot ids
+      # No `npm ci`: the plan reads only config/ (the manifest too) and Node's own modules. Its text from outside (the spot ids
       # typed for a run by hand) goes in through env, quoted.
       - name: Plan which spots to build
         id: plan
@@ -86,7 +90,7 @@ jobs:
           {
             echo "### Plan"
             echo "- To build: $(jq -r 'map(.id) | join(", ") | if . == "" then "none" else . end' <<< "$build")"
-            echo "- Files to remove: $(jq -r 'join(", ") | if . == "" then "none" else . end' <<< "$removed")"
+            echo "- To drop from the manifest: $(jq -r 'join(", ") | if . == "" then "none" else . end' <<< "$removed")"
           } >> "$GITHUB_STEP_SUMMARY"
 
   build:
@@ -137,20 +141,26 @@ jobs:
 
   pr:
     needs: [plan, build]
-    # Also when some spots failed (the others' files still go in a pull request) and when only files are to be
-    # removed (no build job ran).
+    # Also when some spots failed (the others' builds still go in a pull request) and when only spots are to be
+    # dropped from the manifest (no build job ran).
     if: ${{ !cancelled() && github.repository == 'adamchrabaszcz/powdog' && needs.plan.result == 'success' && needs.plan.outputs.work == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       # Text from outside never goes into a `run:` script: only through env, quoted, or files.
       REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       BUILD: ${{ needs.plan.outputs.build }}
-      REMOVED: ${{ needs.plan.outputs.removed }}
       BRANCH: chore/tours-${{ github.run_id }}
       # The App's bot user, the pull request's author (ADR 0022).
       BOT: powdog-spot-bot[bot]
+      # The bucket the Worker reads (wrangler.jsonc, binding TOURS); R2's S3 API wants the region "auto".
+      BUCKET: powdog-tours
+      AWS_DEFAULT_REGION: auto
+      # R2 doesn't take every checksum newer AWS CLIs send by default: only where the API needs one.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,55 +174,53 @@ jobs:
           pattern: tours-*
           path: artifacts
           merge-multiple: true
-      # The files of the spots that were built are copied in, those of spots that left the catalogue deleted; the
-      # lists for the pull request and the job summary are made from the plan and each job's result.
-      - name: Collect the files
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # No `npm ci`: `tours-manifest` reads only config/, the artifacts and Node's own modules. The spots the plan
+      # built, each with its file, result and key, from each job's result (`--keys`: id, file, key per line).
+      - name: List the built files
+        run: |
+          ids="$(jq -r 'map(.id) | join(" ")' <<< "$BUILD")"
+          npm run --silent tours-manifest -- --run "$RUN_ID" --spots "$ids" --artifacts artifacts --keys > /tmp/uploads.tsv || { cat /tmp/uploads.tsv; exit 1; }
+      # Each built file to its own key; a spot whose upload fails counts as failed below, its previous build kept.
+      # The bucket's key is given to this step and the clean-up only.
+      - name: Upload the builds to R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error::the R2 bucket isn't set up: R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY"
+            exit 1
+          fi
+          id_ok='^[a-z0-9]+(-[a-z0-9]+)*$'
+          key_ok='^builds/[1-9][0-9]*/[a-z0-9]+(-[a-z0-9]+)*\.json$'
+          : > /tmp/upload-failed.txt
+          while IFS=$'\t' read -r id file key; do
+            [[ "$id" =~ $id_ok ]] && [[ "$key" =~ $key_ok ]] || continue
+            if ! aws s3 cp "$file" "s3://$BUCKET/$key" --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --content-type application/json --only-show-errors < /dev/null; then
+              echo "$id" >> /tmp/upload-failed.txt
+            fi
+          done < /tmp/uploads.tsv
+      # The manifest from main's and this run's builds, the spots that left the catalogue dropped; the table for the
+      # pull request and the job summary. Main's manifest is kept for the clean-up: the builds it names are live.
+      - name: Write the manifest
         id: collect
         run: |
-          id_ok='^[a-z0-9]+(-[a-z0-9]+)*$'
-          mkdir -p docs/app/tours
-          : > /tmp/built.txt
-          : > /tmp/failed.txt
-          : > /tmp/removed.txt
-          : > /tmp/dates.txt
-          for id in $(jq -r '.[].id' <<< "$BUILD"); do
-            [[ "$id" =~ $id_ok ]] || continue
-            result="artifacts/tours-result/$id.json"
-            if [ -f "$result" ] && [ -f "artifacts/tours-out/$id.json" ] && jq -e --arg id "$id" '.built | index($id)' "$result" > /dev/null; then
-              cp "artifacts/tours-out/$id.json" "docs/app/tours/$id.json"
-              echo "\`$id\`" >> /tmp/built.txt
-              jq -r .meta.osmDate "docs/app/tours/$id.json" >> /tmp/dates.txt
-            elif [ -f "$result" ]; then
-              jq -r --arg id "$id" '.failed[] | select(.id == $id) | "- `\($id)`: \(.reason | gsub("[\r\n]+"; " ") | .[0:300]) (the previous file stays)"' "$result" >> /tmp/failed.txt
-            else
-              echo "- \`$id\`: the build job didn't finish, see the run (the previous file stays)" >> /tmp/failed.txt
-            fi
-          done
-          for id in $(jq -r '.[]' <<< "$REMOVED"); do
-            [[ "$id" =~ $id_ok ]] || continue
-            git rm -q --ignore-unmatch "docs/app/tours/$id.json"
-            echo "\`$id\`" >> /tmp/removed.txt
-          done
-          oldest="$(sort /tmp/dates.txt | head -n 1)"
-          newest="$(sort /tmp/dates.txt | tail -n 1)"
-          {
-            printf '**Built (%s):** %s\n\n' "$(wc -l < /tmp/built.txt | tr -d ' ')" "$(paste -sd, /tmp/built.txt | sed 's/,/, /g')"
-            if [ -s /tmp/failed.txt ]; then printf '**Failed (%s), each keeps its previous file:**\n%s\n\n' "$(wc -l < /tmp/failed.txt | tr -d ' ')" "$(cat /tmp/failed.txt)"; fi
-            if [ -s /tmp/removed.txt ]; then printf '**Removed (%s), no longer in the catalogue:** %s\n\n' "$(wc -l < /tmp/removed.txt | tr -d ' ')" "$(paste -sd, /tmp/removed.txt | sed 's/,/, /g')"; fi
-            if [ -n "$oldest" ]; then
-              if [ "$oldest" = "$newest" ]; then printf '**OpenStreetMap data from:** %s\n' "$oldest"; else printf '**OpenStreetMap data from:** %s to %s\n' "$oldest" "$newest"; fi
-            fi
-          } > /tmp/summary.md
+          cp config/tours-builds.json /tmp/tours-builds.main.json
+          ids="$(jq -r 'map(.id) | join(" ")' <<< "$BUILD")"
+          npm run --silent tours-manifest -- --run "$RUN_ID" --spots "$ids" --artifacts artifacts --upload-failed /tmp/upload-failed.txt --body /tmp/summary.md > /tmp/outcome.json || { cat /tmp/outcome.json; exit 1; }
           cat /tmp/summary.md >> "$GITHUB_STEP_SUMMARY"
-          # Each failed spot shows on the run page; the run is red only when every spot failed.
-          while IFS= read -r line; do echo "::warning::${line#- }"; done < /tmp/failed.txt
-          if [ ! -s /tmp/built.txt ] && [ -s /tmp/failed.txt ]; then
+          # Each failed spot shows on the run page (its reason on one line); the run is red only when every spot failed.
+          jq -r '.failed[] | "::warning::\(.id): \(.reason)"' /tmp/outcome.json
+          if [ "$(jq '.built | length' /tmp/outcome.json)" = 0 ] && [ "$(jq '.failed | length' /tmp/outcome.json)" != 0 ]; then
             echo "::error::every spot failed: no pull request"
             exit 1
           fi
-          git add -A docs/app/tours
-          if git diff --cached --quiet -- docs/app/tours; then
-            echo "Nothing changed in docs/app/tours: no pull request." | tee -a "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- config/tours-builds.json; then
+            echo "Nothing changed in config/tours-builds.json: no pull request." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -246,7 +254,8 @@ jobs:
           private-key: ${{ secrets.SPOT_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      # Authored and committed by the App's bot user, its id from its login, so GitHub shows the App.
+      # Only the manifest is committed: the files stay in R2. Authored and committed by the App's bot user, its id
+      # from its login, so GitHub shows the App.
       - name: Commit and push the branch
         if: steps.collect.outputs.changed == 'true'
         env:
@@ -254,20 +263,37 @@ jobs:
         run: |
           user_id="$(gh api 'users/powdog-spot-bot%5Bbot%5D' --jq .id)"
           git switch -q -c "$BRANCH"
-          git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "chore(tours): rebuild the tours maps"
+          git add config/tours-builds.json
+          git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "chore(tours): rebuild the tours maps" -- config/tours-builds.json
           git push -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" "$BRANCH"
       # The template's shape (.github/pull_request_template.md), with no `Closes` line: the format check lets these
-      # pull requests (chore/tours-*) through without one.
+      # pull requests (chore/tours-*) through without one, and the Claude review skips them (generated data).
       - name: Open the pull request
         if: steps.collect.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           {
-            printf '### What and why\nThe tours maps rebuilt by the tours workflow (ADR 0024, [the run](%s)): each spot'\''s file in `docs/app/tours/`, modelled from terrain (Copernicus GLO-30) and OpenStreetMap, not from ridden tracks. The files are derived from OpenStreetMap, so under the ODbL, credited in each file'\''s header.\n\n' "$RUN_URL"
+            printf '### What and why\nThe tours maps rebuilt by the tours workflow (ADR 0024, [the run](%s)): each spot'\''s file, modelled from terrain (Copernicus GLO-30) and OpenStreetMap, not from ridden tracks, is in the R2 bucket `%s` under `builds/%s/`, and `config/tours-builds.json` names each spot'\''s live build (ADR 0025). Merging this and deploying makes these builds live. The files are derived from OpenStreetMap, so under the ODbL, credited in each file'\''s header.\n\n' "$RUN_URL" "$BUCKET" "$RUN_ID"
             cat /tmp/summary.md
-            printf '\n**Free budget:** GitHub Actions minutes only (a public repository); one Overpass query per built spot, at most three at a time, and the height tiles from the public Copernicus bucket. No KV, D1 or scheduled run is added.\n\n'
+            printf '\n**Free budget:** GitHub Actions minutes only (a public repository); one Overpass query per built spot, at most three at a time, and the height tiles from the public Copernicus bucket. R2'\''s free tier (10 GB stored, 1 million writes and 10 million reads a month): one write per built spot, a list and the deletes of old runs, about 20 MB a full build, at most the five newest runs and the live ones kept. No KV, D1 or scheduled run is added.\n\n'
             printf '### Checks\n- [x] every file passed `validateToursFile` before it was written\n- [ ] No personal data or secrets\n'
           } > /tmp/pr.md
           url="$(gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "chore(tours): rebuild the tours maps" --body-file /tmp/pr.md)"
           echo "Pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+      # The run folders that neither main's manifest (live) nor this run's names, past the newest five runs, are
+      # deleted (`--prune`); nothing outside builds/<run id>/ is touched.
+      - name: Delete old builds
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          aws s3api list-objects-v2 --bucket "$BUCKET" --prefix builds/ --delimiter / --query 'CommonPrefixes[].Prefix' --output text --endpoint-url "$endpoint" > /tmp/runs.txt
+          npm run --silent tours-manifest -- --prune /tmp/runs.txt --manifest config/tours-builds.json --manifest /tmp/tours-builds.main.json > /tmp/prune.txt || { cat /tmp/prune.txt; exit 1; }
+          while IFS= read -r prefix; do
+            [[ "$prefix" =~ ^builds/[1-9][0-9]*/$ ]] || continue
+            aws s3 rm "s3://$BUCKET/$prefix" --recursive --endpoint-url "$endpoint" --only-show-errors < /dev/null
+            echo "Deleted the old builds in \`$prefix\`" >> "$GITHUB_STEP_SUMMARY"
+          done < /tmp/prune.txt

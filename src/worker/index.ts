@@ -6,6 +6,7 @@
 // "Spot request" issue by the GitHub App powdog-suggest (#274, ADR 0023).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
+import toursBuilds from '../../config/tours-builds.json' with { type: 'json' };
 import { type AskOutcome, decideAsk, normaliseEmail, parseDecision } from '../core/access-request.ts';
 import { parseHomeBase } from '../core/drive.ts';
 import { parseFavouriteChange } from '../core/favourites.ts';
@@ -14,6 +15,7 @@ import { TOP_PICKS, latestView } from '../core/serve.ts';
 import { mergeSettings, parseSettingsChange } from '../core/settings.ts';
 import { spotView } from '../core/spot-view.ts';
 import type { Catalogue } from '../core/spots.ts';
+import { type ToursBuilds, liveBuild } from '../core/tours-builds.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
 import { type AccessGroupConfig, addToAccessGroup } from './access-group.ts';
 import { withLock } from './access-lock.ts';
@@ -58,14 +60,16 @@ export interface Env extends IdentityEnv, SuggestEnv {
   /** The account and the Access group accepting a request adds to (#270); vars in wrangler.jsonc. */
   ACCESS_ACCOUNT_ID?: string;
   ACCESS_GROUP_ID?: string;
-  /** The served files (wrangler.jsonc "assets"): the tours files are read through it, after the sign-in (#337). */
+  /** The served files (wrangler.jsonc "assets"): the brand files, which Cloudflare serves before the Worker (#156). */
   ASSETS?: Fetcher;
+  /** The tours builds, R2 bucket powdog-tours (#353, ADR 0025): each spot's file at the key its manifest entry names. */
+  TOURS?: R2Bucket;
 }
 
 /** A spot's page (#230): one pattern, its id the last part of the path. */
 const SPOT_PAGE = '/app/spot/<id>';
 const SPOT_PATH = /^\/app\/spot\/([^/]+)$/;
-/** A spot's tours file (#337, ADR 0024): built by the tours Action into docs/app/tours/, signed-in users only. */
+/** A spot's tours file (#337, ADR 0024): built by the tours Action, kept in R2 (ADR 0025), signed-in users only. */
 const TOURS_FILE = '/app/tours/<id>.json';
 const TOURS_PATH = /^\/app\/tours\/([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/;
 
@@ -95,6 +99,9 @@ const ACCESS_GROUP_LOCK = 'access-group';
 const ADMIN_ROUTES = [`GET ${REQUESTS_PATH}`, 'PUT /api/admin/requests'];
 
 const { spots } = catalogue as Catalogue;
+
+/** Each spot's live tours build (config/tours-builds.json, #353), bundled: a merged manifest is live after a deploy. */
+const TOURS_BUILDS = toursBuilds as ToursBuilds;
 
 /** Whether an id is a catalogue spot: a favourite is only ever one (#268). */
 const isCatalogueSpot = (id: string) => spots.some((s) => s.id === id);
@@ -191,27 +198,34 @@ export function sameOriginJson(request: Request): { status: number; error: strin
 }
 
 /**
- * A spot's tours file (#337, ADR 0024), for a signed-in caller only: read from the served files (the Worker runs
- * first on /app/tours/*, wrangler.jsonc), so the sign-in is checked here as on every /app route. A catalogue spot
- * without its file yet is a 404 saying so; no assets binding (a copy without them) is a 503.
+ * A spot's tours file (#337, ADR 0024), for a signed-in caller only: the build its manifest entry names, read from
+ * R2 (#353, ADR 0025). No served file sits at /app/tours/ (docs/.assetsignore), so every such request reaches the
+ * Worker and the sign-in is checked here as on every /app route. A catalogue spot without a build yet, or whose
+ * build is missing from the bucket (logged), is a 404 saying so; no bucket binding (a copy without it) is a 503.
  */
-export async function toursFile(id: string, url: URL, env: Pick<Env, 'ASSETS'>): Promise<Response> {
+export async function toursFile(id: string, env: Pick<Env, 'TOURS'>, builds: ToursBuilds): Promise<Response> {
   if (!isCatalogueSpot(id)) return reply(404, { error: 'not found' });
-  if (!env.ASSETS) return reply(503, { error: 'no served files here' });
-  const res = await env.ASSETS.fetch(new URL(`/app/tours/${id}.json`, url.origin));
-  if (!res.ok) return reply(404, { error: 'no tours file for this spot yet' });
-  return new Response(res.body, {
+  if (!env.TOURS) return reply(503, { error: 'no tours store here' });
+  const build = liveBuild(builds, id);
+  const object = build ? await env.TOURS.get(build.key) : null;
+  if (build && !object) console.warn(`tours: ${build.key} is in the manifest but not in the bucket`);
+  if (!object) return reply(404, { error: 'no tours file for this spot yet' });
+  return new Response(object.body, {
     status: 200,
-    // Private: behind the sign-in, never in a shared cache; an hour, as a file changes only with a deploy.
+    // Private: behind the sign-in, never in a shared cache; an hour, as a spot's build changes only with a deploy.
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' },
   });
 }
 
-/** The Worker, with its clock, Access keys, outgoing fetch (ntfy) and the wait between lock tries passed in so tests can fake them. */
+/**
+ * The Worker, with its clock, Access keys, outgoing fetch (ntfy), the wait between lock tries and the tours manifest
+ * passed in so tests can fake them.
+ */
 export function worker(
-  deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {},
+  deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>; toursBuilds?: ToursBuilds } = {},
 ) {
   const now = deps.now ?? (() => Date.now());
+  const builds = deps.toursBuilds ?? TOURS_BUILDS;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const fetchFn = deps.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
   // One key cache for the token and the cookie.
@@ -356,7 +370,7 @@ export function worker(
         if (refused) return reply(refused.status, { error: refused.error });
       }
 
-      if (route === `GET ${TOURS_FILE}`) return toursFile(toursPath![1]!, url, env);
+      if (route === `GET ${TOURS_FILE}`) return toursFile(toursPath![1]!, env, builds);
 
       if (route === 'PUT /api/admin/requests') return decide(request, env);
       if (route === `GET ${REQUESTS_PATH}`) return page(200, renderRequestsPage(await listRequests(env.DB), await userCount(env.DB)));

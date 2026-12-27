@@ -1,11 +1,12 @@
-// `npm run tours-build -- --spot <id> [--spot <id> …] | --all [--out docs/app/tours] [--cache .cache/tours] [--result <file>]`:
+// `npm run tours-build -- --spot <id> [--spot <id> …] | --all [--out .cache/tours-out] [--cache .cache/tours] [--result <file>]`:
 // each requested spot's tours file (#337, ADR 0024): its inputs fetched (`tours-fetch.ts`), the file built
 // (`buildToursFile`), checked (`validateToursFile`) and written as `<out>/<id>.json`, compact, to a temporary name
 // first and then renamed, so a half-written file never stays. Only a valid file is written: any failure for a spot
 // (Overpass down, a missing tile, the model throwing, a file that doesn't pass) leaves that spot's previous file as
 // it is and is recorded. `--result` writes { built, failed: [{ id, reason }], removed } as JSON; with `--all`, a file
 // for a spot no longer in the catalogue is deleted (`removed`). Exit code 1 only when every requested spot failed.
-// Reads config/ in the current folder.
+// The out folder is scratch, git-ignored by default: the tours workflow uploads the files to R2 and its pull request
+// holds only the manifest (#353, ADR 0025). Reads config/ in the current folder.
 
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,7 +30,7 @@ export interface BuildResult {
 export interface BuildRequest {
   /** The spots to build, or 'all' of the catalogue. */
   spots: string[] | 'all';
-  /** Where the files go, e.g. docs/app/tours. */
+  /** Where the files go, e.g. .cache/tours-out. */
   out: string;
 }
 
@@ -125,7 +126,7 @@ export const exitCodeOf = (result: BuildResult): number => (result.built.length 
 export function parseArgs(args: string[]): { spots: string[] | 'all'; out: string; cache: string; result: string | null } | { error: string } {
   const spots: string[] = [];
   let all = false;
-  let out = 'docs/app/tours';
+  let out = '.cache/tours-out';
   let cache = '.cache/tours';
   let result: string | null = null;
   for (let i = 0; i < args.length; i++) {

@@ -19,11 +19,14 @@ concurrency:
 jobs:
   review:
     # Drafts wait until they're ready. Dependabot's pull requests and those from forks get no
-    # secrets, so the review couldn't run for them.
+    # secrets, so the review couldn't run for them. The tours workflow's (#353, ADR 0025), the
+    # spot bot's on a chore/tours-* branch, hold only the generated manifest and its table: no
+    # review; the tests and the other checks still run.
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.user.login != 'dependabot[bot]' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !(github.event.pull_request.user.login == 'powdog-spot-bot[bot]' && startsWith(github.event.pull_request.head.ref, 'chore/tours-'))
     runs-on: ubuntu-latest
     permissions:
       contents: read

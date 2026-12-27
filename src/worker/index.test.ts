@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { run } from '../core/store.fixture.ts';
 import type { LatestView } from '../core/serve.ts';
+import type { ToursBuilds } from '../core/tours-builds.ts';
 import { CFG, testTeam } from './access-fixture.ts';
 import { fakeAccessApi, fakeD1, fakeKV } from './fake-cloudflare.ts';
 import { INSTALLATION_ID, ISSUE_NUMBER, fakeGitHub, testAppKey } from './fake-github.ts';
@@ -18,7 +19,7 @@ beforeAll(async () => {
   team = await testTeam();
 });
 
-const setup = (now = NOW, extra: Partial<Env> = {}) => {
+const setup = (now = NOW, extra: Partial<Env> = {}, toursBuilds?: ToursBuilds) => {
   const { d1, sqlite } = fakeD1();
   const kv = fakeKV();
   const env: Env = { POWDOG: kv, DB: d1, ACCESS_TEAM_DOMAIN: CFG.teamDomain, ACCESS_AUD: CFG.aud, ...extra };
@@ -28,7 +29,7 @@ const setup = (now = NOW, extra: Partial<Env> = {}) => {
     sent.push((JSON.parse(init.body as string) as { topic: string }).topic);
     return new Response('{}');
   }) as unknown as typeof fetch;
-  const w = worker({ now: () => now, keys: () => team.keyFor, fetch: fetchFn });
+  const w = worker({ now: () => now, keys: () => team.keyFor, fetch: fetchFn, ...(toursBuilds ? { toursBuilds } : {}) });
   /** A write sends the page's own Origin and JSON, as the home script does (ADR 0015); null leaves a header out. */
   const call = async (
     method: string,
@@ -217,34 +218,67 @@ describe('worker', () => {
     });
   });
 
-  describe('a spot’s tours file at /app/tours/<id>.json (#337)', () => {
-    /** The served files: only praded's tours file is there. */
-    const assets = {
-      fetch: async (input: RequestInfo | URL) => {
-        const { pathname } = new URL(String(input instanceof Request ? input.url : input));
-        return pathname === '/app/tours/praded.json' ? new Response('{"type":"FeatureCollection"}') : new Response('', { status: 404 });
-      },
-    } as unknown as Fetcher;
+  describe('a spot’s tours file at /app/tours/<id>.json (#337), from R2 by the manifest (#353)', () => {
+    const build = (spot: string, run = '41') => ({ run, key: `builds/${run}/${spot}.json`, bytes: 28, sha256: '0'.repeat(64), osmDate: '2026-12-20T08:00:00Z', loops: 3 });
+    /** The manifest: praded's live build is run 42's; pilsko's names a build the bucket doesn't hold. */
+    const manifest = { spots: { praded: build('praded', '42'), pilsko: build('pilsko') } };
+    /** The bucket: praded's builds of runs 41 and 42, nothing else; the keys asked for, in order. */
+    const bucket = () => {
+      const asked: string[] = [];
+      const files: Record<string, string> = { 'builds/41/praded.json': '{"run":41}', 'builds/42/praded.json': '{"type":"FeatureCollection"}' };
+      const tours = {
+        get: async (key: string) => {
+          asked.push(key);
+          return key in files ? { body: new Response(files[key]).body } : null;
+        },
+      } as unknown as R2Bucket;
+      return { tours, asked };
+    };
 
-    it('serves it to a signed-in caller, private, as JSON', async () => {
-      const { call } = setup(NOW, { ASSETS: assets });
+    it('serves the spot’s live build to a signed-in caller, private, as JSON', async () => {
+      const { tours, asked } = bucket();
+      const { call } = setup(NOW, { TOURS: tours }, manifest);
       const res = await call('GET', '/app/tours/praded.json');
       expect(res.status).toBe(200);
       expect(res.json).toEqual({ type: 'FeatureCollection' });
       expect(res.cache).toBe('private, max-age=3600');
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
       expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(asked).toEqual(['builds/42/praded.json']);
     });
 
-    it('refuses it without a sign-in, 404 for a spot without its file or not in the catalogue, 503 without the files', async () => {
-      const { call } = setup(NOW, { ASSETS: assets });
+    it('answers 404 “no tours file yet” for a spot without a build, and for one whose build is missing from the bucket, logged', async () => {
+      const { tours, asked } = bucket();
+      const { call } = setup(NOW, { TOURS: tours }, manifest);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      for (const p of ['/app/tours/hintertux.json', '/app/tours/pilsko.json']) {
+        const res = await call('GET', p);
+        expect(res.status, p).toBe(404);
+        expect(res.json, p).toEqual({ error: 'no tours file for this spot yet' });
+      }
+      expect(asked).toEqual(['builds/41/pilsko.json']);
+      expect(warn.mock.calls).toEqual([['tours: builds/41/pilsko.json is in the manifest but not in the bucket']]);
+      warn.mockRestore();
+    });
+
+    it('refuses it without a sign-in, 404 for an id not in the catalogue, before the bucket is asked; 503 without the bucket', async () => {
+      const { tours, asked } = bucket();
+      const { call } = setup(NOW, { TOURS: tours }, { spots: { ...manifest.spots, nowhere: build('nowhere') } });
       expect((await call('GET', '/app/tours/praded.json', { token: null })).status).toBe(403);
       expect((await call('PUT', '/app/tours/praded.json')).status).toBe(405);
-      const missing = await call('GET', '/app/tours/hintertux.json');
-      expect(missing.status).toBe(404);
-      expect(missing.json).toEqual({ error: 'no tours file for this spot yet' });
-      for (const p of ['/app/tours/nowhere.json', '/app/tours/praded', '/app/tours/../spots.json', '/app/tours/Praded.json', '/app/tours/praded.json/x'])
+      for (const p of ['/app/tours/nowhere.json', '/app/tours/praded', '/app/tours/../spots.json', '/app/tours/Praded.json', '/app/tours/praded.json/x', '/app/tours/constructor.json'])
         expect((await call('GET', p)).status, p).toBe(404);
-      expect((await setup().call('GET', '/app/tours/praded.json')).status).toBe(503);
+      expect(asked).toEqual([]);
+      const none = await setup(NOW, {}, manifest).call('GET', '/app/tours/praded.json');
+      expect(none.status).toBe(503);
+      expect(none.json).toEqual({ error: 'no tours store here' });
+    });
+
+    it('reads the bundled manifest by default: empty until the first build is merged, so no spot has a file yet', async () => {
+      const { tours, asked } = bucket();
+      const res = await setup(NOW, { TOURS: tours }).call('GET', '/app/tours/praded.json');
+      expect(res.status).toBe(404);
+      expect(asked).toEqual([]);
     });
   });
 
