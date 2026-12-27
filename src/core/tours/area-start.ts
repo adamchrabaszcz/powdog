@@ -14,6 +14,8 @@ export interface AreaSpot {
   lon: number;
   topElevationM: number;
   lifts: boolean;
+  /** Other tops its summit tours start from (#372), beyond its own start; absent: only its own start. */
+  tourTops?: { name: string; lat: number; lon: number }[];
 }
 
 /** A peak with its mapped height, m a.s.l. (null without an `ele` tag). */

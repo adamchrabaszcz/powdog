@@ -6,6 +6,9 @@
 
 // The one distance on the earth the stations' siting check uses too (stations.ts imports only types from here).
 import { distanceKm } from './stations.ts';
+// The tours map's area, which a spot's tour tops must lie in (#372).
+import { areaBox } from './tours/grid.ts';
+import { DEFAULT_TOURS } from './tours/settings.ts';
 
 export const COUNTRIES = ['PL', 'CZ', 'SK', 'AT', 'CH', 'IT', 'FR', 'DE'] as const;
 export const DOG_RULES = ['allowed', 'leash', 'banned', 'unknown'] as const;
@@ -59,6 +62,11 @@ export interface Spot {
    * asked at `baseElevationM`. Absent: the top's temperature moved down at `base.lapseRateCPer100m`.
    */
   basePoint?: { lat: number; lon: number };
+  /**
+   * Other tops the tours map's summit tours start from (#372), beyond the spot's own start: a split loop whose descent
+   * starts within `area.seedLiftM` of one belongs to the spot. Each lies inside the spot's tours area.
+   */
+  tourTops?: { name: string; lat: number; lon: number }[];
   /** Fields still to be checked against a primary source. */
   verify?: string[];
 }
@@ -73,7 +81,7 @@ export interface Catalogue {
 /** Every field of a spot, checked against the schema's properties in the tests. */
 export const SPOT_FIELDS = [
   'id', 'name', 'country', 'range', 'lat', 'lon', 'topElevationM', 'baseElevationM',
-  'lifts', 'pisteKm', 'liftCount', 'liftradar', 'topLifts', 'avalanche', 'dogs', 'ground', 'exposure', 'webcams', 'basePoint', 'verify',
+  'lifts', 'pisteKm', 'liftCount', 'liftradar', 'topLifts', 'avalanche', 'dogs', 'ground', 'exposure', 'webcams', 'basePoint', 'tourTops', 'verify',
 ] as const satisfies readonly (keyof Spot)[];
 
 // Compile-time check the other way round: a field added to `Spot` but not to the list fails here.
@@ -109,6 +117,13 @@ export function catalogueProblems(catalogue: Catalogue): string[] {
     if (spot.basePoint) {
       const km = distanceKm(spot, spot.basePoint);
       if (km > BASE_POINT_MAX_KM) problems.push(`${spot.id}: base point is ${km.toFixed(1)} km away`);
+    }
+    if (spot.tourTops) {
+      const box = areaBox(spot.lat, spot.lon, DEFAULT_TOURS.areaKm);
+      for (const top of spot.tourTops) {
+        const inBox = top.lat >= box.s && top.lat <= box.n && top.lon >= box.w && top.lon <= box.e;
+        if (!inBox) problems.push(`${spot.id}: tour top ${top.name} is outside its tours area`);
+      }
     }
     for (const field of spot.verify ?? []) {
       // Own fields only: `in` would also accept inherited names like "toString".

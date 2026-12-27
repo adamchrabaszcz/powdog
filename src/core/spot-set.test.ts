@@ -47,7 +47,7 @@ describe('the /spot set words (#303)', () => {
     for (const target of Object.values(wordsJson.fields)) expect(fields).toContain(target);
     expect(Object.values(wordsJson.fields)).not.toContain('id');
     expect(Object.values(wordsJson.fields)).not.toContain('verify');
-    expect(Object.keys(wordsJson.examples).sort()).toEqual(fields.filter((f) => !['id', 'verify', 'lat', 'lon'].includes(f)).sort());
+    expect(Object.keys(wordsJson.examples).sort()).toEqual(fields.filter((f) => !(f in DEFAULT_SPOT_SET.never)).sort());
     for (const field of Object.keys(wordsJson.values)) expect(fields).toContain(field);
   });
 
@@ -176,6 +176,7 @@ describe('parseSet (#303)', () => {
   it('never sets id or verify, and refuses a field that isn’t one, naming the fields', () => {
     expect(set('/spot set id=other').errors).toEqual(["`id` can't be set: it’s the spot’s key for good"]);
     expect(set('/spot set verify=[]').errors).toEqual(["`verify` can't be set: a field set leaves it by itself"]);
+    expect(set('/spot set tourTops=[]').errors).toEqual(["`tourTops` can't be set: edited in config/spots.json by hand (#372)"]);
     const [unknown] = set('/spot set colour=blue').errors;
     expect(unknown).toMatch(/^`colour` isn't a field: name, country, range, topElevationM, baseElevationM, lifts, pisteKm, liftCount, liftradar, topLifts, avalanche, dogs, ground, exposure, webcams, basePoint \(/);
     expect(unknown).not.toMatch(/\bid\b|verify/);

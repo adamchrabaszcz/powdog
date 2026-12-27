@@ -280,4 +280,12 @@ describe('catalogueProblems', () => {
     expect(catalogueProblems({ spots: [spot({ basePoint: { lat: near.lat + 0.05, lon: near.lon } })] })).toEqual([]);
     expect(catalogueProblems({ spots: [spot({ basePoint: { lat: near.lat + 0.3, lon: near.lon } })] })[0]).toMatch(/base point is 3\d\.\d km away$/);
   });
+
+  it('finds a tour top outside the spot’s tours area, and none inside it (#372)', () => {
+    const tour = MADE_UP.find((s) => s.id === 'made-up-it-tour')!;
+    const inside = { name: 'Made-up Top', lat: tour.lat + 0.03, lon: tour.lon - 0.05 };
+    const outside = { name: 'Made-up Far Top', lat: tour.lat, lon: tour.lon + 0.2 };
+    expect(catalogueProblems({ spots: [{ ...tour, tourTops: [inside] }] })).toEqual([]);
+    expect(catalogueProblems({ spots: [{ ...tour, tourTops: [inside, outside] }] })).toEqual([`${tour.id}: tour top Made-up Far Top is outside its tours area`]);
+  });
 });
