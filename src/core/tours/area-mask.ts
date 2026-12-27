@@ -107,8 +107,10 @@ export function lineEnters(t: Terrain, line: readonly LonLat[], polygon: LonLat[
   // a box test first: most lines are nowhere near the polygon
   let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [lon, lat] of outer) [w, s, e, n] = [Math.min(w, lon), Math.min(s, lat), Math.max(e, lon), Math.max(n, lat)];
-  if (!line.some(([lon, lat]) => lon >= w - t.dlon && lon <= e + t.dlon && lat >= s - t.dlat && lat <= n + t.dlat)) return false;
-  return alongLine(t, line).some(([lon, lat]) => inPolygon(lon, lat, polygon));
+  // on the line filled in every half cell, so a long straight segment (a two-point lift) crossing the box isn't missed
+  const points = alongLine(t, line);
+  if (!points.some(([lon, lat]) => lon >= w - t.dlon && lon <= e + t.dlon && lat >= s - t.dlat && lat <= n + t.dlat)) return false;
+  return points.some(([lon, lat]) => inPolygon(lon, lat, polygon));
 }
 
 /** Whether a ring touches the mask: its edge crosses it, or it has the mask inside. */

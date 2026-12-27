@@ -85,6 +85,13 @@ describe('keepInArea (#350)', () => {
     // without a line into it, it goes
     expect(keepInArea(t, [zone, lineFeature('trail', line([40, 40], [40, 5]))], none, S).map((f) => f.properties.layer)).toEqual(['trail']);
   });
+
+  it('keeps a park zone a two-point lift crosses, both its stations outside the zone', () => {
+    const zone = feature('park-zone', { type: 'MultiPolygon', coordinates: [[square(60, 60, 70, 70)]] }, { osm: 'way/32' });
+    // from the area, straight across the zone (wholly outside the area) and out beyond it: only its two stations
+    const lift = lineFeature('lift', [lonLat(40, 40), lonLat(75, 75)]);
+    expect(keepInArea(t, [zone, lift], none, S)).toEqual([zone, lift]);
+  });
 });
 
 describe('ringCovers (#350)', () => {
