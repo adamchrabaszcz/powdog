@@ -37,6 +37,7 @@ import { APP_PATH, renderLanding } from '../web/landing.ts';
 import { renderNoRun, renderPage } from '../web/render.ts';
 import { REQUESTS_PATH, renderRequestsPage } from '../web/requests-page.ts';
 import { renderSpotNotFound, renderSpotPage } from '../web/spot-page.ts';
+import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT } from '../web/tours-map-script.ts';
 import { sendAvalancheAlerts, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
 
 export interface Env extends IdentityEnv, SuggestEnv {
@@ -80,6 +81,7 @@ const ROUTES = [
   'GET /app',
   `GET ${SPOT_PAGE}`,
   `GET ${TOURS_FILE}`,
+  `GET ${TOURS_MAP_PATH}`,
   `GET ${REQUESTS_PATH}`,
   'GET /api/latest.json',
   'PUT /api/me/home',
@@ -143,6 +145,28 @@ const PAGE_HEADERS = {
 };
 
 const page = (status: number, html: string) => new Response(html, { status, headers: PAGE_HEADERS });
+
+/** The tours map's tile services (#338, ADR 0024): OpenFreeMap (style, tiles, glyphs, sprites), OpenTopoMap, AWS terrain. */
+const MAP_HOSTS = 'https://tiles.openfreemap.org https://a.tile.opentopomap.org https://b.tile.opentopomap.org https://c.tile.opentopomap.org https://s3.amazonaws.com/elevation-tiles-prod/';
+
+/**
+ * A spot's page's headers (#338): as `PAGE_HEADERS`, opened for its tours map only. Scripts from its own address
+ * too (the map's module and MapLibre's copy in /vendor/), MapLibre's stylesheet, the three tile services for fetches
+ * and images (with `data:` and `blob:`, which MapLibre decodes images from) and MapLibre's workers.
+ */
+const SPOT_HEADERS = {
+  ...PAGE_HEADERS,
+  'content-security-policy': `default-src 'none'; script-src 'self' ${HOME_SCRIPT_HASH}; connect-src 'self' ${MAP_HOSTS}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${MAP_HOSTS}; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+};
+
+const spotPage = (status: number, html: string) => new Response(html, { status, headers: SPOT_HEADERS });
+
+/** The tours map's module (#338): behind the sign-in, the same for everyone, so a browser may keep it an hour. */
+const toursMapScript = () =>
+  new Response(TOURS_MAP_SCRIPT, {
+    status: 200,
+    headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' },
+  });
 
 /** A signed-in person at `/` goes straight to the app (#259): old home-screen icons and a typed address too. */
 const toApp = () => new Response(null, { status: 302, headers: { ...PAGE_HEADERS, location: APP_PATH } });
@@ -371,6 +395,7 @@ export function worker(
       }
 
       if (route === `GET ${TOURS_FILE}`) return toursFile(toursPath![1]!, env, builds);
+      if (route === `GET ${TOURS_MAP_PATH}`) return toursMapScript();
 
       if (route === 'PUT /api/admin/requests') return decide(request, env);
       if (route === `GET ${REQUESTS_PATH}`) return page(200, renderRequestsPage(await listRequests(env.DB), await userCount(env.DB)));
@@ -442,7 +467,9 @@ export function worker(
         const favourites = new Set(await catalogueFavourites(env.DB, user.id));
         // Only ?from=fav is recognised (#276); anything else is More, and nothing from the address reaches the page.
         const back = new URL(request.url).searchParams.get('from') === 'fav' ? 'fav' : 'more';
-        return page(200, renderSpotPage(spotView(run, spot, { now: now(), home: user.home, spots }), now(), favourites, back));
+        // Its tours map (#338): the live build's loop count from the manifest; the file itself is never read here.
+        const tours = { loops: liveBuild(builds, spot.id)?.loops ?? null, avalanche: spot.avalanche };
+        return spotPage(200, renderSpotPage(spotView(run, spot, { now: now(), home: user.home, spots }), now(), favourites, back, tours));
       }
       if (!run) return reply(503, { error: 'no run stored yet' });
       // The favourites (#268) go into the JSON too, for the menu bar's section: personal, as the whole view is.

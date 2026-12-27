@@ -39,3 +39,11 @@ The first files from #337 were about 10× the size planned: 138 MB raw and 8.7 M
 - **No `runs` layer:** only the final loops are drawn.
 - **Box:** 8 km out from the spot each way (was 6), so the features kept whole aren't cut at its edge.
 - A spot whose area holds nothing (a hala few of the model's tours pass) gets a valid file with no loops and no heat.
+
+## Amendment (#338)
+Views: **Simple** (default: OpenFreeMap vector base with its ground colours toned to one neutral, light relief, grey lifts, peak names), **Topo** (OpenTopoMap raster) and **3D** (the simple map on AWS terrain). The descent is one line coloured by its own grade (one green ramp, steeper darker), the ride-out its own pale green line, the way up ink dashed; the whole spot is a green heat of the ways down, the main lines a switch. MapLibre and its stylesheet are a committed copy served from `/vendor/` (public, like `brand/`), pinned and checked against the installed package. The file is fetched by the browser on demand; the Worker never parses it.
+
+- **MapLibre GL 6 is ES modules only:** the copy in `docs/vendor/maplibre-gl/` is `maplibre-gl.mjs`, `maplibre-gl-worker.mjs`, `maplibre-gl.css` and `LICENSE.txt`. Our map script is a module at `/app/tours-map.js` (`<script type="module" src>`), which imports `/vendor/maplibre-gl/maplibre-gl.mjs` on the tap; MapLibre starts its worker from `maplibre-gl-worker.mjs` beside it. So the spot page's policy is `script-src 'self'` plus the home script's hash, and `worker-src 'self' blob:`.
+- **Loads on tap:** the card shows the loop count from `config/tours-builds.json` and a button; the file, MapLibre and the tiles load only then. A spot without a live build says "No tours map for this spot yet", with no button.
+- **The policy opens on the spot page only,** for exactly OpenFreeMap (`tiles.openfreemap.org`: style, tiles, glyphs, sprites), OpenTopoMap's `a`, `b` and `c` tile hosts and AWS's `s3.amazonaws.com/elevation-tiles-prod/`.
+- **A loop's avalanche level** is today's level of the spot's own region, as the spot page shows it (grey and labelled when its bulletin has ended or the run is out of date); a loop in another region gets that region's name and a link to the bulletins, never another region's level.

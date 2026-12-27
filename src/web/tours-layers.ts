@@ -1,0 +1,384 @@
+// The tours map on a spot's page (#338, ADR 0024): what the map draws from the spot's tours file, as MapLibre
+// sources and layers (ids prefixed `pd-`, so they never clash with a base style's), its three views, the layer
+// switches and the links, all from one settings object with defaults (ADR 0011). Plus the pure steps the map script
+// runs on a loop: its descent split into pieces by its own grade, its ways down on the face, its filter, its ↑. Plain
+// TypeScript, no I/O: the page embeds `toursMapConfig` as JSON, and the script (`tours-map-script.ts`) carries the
+// steps' own source, so they are tested here and run there unchanged.
+
+import type { AvalancheRegion } from '../core/spots.ts';
+import type { ToursLayer } from '../core/tours/tours-file.ts';
+
+/** A spot's tours file, as the Worker serves it from R2 (ADR 0025). */
+export const toursUrl = (spotId: string) => `/app/tours/${encodeURIComponent(spotId)}.json`;
+
+/** MapLibre and its stylesheet, a committed copy served as files from docs/vendor/ (public, like docs/brand/). */
+export const MAPLIBRE = { module: '/vendor/maplibre-gl/maplibre-gl.mjs', css: '/vendor/maplibre-gl/maplibre-gl.css' };
+
+/** The line under a loop's details: every map says its tours are the model's. */
+export const MODELLED_LOOP = 'modelled from terrain, 30 m · not a ridden track';
+
+/** A [stop, value] pair of an interpolation. */
+type Stop = readonly [number, number | string];
+
+/** How the map draws, in one place: colours, widths in px, zooms, the views' tuning and the face's reach. */
+export const TOURS_MAP = {
+  /** The picked loop's descent, coloured by its own grade (°): one green, steeper darker; one width. */
+  descent: { ramp: [[0, '#45a87c'], [8, '#1f9467'], [15, '#00804f'], [22, '#00613d'], [28, '#003f28']] as Stop[], widthPx: 4 },
+  rideOut: { colour: '#86c9a8', widthPx: 4 },
+  /** The way up: ink, dashed, a few px beside its centre where it shares a track with the ride-out (`beside`). */
+  wayUp: { colour: '#1f2329', widthPx: 3, dash: [2, 1.6], besideOffsetPx: 4 },
+  /** The car park or lift station: the brand's pin, smaller zoomed out. */
+  base: { fill: '#1f9467', outline: '#1f2329', letter: '#f6f4ef', size: [[11, 0.6], [14, 1]] as Stop[] },
+  /** The whole spot's ways down as a heat: weight (log2(runs) ÷ 11)^3, a ramp fading in from transparent. */
+  heat: {
+    rgb: '0,128,79',
+    weightOver: 11,
+    weightPower: 3,
+    alpha: [[0, 0], [0.1, 0.08], [0.3, 0.25], [0.6, 0.5], [1, 0.75]] as Stop[],
+    radius: [[12, 8], [15, 22]] as Stop[],
+    intensity: [[12, 0.5], [15, 1]] as Stop[],
+  },
+  /** The ways down as lines (a switch, off): wider the more runs took them, by ln(runs). */
+  mainLines: { colour: '#00804f', width: [[0, 0.5], [3, 1.2], [6, 3.5]] as Stop[] },
+  /** A picked loop's options on its face: the ways down within `withinM` metres of its descent, as a heat. */
+  face: { withinM: 150, radius: [[13, 18], [16, 42]] as Stop[], intensity: 0.5, opacity: 0.9 },
+  /** Slopes over 30°, 35° and 40°: the safety colours, translucent. Always drawn. */
+  steep: { classes: [[30, '#e8c51a'], [35, '#f97316'], [40, '#d13a2a']] as Stop[], opacity: 0.3 },
+  /** Park and quiet zones: red dashed edge over a hatch. Always drawn. */
+  zone: { colour: '#c0392b', widthPx: 1.4, dash: [3, 2], hatchPx: 8, hatchOpacity: 0.35 },
+  lift: { colour: '#8b9096', widthPx: 1.2 },
+  piste: {
+    colours: { novice: '#16a34a', easy: '#2563eb', intermediate: '#dc2626', advanced: '#111111', expert: '#111111', freeride: '#f59e0b' } as Record<string, string>,
+    otherColour: '#2563eb',
+    widthPx: 3,
+    opacity: 0.75,
+  },
+  trail: { pathColour: '#78716c', colour: '#57534e', pathWidthPx: 1, widthPx: 1.6 },
+  skitour: { colour: '#c2410c', widthPx: 2.5, dash: [4, 2] },
+  label: { font: 'Noto Sans Regular', colour: '#1c1917', halo: '#ffffff', haloWidthPx: 1.5, sizePx: 12 },
+  /** Simple and 3D: the base style's ground fills (by layer id) toned to one neutral, so the only strong green is ours. */
+  neutral: { layers: 'landcover|park|wood|grass|forest|landuse|scrub|meadow', colour: '#e9e5dc', opacity: 0.6 },
+  hillshade: 0.25,
+  terrain: { exaggeration: 1.4, pitchLoop: 58, pitchNone: 55, maxPitch: 80 },
+  paddingPx: 30,
+  /** The map's credits (MapLibre's compact control, ⓘ): open when the map first appears, folded after this many ms. */
+  creditsOpenMs: 5000,
+  /** A lift loop's ↑ is its hike above the top station: shown from this many metres, else none (the lift icon says it rides up). */
+  liftHikeMinM: 20,
+  /** The plain background when the base map doesn't load: our lines still drawn. */
+  blank: '#f6f4ef',
+};
+
+export type ToursMapSettings = typeof TOURS_MAP;
+
+/** The three tile services (ADR 0024): OpenFreeMap's vector base, OpenTopoMap's tiles, AWS's terrain. */
+const OPENFREEMAP = 'https://tiles.openfreemap.org';
+const LIBERTY = `${OPENFREEMAP}/styles/liberty`;
+const GLYPHS = `${OPENFREEMAP}/fonts/{fontstack}/{range}.pbf`;
+const OPENTOPOMAP = ['a', 'b', 'c'].map((sub) => `https://${sub}.tile.opentopomap.org/{z}/{x}/{y}.png`);
+const TERRARIUM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const TOPO_CREDIT = 'Kartendaten: © OpenStreetMap-Mitwirkende, SRTM | Kartendarstellung: © OpenTopoMap (CC-BY-SA)';
+const TERRAIN_CREDIT = 'Terrain: Mapzen terrain tiles, AWS Open Data';
+const OPENFREEMAP_CREDIT = 'OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors';
+
+export type ViewId = 'simple' | 'topo' | '3d';
+export type SwitchId = 'heat' | 'lines' | 'face' | 'routes' | 'pistes' | 'lifts' | 'places';
+
+/** A view: its base style, whether its ground is toned neutral, its relief, and whether it stands on the terrain. */
+export interface View {
+  label: string;
+  style: string | Record<string, unknown>;
+  neutral: boolean;
+  hillshade: number | null;
+  terrain: boolean;
+}
+
+/** One of our layers, with what the script does with it: its switch, its loop filter, shown only with a loop picked. */
+export interface ToursMapLayer {
+  spec: { id: string; type: string; source: string; filter: unknown[]; layout?: Record<string, unknown>; paint?: Record<string, unknown> };
+  /** The switch that shows it; none: always shown (park zones, steep slopes). */
+  group?: SwitchId;
+  /** With a loop picked, only that loop's features, by this property (`loop` on its lines, `id` on its base). */
+  loopKey?: 'loop' | 'id';
+  /** Shown only with a loop picked. */
+  picked?: true;
+  /** The picked loop's ways down on its face: filtered by feature id (`faceLines`). */
+  face?: true;
+  /** Needs the base style's glyphs: left out on the plain background. */
+  text?: true;
+}
+
+const FILE = 'pd-tours';
+const PICK = 'pd-pick';
+const DEM = 'pd-dem';
+const SHADE = 'pd-shade';
+
+/** The filter for one of the file's layers: the names come from the file's own list, never retyped. */
+const isLayer = (layer: ToursLayer) => ['==', ['get', 'layer'], layer];
+const interpolate = (input: unknown[], stops: readonly Stop[]) => ['interpolate', ['linear'], input, ...stops.flat()];
+const rgba = (rgb: string, alpha: number | string) => `rgba(${rgb},${alpha})`;
+
+/** The heat's paint: a fading ramp of one colour; weight (log2(runs) ÷ over)^power. */
+function heatPaint(s: ToursMapSettings, radius: readonly Stop[], intensity: unknown, opacity = 1) {
+  return {
+    'heatmap-weight': ['^', ['/', ['log2', ['max', 1, ['to-number', ['get', 'runs'], 1]]], s.heat.weightOver], s.heat.weightPower],
+    'heatmap-intensity': intensity,
+    'heatmap-radius': interpolate(['zoom'], radius),
+    'heatmap-opacity': opacity,
+    'heatmap-color': interpolate(['heatmap-density'], s.heat.alpha.map(([d, a]) => [d, rgba(s.heat.rgb, a)] as const)),
+  };
+}
+
+/** Our layers, bottom to top: the heats, the slopes and zones, OpenStreetMap's lines, the loop, the pins and names. */
+export function toursLayers(s: ToursMapSettings = TOURS_MAP): ToursMapLayer[] {
+  const line = { 'line-cap': 'round', 'line-join': 'round' };
+  const label = { 'text-color': s.label.colour, 'text-halo-color': s.label.halo, 'text-halo-width': s.label.haloWidthPx };
+  const text = (field: unknown[]) => ({ 'text-field': field, 'text-font': [s.label.font], 'text-size': s.label.sizePx, 'text-anchor': 'top', 'text-offset': [0, 0.3] });
+  return [
+    { spec: { id: 'pd-heat', type: 'heatmap', source: FILE, filter: isLayer('down'), paint: heatPaint(s, s.heat.radius, interpolate(['zoom'], s.heat.intensity)) }, group: 'heat' },
+    { spec: { id: 'pd-face', type: 'heatmap', source: FILE, filter: isLayer('down'), paint: heatPaint(s, s.face.radius, s.face.intensity, s.face.opacity) }, group: 'face', face: true },
+    {
+      spec: {
+        id: 'pd-down',
+        type: 'line',
+        source: FILE,
+        filter: isLayer('down'),
+        layout: line,
+        paint: { 'line-color': s.mainLines.colour, 'line-width': interpolate(['ln', ['max', 1, ['to-number', ['get', 'runs'], 1]]], s.mainLines.width) },
+      },
+      group: 'lines',
+    },
+    {
+      spec: {
+        id: 'pd-steep',
+        type: 'fill',
+        source: FILE,
+        filter: isLayer('steep'),
+        paint: { 'fill-color': ['step', ['to-number', ['get', 'deg'], 0], 'rgba(0,0,0,0)', ...s.steep.classes.flatMap(([deg, c]) => [deg, c])], 'fill-opacity': s.steep.opacity },
+      },
+    },
+    { spec: { id: 'pd-zone', type: 'fill', source: FILE, filter: isLayer('park-zone'), paint: { 'fill-pattern': 'pd-hatch' } } },
+    { spec: { id: 'pd-zone-edge', type: 'line', source: FILE, filter: isLayer('park-zone'), paint: { 'line-color': s.zone.colour, 'line-width': s.zone.widthPx, 'line-dasharray': s.zone.dash } } },
+    {
+      spec: {
+        id: 'pd-trail',
+        type: 'line',
+        source: FILE,
+        filter: isLayer('trail'),
+        paint: {
+          'line-color': ['match', ['get', 'kind'], 'path', s.trail.pathColour, s.trail.colour],
+          'line-width': ['match', ['get', 'kind'], 'path', s.trail.pathWidthPx, s.trail.widthPx],
+        },
+      },
+      group: 'routes',
+    },
+    { spec: { id: 'pd-skitour', type: 'line', source: FILE, filter: isLayer('skitour'), paint: { 'line-color': s.skitour.colour, 'line-width': s.skitour.widthPx, 'line-dasharray': s.skitour.dash } }, group: 'routes' },
+    {
+      spec: {
+        id: 'pd-piste',
+        type: 'line',
+        source: FILE,
+        filter: isLayer('piste'),
+        paint: {
+          'line-color': ['match', ['get', 'difficulty'], ...Object.entries(s.piste.colours).flat(), s.piste.otherColour],
+          'line-width': s.piste.widthPx,
+          'line-opacity': s.piste.opacity,
+        },
+      },
+      group: 'pistes',
+    },
+    { spec: { id: 'pd-lift', type: 'line', source: FILE, filter: isLayer('lift'), paint: { 'line-color': s.lift.colour, 'line-width': s.lift.widthPx } }, group: 'lifts' },
+    { spec: { id: 'pd-out', type: 'line', source: FILE, filter: isLayer('loop-out'), layout: line, paint: { 'line-color': s.rideOut.colour, 'line-width': s.rideOut.widthPx } }, loopKey: 'loop', picked: true },
+    {
+      spec: {
+        id: 'pd-up',
+        type: 'line',
+        source: FILE,
+        filter: isLayer('loop-up'),
+        paint: {
+          'line-color': s.wayUp.colour,
+          'line-width': s.wayUp.widthPx,
+          'line-dasharray': s.wayUp.dash,
+          'line-offset': ['case', ['==', ['get', 'beside'], true], s.wayUp.besideOffsetPx, 0],
+        },
+      },
+      loopKey: 'loop',
+    },
+    {
+      // The descent's pieces, each its mean grade (`descentPieces`), in the pick source: MapLibre can't colour a line per point.
+      spec: { id: 'pd-descent', type: 'line', source: PICK, filter: ['has', 'grade'], layout: line, paint: { 'line-color': interpolate(['get', 'grade'], s.descent.ramp), 'line-width': s.descent.widthPx } },
+      picked: true,
+    },
+    {
+      spec: {
+        id: 'pd-base',
+        type: 'symbol',
+        source: FILE,
+        filter: isLayer('base'),
+        layout: { 'icon-image': 'pd-pin', 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-size': interpolate(['zoom'], s.base.size) },
+      },
+      loopKey: 'id',
+    },
+    {
+      spec: { id: 'pd-peak', type: 'symbol', source: FILE, filter: isLayer('peak'), layout: text(['concat', '▲ ', ['coalesce', ['get', 'name'], ''], ' ', ['coalesce', ['get', 'ele'], '']]), paint: label },
+      group: 'places',
+      text: true,
+    },
+    { spec: { id: 'pd-hut', type: 'symbol', source: FILE, filter: isLayer('hut'), layout: text(['concat', '⌂ ', ['coalesce', ['get', 'name'], '']]), paint: label }, group: 'places', text: true },
+  ];
+}
+
+/** The layer switches, in the sheet's order, with their default state. Park zones and steep slopes have none. */
+export const TOURS_SWITCHES: readonly { id: SwitchId; label: string; on: boolean }[] = [
+  { id: 'heat', label: 'Whole-spot heat', on: true },
+  { id: 'lines', label: 'Main lines', on: false },
+  { id: 'face', label: 'Options on the face (a picked loop)', on: false },
+  { id: 'routes', label: 'Mapped ski-touring routes and trails', on: false },
+  { id: 'pistes', label: 'Pistes', on: false },
+  { id: 'lifts', label: 'Lifts', on: true },
+  { id: 'places', label: 'Huts and peaks', on: true },
+];
+
+/** The links opening at the map's centre and zoom: {z}, {lat}, {lon}, and the view's corners {s} {w} {n} {e}. */
+export const TOURS_LINKS: readonly { label: string; url: string }[] = [
+  { label: 'Strava heatmap', url: 'https://www.strava.com/maps/global-heatmap?sport=BackcountrySki#{z}/{lat}/{lon}' },
+  { label: 'Mapy.cz winter', url: 'https://mapy.cz/zimni?x={lon}&y={lat}&z={z}' },
+  { label: 'Wikiloc', url: 'https://www.wikiloc.com/wikiloc/map.do?sw={s},{w}&ne={n},{e}' },
+  { label: 'OpenStreetMap', url: 'https://www.openstreetmap.org/#map={z}/{lat}/{lon}' },
+];
+
+/** The views (ADR 0024, amended #338): Simple, the default; Topo, OpenTopoMap's tiles; 3D, Simple on the terrain. */
+export function toursViews(s: ToursMapSettings = TOURS_MAP): Record<ViewId, View> {
+  const topo = {
+    version: 8,
+    glyphs: GLYPHS,
+    sources: { 'pd-otm': { type: 'raster', tiles: OPENTOPOMAP, tileSize: 256, maxzoom: 17, attribution: TOPO_CREDIT } },
+    layers: [{ id: 'pd-otm', type: 'raster', source: 'pd-otm' }],
+  };
+  return {
+    simple: { label: 'Simple', style: LIBERTY, neutral: true, hillshade: s.hillshade, terrain: false },
+    topo: { label: 'Topo', style: topo, neutral: false, hillshade: null, terrain: false },
+    '3d': { label: '3D', style: LIBERTY, neutral: true, hillshade: s.hillshade, terrain: true },
+  };
+}
+
+/** The car park's pin as SVG: a teardrop in the loop's green, ink outline, a pale P. */
+export const pinSvg = (s: ToursMapSettings = TOURS_MAP) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="59" viewBox="-12 -5.5 24 29.5"><path d="M0 22 C0 22 -10 12 -10 6 A10 10 0 0 1 10 6 C10 12 0 22 0 22 Z" fill="${s.base.fill}" stroke="${s.base.outline}" stroke-width="1.8" stroke-linejoin="round"/><path d="M-3 11 V1.5 H1 A3 3 0 0 1 1 7.5 H-3" fill="none" stroke="${s.base.letter}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/**
+ * Everything the map script needs for a spot, embedded in its page as JSON: the file's address, MapLibre's files, the
+ * layer names it reads, the sources and layers, the views, the switches and links, the credits, the images' looks,
+ * and the spot's own avalanche region (a loop in another region gets its own name and a link, never this level).
+ */
+export function toursMapConfig(spotId: string, avalanche: AvalancheRegion | null, s: ToursMapSettings = TOURS_MAP) {
+  const empty = { type: 'FeatureCollection', features: [] };
+  const dem = { type: 'raster-dem', tiles: [TERRARIUM], encoding: 'terrarium', tileSize: 256, maxzoom: 14 };
+  return {
+    url: toursUrl(spotId),
+    maplibre: MAPLIBRE,
+    names: { base: 'base', main: 'loop-main', down: 'down' } satisfies Record<string, ToursLayer>,
+    file: FILE,
+    pick: PICK,
+    sources: {
+      // No simplifying (`tolerance: 0`): it drops short pieces; ids are the features' order, for the face's filter.
+      [FILE]: { type: 'geojson', data: toursUrl(spotId), tolerance: 0, generateId: true },
+      [PICK]: { type: 'geojson', data: empty, tolerance: 0 },
+      [DEM]: { ...dem, attribution: TERRAIN_CREDIT },
+      [SHADE]: dem,
+    },
+    dem: DEM,
+    shade: SHADE,
+    layers: toursLayers(s),
+    views: toursViews(s),
+    switches: TOURS_SWITCHES,
+    links: TOURS_LINKS,
+    credits: [OPENFREEMAP_CREDIT, TOPO_CREDIT, TERRAIN_CREDIT],
+    pin: pinSvg(s),
+    zone: { colour: s.zone.colour, hatchPx: s.zone.hatchPx, hatchOpacity: s.zone.hatchOpacity },
+    neutral: s.neutral,
+    terrain: s.terrain,
+    paddingPx: s.paddingPx,
+    faceWithinM: s.face.withinM,
+    liftHikeMinM: s.liftHikeMinM,
+    creditsOpenMs: s.creditsOpenMs,
+    steep: s.steep.classes,
+    blank: { version: 8, sources: {}, layers: [{ id: 'pd-blank', type: 'background', paint: { 'background-color': s.blank } }] },
+    avalanche,
+    modelled: MODELLED_LOOP,
+  };
+}
+
+export type ToursMapConfig = ReturnType<typeof toursMapConfig>;
+
+/** Every layer name a filter of ours reads: a test checks each is the file's own (TOURS_LAYERS). */
+export const layersRead = (layers: ToursMapLayer[]) => [...new Set(layers.flatMap((l) => (l.spec.filter[0] === '==' ? [l.spec.filter[2] as string] : [])))];
+
+// The steps below run in the browser as their own source (`String(fn)`, tours-map-script.ts): each stands
+// alone, with no helper outside it and no named function inside it (the Worker's bundler would wrap a named one in
+// a helper the browser hasn't got; a test checks).
+
+/**
+ * A descent split into one piece per segment, each with the mean of its two points' grades (°): MapLibre colours a
+ * line by a property, not per point. A two-point descent is one piece; fewer points, none.
+ */
+export function descentPieces(coords: number[][], grade: number[]) {
+  const features = [];
+  for (let k = 1; k < coords.length; k++) {
+    const a = coords[k - 1]!;
+    const b = coords[k]!;
+    const g = ((grade[k - 1] ?? 0) + (grade[k] ?? 0)) / 2;
+    features.push({ type: 'Feature', properties: { grade: Math.round(g * 10) / 10 }, geometry: { type: 'LineString', coordinates: [[a[0], a[1]], [b[0], b[1]]] } });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/**
+ * The indices, in the file's order, of its `layer` lines (the ways down) with a point within `withinM` metres of a
+ * descent's line: the picked loop's options on its face. Metres on a local flat projection, fine over a face.
+ */
+export function faceLines(features: { properties: { layer: string }; geometry: { coordinates: unknown } }[], descent: number[][], withinM: number, layer: string): number[] {
+  const out: number[] = [];
+  if (!descent.length) return out;
+  const lat0 = (descent[0]![1]! * Math.PI) / 180;
+  const mx = 111320 * Math.cos(lat0);
+  const my = 110540;
+  const max2 = withinM * withinM;
+  for (let i = 0; i < features.length; i++) {
+    const f = features[i]!;
+    if (f.properties.layer !== layer) continue;
+    const points = f.geometry.coordinates as number[][];
+    let near = false;
+    for (let p = 0; p < points.length && !near; p++) {
+      const px = points[p]![0]! * mx;
+      const py = points[p]![1]! * my;
+      for (let k = 0; k < descent.length && !near; k++) {
+        const ax = descent[k]![0]! * mx;
+        const ay = descent[k]![1]! * my;
+        const b = descent[Math.min(k + 1, descent.length - 1)]!;
+        const dx = b[0]! * mx - ax;
+        const dy = b[1]! * my - ay;
+        const len2 = dx * dx + dy * dy;
+        const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+        const ex = ax + t * dx - px;
+        const ey = ay + t * dy - py;
+        near = ex * ex + ey * ey <= max2;
+      }
+    }
+    if (near) out.push(i);
+  }
+  return out;
+}
+
+/**
+ * A loop's ↑ in metres, or null for none: a split loop's climb always; a lift loop's `gainM` is its hike above the
+ * top station, 0 or below for a descent starting at or under it, so shown only from `liftHikeMinM`.
+ */
+export function climbShown(mode: string, gainM: number, liftHikeMinM: number): number | null {
+  return mode === 'lift' && !(gainM >= liftHikeMinM) ? null : gainM;
+}
+
+/** A layer's filter with a loop picked: only that loop's features, by `key`; none picked, the filter as it is. */
+export function loopFilter(filter: unknown[], key: string, loop: number | null): unknown[] {
+  return loop === null ? filter : ['all', filter, ['==', ['get', key], loop]];
+}
