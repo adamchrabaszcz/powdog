@@ -31,12 +31,33 @@ describe('config/tours.json (#337)', () => {
     expect(validate({ ...toursJson, wayOut: { ...toursJson.wayOut, split } })).toBe(false);
   });
 
-  it('keeps the decisions: 6 km, 30/35/40°, a one-cell closing, beside within 25 m for 50 m, car parks within 400 m', () => {
-    expect(DEFAULT_TOURS.areaKm).toBe(6);
+  it('keeps the decisions: 8 km, 30/35/40°, a one-cell closing, beside within 25 m for 50 m, car parks within 400 m', () => {
+    expect(DEFAULT_TOURS.areaKm).toBe(8);
+    expect(DEFAULT_TOURS.method).toBe('tours-2');
     expect(DEFAULT_TOURS.steep).toEqual({ classesDeg: [30, 35, 40], closingCells: 1, smoothPasses: 3 });
     expect(DEFAULT_TOURS.beside).toEqual({ withinM: 25, minM: 50 });
     expect(DEFAULT_TOURS.bases.mergeM).toBe(400);
     expect(DEFAULT_TOURS.loops.maxParkElevM).toBe(1100);
+  });
+
+  it('keeps the ski area’s rule (#350): lifts within 1.5 km rising 100 m, 250 m outlets capped at 1.5 km, a 500 m margin, no heat within 40 m of a piste or under 10°', () => {
+    expect(DEFAULT_TOURS.area).toEqual({
+      startWithinM: 4000,
+      topMatchM: 150,
+      peakMatchM: 30,
+      seedLiftM: 1500,
+      liftMinRiseM: 100,
+      outletM: 250,
+      capM: 1500,
+      liftBaseM: 150,
+      splitNearM: 300,
+      corridorM: 300,
+      villageM: 1500,
+      hereM: 1000,
+      marginM: 500,
+      keepPlacesM: 500,
+    });
+    expect(DEFAULT_TOURS.heat).toEqual({ pisteM: 40, flatDeg: 10 });
   });
 });
 

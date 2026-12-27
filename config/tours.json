@@ -1,7 +1,7 @@
 {
   "$schema": "./tours.schema.json",
-  "method": "tours-1",
-  "areaKm": 6,
+  "method": "tours-2",
+  "areaKm": 8,
   "seed": 335,
   "snowCm": 150,
   "starts": {
@@ -99,5 +99,22 @@
   "beside": { "withinM": 25, "minM": 50 },
   "steep": { "classesDeg": [30, 35, 40], "closingCells": 1, "smoothPasses": 3 },
   "facts": { "aspectMinShare": 0.2, "topNameWithinM": 500 },
-  "zones": { "reserveClasses": ["1", "1a", "1b", "4"], "reserveWithoutClass": true, "protectedAreaClasses": ["1", "1a", "1b"] }
+  "zones": { "reserveClasses": ["1", "1a", "1b", "4"], "reserveWithoutClass": true, "protectedAreaClasses": ["1", "1a", "1b"] },
+  "area": {
+    "startWithinM": 4000,
+    "topMatchM": 150,
+    "peakMatchM": 30,
+    "seedLiftM": 1500,
+    "liftMinRiseM": 100,
+    "outletM": 250,
+    "capM": 1500,
+    "liftBaseM": 150,
+    "splitNearM": 300,
+    "corridorM": 300,
+    "villageM": 1500,
+    "hereM": 1000,
+    "marginM": 500,
+    "keepPlacesM": 500
+  },
+  "heat": { "pisteM": 40, "flatDeg": 10 }
 }

@@ -62,7 +62,12 @@ async function buildSpot(spot: Spot, out: string, deps: BuildDeps): Promise<void
   const settings = deps.settings ?? DEFAULT_TOURS;
   const fetched = await fetchToursInputs(spot, deps.env, settings.areaKm);
   const file = buildToursFile(
-    { spot: { id: spot.id, lat: spot.lat, lon: spot.lon, avalanche: spot.avalanche }, ...fetched, built: utc(deps.now()), dogRules: deps.dogRules },
+    {
+      spot: { id: spot.id, lat: spot.lat, lon: spot.lon, topElevationM: spot.topElevationM, lifts: spot.lifts, avalanche: spot.avalanche },
+      ...fetched,
+      built: utc(deps.now()),
+      dogRules: deps.dogRules,
+    },
     settings,
   );
   const problems = validateToursFile(file);

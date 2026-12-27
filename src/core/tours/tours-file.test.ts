@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { lineDistanceM, metresBetween } from './geometry.ts';
+import { slopeAt, terrainOf } from './grid.ts';
+import { runModel } from './model.ts';
 import { DEFAULT_TOURS as S, settingsHash } from './settings.ts';
 import { ROAD_ROW, at, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
-import { MODELLED, TOURS_LAYERS, TRACK_LAYERS, type ToursFile, type ToursInput, buildToursFile } from './tours-file.ts';
+import { MODELLED, TOURS_LAYERS, TRACK_LAYERS, type ToursFile, type ToursInput, assembleToursFile, buildToursFile } from './tours-file.ts';
 import { validateToursFile } from './validate.ts';
 
 const raster = syntheticRaster();
 const input = (over: Partial<ToursInput> = {}): ToursInput => ({
-  spot: { id: 'example-spot', lat: 50.08, lon: 15.52, avalanche: { feed: 'CZ', region: 'CZ-01' } },
+  // down in the valley (a village spot): its top is Example Peak's height
+  spot: { id: 'example-spot', lat: 50.08, lon: 15.52, topElevationM: 1700, lifts: true, avalanche: { feed: 'CZ', region: 'CZ-01' } },
   box: { w: raster.lon0, s: raster.lat0 - (raster.h - 1) * raster.dlat, e: raster.lon0 + (raster.w - 1) * raster.dlon, n: raster.lat0 },
   raster,
   elements: [
@@ -45,8 +48,8 @@ describe('buildToursFile (#337, decision 8)', () => {
     }
   });
 
-  it('has the loop’s base, descent, ride-out, way up in pieces, other runs, the ways down, steep slopes and OSM layers', () => {
-    for (const layer of ['base', 'loop-main', 'loop-out', 'loop-up', 'runs', 'down', 'steep', 'trail', 'peak', 'park-zone']) expect(of(file, layer).length, layer).toBeGreaterThan(0);
+  it('has the loop’s base, descent, ride-out, way up in pieces, the ways down, steep slopes and OSM layers', () => {
+    for (const layer of ['base', 'loop-main', 'loop-out', 'loop-up', 'down', 'steep', 'trail', 'peak', 'park-zone']) expect(of(file, layer).length, layer).toBeGreaterThan(0);
     expect(of(file, 'base')[0]!.properties).toMatchObject({ id: 0, mode: 'split', name: 'Example car park', ele: 800 });
     expect(of(file, 'steep').map((f) => f.properties.deg)).toEqual([30, 35, 40]);
     expect(of(file, 'down').every((f) => f.properties.runs as number >= S.down.lineMinCount && f.properties.top === 'node/1')).toBe(true);
@@ -122,15 +125,40 @@ describe('buildToursFile (#337, decision 8)', () => {
     for (const f of ups.filter((x) => x.properties.beside === false)) expect(coords(f).some((p) => Math.min(toOut(p), toMain(p)) > S.beside.withinM)).toBe(true);
   });
 
-  it('counts each run option’s metres over each steep class (none on an 18° slope)', () => {
-    for (const f of of(file, 'runs')) expect(f.properties.steepM).toEqual({ 30: 0, 35: 0, 40: 0 });
+  it('draws only the final loops: no candidate runs layer (#350)', () => {
+    expect(TOURS_LAYERS).not.toContain('runs');
+    expect(file.features.some((f) => (f.properties.layer as string) === 'runs')).toBe(false);
   });
 
-  it('still makes a valid file for a spot with no base, without base and loop layers (decision 9)', () => {
+  it('keeps the ride-out whole on the flat valley floor, where the heat is dropped (#350)', () => {
+    const out = coords(of(file, 'loop-out')[0]!);
+    expect(out.length).toBeGreaterThan(2);
+    const t = terrainOf(raster);
+    expect(out.every((p) => slopeAt(t, p[0]!, p[1]!) < S.heat.flatDeg)).toBe(true);
+    // a heat piece may end on the flat, where it meets the valley, but runs over it nowhere
+    for (const f of of(file, 'down')) for (const p of coords(f).slice(1, -1)) expect(slopeAt(t, p[0]!, p[1]!)).toBeGreaterThanOrEqual(S.heat.flatDeg);
+  });
+
+  it('keeps only the loops of the spot’s own area, numbered from 0 again (#350)', () => {
+    // a lift spot at the lift's top: its lift loop belongs, the car park's tour to the far peak doesn't
+    const elements = syntheticElements({ lift: true });
+    const atTop = input({ spot: { id: 'example-top', ...at(65, 10), topElevationM: 1600, lifts: true, avalanche: null }, elements });
+    const s = { ...S, area: { ...S.area, seedLiftM: 300 } };
+    const model = runModel(raster, elements, s);
+    // the lift loop is the model's second: in the file it's 0
+    expect(model.loops.map((l) => l.mode)).toEqual(['split', 'lift']);
+    const top = assembleToursFile(model, atTop, s);
+    expect(of(top, 'base').map((f) => [f.properties.id, f.properties.mode])).toEqual([[0, 'lift']]);
+    for (const layer of ['loop-main', 'loop-out', 'loop-up']) for (const f of of(top, layer)) expect(f.properties, layer).toMatchObject({ loop: 0, base: 0, mode: 'lift' });
+    expect(validateToursFile(top)).toEqual([]);
+  });
+
+  it('still makes a valid file for a spot whose area holds nothing: no loops, no heat (decision 9, #350)', () => {
     const none = buildToursFile(input({ elements: syntheticElements({ carPark: false }) }));
     expect(validateToursFile(none)).toEqual([]);
-    for (const layer of ['base', 'loop-main', 'loop-out', 'loop-up', 'runs']) expect(of(none, layer)).toEqual([]);
-    for (const layer of ['down', 'steep', 'trail', 'peak']) expect(of(none, layer).length, layer).toBeGreaterThan(0);
+    for (const layer of ['base', 'loop-main', 'loop-out', 'loop-up', 'down', 'trail', 'peak']) expect(of(none, layer), layer).toEqual([]);
+    // the steep classes stay, empty
+    expect(of(none, 'steep').map((f) => f.geometry.coordinates)).toEqual([[], [], []]);
   });
 });
 
@@ -160,7 +188,7 @@ describe('validateToursFile (#337, decision 10)', () => {
 
   it('rejects a track whose grades don’t match its points, or are missing', () => {
     expect(broken((f) => (firstOf(f, 'loop-up').properties.grade as number[]).pop()).join()).toMatch(/grade has \d+ values for \d+ points/);
-    expect(broken((f) => delete firstOf(f, 'runs').properties.grade).join()).toMatch(/no grade array/);
+    expect(broken((f) => delete firstOf(f, 'loop-out').properties.grade).join()).toMatch(/no grade array/);
     expect(broken((f) => ((firstOf(f, 'loop-main').properties.grade as number[])[0] = -3)).join()).toMatch(/angle/);
   });
 

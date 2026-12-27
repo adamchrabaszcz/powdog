@@ -1,17 +1,26 @@
 // One spot's tours file (#337, ADR 0024, decision 8): a GeoJSON FeatureCollection with a `meta` header (the spot,
 // when it was built, the OpenStreetMap data's date, the method and settings, the sources and their credits) and the
-// features the map draws, each with its `layer` and `source`: the bases and their loops (descent, ride-out, way up,
-// the other runs), the massif's ways down, the steep slopes, and OpenStreetMap's layers. No I/O: the command line
-// fetches, calls `buildToursFile`, checks it with `validateToursFile` and writes it.
+// features the map draws, each with its `layer` and `source`: the bases and their loops (descent, ride-out, way up),
+// the massif's ways down, the steep slopes, and OpenStreetMap's layers. Only the spot's own ski area is kept (#350):
+// its start (`area-start.ts`), the lifts draining into it (`area-lifts.ts`), the loops that belong (`area-loops.ts`,
+// renumbered from 0) and the features touching it (`area-keep.ts`). No I/O: the command line fetches, calls
+// `buildToursFile`, checks it with `validateToursFile` and writes it.
 
 import type { RegionFeed } from '../avalanche-region.ts';
 import type { DogRules } from '../spot-verify/dogs.ts';
 import { OSM_CREDIT } from '../spot-verify/overpass.ts';
 import type { AvalancheRegion } from '../spots.ts';
+import { keepInArea, linesOf, pisteMask, withMargin } from './area-keep.ts';
+import { liftArea } from './area-lifts.ts';
+import type { CellMask } from './area-mask.ts';
+import { loopShape, loopsInArea } from './area-loops.ts';
+import { type AreaSpot, type PeakAt, areaStart, pointAtTop } from './area-start.ts';
+import { liftsOf } from './bases.ts';
 import { besidePieces } from './beside.ts';
 import { avalancheOf, aspects, nameNear, steepestDeg, zonesCrossed } from './facts.ts';
 import { chaikinLine, finishLine2d, lengthM, round5 } from './geometry.ts';
-import { type Terrain, cellLonLat, heightAt, latOf, lonOf, slopeAt } from './grid.ts';
+import { type Terrain, cellLonLat, heightAt, latOf, lonOf } from './grid.ts';
+import type { Loop } from './loops.ts';
 import { type ModelResult, runModel } from './model.ts';
 import { osmLayers, parkZones } from './osm-layers.ts';
 import { DEFAULT_TOURS, type ToursSettings, settingsHash } from './settings.ts';
@@ -20,10 +29,10 @@ import { type FinishedTrack, type Track, finishTrack, trackOf } from './track.ts
 import type { Box, LonLat, OsmElement, Raster } from './types.ts';
 
 /** Every layer a tours file may hold: the names the spot page reads (#338). */
-export const TOURS_LAYERS = ['base', 'loop-main', 'loop-out', 'loop-up', 'runs', 'down', 'steep', 'lift', 'piste', 'skitour', 'trail', 'peak', 'hut', 'park-zone'] as const;
+export const TOURS_LAYERS = ['base', 'loop-main', 'loop-out', 'loop-up', 'down', 'steep', 'lift', 'piste', 'skitour', 'trail', 'peak', 'hut', 'park-zone'] as const;
 export type ToursLayer = (typeof TOURS_LAYERS)[number];
 /** The layers whose lines carry heights and a grade per point. */
-export const TRACK_LAYERS: readonly ToursLayer[] = ['loop-main', 'loop-out', 'loop-up', 'runs'];
+export const TRACK_LAYERS: readonly ToursLayer[] = ['loop-main', 'loop-out', 'loop-up'];
 
 export const MODELLED = 'modelled from terrain, not ridden tracks';
 export const MODEL_SOURCE = 'modelled from terrain (Copernicus GLO-30), not ridden tracks';
@@ -61,7 +70,8 @@ export interface ToursFile {
 }
 
 export interface ToursInput {
-  spot: { id: string; lat: number; lon: number; avalanche: AvalancheRegion | null };
+  /** The catalogue spot: its point, top height (m a.s.l.) and lifts find its own ski area. */
+  spot: AreaSpot & { id: string; avalanche: AvalancheRegion | null };
   /** The spot's area (`areaBox`); OpenStreetMap's layers are kept where they reach into it. */
   box: Box;
   /** Heights over the area (`mosaic` of the tiles it spans). */
@@ -86,26 +96,12 @@ const lineString = (f: FinishedTrack) => ({ type: 'LineString', coordinates: f.c
 const cellsLine = (t: Terrain, cells: number[]): [number, number][] => chaikinLine(cells.map((c) => cellLonLat(t, c)));
 const flat = (track: Track): LonLat[] => track.points.map(([lon, lat]) => [lon, lat]);
 
-/** Metres of a track over each steep class (cumulative: over 30° includes over 35°), by the terrain under it. */
-export function steepMetres(t: Terrain, track: Track, classes: number[]): Record<string, number> {
-  const out: Record<string, number> = Object.fromEntries(classes.map((c) => [String(c), 0]));
-  const pts = track.points;
-  for (let k = 1; k < pts.length; k++) {
-    const a = pts[k - 1]!;
-    const b = pts[k]!;
-    const slope = slopeAt(t, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-    const m = lengthM([a, b]);
-    for (const c of classes) if (slope >= c) out[String(c)] = out[String(c)]! + m;
-  }
-  for (const c of classes) out[String(c)] = Math.round(out[String(c)]!);
-  return out;
-}
-
-function loopFeatures(model: ModelResult, input: ToursInput, s: ToursSettings, zones: ReturnType<typeof parkZones>): ToursFeature[] {
+/** The given loops' features, numbered in their order from 0: `base` by its `id`, its lines by `loop` and `base`. */
+function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: ToursSettings, zones: ReturnType<typeof parkZones>): ToursFeature[] {
   const t = model.terrain;
   const tol = s.lines.simplifyM;
   const out: ToursFeature[] = [];
-  model.loops.forEach((loop, id) => {
+  loops.forEach((loop, id) => {
     const ids = { loop: id, base: id, mode: loop.mode };
     const base = loop.base;
     const baseName = loop.mode === 'lift' ? base.name : (base.places[loop.busiestPlace]?.name ?? null);
@@ -144,11 +140,6 @@ function loopFeatures(model: ModelResult, input: ToursInput, s: ToursSettings, z
         const f = finishTrack(up, tol, piece.from, piece.to);
         out.push(feature('loop-up', MODEL_SOURCE, lineString(f), { ...ids, beside: piece.beside, grade: f.grade }));
       }
-    for (const line of loop.lines) {
-      const track = trackOf(t, cellsLine(t, line.cells), s.lines);
-      const f = finishTrack(track, tol);
-      out.push(feature('runs', MODEL_SOURCE, lineString(f), { ...ids, runs: line.runs, steepM: steepMetres(t, track, s.steep.classesDeg), grade: f.grade }));
-    }
   });
   return out;
 }
@@ -178,15 +169,52 @@ function steepFeatures(t: Terrain, s: ToursSettings): ToursFeature[] {
   );
 }
 
+const ofLayer = (features: ToursFeature[], layer: ToursLayer) => features.filter((f) => f.properties.layer === layer);
+
+/** The spot's own ski area before its margin, and the model's loops that belong to it, in their order. */
+function spotArea(model: ModelResult, input: ToursInput, osm: ToursFeature[], s: ToursSettings): { loops: Loop[]; area: CellMask } {
+  const t = model.terrain;
+  const lifts = liftsOf(t, input.elements);
+  const peaks: PeakAt[] = ofLayer(osm, 'peak').map((f) => ({ at: f.geometry.coordinates as LonLat, ele: (f.properties.ele as number | null) ?? null }));
+  const start = areaStart(t, input.spot, lifts, peaks, s.area);
+  const lift = liftArea(t, lifts, start, s.area);
+  const shapes = model.loops.map((loop) => loopShape(t, loop));
+  const picked = loopsInArea(
+    t,
+    shapes,
+    {
+      liftMask: lift.mask,
+      joinedBottoms: lift.joined.map((k) => [lifts[k]!.bottomAt.lon, lifts[k]!.bottomAt.lat]),
+      liftTops: lifts.map((l) => [l.topAt.lon, l.topAt.lat]),
+      start,
+      point: [input.spot.lon, input.spot.lat],
+      village: !pointAtTop(t, input.spot, s.area),
+      spotLifts: input.spot.lifts,
+    },
+    s.area,
+  );
+  return { loops: picked.kept.map((k) => model.loops[k]!), area: picked.mask };
+}
+
 /** The file from the model's result: the model runs once in `buildToursFile`; tests can pass a smaller one. */
 export function assembleToursFile(model: ModelResult, input: ToursInput, s: ToursSettings = DEFAULT_TOURS): ToursFile {
+  const t = model.terrain;
   const zones = parkZones(input.elements, s.zones);
-  const features: ToursFeature[] = [
-    ...loopFeatures(model, input, s, zones),
-    ...downFeatures(model, s.lines.simplifyM),
-    ...steepFeatures(model.terrain, s),
-    ...osmLayers(input.elements, input.box, s.lines.simplifyM, s.zones),
-  ];
+  const osm: ToursFeature[] = osmLayers(input.elements, input.box, s.lines.simplifyM, s.zones);
+  const { loops, area } = spotArea(model, input, osm, s);
+  const loopLayers = loopFeatures(model, loops, input, s, zones);
+  const loopZones = new Set(ofLayer(loopLayers, 'loop-main').flatMap((f) => (f.properties.zones as { osm: string }[]).map((z) => z.osm)));
+  const kept = keepInArea(
+    t,
+    [...downFeatures(model, s.lines.simplifyM), ...steepFeatures(t, s), ...osm],
+    {
+      area: withMargin(t, area, [...ofLayer(osm, 'piste'), ...ofLayer(osm, 'lift')].flatMap(linesOf), s.area.marginM),
+      onPiste: pisteMask(t, ofLayer(osm, 'piste').flatMap(linesOf), s.heat.pisteM),
+      loopZones,
+    },
+    { keepPlacesM: s.area.keepPlacesM, heat: s.heat },
+  );
+  const features: ToursFeature[] = [...loopLayers, ...kept];
   return {
     type: 'FeatureCollection',
     meta: {
