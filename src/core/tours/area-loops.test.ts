@@ -14,7 +14,7 @@ const line = (from: [number, number], to: [number, number]): LonLat[] => {
   const n = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
   return Array.from({ length: n + 1 }, (_, k) => lonLat(Math.round(from[0] + ((to[0] - from[0]) * k) / n), Math.round(from[1] + ((to[1] - from[1]) * k) / n)));
 };
-const split = (base: [number, number], top: [number, number], end: [number, number]): LoopShape => ({ mode: 'split', base: lonLat(...base), main: line(top, end), out: line(end, base), up: line(base, top) });
+const split = (base: [number, number], top: [number, number], end: [number, number]): LoopShape => ({ mode: 'split', base: lonLat(...base), stations: [lonLat(...base)], main: line(top, end), out: line(end, base), up: line(base, top) });
 const ctx = (over: Partial<LoopContext> = {}): LoopContext => ({ liftMask: emptyMask(t), joinedBottoms: [], liftTops: [], start: lonLat(70, 3), tops: [], point: lonLat(20, 80), village: false, spotLifts: false, ...over });
 
 describe('loopsInArea (#350)', () => {
@@ -30,11 +30,19 @@ describe('loopsInArea (#350)', () => {
   });
 
   it('keeps a lift loop starting at a joined lift’s bottom, and drops one far from it', () => {
-    const lift = (base: [number, number]): LoopShape => ({ mode: 'lift', base: lonLat(...base), main: line([base[0], 10], [base[0], 88]), out: line([base[0], 88], base), up: [] });
+    const lift = (base: [number, number]): LoopShape => ({ mode: 'lift', base: lonLat(...base), stations: [lonLat(...base)], main: line([base[0], 10], [base[0], 88]), out: line([base[0], 88], base), up: [] });
     const got = loopsInArea(t, [lift([10, 93]), lift([65, 93])], ctx({ joinedBottoms: [lonLat(65, 93)], spotLifts: true, liftTops: [lonLat(65, 10)], start: lonLat(65, 10) }), S);
     expect(got.kept).toEqual([1]);
     expect(inMask(t, got.mask, lonLat(65, 50))).toBe(true);
     expect(inMask(t, got.mask, lonLat(10, 50))).toBe(false);
+  });
+
+  it('keeps a lift loop whose base sits at a tow that never joins, when another of its stations is a joined lift’s bottom (#374)', () => {
+    // a base of two lifts at the busier one's bottom (40, 93); the other lift, from (65, 93), is the joined one
+    const lift = (stations: LonLat[]): LoopShape => ({ mode: 'lift', base: lonLat(40, 93), stations, main: line([40, 10], [40, 88]), out: line([40, 88], [40, 93]), up: [] });
+    const area = ctx({ joinedBottoms: [lonLat(65, 93)], spotLifts: true, liftTops: [lonLat(65, 10)], start: lonLat(65, 10) });
+    expect(loopsInArea(t, [lift([lonLat(40, 93), lonLat(65, 93)])], area, S).kept).toEqual([0]);
+    expect(loopsInArea(t, [lift([lonLat(40, 93)])], area, S).kept).toEqual([]);
   });
 
   it('a summit tour from a far car park adds only its descent; so does one whose way up enters the lift area', () => {

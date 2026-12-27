@@ -129,6 +129,11 @@ describe('lifts the owner confirmed (#374)', () => {
     const praded = catalogue.spots.find((s) => s.id === 'praded')!;
     expect(praded.lifts).toBe(true);
   });
+
+  it('names the Praděd summit as an extra top: with lifts its tours start at Petrovy kameny, and the summit tours stay', () => {
+    const praded = catalogue.spots.find((s) => s.id === 'praded')!;
+    expect(praded.tourTops?.map((p) => p.name)).toEqual(['Praděd']);
+  });
 });
 
 describe('exposures the owner confirmed (#92)', () => {

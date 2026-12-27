@@ -126,6 +126,9 @@
       "exposure": ["NE", "S"],
       "webcams": [],
       "basePoint": { "lat": 50.074053, "lon": 17.306832 },
+      "tourTops": [
+        { "name": "Praděd", "lat": 50.0832, "lon": 17.2309 }
+      ],
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
