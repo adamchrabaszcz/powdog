@@ -26,11 +26,12 @@ const BACK: Record<BackTo, string> = {
 };
 
 /**
- * The bar pinned to the page's top (#387): the way back, the spot's name small (`name`; it fades in as the page's
- * big name scrolls away, by `SPOT_CSS`, and is left out on the 404) and the small logo, home to the app.
+ * The bar pinned to the page's top (#387), laid out as the main screens' top bar: the small logo and name where
+ * they are there, home to the app; under them, where the tabs are, the way back and the spot's name small (`name`;
+ * it fades in as the page's big name scrolls away, by `SPOT_CSS`, and is left out on the 404).
  */
 const bar = (back: BackTo, name: string | null) =>
-  `<header class="spotbar">${BACK[back]}${name === null ? '' : `<span class="barname" aria-hidden="true">${esc(name)}</span>`}<a class="home" href="/app" aria-label="powdog">${logo(24)}</a></header>`;
+  `<header class="spotbar"><a class="home" href="/app">${logo(30)}<span class="name">powdog</span></a><div class="barrow">${BACK[back]}${name === null ? '' : `<span class="barname" aria-hidden="true">${esc(name)}</span>`}</div></header>`;
 
 /**
  * The page around a spot page's content: the app's head and look, one column under the pinned bar (`name`: the

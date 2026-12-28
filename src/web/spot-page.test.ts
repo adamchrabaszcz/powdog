@@ -11,6 +11,9 @@ import { toursMapConfig } from './tours-layers.ts';
 // A spot's page (#230): made-up scores for one spot, the page read back as text.
 
 const NOW = Date.parse('2026-11-30T12:00:00Z');
+
+/** The bar's first row, as the main screens' top bar has it: the logo and name, home to the app (#387). */
+const HOME = `<a class="home" href="/app">${logo(30)}<span class="name">powdog</span></a>`;
 const score = (mode: Mode, value: number, over: Partial<Score> = {}): Score => ({
   spotId: 'praded',
   date: '2026-11-30',
@@ -67,7 +70,7 @@ describe('renderSpotPage', () => {
     expect(page.match(/<[a-z]+ [^>]*data-page-status role="status"/g)).toHaveLength(1);
     expect(page).toContain('<p class="pagestatus" data-page-status role="status" aria-live="polite"></p>\n</main>');
     expect(page).toContain('<link rel="manifest" href="/brand/manifest.webmanifest">');
-    expect(page).toContain('<main class="spot">\n<header class="spotbar"><a class="back" href="/app#more">‹ More</a>');
+    expect(page).toContain(`<main class="spot">\n<header class="spotbar">${HOME}<div class="barrow"><a class="back" href="/app#more">‹ More</a>`);
     expect(page).toContain(`<header class="spothead"><div class="named"><h1>Praděd &lt;top&gt;</h1>${starButton('praded', false, 'Praděd <top>')}</div><p class="muted">Jeseníky</p></header>`);
     expect(page).not.toContain('class="warn"');
   });
@@ -82,10 +85,10 @@ describe('renderSpotPage', () => {
     expect(page).toContain('<section class="card day" id="2026-12-01">');
   });
 
-  it('pins a bar to the top: the way back, the spot’s name small and escaped (it fades in by CSS), the logo home (#387)', () => {
+  it('pins a bar to the top as the main screens’ top bar: the logo and name home, then the way back and the spot’s name small and escaped (it fades in by CSS) (#387)', () => {
     const page = renderSpotPage(view(), NOW);
     expect(page).toContain(
-      `<header class="spotbar"><a class="back" href="/app#more">‹ More</a><span class="barname" aria-hidden="true">Praděd &lt;top&gt;</span><a class="home" href="/app" aria-label="powdog">${logo(24)}</a></header>`,
+      `<header class="spotbar">${HOME}<div class="barrow"><a class="back" href="/app#more">‹ More</a><span class="barname" aria-hidden="true">Praděd &lt;top&gt;</span></div></header>`,
     );
     // the bar comes first in the page's column, so it sticks above everything else
     expect(page.indexOf('<header class="spotbar">')).toBeLessThan(page.indexOf('<header class="spothead">'));
@@ -93,8 +96,8 @@ describe('renderSpotPage', () => {
   });
 
   it('goes back to More by default and to Your spots when opened from there (#276)', () => {
-    const more = '<main class="spot">\n<header class="spotbar"><a class="back" href="/app#more">‹ More</a>';
-    const fav = '<main class="spot">\n<header class="spotbar"><a class="back" href="/app#fav">‹ Your spots</a>';
+    const more = `<main class="spot">\n<header class="spotbar">${HOME}<div class="barrow"><a class="back" href="/app#more">‹ More</a>`;
+    const fav = `<main class="spot">\n<header class="spotbar">${HOME}<div class="barrow"><a class="back" href="/app#fav">‹ Your spots</a>`;
     expect(renderSpotPage(view(), NOW)).toContain(more);
     expect(renderSpotPage(view(), NOW, new Set(), 'more')).toContain(more);
     const page = renderSpotPage(view(), NOW, new Set(), 'fav');
@@ -348,7 +351,7 @@ describe('renderSpotNotFound', () => {
   it('is a page in the same look with the way back, no script', () => {
     const page = renderSpotNotFound();
     expect(page).toMatch(/^<!doctype html>/);
-    expect(page).toContain(`<header class="spotbar"><a class="back" href="/app#more">‹ More</a><a class="home" href="/app" aria-label="powdog">${logo(24)}</a></header>`);
+    expect(page).toContain(`<header class="spotbar">${HOME}<div class="barrow"><a class="back" href="/app#more">‹ More</a></div></header>`);
     expect(page).toContain('No such spot');
     expect(page).not.toContain('<script');
   });
