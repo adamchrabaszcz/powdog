@@ -8,7 +8,7 @@ import type { Score } from '../core/scoring/index.ts';
 import type { SpotDayScores, SpotView } from '../core/spot-view.ts';
 import type { AvalancheRegion } from '../core/spots.ts';
 import { HOME_SCRIPT, PAGE_STATUS, starButton } from './home-script.ts';
-import { ZONE, esc, head } from './html.ts';
+import { ZONE, esc, head, logo } from './html.ts';
 import { noteMark, outOfDateWarn, reasonLines, scoreRow, staleWords } from './score-detail.ts';
 import { SNOW_LEGEND, byRange, dayAxis, daysRead, rangeCard } from './snow-screen.ts';
 import { CSS, SPOT_CSS } from './style.ts';
@@ -26,16 +26,25 @@ const BACK: Record<BackTo, string> = {
 };
 
 /**
- * The page around a spot page's content: the app's head and look, one column; the home script and the page's status
- * line only where there's a star for them (#268), the page reading fully without them.
+ * The bar pinned to the page's top (#387), laid out as the main screens' top bar: the small logo and name where
+ * they are there, home to the app; under them, where the tabs are, the way back and the spot's name small (`name`;
+ * it fades in as the page's big name scrolls away, by `SPOT_CSS`, and is left out on the 404).
  */
-const frame = (content: string, script = false, back: BackTo = 'more') => `<!doctype html>
+const bar = (back: BackTo, name: string | null) =>
+  `<header class="spotbar"><a class="home" href="/app">${logo(30)}<span class="name">powdog</span></a><div class="barrow">${BACK[back]}${name === null ? '' : `<span class="barname" aria-hidden="true">${esc(name)}</span>`}</div></header>`;
+
+/**
+ * The page around a spot page's content: the app's head and look, one column under the pinned bar (`name`: the
+ * spot's, for the bar); the home script and the page's status line only where there's a star for them (#268), the
+ * page reading fully without them.
+ */
+const frame = (content: string, script = false, back: BackTo = 'more', name: string | null = null) => `<!doctype html>
 <html lang="en">
 ${head(CSS + SPOT_CSS)}
 <body>
 ${STRIPES}
 <main class="spot">
-${BACK[back]}
+${bar(back, name)}
 ${content}
 ${script ? `${PAGE_STATUS}\n` : ''}</main>
 ${script ? `<script>${HOME_SCRIPT}</script>\n` : ''}</body>
@@ -157,7 +166,7 @@ function toursCard(v: SpotView, tours: ToursCard, today: string, stale: string |
 }
 
 /**
- * A spot's page: a back link to More (`back`: to Your spots when it was opened from there, #276), the spot's name with its star (filled when it's one of the user's
+ * A spot's page: the pinned bar with the way back to More (`back`: to Your spots when it was opened from there, #276; #387), the spot's name with its star (filled when it's one of the user's
  * `favourites`, #268) and range, the out-of-date warning as on the mode screens, a card per day from today (Warsaw,
  * as the phone page), then its tours map's card (`tours`, #338) and its range's snow.
  */
@@ -174,6 +183,7 @@ ${toursCard(v, tours, today, stale)}
 ${rangeSnow(v, today)}`,
     true,
     back,
+    v.spot.name,
   );
 }
 
