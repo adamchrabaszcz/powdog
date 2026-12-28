@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TOURS_LAYERS } from '../core/tours/tours-file.ts';
-import { MAPLIBRE, MODELLED_LOOP, PIN_IMAGE, TOURS_MAP, pinSvg, TOURS_SWITCHES, climbShown, descentPieces, faceLines, layersRead, loopFilter, toursLayers, toursMapConfig, toursUrl, toursViews } from './tours-layers.ts';
+import { MAPLIBRE, MODELLED_LOOP, PIN_IMAGE, TOURS_MAP, pinSvg, TOURS_SWITCHES, climbShown, descentPieces, faceLines, layersRead, loopFilter, pinGroups, toursLayers, toursMapConfig, toursUrl, toursViews } from './tours-layers.ts';
 
 // The tours map's layers (#338): built from the settings, checked against a small made-up tours file.
 
@@ -44,10 +44,20 @@ describe('toursLayers', () => {
   it('reads only the file’s own layer names, and draws every one: the descent from the picked loop’s pieces', () => {
     const read = layersRead(layers);
     for (const name of read) expect(TOURS_LAYERS, name).toContain(name);
-    expect([...read, 'loop-main'].sort()).toEqual([...TOURS_LAYERS].sort());
+    // The file's base features aren't drawn: the pins come from `pinGroups`, in their own source.
+    expect([...read, 'base', 'loop-main'].sort()).toEqual([...TOURS_LAYERS].sort());
     const descent = layers.find((l) => l.spec.id === 'pd-descent')!;
     expect(descent.spec.source).toBe('pd-pick');
-    expect(layers.filter((l) => l.spec.id !== 'pd-descent').every((l) => l.spec.source === 'pd-tours')).toBe(true);
+    expect(layers.filter((l) => l.spec.source === 'pd-pins').map((l) => l.spec.id)).toEqual(['pd-base', 'pd-base-count']);
+    expect(layers.filter((l) => !['pd-descent', 'pd-base', 'pd-base-count'].includes(l.spec.id)).every((l) => l.spec.source === 'pd-tours')).toBe(true);
+  });
+
+  it('shows the number of loops only on a pin with more than one', () => {
+    const count = layers.find((l) => l.spec.id === 'pd-base-count')!;
+    expect(count.spec.filter).toEqual(['>', ['get', 'count'], 1]);
+    expect(count.spec.layout!['text-field']).toEqual(['to-string', ['get', 'count']]);
+    expect(count.text).toBe(true);
+    expect(count.loopKey).toBe('loops');
   });
 
   it('filters each layer by the file’s `layer`, and a picked loop’s lines and base by its number', () => {
@@ -56,7 +66,12 @@ describe('toursLayers', () => {
     expect(up.loopKey).toBe('loop');
     expect(loopFilter(up.spec.filter, 'loop', 3)).toEqual(['all', ['==', ['get', 'layer'], 'loop-up'], ['==', ['get', 'loop'], 3]]);
     expect(loopFilter(up.spec.filter, 'loop', null)).toBe(up.spec.filter);
-    expect(layers.find((l) => l.spec.id === 'pd-base')!.loopKey).toBe('id');
+    // a pin's loops are a list: it shows when any of the picked (or chosen) loops is in it
+    expect(layers.find((l) => l.spec.id === 'pd-base')!.loopKey).toBe('loops');
+    expect(loopFilter(['has', 'loops'], 'loops', [4, 2])).toEqual(['all', ['has', 'loops'], ['any', ['in', 4, ['get', 'loops']], ['in', 2, ['get', 'loops']]]]);
+    expect(loopFilter(['has', 'loops'], 'loops', 2)).toEqual(['all', ['has', 'loops'], ['any', ['in', 2, ['get', 'loops']]]]);
+    // a set of loops on a line layer
+    expect(loopFilter(up.spec.filter, 'loop', [1, 3])).toEqual(['all', ['==', ['get', 'layer'], 'loop-up'], ['in', ['get', 'loop'], ['literal', [1, 3]]]]);
     // Only with a loop picked: its ride-out, its descent, its options on the face.
     expect(layers.filter((l) => l.picked || l.face).map((l) => l.spec.id)).toEqual(['pd-face', 'pd-out', 'pd-descent']);
   });
@@ -123,6 +138,45 @@ describe('toursMapConfig', () => {
   });
 });
 
+describe('pinGroups', () => {
+  const base = (id: number, mode: string, at: number[], name: string | null) => ({ properties: { layer: 'base', id, mode, name }, geometry: { coordinates: at } });
+  const main = (loop: number, runs: number) => ({ properties: { layer: 'loop-main', loop, runs }, geometry: { coordinates: [[0, 0]] } });
+
+  it('gives one group per place: a single loop is a group of one', () => {
+    expect(pinGroups([base(0, 'split', [17.24, 50.08], 'Car park'), main(0, 40)])).toEqual([{ lon: 17.24, lat: 50.08, mode: 'split', name: 'Car park', loops: [0] }]);
+    expect(pinGroups([])).toEqual([]);
+  });
+
+  it('groups bases at the same point to 5 decimals and the same mode, loop ids busiest first, named by the busiest', () => {
+    const groups = pinGroups([
+      base(0, 'split', [17.24, 50.08], 'Quiet name'),
+      base(1, 'split', [17.240001, 50.080002], 'Busy name'),
+      base(2, 'split', [17.24, 50.08], null),
+      main(0, 10),
+      main(1, 90),
+      main(2, 50),
+    ]);
+    expect(groups).toEqual([{ lon: 17.24, lat: 50.08, mode: 'split', name: 'Busy name', loops: [1, 2, 0] }]);
+  });
+
+  it('keeps another mode, or another point, apart: a lift station at a car park is its own pin', () => {
+    const groups = pinGroups([
+      base(0, 'split', [17.24, 50.08], 'Car park'),
+      base(1, 'lift', [17.24, 50.08], 'Station'),
+      base(2, 'split', [17.2405, 50.08], 'Next door'),
+      main(0, 5),
+      main(1, 6),
+      main(2, 7),
+    ]);
+    expect(groups.map((g) => [g.mode, g.loops])).toEqual([['split', [0]], ['lift', [1]], ['split', [2]]]);
+  });
+
+  it('puts a loop without a main line last, and keeps the file’s order on a tie', () => {
+    const groups = pinGroups([base(0, 'split', [1, 2], 'A'), base(1, 'split', [1, 2], 'B'), base(2, 'split', [1, 2], 'C'), main(1, 7), main(2, 7)]);
+    expect(groups[0]!.loops).toEqual([1, 2, 0]);
+  });
+});
+
 describe('the steps the map script runs on a picked loop', () => {
   const main = FILE.features[1]!;
 
@@ -157,7 +211,7 @@ describe('the steps the map script runs on a picked loop', () => {
   });
 
   it('stand alone, so the script can carry their source: no helper outside them, no named function inside', () => {
-    for (const fn of [descentPieces, faceLines, loopFilter, climbShown]) {
+    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, pinGroups]) {
       const source = String(fn);
       expect(source, fn.name).not.toMatch(/\b(const|let|var)\s+\w+\s*=\s*(async\s*)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)/);
       expect(source.slice(source.indexOf('{')), fn.name).not.toMatch(/\bfunction\s+\w+\s*\(/);
@@ -171,6 +225,9 @@ describe('the steps the map script runs on a picked loop', () => {
     expect(filter(['x'], 'loop', 2)).toEqual(loopFilter(['x'], 'loop', 2));
     const climb = new Function(`return (${String(climbShown)});`)() as typeof climbShown;
     expect([climb('lift', -12, 20), climb('lift', 40, 20)]).toEqual([null, 40]);
+    const groups = new Function(`return (${String(pinGroups)});`)() as typeof pinGroups;
+    const features = [{ properties: { layer: 'base', id: 0, mode: 'split', name: 'A' }, geometry: { coordinates: [1, 2] } }, { properties: { layer: 'loop-main', loop: 0, runs: 3 }, geometry: { coordinates: [] } }];
+    expect(groups(features)).toEqual(pinGroups(features));
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter } from './tours-layers.ts';
+import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter, pinGroups } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT } from './tours-map-script.ts';
 
 // The tours map's module (#338): read as text, as the Worker serves it.
@@ -11,7 +11,7 @@ describe('the tours map’s script', () => {
   });
 
   it('carries the tested steps for a picked loop as their own source', () => {
-    for (const fn of [descentPieces, faceLines, loopFilter, climbShown]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
+    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, pinGroups]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
   });
 
   it('writes a loop’s ↑ in the list and the details only as climbShown allows: none for a lift loop’s stub hike', () => {
@@ -74,11 +74,37 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT.match(/avalanche\(/g)!.length).toBe(3);
   });
 
-  it('picks a pin’s loop when the pin is tapped, the busiest of its base’s loops (#369)', () => {
+  it('picks a single-loop pin’s loop when it is tapped, and opens the chooser for a pin with several (#369, #383)', () => {
     expect(toursMapConfig('praded', null).baseLayer).toBe('pd-base');
+    expect(toursMapConfig('praded', null).pinSource).toBe('pd-pins');
     expect(TOURS_MAP_SCRIPT).toContain('map.on("click", config.baseLayer, (e) => {');
-    expect(TOURS_MAP_SCRIPT).toContain('loops().filter((l) => l.properties.base === id).sort((a, b) => b.properties.runs - a.properties.runs)');
-    expect(TOURS_MAP_SCRIPT).toContain('if (own.length) pick(own[0].properties.loop);');
+    expect(TOURS_MAP_SCRIPT).toContain('const g = state.groups.find((x) => x.loops[0] === id);');
+    expect(TOURS_MAP_SCRIPT).toContain('if (g.loops.length === 1) pick(g.loops[0]);\n      else choose(g);');
+    // the old pick of the busiest loop of a base is gone
+    expect(TOURS_MAP_SCRIPT).not.toContain('own[0]');
+    expect(TOURS_MAP_SCRIPT).not.toContain('l.properties.base === id');
+  });
+
+  it('fills the pins from pinGroups, at every style load, and keeps the choosing across a view switch', () => {
+    expect(TOURS_MAP_SCRIPT).toContain('state.groups = pinGroups(state.file.features, config.names.base, config.names.main);');
+    expect(TOURS_MAP_SCRIPT).toContain('id === config.pinSource ? state.pinData : null');
+    // refresh() reads the choosing as it reads the pick, and the camera fits what is shown
+    expect(TOURS_MAP_SCRIPT).toContain('loopFilter(l.spec.filter, l.loopKey, state.picked !== null ? state.picked : state.choosing)');
+    expect(TOURS_MAP_SCRIPT).toContain('shown.indexOf(x.properties.loop) >= 0');
+  });
+
+  it('builds the chooser from the list’s own row(), with the pin’s icon, name and number, and a × to show all loops', () => {
+    expect(TOURS_MAP_SCRIPT.match(/function row\(f\)/g)).toHaveLength(1);
+    expect(TOURS_MAP_SCRIPT).toContain('node("ul", { class: "tloops" }, own.map(row)),');
+    expect(TOURS_MAP_SCRIPT).toContain('own.length + " loops"');
+    expect(TOURS_MAP_SCRIPT).toContain('const close = node("button", { type: "button", class: "tclose", "aria-label": "Show all loops" }, ["×"]);\n    close.addEventListener("click", () => pick(null));');
+    // a pick (from a row, the list or another pin) replaces the chooser; choosing is left only by a pick
+    expect(TOURS_MAP_SCRIPT).toContain('state.picked = n;\n    state.choosing = null;');
+    expect(TOURS_MAP_SCRIPT).toContain('state.choosing = g.loops;');
+  });
+
+  it('closes the chooser with Escape, back to all loops', () => {
+    expect(TOURS_MAP_SCRIPT).toContain('document.addEventListener("keydown", (e) => {\n    if (e.key === "Escape" && state.choosing) pick(null);');
   });
 
   it('builds its markup as elements: no HTML written as text, nothing logged', () => {

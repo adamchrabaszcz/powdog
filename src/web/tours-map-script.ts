@@ -7,7 +7,7 @@
 // missing file, a failed file, no WebGL or a base map that doesn't load each say so; the list works without the map.
 // Plain DOM, no framework, no markup written as text; it fetches nothing but the file and MapLibre's own requests.
 
-import { climbShown, descentPieces, faceLines, loopFilter } from './tours-layers.ts';
+import { climbShown, descentPieces, faceLines, loopFilter, pinGroups } from './tours-layers.ts';
 
 /** Where the Worker serves the script, behind the sign-in as every /app route. */
 export const TOURS_MAP_PATH = '/app/tours-map.js';
@@ -25,6 +25,7 @@ const descentPieces = ${String(descentPieces)};
 const faceLines = ${String(faceLines)};
 const loopFilter = ${String(loopFilter)};
 const climbShown = ${String(climbShown)};
+const pinGroups = ${String(pinGroups)};
 
 const node = (tag, attrs, kids) => {
   const n = document.createElement(tag);
@@ -70,7 +71,7 @@ function setUp(card, config) {
   const say = (text) => {
     status.textContent = text;
   };
-  const state = { view: "simple", picked: null, pieces: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false };
+  const state = { view: "simple", picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false };
   config.switches.forEach((s) => {
     state.on[s.id] = s.on;
   });
@@ -151,6 +152,32 @@ function setUp(card, config) {
     return node("li", {}, [button]);
   }
 
+  // One pin per place: its loops busiest first, the pin's source filled from them (pinGroups).
+  function places() {
+    state.groups = pinGroups(state.file.features, config.names.base, config.names.main);
+    state.pinData = {
+      type: "FeatureCollection",
+      features: state.groups.map((g) => ({
+        type: "Feature",
+        properties: { id: g.loops[0], loops: g.loops, count: g.loops.length, mode: g.mode, name: g.name },
+        geometry: { type: "Point", coordinates: [g.lon, g.lat] },
+      })),
+    };
+  }
+
+  // A pin with several loops: its name and their number, then a row for each, the list's own rows.
+  function chooser(g) {
+    const box = part("details");
+    const close = node("button", { type: "button", class: "tclose", "aria-label": "Show all loops" }, ["×"]);
+    close.addEventListener("click", () => pick(null));
+    const own = g.loops.map(mainOf).filter((f) => !!f);
+    box.replaceChildren(
+      node("div", { class: "thead" }, [icon(g.mode), node("b", {}, [g.name || (g.mode === "lift" ? "Lift station" : "Car park")]), node("span", { class: "muted" }, [own.length + " loops"]), close]),
+      node("ul", { class: "tloops" }, own.map(row)),
+    );
+    box.hidden = false;
+  }
+
   function list() {
     const all = loops().slice().sort((a, b) => b.properties.runs - a.properties.runs);
     const kids = [];
@@ -217,7 +244,7 @@ function setUp(card, config) {
     if (!map.hasImage("pd-hatch")) map.addImage("pd-hatch", hatch(), { pixelRatio: 2 });
     Object.keys(config.sources).forEach((id) => {
       if (map.getSource(id)) return;
-      const data = id === config.file ? state.file : id === config.pick ? state.pieces : null;
+      const data = id === config.file ? state.file : id === config.pick ? state.pieces : id === config.pinSource ? state.pinData : null;
       map.addSource(id, data ? Object.assign({}, config.sources[id], { data: data }) : config.sources[id]);
     });
     const view = config.views[state.view];
@@ -249,7 +276,7 @@ function setUp(card, config) {
       let on = l.group ? state.on[l.group] : true;
       if ((l.picked || l.face) && state.picked === null) on = false;
       map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-      if (l.loopKey) map.setFilter(id, loopFilter(l.spec.filter, l.loopKey, state.picked));
+      if (l.loopKey) map.setFilter(id, loopFilter(l.spec.filter, l.loopKey, state.picked !== null ? state.picked : state.choosing));
       if (l.face) map.setFilter(id, ["all", l.spec.filter, ["in", ["id"], ["literal", state.face]]]);
     });
   }
@@ -257,7 +284,8 @@ function setUp(card, config) {
   function camera() {
     const view = config.views[state.view];
     const f = state.picked === null ? null : mainOf(state.picked);
-    const box = bounds(f ? state.file.features.filter((x) => x.properties.loop === state.picked) : spotFeatures());
+    const shown = state.picked !== null ? [state.picked] : state.choosing;
+    const box = bounds(shown ? state.file.features.filter((x) => shown.indexOf(x.properties.loop) >= 0) : spotFeatures());
     if (!box) return;
     const bearing = view.terrain && f ? facing(f.geometry.coordinates) : 0;
     const pitch = view.terrain ? (f ? config.terrain.pitchLoop : config.terrain.pitchNone) : 0;
@@ -265,18 +293,35 @@ function setUp(card, config) {
     if (at) state.map.jumpTo(Object.assign({}, at, { bearing: bearing, pitch: pitch }));
   }
 
-  function pick(n) {
-    state.picked = n;
-    const f = n === null ? null : mainOf(n);
-    state.pieces = f ? descentPieces(f.geometry.coordinates, f.properties.grade || []) : EMPTY;
-    state.face = f ? faceLines(state.file.features, f.geometry.coordinates, config.faceWithinM, config.names.down) : [];
-    card.querySelectorAll("[data-loop]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-loop") === String(n))));
-    details(f);
-    legendLevel(f);
+  // The map and the list follow what is picked, or what a pin's chooser offers.
+  function show() {
+    card.querySelectorAll("[data-loop]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-loop") === String(state.picked))));
     if (!state.ready) return;
     state.map.getSource(config.pick).setData(state.pieces);
     refresh();
     camera();
+  }
+
+  function pick(n) {
+    state.picked = n;
+    state.choosing = null;
+    const f = n === null ? null : mainOf(n);
+    state.pieces = f ? descentPieces(f.geometry.coordinates, f.properties.grade || []) : EMPTY;
+    state.face = f ? faceLines(state.file.features, f.geometry.coordinates, config.faceWithinM, config.names.down) : [];
+    details(f);
+    legendLevel(f);
+    show();
+  }
+
+  // A pin with several loops: only its loops on the map, and the chooser in the details box.
+  function choose(g) {
+    state.picked = null;
+    state.choosing = g.loops;
+    state.pieces = EMPTY;
+    state.face = [];
+    chooser(g);
+    legendLevel(null);
+    show();
   }
 
   function setView(v) {
@@ -335,11 +380,13 @@ function setUp(card, config) {
       map.setStyle(config.blank, { diff: false });
     });
     map.on("moveend", links);
-    // A pin picks its base's loop, as its row in the list does (#369); the busiest when a base has more than one.
+    // A pin with one loop picks it, as its row in the list does (#369); with several it opens the chooser (#383).
     map.on("click", config.baseLayer, (e) => {
       const id = e.features && e.features[0] ? e.features[0].properties.id : null;
-      const own = loops().filter((l) => l.properties.base === id).sort((a, b) => b.properties.runs - a.properties.runs);
-      if (own.length) pick(own[0].properties.loop);
+      const g = state.groups.find((x) => x.loops[0] === id);
+      if (!g) return;
+      if (g.loops.length === 1) pick(g.loops[0]);
+      else choose(g);
     });
     map.on("mouseenter", config.baseLayer, () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", config.baseLayer, () => { map.getCanvas().style.cursor = ""; });
@@ -387,6 +434,10 @@ function setUp(card, config) {
     if (open) links();
   });
   part("views").querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.getAttribute("data-view"))));
+  // Esc closes a pin's chooser: back to all loops.
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.choosing) pick(null);
+  });
 
   const opener = part("open");
   opener.addEventListener(
@@ -405,6 +456,7 @@ function setUp(card, config) {
           (file) => {
             say("");
             state.file = file;
+            places();
             list();
             credits();
             drawMap();
