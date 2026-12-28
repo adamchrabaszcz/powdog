@@ -265,15 +265,27 @@ export const LANDING_CSS = `
 `;
 
 /**
- * A spot's page's own look (#230), on top of `CSS`: one column that scrolls as a whole, the back link, a card
- * per day with a row per mode, the range's snow card under its day axis.
+ * A spot's page's own look (#230), on top of `CSS`: one column that scrolls as a whole under its pinned bar (#387:
+ * the way back, the spot's name small, the logo), a card per day with a row per mode, the range's snow card under
+ * its day axis. The bar's name fades in as the big name scrolls up under the bar, by scrolling, no script, as Best's
+ * header folds into the top bar (#162); without scroll-driven animations it stays hidden.
  */
 export const SPOT_CSS = `
 .spot{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:14px}
+.spotbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;margin:calc(-16px - env(safe-area-inset-top)) -16px 0;padding:calc(env(safe-area-inset-top) + 10px) 16px 8px;background:var(--bg);border-bottom:1px solid var(--line)}
 .back{align-self:flex-start;font-weight:600;color:var(--snow);text-decoration:none}
+.spotbar .back{align-self:auto;flex:none}
+.barname{flex:1;min-width:0;text-align:center;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0}
+.spotbar .home{margin-left:auto;display:flex;flex:none}
+@supports (animation-timeline: view()) and (timeline-scope: none){
+.spot{timeline-scope:--spotname}
+.spothead h1{view-timeline:--spotname block;view-timeline-inset:calc(env(safe-area-inset-top) + 48px) 0}
+.barname{animation:barname linear both;animation-timeline:--spotname;animation-range:exit 50% exit 100%}
+@keyframes barname{from{opacity:0}to{opacity:1}}
+}
 .spothead p.muted{margin:4px 0 0}
 .spot .sub{margin-top:8px}
-.card.day{scroll-margin-top:16px}
+.card.day{scroll-margin-top:calc(env(safe-area-inset-top) + 64px)}
 .card.day:target{animation:daytarget 2s ease-out forwards}
 @keyframes daytarget{from{outline:2px solid var(--accent)}to{outline:2px solid transparent}}
 @media (prefers-reduced-motion:reduce){.card.day:target{animation:none;outline:2px solid var(--accent)}}
