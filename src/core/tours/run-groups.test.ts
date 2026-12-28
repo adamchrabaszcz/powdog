@@ -19,7 +19,7 @@ describe('groupsByWay (#373)', () => {
     const kept = [...down(10, 150), ...down(60, 120), ...down(35, 20)];
     const ks = kept.map((_, k) => k);
     // the floor: max(15% of 290, 100) = 100 runs, so the third way's 20 aren't a group of their own
-    expect(Math.max(S.loops.extraMinShare * ks.length, S.loops.extraMinRuns)).toBe(100);
+    expect(Math.max(S.loops.groupMinShare * ks.length, S.loops.groupMinRuns)).toBe(100);
     const groups = groupsByWay(t, kept, ks, S);
     expect(groups).toHaveLength(2);
     expect([...groups[0]!].sort((a, b) => a - b)).toEqual([...ks.slice(0, 150), ...ks.slice(270)]);

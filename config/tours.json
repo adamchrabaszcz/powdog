@@ -95,10 +95,10 @@
     "liftLinkCells": 5,
     "groupBlockCells": 4,
     "groupShare": 0.4,
-    "extraMinShare": 0.15,
-    "extraMinRuns": 100,
-    "extraMaxSharedShare": 0.5,
-    "extraSharedM": 150
+    "groupMinShare": 0.15,
+    "groupMinRuns": 100,
+    "copyMaxSharedShare": 0.5,
+    "copySharedM": 150
   },
   "bases": { "mergeM": 400 },
   "mainLine": { "bandM": 15, "nearM": 250, "smoothPoints": 2 },

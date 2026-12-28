@@ -1,4 +1,5 @@
-// A base's runs grouped by their way down (#373, ADR 0024), so each way down can be its own loop. A run's signature
+// A base's runs grouped by their way down (#373, #382, ADR 0024), so each way down can be its own loop: in the first
+// pass and in the cut-back's extra pass alike. A run's signature
 // is the blocks of a few cells it crosses; seeds go busiest blocks first, and a run joins a seed's group when they
 // share enough of the smaller signature. A group after the biggest needs enough runs, else its runs join the
 // biggest. No I/O.
@@ -35,7 +36,7 @@ export function groupsByWay(t: Terrain, kept: KeptRun[], ks: number[], s: Pick<T
     groups.push(g);
   }
   groups.sort((a, b) => b.length - a.length);
-  const floor = Math.max(L.extraMinShare * ks.length, L.extraMinRuns);
+  const floor = Math.max(L.groupMinShare * ks.length, L.groupMinRuns);
   const big = groups.filter((g, i) => i === 0 || g.length >= floor);
   for (const g of groups) if (!big.includes(g)) big[0]!.push(...g);
   return big;

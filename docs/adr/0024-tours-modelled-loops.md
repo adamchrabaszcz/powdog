@@ -56,3 +56,12 @@ A run was kept down to its last way out, so runs that crossed a trail and went o
 - **Today's loops are unchanged:** they're built first, as before, and the cut runs never join them (mixing them in changed existing loops: Śnieżka lost two).
 - **Near-copies are dropped:** an extra loop with half or more of its descent within 150 m of a first loop's is that loop cut shorter.
 - The numbers are settings in `config/tours.json` (`loops`). A height-noise allowance on the ride-out was tried and rejected: it reshuffled other spots without addressing the cause.
+
+## Amendment (#382)
+A car park or lift system made one loop of all its runs, so a second way down from the same base was lost or drawn as part of the busiest one.
+
+- **The first pass groups each base's runs by their way down too,** with the same grouping and floors as the extra loops (4×4-cell blocks, 40% shared; a second group needs max(15% of the base's runs, 100), else its runs join the biggest). Each group is a loop, in both modes.
+- **A near-copy of a busier loop of the same base and mode is dropped** (half or more of its descent within 150 m of that loop's). Loops of different car parks are never compared here: they're different trips. Choosing between a pin's loops is #383; until then a pin picks its busiest loop.
+- **Run counts shrink, routes stay:** a loop counts only its own way down's runs, and runs from other tops that formed a group of their own outside the spot's area are dropped by the area rule. A rebuild of every spot lost none of today's routes.
+- The extra loops (#373) are unchanged: each needs 100 runs and is dropped as a near-copy of any first loop.
+- The settings serve both passes now and are renamed: `extraMinShare` → `groupMinShare`, `extraMinRuns` → `groupMinRuns`, `extraMaxSharedShare` → `copyMaxSharedShare`, `extraSharedM` → `copySharedM`. Their values are unchanged.

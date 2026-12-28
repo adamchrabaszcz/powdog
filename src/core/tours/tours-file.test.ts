@@ -145,11 +145,17 @@ describe('buildToursFile (#337, decision 8)', () => {
     const atTop = input({ spot: { id: 'example-top', ...at(65, 10), topElevationM: 1600, lifts: true, avalanche: null }, elements });
     const s = { ...S, area: { ...S.area, seedLiftM: 300 } };
     const model = runModel(raster, elements, s);
-    // the lift loop is the model's second: in the file it's 0
-    expect(model.loops.map((l) => l.mode)).toEqual(['split', 'lift']);
+    // the lift's loops, one per way down (#382), are the model's second and third: in the file they're 0 and 1
+    expect(model.loops.map((l) => l.mode)).toEqual(['split', 'lift', 'lift']);
     const top = assembleToursFile(model, atTop, s);
-    expect(of(top, 'base').map((f) => [f.properties.id, f.properties.mode])).toEqual([[0, 'lift']]);
-    for (const layer of ['loop-main', 'loop-out', 'loop-up']) for (const f of of(top, layer)) expect(f.properties, layer).toMatchObject({ loop: 0, base: 0, mode: 'lift' });
+    expect(of(top, 'base').map((f) => [f.properties.id, f.properties.mode])).toEqual([
+      [0, 'lift'],
+      [1, 'lift'],
+    ]);
+    for (const layer of ['loop-main', 'loop-out', 'loop-up']) {
+      for (const f of of(top, layer)) expect(f.properties, layer).toMatchObject({ base: f.properties.loop, mode: 'lift' });
+      expect([...new Set(of(top, layer).map((f) => f.properties.loop))].sort(), layer).toEqual([0, 1]);
+    }
     expect(validateToursFile(top)).toEqual([]);
   });
 
