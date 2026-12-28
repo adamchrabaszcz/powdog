@@ -16,7 +16,7 @@ import type { LonLat, Mode } from './types.ts';
 export interface LoopShape {
   mode: Mode;
   base: LonLat;
-  /** Its base's places (bottom stations, car parks): a lift base groups several lifts, its point the busiest one's. */
+  /** Its base's places (bottom stations, car parks): a lift base groups several lifts, its point the lowest one's. */
   stations: LonLat[];
   main: LonLat[];
   out: LonLat[];
@@ -76,7 +76,7 @@ export function loopsInArea(t: Terrain, shapes: LoopShape[], ctx: LoopContext, s
   const kept: number[] = [];
   shapes.forEach((sh, k) => {
     if (sh.mode === 'lift') {
-      // any of its stations: a base of two lifts sits at the busier one's bottom, which may be a tow that never joins (#374)
+      // any of its stations: a base of several lifts sits at the lowest one's bottom, which may be a tow that never joins (#374)
       const stations = [sh.base, ...sh.stations];
       if (!ctx.joinedBottoms.some((b) => stations.some((p) => within(b, p, s.liftBaseM)))) return;
       kept.push(k);

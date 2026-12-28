@@ -152,6 +152,18 @@ export interface ToursSettings {
     liftStartBelowTopM: number;
     /** A lift whose top is this close to another's bottom rides on into it: one lift system. */
     liftLinkCells: number;
+    /** Runs cut back to a way home (#373) are grouped by the blocks of this many cells each way their path crosses… */
+    groupBlockCells: number;
+    /** …a run joining a group when this share of the smaller of the two runs' blocks is shared. */
+    groupShare: number;
+    /** A base's group after its biggest is its own loop from this share of the base's cut runs… */
+    extraMinShare: number;
+    /** …and this many runs; an extra loop needs at least this many anyway. */
+    extraMinRuns: number;
+    /** An extra loop with at least this share of its descent's points near a first loop's descent is a near-copy: dropped… */
+    extraMaxSharedShare: number;
+    /** …near: within this many metres of one of its points. */
+    extraSharedM: number;
   };
   /** Car parks this close become one base, m. */
   bases: { mergeM: number };

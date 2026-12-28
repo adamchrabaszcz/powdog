@@ -2,13 +2,19 @@
 // the cheapest ride-out back from every mapped line near a run's end; a kept run is a loop for the base that gives
 // it the cheapest way up plus ride-out, when the ride-out is short enough. Split: skins from the car, and a loop
 // starts at least `minTopShare` of the way up to the base's highest start (no laps from halfway up). Lift: lifts up,
-// a hike from a top station (never down to the start), a ride-out to one of the system's bottom stations. No I/O.
+// a hike from a top station (never down to the start), a ride-out to one of the system's bottom stations. Then
+// (#373) the runs whose end has no way home, cut back to one (`cutToWayHome`), make extra loops of their own, a base's
+// grouped by their way down (`groupsByWay`); the first loops stay as they are, and an extra loop that is a near-copy
+// of one of them, cut shorter, is dropped. No I/O.
 
 import type { Base } from './bases.ts';
+import { cutToWayHome } from './cut-back.ts';
+import { metresBetween } from './geometry.ts';
 import { DIRS, type Terrain, cellAt, cellLonLat, heightAt, inside } from './grid.ts';
 import type { Masks } from './masks.ts';
 import { mainDescent } from './merge-loop.ts';
-import { type RideOut, rideOut, traceOut } from './ride-out.ts';
+import { type RideOut, exitsAt, rideOut, traceOut } from './ride-out.ts';
+import { groupsByWay } from './run-groups.ts';
 import type { KeptRun } from './runs.ts';
 import type { ToursSettings } from './settings.ts';
 import type { Mode } from './types.ts';
@@ -47,18 +53,7 @@ const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length
 
 /** Each run's ways out: the mapped cells within reach of its end, and the climb to each. */
 function exitsOf(t: Terrain, m: Pick<Masks, 'trail' | 'road'>, kept: KeptRun[], R: number): [number, number][][] {
-  return kept.map((r) => {
-    const x = r.end % t.w;
-    const y = Math.floor(r.end / t.w);
-    const list: [number, number][] = [];
-    for (let dy = -R; dy <= R; dy++)
-      for (let dx = -R; dx <= R; dx++) {
-        if (!inside(t, x + dx, y + dy)) continue;
-        const j = (y + dy) * t.w + x + dx;
-        if (m.trail[j] || m.road[j]) list.push([j, Math.max(0, t.z[j]! - t.z[r.end]!)]);
-      }
-    return list;
-  });
+  return kept.map((r) => exitsAt(t, m, r.end, R));
 }
 
 /** The loop's lines: each cell enough of its runs pass to the busiest next cell, chained. */
@@ -116,7 +111,13 @@ function loopLines(t: Terrain, runs: KeptRun[], minRuns: number): LoopLine[] {
 
 const busiest = (counts: Map<number, number>) => [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0];
 
-export function findLoops(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mode, s: Pick<ToursSettings, 'loops' | 'wayOut' | 'up' | 'mainLine'>): Loop[] {
+type LoopSettings = Pick<ToursSettings, 'loops' | 'wayOut' | 'up' | 'mainLine'>;
+
+/** A base's runs (indices into the pass's runs) as the groups each made into a loop. */
+type Grouping = (ks: number[]) => number[][];
+
+/** The loops from one list of runs: each run to its base, each base's runs in `groups`, each group a loop. */
+function loopsOf(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mode, s: LoopSettings, groups: Grouping): Loop[] {
   const L = s.loops;
   const rideOutMax = mode === 'split' ? L.maxRideOutM : L.liftMaxRideOutM;
   const exits = exitsOf(t, m, kept, s.wayOut[mode].radiusCells);
@@ -166,53 +167,71 @@ export function findLoops(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], 
     const climb = (k: number) => t.z[kept[k]!.start]! - t.z[up.root[kept[k]!.start]!]!;
     // a loop is one long descent: nobody skins halfway up for a short lap, so count from the car
     const highest = all.reduce((a, k) => Math.max(a, climb(k)), -Infinity);
-    const ks = mode === 'split' ? all.filter((k) => climb(k) >= L.minTopShare * highest) : all;
-    if (ks.length < L.lineMinRuns * 3) continue;
-    const runs = ks.map((k) => kept[k]!);
-    const starts = new Map<number, number>();
-    const ends = new Map<number, number>();
-    const roots = new Map<number, number>();
-    for (const r of runs) {
-      starts.set(r.start, (starts.get(r.start) ?? 0) + 1);
-      ends.set(r.end, (ends.get(r.end) ?? 0) + 1);
-      roots.set(up.root[r.start]!, (roots.get(up.root[r.start]!) ?? 0) + 1);
-    }
-    const top = busiest(starts);
-    const end = busiest(ends);
-    // the ride-out starts at the busiest end's nearest way out
-    let exitCell = -1;
-    let exitCost = Infinity;
-    const ex = kept.findIndex((r) => r.end === end);
-    for (const [j, c] of exits[ex]!) {
-      if (c + out.cost[j]! < exitCost) {
-        exitCost = c + out.cost[j]!;
-        exitCell = j;
+    const high = mode === 'split' ? all.filter((k) => climb(k) >= L.minTopShare * highest) : all;
+    for (const ks of groups(high)) {
+      if (ks.length < L.lineMinRuns * 3) continue;
+      const runs = ks.map((k) => kept[k]!);
+      const starts = new Map<number, number>();
+      const ends = new Map<number, number>();
+      const roots = new Map<number, number>();
+      for (const r of runs) {
+        starts.set(r.start, (starts.get(r.start) ?? 0) + 1);
+        ends.set(r.end, (ends.get(r.end) ?? 0) + 1);
+        roots.set(up.root[r.start]!, (roots.get(up.root[r.start]!) ?? 0) + 1);
       }
+      const top = busiest(starts);
+      const end = busiest(ends);
+      // the ride-out starts at the busiest end's nearest way out
+      let exitCell = -1;
+      let exitCost = Infinity;
+      const ex = kept.findIndex((r) => r.end === end);
+      for (const [j, c] of exits[ex]!) {
+        if (c + out.cost[j]! < exitCost) {
+          exitCost = c + out.cost[j]!;
+          exitCell = j;
+        }
+      }
+      const outCells = exitCell >= 0 ? traceOut(out, exitCell) : [];
+      const lines = loopLines(t, runs, L.lineMinRuns);
+      const main = mainDescent(t, lines, outCells.length ? cellLonLat(t, outCells[0]!) : [base.lon, base.lat], s.mainLine);
+      // runs that only share their way down near the ride-out leave no descent to draw: not a loop (#349)
+      if (heightAt(t, main[0]![0], main[0]![1]) - heightAt(t, main.at(-1)![0], main.at(-1)![1]) < L.minDescentDropM) continue;
+      // one way up, as the approved design: the cheapest track from the base to where the descent starts (else to
+      // the busiest start), not one to every top
+      const wayUp = traceUp(up, cellAt(t, { lon: main[0]![0], lat: main[0]![1] }));
+      const place = busiest(roots);
+      loops.push({
+        mode,
+        base,
+        runs: runs.length,
+        lines,
+        main,
+        up: wayUp.length ? wayUp : traceUp(up, top),
+        out: outCells,
+        top,
+        topRoot: up.root[top]!,
+        busiestPlace: Math.max(0, base.places.findIndex((pl) => pl.cell === place)),
+        climbM: Math.round(median(ks.map(climb))),
+        rideOutM: Math.round(median(ks.map((k) => bestOut[k]!))),
+        bestDropM: Math.round(runs.reduce((a, r) => Math.max(a, r.dropM), 0)),
+      });
     }
-    const outCells = exitCell >= 0 ? traceOut(out, exitCell) : [];
-    const lines = loopLines(t, runs, L.lineMinRuns);
-    const main = mainDescent(t, lines, outCells.length ? cellLonLat(t, outCells[0]!) : [base.lon, base.lat], s.mainLine);
-    // runs that only share their way down near the ride-out leave no descent to draw: not a loop (#349)
-    if (heightAt(t, main[0]![0], main[0]![1]) - heightAt(t, main.at(-1)![0], main.at(-1)![1]) < L.minDescentDropM) continue;
-    // one way up, as the approved design: the cheapest track from the base to where the descent starts (else to
-    // the busiest start), not one to every top
-    const wayUp = traceUp(up, cellAt(t, { lon: main[0]![0], lat: main[0]![1] }));
-    const place = busiest(roots);
-    loops.push({
-      mode,
-      base,
-      runs: runs.length,
-      lines,
-      main,
-      up: wayUp.length ? wayUp : traceUp(up, top),
-      out: outCells,
-      top,
-      topRoot: up.root[top]!,
-      busiestPlace: Math.max(0, base.places.findIndex((pl) => pl.cell === place)),
-      climbM: Math.round(median(ks.map(climb))),
-      rideOutM: Math.round(median(ks.map((k) => bestOut[k]!))),
-      bestDropM: Math.round(runs.reduce((a, r) => Math.max(a, r.dropM), 0)),
-    });
   }
   return loops.sort((a, b) => b.runs - a.runs);
+}
+
+/** A near-copy of the first loops: at least `extraMaxSharedShare` of its descent's points near one of theirs. */
+function nearCopy(loop: Loop, first: Loop[], L: ToursSettings['loops']): boolean {
+  const near = loop.main.filter((p) => first.some((f) => f.main.some((q) => metresBetween(p, q) <= L.extraSharedM))).length;
+  return near >= L.extraMaxSharedShare * loop.main.length;
+}
+
+export function findLoops(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mode, s: LoopSettings & Pick<ToursSettings, 'runs'>): Loop[] {
+  const L = s.loops;
+  const first = loopsOf(t, m, kept, bases, mode, s, (ks) => [ks]);
+  // a run with no way home ends where it still had one (#373): those runs alone make extra loops, never changing the first
+  const cut = cutToWayHome(t, m, kept, bases, mode, s);
+  if (!cut.length) return first;
+  const extra = loopsOf(t, m, cut, bases, mode, s, (ks) => groupsByWay(t, cut, ks, s)).filter((l) => l.runs >= L.extraMinRuns && !nearCopy(l, first, L));
+  return [...first, ...extra].sort((a, b) => b.runs - a.runs);
 }

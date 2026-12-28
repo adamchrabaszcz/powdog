@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { liftBases, liftsOf } from './bases.ts';
-import { cellAt, heightAt } from './grid.ts';
+import { cellAt, heightAt, xOf } from './grid.ts';
 import { runModel } from './model.ts';
 import { DEFAULT_TOURS as S } from './settings.ts';
 import { CAR_PARK, ROAD_ROW, at, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
+import type { OsmElement } from './types.ts';
 
 const model = runModel(syntheticRaster(), syntheticElements({ lift: true }), S);
 const w = model.terrain.w;
@@ -65,5 +66,61 @@ describe('findLoops (#337, ADR 0024)', () => {
     const fewer = runModel(syntheticRaster(), syntheticElements({ lift: true }), strict);
     expect(fewer.loops.filter((l) => l.mode === 'split')).toEqual([]);
     for (const l of fewer.loops) expect(drop(l)).toBeGreaterThanOrEqual(strict.loops.minDescentDropM);
+  });
+});
+
+describe('findLoops: runs cut back to a way home (#373)', () => {
+  const way = (id: number, tags: Record<string, string>, cells: [number, number][]): OsmElement => ({ type: 'way', id, tags, geometry: cells.map(([x, y]) => at(x, y)) });
+  // the valley road stops at x = 35; east of a gap another stretch of it leads nowhere near the car, so the runs
+  // ending there have no way home. A path comes down across the slope from the east to the track.
+  const cutOff = [
+    ...syntheticElements().filter((el) => el.id !== 10),
+    way(10, { highway: 'unclassified', name: 'Example Road' }, [
+      [2, ROAD_ROW],
+      [35, ROAD_ROW],
+    ]),
+    way(12, { highway: 'unclassified', name: 'Example Valley Road' }, [
+      [48, ROAD_ROW],
+      [77, ROAD_ROW],
+    ]),
+    way(13, { highway: 'path' }, [
+      [77, 40],
+      [40, 60],
+    ]),
+  ];
+  // the first pass alone: no extra loop has this many runs
+  const firstOnly = { ...S, loops: { ...S.loops, extraMinRuns: Number.MAX_SAFE_INTEGER } };
+  const both = runModel(syntheticRaster(), cutOff, S).loops;
+  const first = runModel(syntheticRaster(), cutOff, firstOnly).loops;
+
+  it('keeps the first loops exactly as they are and adds one made of the cut runs', () => {
+    expect(first).toHaveLength(1);
+    expect(both).toHaveLength(2);
+    expect(both[0]).toEqual(first[0]);
+    const extra = both[1]!;
+    expect(extra.mode).toBe('split');
+    expect(extra.runs).toBeGreaterThanOrEqual(S.loops.extraMinRuns);
+    // its descent starts east of the track, where the first loop's doesn't
+    expect(xOf(model.terrain, first[0]!.main[0]![0])).toBeLessThan(45);
+    expect(xOf(model.terrain, extra.main[0]![0])).toBeGreaterThan(45);
+  });
+
+  it('rides the extra loop out from where its runs were cut, back to the car park', () => {
+    const extra = both[1]!;
+    const park = cellAt(model.terrain, at(...CAR_PARK));
+    expect(extra.out.length).toBeGreaterThan(2);
+    expect(extra.out.at(-1)).toBe(park);
+    expect(extra.rideOutM).toBeLessThanOrEqual(S.loops.maxRideOutM);
+  });
+
+  it('drops an extra loop that is a near-copy of a first loop', () => {
+    // every point of its descent counts as near one of the first loop's
+    const wide = { ...S, loops: { ...S.loops, extraSharedM: 10_000 } };
+    expect(runModel(syntheticRaster(), cutOff, wide).loops).toEqual(first);
+  });
+
+  it('leaves the loops as the first pass makes them where no cut run makes a loop', () => {
+    const plain = runModel(syntheticRaster(), syntheticElements({ lift: true }), firstOnly);
+    expect(model.loops).toEqual(plain.loops);
   });
 });
