@@ -117,14 +117,19 @@
       "lon": 17.231,
       "topElevationM": 1491,
       "baseElevationM": 800,
-      "lifts": false,
+      "lifts": true,
+      "pisteKm": 4.5,
+      "liftCount": 7,
       "avalanche": { "feed": "CZ", "region": "CZ-06" },
       "dogs": "leash",
       "ground": "grassy",
       "exposure": ["NE", "S"],
       "webcams": [],
       "basePoint": { "lat": 50.074053, "lon": 17.306832 },
-      "verify": ["dogs", "webcams"]
+      "tourTops": [
+        { "name": "Praděd", "lat": 50.0832, "lon": 17.2309 }
+      ],
+      "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
     },
     {
       "id": "cervenohorske-sedlo",

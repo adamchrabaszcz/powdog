@@ -124,6 +124,18 @@ describe('config/spots.json', () => {
   });
 });
 
+describe('lifts the owner confirmed (#374)', () => {
+  it('gives Praděd its Ovčárna lifts, so its tours keep their lift loops and lift mode scores it', () => {
+    const praded = catalogue.spots.find((s) => s.id === 'praded')!;
+    expect(praded.lifts).toBe(true);
+  });
+
+  it('names the Praděd summit as an extra top: with lifts its tours start at Petrovy kameny, and the summit tours stay', () => {
+    const praded = catalogue.spots.find((s) => s.id === 'praded')!;
+    expect(praded.tourTops?.map((p) => p.name)).toEqual(['Praděd']);
+  });
+});
+
 describe('exposures the owner confirmed (#92)', () => {
   // Checked on 1 Dec 2026 against the ski runs and the owner's own tours; a new spot starts in verify again.
   const confirmed: Record<string, string[]> = {
