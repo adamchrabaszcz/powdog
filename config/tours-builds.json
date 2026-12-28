@@ -2,187 +2,187 @@
   "$schema": "./tours-builds.schema.json",
   "spots": {
     "szrenica": {
-      "run": "52330404536",
-      "key": "builds/52330404536/szrenica.json",
-      "bytes": 901381,
-      "sha256": "da370053a26ed57334d167a85b78ad76b5438a8a65b5caafa54280d231ae8594",
-      "osmDate": "2026-12-28T15:51:34Z",
-      "loops": 15
+      "run": "52366043487",
+      "key": "builds/52366043487/szrenica.json",
+      "bytes": 926967,
+      "sha256": "d664881406a90472d9a01473fdfe4b06c2115aee2ee8168002b3f64b770d0abc",
+      "osmDate": "2026-12-28T19:11:40Z",
+      "loops": 16
     },
     "sniezka-lomniczka": {
-      "run": "52330404536",
-      "key": "builds/52330404536/sniezka-lomniczka.json",
-      "bytes": 678683,
-      "sha256": "7e651de0bbe4fa66a9442e3bae1623767a715cbeca382a33c101cf6fb4f31f23",
-      "osmDate": "2026-12-28T15:51:34Z",
+      "run": "52366043487",
+      "key": "builds/52366043487/sniezka-lomniczka.json",
+      "bytes": 683267,
+      "sha256": "a5616cd99002916b224f11c5022f6394dbf2691ca85ccc4070334018ff0ff00d",
+      "osmDate": "2026-12-28T19:11:40Z",
       "loops": 7
     },
     "spindleruv-mlyn": {
-      "run": "52330404536",
-      "key": "builds/52330404536/spindleruv-mlyn.json",
-      "bytes": 1081169,
-      "sha256": "c93ccd5bafe1f0be0af0a7308e2304fc63f9463be95db4b70c36ae618c4ab433",
-      "osmDate": "2026-12-28T15:51:34Z",
-      "loops": 15
+      "run": "52366043487",
+      "key": "builds/52366043487/spindleruv-mlyn.json",
+      "bytes": 1185672,
+      "sha256": "2b845438c6ee35caa81359b6f1d59325d91a45f4d12651dcfc8bc9e886f8d36f",
+      "osmDate": "2026-12-28T19:11:40Z",
+      "loops": 19
     },
     "pec-pod-snezkou": {
-      "run": "52330404536",
-      "key": "builds/52330404536/pec-pod-snezkou.json",
-      "bytes": 671025,
-      "sha256": "3656ad5f5f3d61354f87be5724c178d3f76ffc3aa7ec90bd4eec3e36aef8a939",
-      "osmDate": "2026-12-28T15:52:36Z",
-      "loops": 11
+      "run": "52366043487",
+      "key": "builds/52366043487/pec-pod-snezkou.json",
+      "bytes": 675776,
+      "sha256": "19f0db1a4b1f4dbf39732939b0a55b1f344bf29ccbc2c7abe2e81546a2106377",
+      "osmDate": "2026-12-28T19:12:41Z",
+      "loops": 13
     },
     "destne": {
-      "run": "52330404536",
-      "key": "builds/52330404536/destne.json",
-      "bytes": 188687,
-      "sha256": "0d8012bee7d5c4da8f23675b160f7de9e46b173499a21fa0d2087b7789d50644",
-      "osmDate": "2026-12-28T15:52:36Z",
-      "loops": 6
+      "run": "52366043487",
+      "key": "builds/52366043487/destne.json",
+      "bytes": 256604,
+      "sha256": "6f51fc92dac22306e14415f0c2bb3cbe1a161605f886d604684b3d3ecf68d908",
+      "osmDate": "2026-12-28T19:13:40Z",
+      "loops": 9
     },
     "praded": {
-      "run": "52330404536",
-      "key": "builds/52330404536/praded.json",
-      "bytes": 340376,
-      "sha256": "b2066648ba9d8c135e1f1b563093c515bdfb90f7131601f4ec96b674cc62106c",
-      "osmDate": "2026-12-28T15:52:36Z",
-      "loops": 5
+      "run": "52366043487",
+      "key": "builds/52366043487/praded.json",
+      "bytes": 363620,
+      "sha256": "a64ac1a9bba4b39a4fc2d70f3f1a5295330fd638706f89b1d18bc756c56d08cc",
+      "osmDate": "2026-12-28T19:13:40Z",
+      "loops": 8
     },
     "cervenohorske-sedlo": {
-      "run": "52330404536",
-      "key": "builds/52330404536/cervenohorske-sedlo.json",
-      "bytes": 189317,
-      "sha256": "73fee208079f35d7790750cf3827fb0cb3f8e33dd981135fed4e8a369ca2ed4f",
-      "osmDate": "2026-12-28T15:53:34Z",
+      "run": "52366043487",
+      "key": "builds/52366043487/cervenohorske-sedlo.json",
+      "bytes": 189383,
+      "sha256": "2871cbb1dc85e47c2ed43b9e134f9c1b5f7ee12079bb1403fd46be523feefc95",
+      "osmDate": "2026-12-28T19:13:40Z",
       "loops": 4
     },
     "ramzova": {
-      "run": "52330404536",
-      "key": "builds/52330404536/ramzova.json",
-      "bytes": 403149,
-      "sha256": "b6a55ce9c752ba83d0f7accdd733ae0acb1190a9a6b820942622d66cc7d72af9",
-      "osmDate": "2026-12-28T15:53:34Z",
-      "loops": 7
+      "run": "52366043487",
+      "key": "builds/52366043487/ramzova.json",
+      "bytes": 406595,
+      "sha256": "9bfe36c3935b4fdf48c0c04b3ecbd4e1e4d6af934110ff8c95dc59a6e787c9e1",
+      "osmDate": "2026-12-28T19:13:40Z",
+      "loops": 8
     },
     "rokytnice-nad-jizerou": {
-      "run": "52330404536",
-      "key": "builds/52330404536/rokytnice-nad-jizerou.json",
-      "bytes": 474254,
-      "sha256": "4d2d3ab1a8c0cd231edb4613624b766a71bab38f4ad8c2b6a200553f61dcbf08",
-      "osmDate": "2026-12-28T15:53:34Z",
+      "run": "52366043487",
+      "key": "builds/52366043487/rokytnice-nad-jizerou.json",
+      "bytes": 474703,
+      "sha256": "befb028fb603656ffe8b201da5ebb09a7b3e2a03a3ef7dde3634ee5db80b6ec3",
+      "osmDate": "2026-12-28T19:13:40Z",
       "loops": 7
     },
     "czarna-gora": {
-      "run": "52330404536",
-      "key": "builds/52330404536/czarna-gora.json",
-      "bytes": 365013,
-      "sha256": "bb71ef65b29ca1ad10a9e8bd19a8ab1381df0ce4e6d51c3c449bafb1525ae69e",
-      "osmDate": "2026-12-28T15:54:35Z",
-      "loops": 10
+      "run": "52366043487",
+      "key": "builds/52366043487/czarna-gora.json",
+      "bytes": 369555,
+      "sha256": "efd99703627a217feb94fcca99eac13345556de832b16152edcdffbad93c4ef5",
+      "osmDate": "2026-12-28T19:14:41Z",
+      "loops": 12
     },
     "snieznik": {
-      "run": "52330404536",
-      "key": "builds/52330404536/snieznik.json",
-      "bytes": 406407,
-      "sha256": "6c5234a55196022c494180e7bdc52d51823a6941dc5d7894e358da32289daafd",
-      "osmDate": "2026-12-28T15:54:35Z",
-      "loops": 4
+      "run": "52366043487",
+      "key": "builds/52366043487/snieznik.json",
+      "bytes": 467322,
+      "sha256": "5d482a6d5e8630211e631730644ff8b0a25653d6f394128becfa140f2c71c681",
+      "osmDate": "2026-12-28T19:14:41Z",
+      "loops": 5
     },
     "pilsko": {
-      "run": "52330404536",
-      "key": "builds/52330404536/pilsko.json",
-      "bytes": 670047,
-      "sha256": "78fbf334a0600d93fca73ac3d964d18433335ed85924fa2a3de4cb97acadce28",
-      "osmDate": "2026-12-28T15:54:35Z",
+      "run": "52366043487",
+      "key": "builds/52366043487/pilsko.json",
+      "bytes": 670869,
+      "sha256": "b7786613be9faf908a2340c4d6e1649a7e2dc89fa4f82f01a749fa62dbc3f27c",
+      "osmDate": "2026-12-28T19:14:41Z",
       "loops": 12
     },
     "rysianka": {
-      "run": "52330404536",
-      "key": "builds/52330404536/rysianka.json",
-      "bytes": 286996,
-      "sha256": "3eb6d442e1b6eebd8c77d20b331f52735110f9271d92dd2028267545c395ca80",
-      "osmDate": "2026-12-28T15:55:36Z",
-      "loops": 2
+      "run": "52366043487",
+      "key": "builds/52366043487/rysianka.json",
+      "bytes": 554002,
+      "sha256": "2aba560c7f8df39ffe6d89a4a83cb7a9eb0e6f76ae89dcb57084b0d4aac7c808",
+      "osmDate": "2026-12-28T19:14:41Z",
+      "loops": 5
     },
     "romanka": {
-      "run": "52330404536",
-      "key": "builds/52330404536/romanka.json",
-      "bytes": 422318,
-      "sha256": "7dc8e51b1e6d03aff7893a7132d6e5aac264878705e3abaa2668b399929fb817",
-      "osmDate": "2026-12-28T15:55:36Z",
+      "run": "52366043487",
+      "key": "builds/52366043487/romanka.json",
+      "bytes": 377585,
+      "sha256": "e270645cc4b09abab081e6dcc1185169f666c2118025e68d795d35d669b12931",
+      "osmDate": "2026-12-28T19:15:44Z",
       "loops": 2
     },
     "skrzyczne": {
-      "run": "52330404536",
-      "key": "builds/52330404536/skrzyczne.json",
-      "bytes": 1100703,
-      "sha256": "ebc47fcfb0d58fadbfdf06a0d0171a1ca288f031e9b287fe26bb9d765d04bf7f",
-      "osmDate": "2026-12-28T15:55:36Z",
-      "loops": 17
+      "run": "52366043487",
+      "key": "builds/52366043487/skrzyczne.json",
+      "bytes": 1122391,
+      "sha256": "ef57574f8d2d2660c3a7ebdb136d8f1a5f6660332408d7b4ca62c130e95ad3cf",
+      "osmDate": "2026-12-28T19:15:44Z",
+      "loops": 21
     },
     "kasprowy-wierch": {
-      "run": "52276332760",
-      "key": "builds/52276332760/kasprowy-wierch.json",
-      "bytes": 1964421,
-      "sha256": "82a0a35e2e3ce3366f8b8f29534c69fec010172b87506a630f890ee218274bdb",
-      "osmDate": "2026-12-28T10:35:02Z",
-      "loops": 5
+      "run": "52366043487",
+      "key": "builds/52366043487/kasprowy-wierch.json",
+      "bytes": 1971817,
+      "sha256": "24a7d4b74c1800a1cc2346b9e99d4f900fce9066e8b3796c418cd2396f6dd456",
+      "osmDate": "2026-12-28T19:15:44Z",
+      "loops": 7
     },
     "hala-gasienicowa": {
-      "run": "52330404536",
-      "key": "builds/52330404536/hala-gasienicowa.json",
-      "bytes": 301616,
-      "sha256": "1d0a044503981a09267f0a6f4e5483df037ef7eac0dcff1f307ef6f7bd022af6",
-      "osmDate": "2026-12-28T15:56:36Z",
+      "run": "52366043487",
+      "key": "builds/52366043487/hala-gasienicowa.json",
+      "bytes": 301613,
+      "sha256": "dd4b718637f7cc65787053d706633900345401031946caf7bd6da16c357c3f5b",
+      "osmDate": "2026-12-28T19:15:44Z",
       "loops": 1
     },
     "turbacz": {
-      "run": "52330404536",
-      "key": "builds/52330404536/turbacz.json",
-      "bytes": 473741,
-      "sha256": "235ecdef0fa7ab210b982117e0cc6dda735b486b678002cb6004526b7a7d3739",
-      "osmDate": "2026-12-28T15:56:36Z",
+      "run": "52366043487",
+      "key": "builds/52366043487/turbacz.json",
+      "bytes": 389903,
+      "sha256": "0fafa7be372e61e22ff1dc8cfa09cfe4014f3b0338826041dbe94f6ae0ee70f4",
+      "osmDate": "2026-12-28T19:17:44Z",
       "loops": 2
     },
     "jasna-chopok": {
-      "run": "52330404536",
-      "key": "builds/52330404536/jasna-chopok.json",
-      "bytes": 2181517,
-      "sha256": "8662553c3b0f1ebcb64905019310d6b3161bb1ddec5f381eb060994e6b639fa7",
-      "osmDate": "2026-12-28T15:57:36Z",
-      "loops": 19
+      "run": "52366043487",
+      "key": "builds/52366043487/jasna-chopok.json",
+      "bytes": 2205164,
+      "sha256": "f9da9674009fa33d80e33d270f311ff5fc7f7e26542c5b3796a56b90f28f9ec8",
+      "osmDate": "2026-12-28T19:17:44Z",
+      "loops": 25
     },
     "krippenstein": {
-      "run": "52330404536",
-      "key": "builds/52330404536/krippenstein.json",
-      "bytes": 1604573,
-      "sha256": "3286fabbe2f088f3f5dbcde29051b2e8cf8d9fc302f931b94c3b1120c1b693a4",
-      "osmDate": "2026-12-28T15:57:36Z",
+      "run": "52366043487",
+      "key": "builds/52366043487/krippenstein.json",
+      "bytes": 1605431,
+      "sha256": "99508cfc7573e2e41360615ac3bfd2f188978f7478ec8d6229978770f82f7d18",
+      "osmDate": "2026-12-28T19:18:51Z",
       "loops": 8
     },
     "kitzsteinhorn": {
-      "run": "52330404536",
-      "key": "builds/52330404536/kitzsteinhorn.json",
-      "bytes": 2793469,
-      "sha256": "6d9c8c679eed542a2e09f67c2434e0be567d47b4cb0eae70b2f9b1f91d2c0a04",
-      "osmDate": "2026-12-28T15:58:39Z",
-      "loops": 8
+      "run": "52366043487",
+      "key": "builds/52366043487/kitzsteinhorn.json",
+      "bytes": 2818059,
+      "sha256": "bd17f2937dc1d2ab967406915d2a28d2fcdd4797fc1b3cf25eaec4ed333d7587",
+      "osmDate": "2026-12-28T19:18:51Z",
+      "loops": 11
     },
     "stubai-glacier": {
-      "run": "52330404536",
-      "key": "builds/52330404536/stubai-glacier.json",
-      "bytes": 2886915,
-      "sha256": "479f1a87d6324d1c7e61bb72808ac6503fe3e70385728364408ea465e3a51b46",
-      "osmDate": "2026-12-28T15:58:39Z",
-      "loops": 7
+      "run": "52366043487",
+      "key": "builds/52366043487/stubai-glacier.json",
+      "bytes": 2869920,
+      "sha256": "cb1a6993e5f678485d7950400938df436b9097ab847601235db63bb451d3dae8",
+      "osmDate": "2026-12-28T19:18:51Z",
+      "loops": 8
     },
     "hintertux": {
-      "run": "52330404536",
-      "key": "builds/52330404536/hintertux.json",
-      "bytes": 2149478,
-      "sha256": "c5b35dd6ad4ee9eb327538c1d4123ef3a1a258604542cf809f59d738839f7eb0",
-      "osmDate": "2026-12-28T15:59:43Z",
+      "run": "52366043487",
+      "key": "builds/52366043487/hintertux.json",
+      "bytes": 2149474,
+      "sha256": "83ef5ea55423b4b4e3cf5adfd354ef34ebefa8d942b5ed450a4feb2f5b2a88dd",
+      "osmDate": "2026-12-28T19:19:51Z",
       "loops": 4
     }
   }
