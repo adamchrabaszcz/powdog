@@ -330,6 +330,8 @@ export const SPOT_CSS = `
 .thead{display:flex;align-items:center;gap:8px}
 .thead b{flex:1}
 .tclose{background:var(--track);color:var(--ink);padding:2px 10px}
+.tdetails .tloops{margin-top:10px}
+.tdetails .tloop{background:var(--card)}
 .tfacts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0}
 .tfacts div{display:contents}
 .tfacts dt{color:var(--muted)}

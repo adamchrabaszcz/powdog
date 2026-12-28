@@ -28,7 +28,14 @@ export const TOURS_MAP = {
   /** The way up: ink, dashed, a few px beside its centre where it shares a track with the ride-out (`beside`). */
   wayUp: { colour: '#1f2329', widthPx: 3, dash: [2, 1.6], besideOffsetPx: 4 },
   /** The car park or lift station: the brand's pin, smaller zoomed out. */
-  base: { fill: '#1f9467', outline: '#1f2329', letter: '#f6f4ef', size: [[11, 0.6], [14, 1]] as Stop[] },
+  base: {
+    fill: '#1f9467',
+    outline: '#1f2329',
+    letter: '#f6f4ef',
+    size: [[11, 0.6], [14, 1]] as Stop[],
+    /** A pin with several loops shows their number at its top right: text size in px, its offset in ems by zoom (it follows the pin's size). */
+    count: { sizePx: 11, haloPx: 2, offset: [[11, [0.6, -1.6]], [14, [1, -2.7]]] as readonly (readonly [number, readonly number[]])[] },
+  },
   /** The whole spot's ways down as a heat: weight (log2(runs) ÷ 11)^3, a ramp fading in from transparent. */
   heat: {
     rgb: '0,128,79',
@@ -98,8 +105,8 @@ export interface ToursMapLayer {
   spec: { id: string; type: string; source: string; filter: unknown[]; layout?: Record<string, unknown>; paint?: Record<string, unknown> };
   /** The switch that shows it; none: always shown (park zones, steep slopes). */
   group?: SwitchId;
-  /** With a loop picked, only that loop's features, by this property (`loop` on its lines, `id` on its base). */
-  loopKey?: 'loop' | 'id';
+  /** With a loop picked (or a pin's loops being chosen from), only their features, by this property (`loop` on its lines, `loops`, the list, on a pin). */
+  loopKey?: 'loop' | 'loops';
   /** Shown only with a loop picked. */
   picked?: true;
   /** The picked loop's ways down on its face: filtered by feature id (`faceLines`). */
@@ -110,6 +117,7 @@ export interface ToursMapLayer {
 
 const FILE = 'pd-tours';
 const PICK = 'pd-pick';
+const PINS = 'pd-pins';
 const DEM = 'pd-dem';
 const SHADE = 'pd-shade';
 
@@ -213,12 +221,33 @@ export function toursLayers(s: ToursMapSettings = TOURS_MAP): ToursMapLayer[] {
       spec: {
         id: BASE_LAYER,
         type: 'symbol',
-        source: FILE,
-        filter: isLayer('base'),
-        // A lift loop starts at a lift's bottom station, not a car park: its own letter (#369)
+        source: PINS,
+        filter: ['has', 'loops'],
+        // One pin per place (`pinGroups`); a lift loop starts at a lift's bottom station, not a car park: its own letter (#369)
         layout: { 'icon-image': ['match', ['get', 'mode'], 'lift', PIN_IMAGE.lift, PIN_IMAGE.split], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-size': interpolate(['zoom'], s.base.size) },
       },
-      loopKey: 'id',
+      loopKey: 'loops',
+    },
+    {
+      // The number of loops on a pin with more than one, small at its top right.
+      spec: {
+        id: COUNT_LAYER,
+        type: 'symbol',
+        source: PINS,
+        filter: ['>', ['get', 'count'], 1],
+        layout: {
+          'text-field': ['to-string', ['get', 'count']],
+          'text-font': [s.label.font],
+          'text-size': s.base.count.sizePx,
+          'text-anchor': 'center',
+          'text-offset': ['interpolate', ['linear'], ['zoom'], ...s.base.count.offset.flatMap(([zoom, at]) => [zoom, ['literal', at]])],
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+        },
+        paint: { 'text-color': s.base.letter, 'text-halo-color': s.base.outline, 'text-halo-width': s.base.count.haloPx },
+      },
+      loopKey: 'loops',
+      text: true,
     },
     {
       spec: { id: 'pd-peak', type: 'symbol', source: FILE, filter: isLayer('peak'), layout: text(['concat', '▲ ', ['coalesce', ['get', 'name'], ''], ' ', ['coalesce', ['get', 'ele'], '']]), paint: label },
@@ -263,8 +292,11 @@ export function toursViews(s: ToursMapSettings = TOURS_MAP): Record<ViewId, View
   };
 }
 
-/** The pins' layer: the map script picks a pin's loop when it's tapped (#369). */
+/** The pins' layer: the map script picks a pin's loop when it's tapped, or opens the chooser for a pin with several (#369, #383). */
 export const BASE_LAYER = 'pd-base';
+
+/** The small number of loops on a pin that has more than one. */
+export const COUNT_LAYER = 'pd-base-count';
 
 /** A base's pin image by its mode (#369): a split loop's car park, P; a lift loop's bottom station, L. */
 export const PIN_IMAGE = { split: 'pd-pin-split', lift: 'pd-pin-lift' } as const;
@@ -290,10 +322,12 @@ export function toursMapConfig(spotId: string, avalanche: AvalancheRegion | null
     names: { base: 'base', main: 'loop-main', down: 'down' } satisfies Record<string, ToursLayer>,
     file: FILE,
     pick: PICK,
+    pinSource: PINS,
     sources: {
       // No simplifying (`tolerance: 0`): it drops short pieces; ids are the features' order, for the face's filter.
       [FILE]: { type: 'geojson', data: toursUrl(spotId), tolerance: 0, generateId: true },
       [PICK]: { type: 'geojson', data: empty, tolerance: 0 },
+      [PINS]: { type: 'geojson', data: empty },
       [DEM]: { ...dem, attribution: TERRAIN_CREDIT },
       [SHADE]: dem,
     },
@@ -389,7 +423,46 @@ export function climbShown(mode: string, gainM: number, liftHikeMinM: number): n
   return mode === 'lift' && !(gainM >= liftHikeMinM) ? null : gainM;
 }
 
-/** A layer's filter with a loop picked: only that loop's features, by `key`; none picked, the filter as it is. */
-export function loopFilter(filter: unknown[], key: string, loop: number | null): unknown[] {
-  return loop === null ? filter : ['all', filter, ['==', ['get', key], loop]];
+/**
+ * A layer's filter with a loop picked, or the loops of a pin being chosen from (a list of numbers): only their
+ * features, by `key`; none, the filter as it is. The key `loops` is a pin's own list: any of the loops is in it.
+ */
+export function loopFilter(filter: unknown[], key: string, loop: number | number[] | null): unknown[] {
+  if (loop === null) return filter;
+  const ids = Array.isArray(loop) ? loop : [loop];
+  if (key === 'loops') return ['all', filter, ['any', ...ids.map((n) => ['in', n, ['get', key]])]];
+  return ['all', filter, Array.isArray(loop) ? ['in', ['get', key], ['literal', loop]] : ['==', ['get', key], loop]];
+}
+
+/** A pin's place as the file's `base` and `loop-main` features give it, the fields `pinGroups` reads. */
+export interface PinFeature {
+  properties: { layer: string; id?: number; loop?: number; mode?: string; name?: string | null; runs?: number };
+  geometry: { coordinates: unknown };
+}
+
+/**
+ * One pin per place: the file's `base` features grouped by the same point (rounded to 5 decimals) and the same mode.
+ * A group is its point, mode, the busiest loop's base name and its loop ids, busiest first (by the `runs` of the
+ * `main` features; a tie keeps the lower id).
+ */
+export function pinGroups(features: PinFeature[], base = 'base', main = 'loop-main') {
+  const runs: Record<string, number> = {};
+  for (const f of features) if (f.properties.layer === main) runs[String(f.properties.loop)] = f.properties.runs ?? 0;
+  const found: Record<string, { lon: number; lat: number; mode: string; members: { id: number; runs: number; name: string | null }[] }> = {};
+  for (const f of features) {
+    if (f.properties.layer !== base) continue;
+    const at = f.geometry.coordinates as number[];
+    const lon = Math.round(at[0]! * 1e5) / 1e5;
+    const lat = Math.round(at[1]! * 1e5) / 1e5;
+    const mode = f.properties.mode || 'split';
+    const id = f.properties.id as number;
+    const key = mode + ',' + lon + ',' + lat;
+    if (!found[key]) found[key] = { lon, lat, mode, members: [] };
+    found[key]!.members.push({ id, runs: runs[String(id)] ?? 0, name: f.properties.name ?? null });
+  }
+  return Object.keys(found).map((key) => {
+    const g = found[key]!;
+    const members = g.members.slice().sort((a, b) => b.runs - a.runs || a.id - b.id);
+    return { lon: g.lon, lat: g.lat, mode: g.mode, name: members[0]!.name, loops: members.map((m) => m.id) };
+  });
 }
