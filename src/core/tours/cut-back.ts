@@ -4,9 +4,9 @@
 // returned, for loops of their own. No I/O.
 
 import type { Base } from './bases.ts';
-import { type Terrain, inside } from './grid.ts';
+import type { Terrain } from './grid.ts';
 import type { Masks } from './masks.ts';
-import { rideOut } from './ride-out.ts';
+import { exitsAt, rideOut } from './ride-out.ts';
 import type { KeptRun } from './runs.ts';
 import type { ToursSettings } from './settings.ts';
 import type { Mode } from './types.ts';
@@ -23,18 +23,12 @@ export function cutToWayHome(
   const rideOutMax = mode === 'split' ? L.maxRideOutM : L.liftMaxRideOutM;
   const out = rideOut(t, m, bases.flatMap((b) => b.outs), rideOutMax, L.parkReachCells, s.wayOut);
   const R = s.wayOut[mode].radiusCells;
-  // a cell's way home: the climb to a mapped line within reach, then that line's ride-out to the nearest base
+  // a cell's way home: the climb to a way out (`exitsAt`, as a loop's ride-out starts), then its ride-out to the
+  // nearest base; kept per cell, as runs share their lower paths
+  const known = new Float64Array(t.n).fill(Number.NaN);
   const wayHome = (c: number) => {
-    const x = c % t.w;
-    const y = Math.floor(c / t.w);
-    let best = Infinity;
-    for (let dy = -R; dy <= R; dy++)
-      for (let dx = -R; dx <= R; dx++) {
-        if (!inside(t, x + dx, y + dy)) continue;
-        const j = (y + dy) * t.w + x + dx;
-        if ((m.trail[j] || m.road[j]) && Number.isFinite(out.cost[j]!)) best = Math.min(best, Math.max(0, t.z[j]! - t.z[c]!) + out.cost[j]!);
-      }
-    return best;
+    if (Number.isNaN(known[c]!)) known[c] = exitsAt(t, m, c, R).reduce((a, [j, climb]) => Math.min(a, climb + out.cost[j]!), Infinity);
+    return known[c]!;
   };
   const cut: KeptRun[] = [];
   for (const r of kept) {

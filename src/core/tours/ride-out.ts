@@ -54,6 +54,23 @@ export function rideOut(
   return { cost, next };
 }
 
+/**
+ * A cell's ways out: the mapped cells (trail or road) within `R` cells of it each way, and the climb to each, m. One
+ * source for where a run's ride-out starts (`loops.ts`) and whether a cell has a way home (`cut-back.ts`), #373.
+ */
+export function exitsAt(t: Terrain, m: Pick<Masks, 'trail' | 'road'>, cell: number, R: number): [number, number][] {
+  const x = cell % t.w;
+  const y = Math.floor(cell / t.w);
+  const list: [number, number][] = [];
+  for (let dy = -R; dy <= R; dy++)
+    for (let dx = -R; dx <= R; dx++) {
+      if (!inside(t, x + dx, y + dy)) continue;
+      const j = (y + dy) * t.w + x + dx;
+      if (m.trail[j] || m.road[j]) list.push([j, Math.max(0, t.z[j]! - t.z[cell]!)]);
+    }
+  return list;
+}
+
 /** The cells from `cell` along the ride-out to the base. */
 export function traceOut(out: Pick<RideOut, 'next'>, cell: number): number[] {
   const cells: number[] = [];

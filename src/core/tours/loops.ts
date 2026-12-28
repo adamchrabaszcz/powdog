@@ -13,7 +13,7 @@ import { metresBetween } from './geometry.ts';
 import { DIRS, type Terrain, cellAt, cellLonLat, heightAt, inside } from './grid.ts';
 import type { Masks } from './masks.ts';
 import { mainDescent } from './merge-loop.ts';
-import { type RideOut, rideOut, traceOut } from './ride-out.ts';
+import { type RideOut, exitsAt, rideOut, traceOut } from './ride-out.ts';
 import { groupsByWay } from './run-groups.ts';
 import type { KeptRun } from './runs.ts';
 import type { ToursSettings } from './settings.ts';
@@ -53,18 +53,7 @@ const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length
 
 /** Each run's ways out: the mapped cells within reach of its end, and the climb to each. */
 function exitsOf(t: Terrain, m: Pick<Masks, 'trail' | 'road'>, kept: KeptRun[], R: number): [number, number][][] {
-  return kept.map((r) => {
-    const x = r.end % t.w;
-    const y = Math.floor(r.end / t.w);
-    const list: [number, number][] = [];
-    for (let dy = -R; dy <= R; dy++)
-      for (let dx = -R; dx <= R; dx++) {
-        if (!inside(t, x + dx, y + dy)) continue;
-        const j = (y + dy) * t.w + x + dx;
-        if (m.trail[j] || m.road[j]) list.push([j, Math.max(0, t.z[j]! - t.z[r.end]!)]);
-      }
-    return list;
-  });
+  return kept.map((r) => exitsAt(t, m, r.end, R));
 }
 
 /** The loop's lines: each cell enough of its runs pass to the busiest next cell, chained. */

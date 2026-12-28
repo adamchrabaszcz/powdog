@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Base } from './bases.ts';
 import { cutToWayHome } from './cut-back.ts';
 import { terrainOf } from './grid.ts';
+import { exitsAt } from './ride-out.ts';
 import type { KeptRun } from './runs.ts';
 import { DEFAULT_TOURS as S } from './settings.ts';
 import { CAR_PARK, ROAD_ROW, at, syntheticRaster } from './synthetic.fixture.ts';
@@ -54,6 +55,15 @@ describe('cutToWayHome (#373)', () => {
     expect(cut([home])).toEqual([]);
     const past = run([34, 10], [34, 60], [50, 76], [50, ROAD_ROW]);
     expect(cut([home, past]).map((r) => r.start)).toEqual([past.start]);
+  });
+
+  it('finds a way home exactly where a loop’s ride-out can start (`exitsAt`, shared with loops.ts)', () => {
+    const R = S.wayOut.split.radiusCells;
+    // the cut's end reaches the trail three cells up, with the climb to it; one cell lower reaches no mapped line
+    const ways = exitsAt(t, { trail, road }, cell(34, 53), R);
+    expect(ways).toContainEqual([cell(34, 50), Math.max(0, t.z[cell(34, 50)]! - t.z[cell(34, 53)]!)]);
+    expect(ways.every(([j]) => trail[j] || road[j])).toBe(true);
+    expect(exitsAt(t, { trail, road }, cell(34, 54), R)).toEqual([]);
   });
 
   it('leaves out a run whose cut drops less than keepMinDropM', () => {
