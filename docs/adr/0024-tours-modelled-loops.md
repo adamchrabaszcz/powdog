@@ -47,3 +47,12 @@ Views: **Simple** (default: OpenFreeMap vector base with its ground colours tone
 - **Loads on tap:** the card shows the loop count from `config/tours-builds.json` and a button; the file, MapLibre and the tiles load only then. A spot without a live build says "No tours map for this spot yet", with no button.
 - **The policy opens on the spot page only,** for exactly OpenFreeMap (`tiles.openfreemap.org`: style, tiles, glyphs, sprites), OpenTopoMap's `a`, `b` and `c` tile hosts and AWS's `s3.amazonaws.com/elevation-tiles-prod/`.
 - **A loop's avalanche level** is today's level of the spot's own region, as the spot page shows it (grey and labelled when its bulletin has ended or the run is out of date); a loop in another region gets that region's name and a link to the bulletins, never another region's level.
+
+## Amendment (#373)
+A run was kept down to its last way out, so runs that crossed a trail and went on into a valley with no way home belonged to no loop (Pilsko's descent east of Solisko). A rider stops where they can still get back to the car.
+
+- **A run with no way home ends where it still had one:** in both modes, a run whose end has no ride-out to any base within the mode's limit is cut back to the lowest cell it passed that has one, if it still drops enough (`runs.keepMinDropM`, `runs.keepMinCells`).
+- **Such runs make extra loops of their own,** per base grouped by their way down (the 4×4-cell blocks they cross, 40% shared); a second group at a base needs 15% of its cut runs, and every extra loop at least 100 runs.
+- **Today's loops are unchanged:** they're built first, as before, and the cut runs never join them (mixing them in changed existing loops: Śnieżka lost two).
+- **Near-copies are dropped:** an extra loop with half or more of its descent within 150 m of a first loop's is that loop cut shorter.
+- The numbers are settings in `config/tours.json` (`loops`). A height-noise allowance on the ride-out was tried and rejected: it reshuffled other spots without addressing the cause.

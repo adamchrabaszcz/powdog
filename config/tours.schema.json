@@ -128,7 +128,7 @@
     "loops": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["maxParkElevM", "maxRideOutM", "parkReachCells", "minTopShare", "lineMinRuns", "minDescentDropM", "liftMaxRideOutM", "liftMaxHikeM", "liftStartBelowTopM", "liftLinkCells"],
+      "required": ["maxParkElevM", "maxRideOutM", "parkReachCells", "minTopShare", "lineMinRuns", "minDescentDropM", "liftMaxRideOutM", "liftMaxHikeM", "liftStartBelowTopM", "liftLinkCells", "groupBlockCells", "groupShare", "extraMinShare", "extraMinRuns", "extraMaxSharedShare", "extraSharedM"],
       "properties": {
         "maxParkElevM": { "type": "number" },
         "maxRideOutM": { "type": "number", "minimum": 0 },
@@ -139,7 +139,13 @@
         "liftMaxRideOutM": { "type": "number", "minimum": 0 },
         "liftMaxHikeM": { "type": "number", "minimum": 0 },
         "liftStartBelowTopM": { "type": "number", "minimum": 0 },
-        "liftLinkCells": { "$ref": "#/$defs/count" }
+        "liftLinkCells": { "$ref": "#/$defs/count" },
+        "groupBlockCells": { "$ref": "#/$defs/stride", "description": "Cut runs (#373) are grouped by the blocks of this many cells each way they cross." },
+        "groupShare": { "$ref": "#/$defs/share", "description": "A run joins a group from this share of the smaller run's blocks shared." },
+        "extraMinShare": { "$ref": "#/$defs/share", "description": "A base's group after its biggest is its own loop from this share of its cut runs…" },
+        "extraMinRuns": { "$ref": "#/$defs/count", "description": "…and this many runs; any extra loop needs this many." },
+        "extraMaxSharedShare": { "$ref": "#/$defs/share", "description": "An extra loop with at least this share of its descent near a first loop's is a near-copy: dropped." },
+        "extraSharedM": { "$ref": "#/$defs/metres", "description": "…near: within this many metres." }
       }
     },
     "bases": {
