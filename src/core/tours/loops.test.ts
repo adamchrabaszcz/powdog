@@ -1,14 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { liftBases, liftsOf } from './bases.ts';
-import { cellAt, heightAt, xOf } from './grid.ts';
+import { carParks, liftBases, liftsOf, splitBases } from './bases.ts';
+import { cutToWayHome } from './cut-back.ts';
+import { metresBetween } from './geometry.ts';
+import { cellAt, heightAt, terrainOf, xOf } from './grid.ts';
+import { type Loop, findLoops } from './loops.ts';
+import { buildMasks } from './masks.ts';
 import { runModel } from './model.ts';
+import type { KeptRun } from './runs.ts';
 import { DEFAULT_TOURS as S } from './settings.ts';
 import { CAR_PARK, ROAD_ROW, at, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
 import type { OsmElement } from './types.ts';
 
 const model = runModel(syntheticRaster(), syntheticElements({ lift: true }), S);
+const t = terrainOf(syntheticRaster());
+
+/** `n` runs straight down the column `x`, from row 10 to the road. */
+function down(x: number, n: number): KeptRun[] {
+  const path = Int32Array.from({ length: ROAD_ROW - 9 }, (_, k) => (10 + k) * t.w + x);
+  return Array.from({ length: n }, () => ({ start: path[0]!, end: path.at(-1)!, dropM: t.z[path[0]!]! - t.z[path.at(-1)!]!, path }));
+}
+
+/** The split loops of the runs `kept`, on the made-up valley with `elements`, straight from `findLoops`. */
+function splitLoops(kept: KeptRun[], elements: OsmElement[] = syntheticElements(), s = S): Loop[] {
+  const masks = buildMasks(t, elements, s.cover.corridorMinForestCells);
+  return findLoops(t, masks, kept, splitBases(carParks(t, elements, s.loops.maxParkElevM), s.bases.mergeM), 'split', s);
+}
 const w = model.terrain.w;
 const xy = (i: number) => [i % w, Math.floor(i / w)] as const;
+/** The share of `a`'s descent points within `copySharedM` of one of `b`'s. */
+const sharedShare = (a: Loop, b: Loop) => a.main.filter((p) => b.main.some((q) => metresBetween(p, q) <= S.loops.copySharedM)).length / a.main.length;
 
 describe('findLoops (#337, ADR 0024)', () => {
   it('finds a split loop for the car park below 1,100 m: skins from it, rides down, rides out back to it', () => {
@@ -36,15 +56,18 @@ describe('findLoops (#337, ADR 0024)', () => {
     expect(loop.out.some((c) => slopeCells.includes(c))).toBe(false);
   });
 
-  it('finds a lift loop for the lift: hike at most 300 m above its top station, out to its bottom station', () => {
+  it('finds a lift loop per way down from the lift: hike at most 300 m above its top station, out to its bottom station (#382)', () => {
     const lift = model.loops.filter((l) => l.mode === 'lift');
-    expect(lift).toHaveLength(1);
-    const loop = lift[0]!;
-    expect(loop.base.name).toBe('Example Lift');
+    expect(lift).toHaveLength(2);
     const [system] = liftBases(model.terrain, liftsOf(model.terrain, syntheticElements({ lift: true })), S.loops);
-    expect(loop.topRoot).toBe(system!.ups[0]);
-    expect(model.terrain.z[loop.top]! - model.terrain.z[loop.topRoot]!).toBeLessThanOrEqual(S.loops.liftMaxHikeM);
-    expect(loop.out.at(-1)).toBe(system!.outs[0]);
+    for (const loop of lift) {
+      expect(loop.base.name).toBe('Example Lift');
+      expect(loop.topRoot).toBe(system!.ups[0]);
+      expect(model.terrain.z[loop.top]! - model.terrain.z[loop.topRoot]!).toBeLessThanOrEqual(S.loops.liftMaxHikeM);
+      expect(loop.out.at(-1)).toBe(system!.outs[0]);
+    }
+    // the quieter one's descent is its own, not a near-copy of the busier one's
+    expect(sharedShare(lift[1]!, lift[0]!)).toBeLessThan(S.loops.copyMaxSharedShare);
   });
 
   it('finds no loop without a car park or lift', () => {
@@ -88,8 +111,8 @@ describe('findLoops: runs cut back to a way home (#373)', () => {
       [40, 60],
     ]),
   ];
-  // the first pass alone: no extra loop has this many runs
-  const firstOnly = { ...S, loops: { ...S.loops, extraMinRuns: Number.MAX_SAFE_INTEGER } };
+  // the first pass alone: no extra loop has this many runs (nor a second way down from a base, #382)
+  const firstOnly = { ...S, loops: { ...S.loops, groupMinRuns: Number.MAX_SAFE_INTEGER } };
   const both = runModel(syntheticRaster(), cutOff, S).loops;
   const first = runModel(syntheticRaster(), cutOff, firstOnly).loops;
 
@@ -99,7 +122,7 @@ describe('findLoops: runs cut back to a way home (#373)', () => {
     expect(both[0]).toEqual(first[0]);
     const extra = both[1]!;
     expect(extra.mode).toBe('split');
-    expect(extra.runs).toBeGreaterThanOrEqual(S.loops.extraMinRuns);
+    expect(extra.runs).toBeGreaterThanOrEqual(S.loops.groupMinRuns);
     // its descent starts east of the track, where the first loop's doesn't
     expect(xOf(model.terrain, first[0]!.main[0]![0])).toBeLessThan(45);
     expect(xOf(model.terrain, extra.main[0]![0])).toBeGreaterThan(45);
@@ -115,12 +138,48 @@ describe('findLoops: runs cut back to a way home (#373)', () => {
 
   it('drops an extra loop that is a near-copy of a first loop', () => {
     // every point of its descent counts as near one of the first loop's
-    const wide = { ...S, loops: { ...S.loops, extraSharedM: 10_000 } };
+    const wide = { ...S, loops: { ...S.loops, copySharedM: 10_000 } };
     expect(runModel(syntheticRaster(), cutOff, wide).loops).toEqual(first);
   });
 
   it('leaves the loops as the first pass makes them where no cut run makes a loop', () => {
-    const plain = runModel(syntheticRaster(), syntheticElements({ lift: true }), firstOnly);
-    expect(model.loops).toEqual(plain.loops);
+    // two ways down home, and 20 runs past the gap into the valley with no way home: cut back, too few for a loop
+    const kept = [...down(8, 150), ...down(34, 120), ...down(60, 20)];
+    expect(cutToWayHome(t, buildMasks(t, cutOff, S.cover.corridorMinForestCells), kept, splitBases(carParks(t, cutOff, S.loops.maxParkElevM), S.bases.mergeM), 'split', S).length).toBeGreaterThan(0);
+    // no run is cut back: the first pass alone
+    const noCutBack = { ...S, runs: { ...S.runs, keepMinCells: Number.MAX_SAFE_INTEGER } };
+    const plain = splitLoops(kept, cutOff, noCutBack);
+    expect(plain).toHaveLength(2);
+    expect(splitLoops(kept, cutOff)).toEqual(plain);
+  });
+});
+
+describe('findLoops: a loop per way down from a base (#382)', () => {
+  const descentX = (l: Loop) => xOf(t, l.main[0]![0]);
+
+  it('makes two loops for one car park whose runs go down two clearly different ways, each with its own descent', () => {
+    const loops = splitLoops([...down(8, 150), ...down(34, 120)]);
+    expect(loops.map((l) => l.runs)).toEqual([150, 120]);
+    expect(loops[0]!.base).toBe(loops[1]!.base);
+    expect(loops[0]!.base.places.map((p) => p.name)).toEqual(['Example car park']);
+    expect(Math.abs(descentX(loops[0]!) - 8)).toBeLessThanOrEqual(2);
+    expect(Math.abs(descentX(loops[1]!) - 34)).toBeLessThanOrEqual(2);
+    expect(sharedShare(loops[1]!, loops[0]!)).toBeLessThan(S.loops.copyMaxSharedShare);
+  });
+
+  it('keeps one loop holding all the runs where the second way has fewer runs than the floor', () => {
+    // the floor: max(15% of 170, 100) = 100 runs
+    const loops = splitLoops([...down(8, 150), ...down(34, 20)]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0]!.runs).toBe(170);
+  });
+
+  it('drops a quieter way down whose descent is a near-copy of the busier one’s', () => {
+    // four cells apart: other blocks, so another group, but every point within copySharedM of the busier descent
+    const kept = [...down(8, 150), ...down(12, 120)];
+    const loops = splitLoops(kept);
+    expect(loops.map((l) => l.runs)).toEqual([150]);
+    // with "near" closer than the two descents, both are kept
+    expect(splitLoops(kept, syntheticElements(), { ...S, loops: { ...S.loops, copySharedM: 10 } })).toHaveLength(2);
   });
 });

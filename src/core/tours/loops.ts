@@ -2,10 +2,11 @@
 // the cheapest ride-out back from every mapped line near a run's end; a kept run is a loop for the base that gives
 // it the cheapest way up plus ride-out, when the ride-out is short enough. Split: skins from the car, and a loop
 // starts at least `minTopShare` of the way up to the base's highest start (no laps from halfway up). Lift: lifts up,
-// a hike from a top station (never down to the start), a ride-out to one of the system's bottom stations. Then
-// (#373) the runs whose end has no way home, cut back to one (`cutToWayHome`), make extra loops of their own, a base's
-// grouped by their way down (`groupsByWay`); the first loops stay as they are, and an extra loop that is a near-copy
-// of one of them, cut shorter, is dropped. No I/O.
+// a hike from a top station (never down to the start), a ride-out to one of the system's bottom stations. A base's
+// runs are grouped by their way down (`groupsByWay`, #382), so a car park or lift system can have several loops; one
+// whose descent is a near-copy of a busier one's of the same base and mode is dropped. Then (#373) the runs whose end
+// has no way home, cut back to one (`cutToWayHome`), make extra loops of their own, grouped the same way; the first
+// loops stay as they are, and an extra loop that is a near-copy of one of them, cut shorter, is dropped. No I/O.
 
 import type { Base } from './bases.ts';
 import { cutToWayHome } from './cut-back.ts';
@@ -220,18 +221,26 @@ function loopsOf(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mod
   return loops.sort((a, b) => b.runs - a.runs);
 }
 
-/** A near-copy of the first loops: at least `extraMaxSharedShare` of its descent's points near one of theirs. */
-function nearCopy(loop: Loop, first: Loop[], L: ToursSettings['loops']): boolean {
-  const near = loop.main.filter((p) => first.some((f) => f.main.some((q) => metresBetween(p, q) <= L.extraSharedM))).length;
-  return near >= L.extraMaxSharedShare * loop.main.length;
+/** A near-copy of `others`: at least `copyMaxSharedShare` of its descent's points near one of theirs. */
+function nearCopy(loop: Loop, others: Loop[], L: ToursSettings['loops']): boolean {
+  const near = loop.main.filter((p) => others.some((f) => f.main.some((q) => metresBetween(p, q) <= L.copySharedM))).length;
+  return near >= L.copyMaxSharedShare * loop.main.length;
+}
+
+/** The loops (busiest first) without a near-copy of a busier one of the same base and mode (#382); other bases' are other trips. */
+function withoutCopies(loops: Loop[], L: ToursSettings['loops']): Loop[] {
+  const kept: Loop[] = [];
+  for (const l of loops) if (!nearCopy(l, kept.filter((k) => k.base === l.base && k.mode === l.mode), L)) kept.push(l);
+  return kept;
 }
 
 export function findLoops(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mode, s: LoopSettings & Pick<ToursSettings, 'runs'>): Loop[] {
   const L = s.loops;
-  const first = loopsOf(t, m, kept, bases, mode, s, (ks) => [ks]);
+  // each way down from a base is its own loop (#382)
+  const first = withoutCopies(loopsOf(t, m, kept, bases, mode, s, (ks) => groupsByWay(t, kept, ks, s)), L);
   // a run with no way home ends where it still had one (#373): those runs alone make extra loops, never changing the first
   const cut = cutToWayHome(t, m, kept, bases, mode, s);
   if (!cut.length) return first;
-  const extra = loopsOf(t, m, cut, bases, mode, s, (ks) => groupsByWay(t, cut, ks, s)).filter((l) => l.runs >= L.extraMinRuns && !nearCopy(l, first, L));
+  const extra = loopsOf(t, m, cut, bases, mode, s, (ks) => groupsByWay(t, cut, ks, s)).filter((l) => l.runs >= L.groupMinRuns && !nearCopy(l, first, L));
   return [...first, ...extra].sort((a, b) => b.runs - a.runs);
 }
