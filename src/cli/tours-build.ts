@@ -1,10 +1,12 @@
-// `npm run tours-build -- --spot <id> [--spot <id> …] | --all [--out .cache/tours-out] [--cache .cache/tours] [--result <file>]`:
+// `npm run tours-build -- --spot <id> [--spot <id> …] | --all [--out .cache/tours-out] [--cache .cache/tours] [--result <file>] [--retried]`:
 // each requested spot's tours file (#337, ADR 0024): its inputs fetched (`tours-fetch.ts`), the file built
 // (`buildToursFile`), checked (`validateToursFile`) and written as `<out>/<id>.json`, compact, to a temporary name
 // first and then renamed, so a half-written file never stays. Only a valid file is written: any failure for a spot
 // (Overpass down, a missing tile, the model throwing, a file that doesn't pass) leaves that spot's previous file as
-// it is and is recorded. `--result` writes { built, failed: [{ id, reason }], removed } as JSON; with `--all`, a file
-// for a spot no longer in the catalogue is deleted (`removed`). Exit code 1 only when every requested spot failed.
+// it is and is recorded. `--result` writes { built, failed: [{ id, reason, cause? }], removed } as JSON, `cause:
+// 'overpass'` when Overpass never answered (`OverpassUnavailable`: the workflow builds those spots once more, #367),
+// and `retried: true` with `--retried` (that once more); with `--all`, a file for a spot no longer in the catalogue is
+// deleted (`removed`). Exit code 1 only when every requested spot failed.
 // The out folder is scratch, git-ignored by default: the tours workflow uploads the files to R2 and its pull request
 // holds only the manifest (#353, ADR 0025). Reads config/ in the current folder.
 
@@ -16,15 +18,18 @@ import type { Catalogue, Spot } from '../core/spots.ts';
 import { DEFAULT_TOURS, type ToursSettings } from '../core/tours/settings.ts';
 import { buildToursFile } from '../core/tours/tours-file.ts';
 import { validateToursFile } from '../core/tours/validate.ts';
-import { type FetchEnv, fetchToursInputs } from './tours-fetch.ts';
+import { type FetchEnv, OverpassUnavailable, fetchToursInputs } from './tours-fetch.ts';
 
 /** A spot's id is its file's name: lowercase words joined by single hyphens, nothing that reaches out of the folder. */
 export const SPOT_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export interface BuildResult {
   built: string[];
-  failed: { id: string; reason: string }[];
+  /** `cause: 'overpass'`: Overpass didn't answer in its tries, the one failure the workflow tries again (#367). */
+  failed: { id: string; reason: string; cause?: 'overpass' }[];
   removed: string[];
+  /** The build was the workflow's second go at these spots (`--retried`). */
+  retried?: true;
 }
 
 export interface BuildRequest {
@@ -111,7 +116,7 @@ export async function buildTours(request: BuildRequest, deps: BuildDeps): Promis
       result.built.push(id);
       log(`${id}: built`);
     } catch (e) {
-      result.failed.push({ id, reason: reasonOf(e) });
+      result.failed.push({ id, reason: reasonOf(e), ...(e instanceof OverpassUnavailable && { cause: 'overpass' as const }) });
       log(`${id}: failed, ${reasonOf(e)}`);
     }
   }
@@ -123,12 +128,13 @@ export async function buildTours(request: BuildRequest, deps: BuildDeps): Promis
 export const exitCodeOf = (result: BuildResult): number => (result.built.length === 0 && result.failed.length > 0 ? 1 : 0);
 
 /** The command line's options, or why they're wrong. */
-export function parseArgs(args: string[]): { spots: string[] | 'all'; out: string; cache: string; result: string | null } | { error: string } {
+export function parseArgs(args: string[]): { spots: string[] | 'all'; out: string; cache: string; result: string | null; retried: boolean } | { error: string } {
   const spots: string[] = [];
   let all = false;
   let out = '.cache/tours-out';
   let cache = '.cache/tours';
   let result: string | null = null;
+  let retried = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     const value = () => args[++i];
@@ -137,14 +143,15 @@ export function parseArgs(args: string[]): { spots: string[] | 'all'; out: strin
     else if (a === '--out') out = value() ?? '';
     else if (a === '--cache') cache = value() ?? '';
     else if (a === '--result') result = value() ?? '';
+    else if (a === '--retried') retried = true;
     else return { error: `unknown option ${a}` };
   }
-  const usage = 'usage: npm run tours-build -- --spot <id> [--spot <id> …] | --all [--out <folder>] [--cache <folder>] [--result <file>]';
+  const usage = 'usage: npm run tours-build -- --spot <id> [--spot <id> …] | --all [--out <folder>] [--cache <folder>] [--result <file>] [--retried]';
   if (all === spots.length > 0) return { error: usage };
   if (!out || !cache || result === '') return { error: usage };
   const bad = checkIds(spots);
   if (bad) return { error: bad };
-  return { spots: all ? 'all' : spots, out, cache, result };
+  return { spots: all ? 'all' : spots, out, cache, result, retried };
 }
 
 async function main(): Promise<void> {
@@ -158,7 +165,7 @@ async function main(): Promise<void> {
   const dogRules = JSON.parse(readFileSync('config/dog-rules.json', 'utf8')) as DogRules;
   const env: FetchEnv = { fetch, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), inflate: inflateSync, cacheDir: parsed.cache };
   const result = await buildTours({ spots: parsed.spots, out: parsed.out }, { catalogue, dogRules, env, now: () => new Date(), log: console.log });
-  if (parsed.result) writeFileSync(parsed.result, `${JSON.stringify(result)}\n`);
+  if (parsed.result) writeFileSync(parsed.result, `${JSON.stringify(parsed.retried ? { ...result, retried: true } : result)}\n`);
   console.log(`built ${result.built.length}, failed ${result.failed.length}, removed ${result.removed.length}`);
   process.exitCode = exitCodeOf(result);
 }

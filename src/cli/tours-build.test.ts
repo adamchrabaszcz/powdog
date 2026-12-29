@@ -42,19 +42,42 @@ describe('buildTours', () => {
     writeFileSync(`${out}/${SPOT.id}.json`, 'the previous file');
     const result = await buildTours({ spots: [SPOT.id], out }, deps);
     expect(result.built).toEqual([]);
-    expect(result.failed).toEqual([{ id: SPOT.id, reason: 'Overpass: HTTP 503, 5 tries' }]);
+    // Overpass used up its tries: the one cause the workflow builds the spot once more for (#367)
+    expect(result.failed).toEqual([{ id: SPOT.id, reason: 'Overpass: HTTP 503, 5 tries', cause: 'overpass' }]);
     expect(readFileSync(`${out}/${SPOT.id}.json`, 'utf8')).toBe('the previous file');
     expect(readdirSync(out)).toEqual([`${SPOT.id}.json`]);
     expect(f.waits).toEqual([10_000, 20_000, 40_000, 80_000]);
     expect(exitCodeOf(result)).toBe(1);
   });
 
-  it('keeps the previous file when a tile is missing', async () => {
+  it('builds a spot on its second go when Overpass, busy through the first one’s tries, answers then (#367)', async () => {
+    const busy = { status: 503 };
+    const { out, deps } = setup({ overpass: [busy, busy, ok] });
+    const env = { ...deps.env, retry: { tries: 2, firstWaitMs: 1, statuses: [503] } };
+    const first = await buildTours({ spots: [SPOT.id], out }, { ...deps, env });
+    expect(first.failed).toEqual([{ id: SPOT.id, reason: 'Overpass: HTTP 503, 2 tries', cause: 'overpass' }]);
+    const second = await buildTours({ spots: [SPOT.id], out }, { ...deps, env });
+    expect(second).toEqual({ built: [SPOT.id], failed: [], removed: [] });
+    expect(readdirSync(out)).toEqual([`${SPOT.id}.json`]);
+  });
+
+  it('gives no Overpass cause for an answer waiting won’t mend', async () => {
+    const tiny = { tries: 2, firstWaitMs: 1, statuses: [503] };
+    for (const reply of [{ status: 400 }, { status: 200, body: { elements: [] } }]) {
+      const { out, deps } = setup({ overpass: [reply] });
+      const result = await buildTours({ spots: [SPOT.id], out }, { ...deps, env: { ...deps.env, retry: tiny } });
+      expect(result.failed, String(reply.status)).toHaveLength(1);
+      expect(result.failed[0], String(reply.status)).not.toHaveProperty('cause');
+    }
+  });
+
+  it('keeps the previous file when a tile is missing, with no Overpass cause', async () => {
     const { out, deps } = setup({ overpass: [ok], tile: 404 });
     mkdirSync(out);
     writeFileSync(`${out}/${SPOT.id}.json`, 'the previous file');
     const result = await buildTours({ spots: [SPOT.id], out }, deps);
     expect(result.failed[0]!.reason).toMatch(/^tile Copernicus_DSM_COG_10_N50_00_E015_00_DEM: HTTP 404/);
+    expect(result.failed[0]).not.toHaveProperty('cause');
     expect(readFileSync(`${out}/${SPOT.id}.json`, 'utf8')).toBe('the previous file');
   });
 
@@ -66,6 +89,7 @@ describe('buildTours', () => {
     const result = await buildTours({ spots: [SPOT.id], out }, deps);
     expect(result.built).toEqual([]);
     expect(result.failed[0]!.reason).toMatch(/^the file didn't pass its check \(1 problems: meta\.method missing\)/);
+    expect(result.failed[0]).not.toHaveProperty('cause');
     expect(readFileSync(`${out}/${SPOT.id}.json`, 'utf8')).toBe('the previous file');
     expect(readdirSync(out)).toEqual([`${SPOT.id}.json`]);
   });
@@ -108,8 +132,12 @@ describe('buildTours', () => {
 describe('parseArgs', () => {
   it('reads spots or --all, and the folders with their defaults', () => {
     // the files go to a git-ignored scratch folder: the workflow keeps them in R2, not in git (#353)
-    expect(parseArgs(['--spot', 'a-b', '--spot', 'c'])).toEqual({ spots: ['a-b', 'c'], out: '.cache/tours-out', cache: '.cache/tours', result: null });
-    expect(parseArgs(['--all', '--out', 'o', '--cache', 'c', '--result', 'r.json'])).toEqual({ spots: 'all', out: 'o', cache: 'c', result: 'r.json' });
+    expect(parseArgs(['--spot', 'a-b', '--spot', 'c'])).toEqual({ spots: ['a-b', 'c'], out: '.cache/tours-out', cache: '.cache/tours', result: null, retried: false });
+    expect(parseArgs(['--all', '--out', 'o', '--cache', 'c', '--result', 'r.json'])).toEqual({ spots: 'all', out: 'o', cache: 'c', result: 'r.json', retried: false });
+  });
+
+  it('reads --retried, the workflow’s second go at a spot (#367)', () => {
+    expect(parseArgs(['--spot', 'a', '--result', 'r.json', '--retried'])).toMatchObject({ spots: ['a'], result: 'r.json', retried: true });
   });
 
   it('refuses no spot, spots with --all, an unknown option and a bad id', () => {
