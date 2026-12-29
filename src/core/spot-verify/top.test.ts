@@ -38,6 +38,9 @@ describe('verifyTop (#412)', () => {
     expect(note(verifyTop(1774, { what: 'lifts', m: 2411 }, s, 1774))).not.toContain('the model proposed');
     expect(note(verifyTop(1774, { what: 'lifts', m: null }, s, 2313))).toMatch(/; the model proposed 2313 m$/);
     expect(note(verifyTop(1774.4, { what: 'lifts', m: null }, s, 1774))).not.toContain('the model proposed');
+    // a sourced top names the model's number too, when it differs: both show in the table
+    expect(note(verifyTop(1700, { what: 'ground', m: 1750 }, s, 2000))).toMatch(/more than 100 m higher; the model proposed 2000 m$/);
+    expect(note(verifyTop(1700, { what: 'ground', m: 1750 }, s, 1700))).not.toContain('the model proposed');
   });
 
   it('takes exactly the margin as no warning', () => {

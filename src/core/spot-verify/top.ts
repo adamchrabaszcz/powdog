@@ -52,5 +52,6 @@ export function verifyTop(
   if (above > s.topMarginM) {
     return toConfirm('topElevationM', top, ELEVATION_SOURCE, `${here}; ${what}, ${above} m above the point: ${reach.what === 'lifts' ? 'move the point to the top' : 'is the point the top'}?${proposed}`);
   }
-  return sourced('topElevationM', top, ELEVATION_SOURCE, reach.what === 'lifts' ? `${here}; LiftRadar's lifts reach ${reachM} m` : `${here}; nothing within ${metres} m is more than ${s.topMarginM} m higher`);
+  // the model's own number is named here too, so a sourced top that disagrees with it still shows both
+  return sourced('topElevationM', top, ELEVATION_SOURCE, `${reach.what === 'lifts' ? `${here}; LiftRadar's lifts reach ${reachM} m` : `${here}; nothing within ${metres} m is more than ${s.topMarginM} m higher`}${proposed}`);
 }
