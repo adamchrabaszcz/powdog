@@ -184,6 +184,14 @@
       "sha256": "fbe0867b91d5d8937e0caa6ab5ba716c8844ad23d7caf8a47693d252893a1c11",
       "osmDate": "2026-12-29T10:55:17Z",
       "loops": 4
+    },
+    "grosseck-speiereck": {
+      "run": "52509253433",
+      "key": "builds/52509253433/grosseck-speiereck.json",
+      "bytes": 1511418,
+      "sha256": "4ecad67e1811d0d16ae7884761cd7e6fd5e48f7a101b31eb9e7212569c274f53",
+      "osmDate": "2026-12-29T11:17:33Z",
+      "loops": 12
     }
   }
 }
