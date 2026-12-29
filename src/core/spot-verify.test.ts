@@ -54,14 +54,14 @@ describe('applyFindings (#273)', () => {
 
   it('writes the top’s height as the table’s first row, and keeps a to-confirm top in verify even when the model listed none (#412)', () => {
     const { verify: _dropped, ...noVerify } = entry;
-    const v = applyFindings(noVerify, VERIFIED_FIELDS.filter((f) => f !== 'pisteKm' && f !== 'liftCount').map((f) => (f === 'topElevationM' ? verifyTop(2000, { what: 'ground', m: 2400 }, DEFAULT_SPOT_VERIFY) : unsourced(f, 'x'))), strong);
+    const v = applyFindings(noVerify, VERIFIED_FIELDS.filter((f) => f !== 'pisteKm' && f !== 'liftCount').map((f) => (f === 'topElevationM' ? verifyTop(2000, { what: 'ground', m: 2400 }, DEFAULT_SPOT_VERIFY, 2000) : unsourced(f, 'x'))), strong);
     expect(v.rows[0]).toMatchObject({ field: 'topElevationM', value: '2000' });
     expect(v.rows[0]!.check.map((l) => l.label)).toEqual(['topo map', 'Open-Meteo height']);
     expect(v.rows[0]!.note).toContain('still to verify');
     expect(v.entry.topElevationM).toBe(2000);
     expect(v.entry.verify).toContain('topElevationM');
     // Without the warning the top leaves verify, though the model listed it.
-    const ok = applyFindings({ ...entry, verify: ['topElevationM'] }, [verifyTop(2380, { what: 'ground', m: 2400 }, DEFAULT_SPOT_VERIFY)], strong);
+    const ok = applyFindings({ ...entry, verify: ['topElevationM'] }, [verifyTop(2380, { what: 'ground', m: 2400 }, DEFAULT_SPOT_VERIFY, 2380)], strong);
     expect(ok.entry).not.toHaveProperty('verify');
   });
 

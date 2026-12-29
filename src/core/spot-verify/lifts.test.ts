@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { highestLiftTopM, liftFindings, pisteKmFrom } from './lifts.ts';
+import { topToCompare } from './top.ts';
 
 // Trimmed from LiftRadar's Szrenica files (23 Dec 2026): a resort's own file and its details.
 const resort = (over: Record<string, unknown> = {}) => ({
@@ -66,6 +67,11 @@ describe('liftFindings (#273)', () => {
     expect(base).toEqual({ field: 'baseElevationM', sourced: false, reason: "LiftRadar's details file is not there" });
     expect(lifts!.sourced).toBe(false);
     expect(km).toEqual({ field: 'pisteKm', sourced: false, reason: "LiftRadar's resort file could not be read (timed out)" });
+  });
+
+  it('compares the bottom with the top the run writes, the point’s height (#412)', () => {
+    expect(liftFindings('pl/x', json(resort()), json(details), 1362)[0]!.sourced).toBe(true);
+    expect(liftFindings('pl/x', json(resort()), json(details), topToCompare(702.6, 1362))[0]!.sourced).toBe(false);
   });
 
   it('never takes a bottom that isn’t below the top', () => {
