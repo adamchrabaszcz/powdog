@@ -35,7 +35,8 @@ export function pointOf(el: OsmElement): LatLon | null {
   return el.geometry?.[0] ?? null;
 }
 
-export const hasPiste = (t: Record<string, string>, kind: string) => (t['piste:type'] ?? '').split(';').includes(kind);
+/** A piste of this kind; a ski area's boundary (`landuse=winter_sports`) carries `piste:type` too, but is no piste (#396). */
+export const hasPiste = (t: Record<string, string>, kind: string) => t.landuse !== 'winter_sports' && (t['piste:type'] ?? '').split(';').includes(kind);
 
 export const isForest = (t: Record<string, string>) => t.landuse === 'forest' || t.natural === 'wood';
 export const isScrub = (t: Record<string, string>) => t.natural === 'scrub';
