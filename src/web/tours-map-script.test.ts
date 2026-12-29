@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT, WATCH_HELP } from './tours-map-script.ts';
-import { tourGpx, tourProfile } from './tour-export.ts';
+import { profileLabels, tourGpx, tourProfile } from './tour-export.ts';
 
 // The tours map's module (#338): read as text, as the Worker serves it.
 
@@ -17,7 +17,7 @@ describe('the tours map’s script', () => {
   });
 
   it('carries the GPX and profile steps as their own source, which stand alone (#339)', () => {
-    for (const fn of [tourGpx, tourProfile]) {
+    for (const fn of [tourGpx, tourProfile, profileLabels]) {
       expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
       const source = String(fn);
       expect(source, fn.name).not.toMatch(/\b(const|let|var)\s+\w+\s*=\s*(async\s*)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)/);
@@ -34,7 +34,7 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT).toContain('document.createElementNS(SVG, tag)');
     // the level beside the bands is the legend's own, stale marking included, one builder for the facts and the key
     expect(TOURS_MAP_SCRIPT).toContain('const levelNodes = () => avalanche(p.avalanche || null);');
-    expect(TOURS_MAP_SCRIPT).toContain('node("span", { class: "tlevel" }, levelNodes())');
+    expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "tpkey" }, [...key, node("span", { class: "tlevel" }, levelNodes())])');
     expect(TOURS_MAP_SCRIPT).toContain('...takeAlong(f, p, levelNodes)');
     // the steep bands' colours are the config's, and the way up is the dashed one
     expect(TOURS_MAP_SCRIPT).toContain('config.steep.find((k) => k[0] === s.deg)');
@@ -44,10 +44,29 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT).toContain('const OUT = "loop-out";');
   });
 
-  it('links "to your watch" beside the GPX button to the tours guide’s GPX section, which has that heading and the steps (#339)', () => {
+  it('shows the key row only for a profile with steep bands, with only the classes drawn, the level beside them (#437)', () => {
+    expect(TOURS_MAP_SCRIPT).toContain('config.steep.filter((c) => data.steep.some((s) => s.deg === c[0])).map((c) => {');
+    expect(TOURS_MAP_SCRIPT).toContain('...(key.length ? [node("div", { class: "tpkey" }, [...key, node("span", { class: "tlevel" }, levelNodes())])] : []),');
+    // the key row no longer holds the watch link or the button
+    expect(TOURS_MAP_SCRIPT).not.toContain('[...key, node("span", { class: "tlevel" }, levelNodes()), node("a"');
+  });
+
+  it('puts the watch beside the GPX button in one row, as a round icon-only link with its accessible label (#437)', () => {
+    expect(TOURS_MAP_SCRIPT).toContain('node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener", "aria-label": "How to get it on your watch", title: "How to get it on your watch" }, ["⌚"])');
+    expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "tgpxrow" }, [button, watch]),');
+    expect(TOURS_MAP_SCRIPT).not.toContain('to your watch"]');
+  });
+
+  it('writes the profile’s heights from profileLabels: start, top and the end where it differs, no lowest/highest scale (#437)', () => {
+    expect(TOURS_MAP_SCRIPT).toContain(`const profileLabels = ${String(profileLabels)};`);
+    expect(TOURS_MAP_SCRIPT).toContain('const labels = profileLabels(pts, PROFILE, 11);');
+    expect(TOURS_MAP_SCRIPT).toContain('[labels.start, labels.top, labels.end].filter((l) => l)');
+    expect(TOURS_MAP_SCRIPT).not.toContain('tpscale');
+  });
+
+  it('links the watch icon to the tours guide’s GPX section, which has that heading and the steps (#339)', () => {
     expect(WATCH_HELP).toBe('https://github.com/adamchrabaszcz/powdog/blob/main/docs/tours.md#taking-a-tour-along-gpx');
     expect(TOURS_MAP_SCRIPT).toContain(`const WATCH = ${JSON.stringify(WATCH_HELP)};`);
-    expect(TOURS_MAP_SCRIPT).toContain('node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener" }, ["⌚ to your watch"]), button])');
     // GitHub's slug of the heading is the anchor: lower case, punctuation gone, spaces dashes
     const base64 = readFileSync(new URL('../../docs/tours.md', import.meta.url)).toString('base64');
     const guide = new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));

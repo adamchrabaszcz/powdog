@@ -65,6 +65,47 @@ export function tourGpx(parts: TourPart[], meta: TourMeta): string {
 }
 
 /**
+ * Where the height labels of a profile go, in the drawing's own pixels (`box`, as the script draws it: its width and
+ * height, the room kept above the line for the figures, below it and at the sides): the top's height over the peak, the
+ * start's just above the start and the end's above the end, only where it differs from the start by more than
+ * `minDiffM` (default 20 m). Each is `{ x, y, text }`, `x` the middle of the text (to be drawn `text-anchor: middle`)
+ * kept inside the drawing by the text's width at `fontPx`, `y` its baseline `gapPx` (default: one font size) above the
+ * point, so it never sits on the line. A start or end label whose text would overlap the top's (the point is the peak or
+ * next to it) is left out; a profile of fewer than two points has none.
+ */
+export function profileLabels(
+  points: { km: number; ele: number }[],
+  box: { width: number; height: number; top: number; bottom: number; side: number },
+  fontPx = 11,
+  minDiffM = 20,
+  gapPx = fontPx,
+) {
+  const none = { start: null, top: null, end: null };
+  if (points.length < 2) return none;
+  const total = points[points.length - 1]!.km || 1;
+  const eles = points.map((q) => q.ele);
+  const lo = Math.min(...eles);
+  const hi = Math.max(...eles);
+  const [start, top, end] = [0, eles.indexOf(hi), points.length - 1].map((i) => {
+    const q = points[i]!;
+    const text = Math.round(q.ele) + ' m';
+    const half = (text.length * fontPx * 0.6) / 2;
+    const x = Math.min(Math.max(box.side + (q.km / total) * (box.width - 2 * box.side), box.side + half), box.width - box.side - half);
+    const y = box.top + (hi > lo ? 1 - (q.ele - lo) / (hi - lo) : 0.5) * (box.height - box.top - box.bottom) - gapPx;
+    return { i, label: { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text } };
+  });
+  // a start or end label whose text would touch the top's (the peak itself, or a point next to it) is left out
+  const [first, last] = [start!, end!].map((s) =>
+    s.i === top!.i || (Math.abs(s.label.x - top!.label.x) < ((s.label.text.length + top!.label.text.length) * fontPx * 0.6) / 2 && Math.abs(s.label.y - top!.label.y) < fontPx) ? null : s.label,
+  );
+  return {
+    start: first!,
+    top: top!.label,
+    end: Math.abs(points[end!.i]!.ele - points[0]!.ele) <= minDiffM ? null : last!,
+  };
+}
+
+/**
  * A tour's height profile as plain data for drawing: its points (km along the way from its start, height in m, which
  * part) in riding order, distance by haversine, a join point once; the steep stretches (from and to km, `deg` the
  * class reached): the terrain's slope under the line, as the map draws it, not the line's own grade, which is lower.

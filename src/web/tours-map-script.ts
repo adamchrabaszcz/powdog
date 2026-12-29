@@ -8,7 +8,7 @@
 // Plain DOM, no framework, no markup written as text; it fetches nothing but the file and MapLibre's own requests.
 
 import type { ToursLayer } from '../core/tours/tours-file.ts';
-import { tourGpx, tourProfile } from './tour-export.ts';
+import { profileLabels, tourGpx, tourProfile } from './tour-export.ts';
 import { climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 
 /** The file's layers of a loop's way up and ride-out (`names` in the embedded config has the base, the descent and the ways down). */
@@ -37,9 +37,10 @@ const OUT = ${JSON.stringify(OUT_LAYER)};
 const STEEP = ${JSON.stringify(STEEP_LAYER)};
 const WATCH = ${JSON.stringify(WATCH_HELP)};
 const SVG = "http://www.w3.org/2000/svg";
-const PROFILE = { width: 320, height: 110, top: 22, bottom: 6, side: 6 };
+const PROFILE = { width: 320, height: 124, top: 36, bottom: 6, side: 6 };
 const tourGpx = ${String(tourGpx)};
 const tourProfile = ${String(tourProfile)};
+const profileLabels = ${String(profileLabels)};
 const descentPieces = ${String(descentPieces)};
 const faceLines = ${String(faceLines)};
 const loopFilter = ${String(loopFilter)};
@@ -197,6 +198,7 @@ function setUp(card, config) {
     });
     const strokes = lines.map((l) => drawn("path", Object.assign({ d: l.d.join(" "), fill: "none", stroke: ink[l.part], "stroke-width": "2", "stroke-linejoin": "round", "stroke-linecap": "round" }, l.part === "up" ? { "stroke-dasharray": "5 3" } : {}), []));
     const fig = data.figures;
+    const labels = profileLabels(pts, PROFILE, 11);
     // a lift loop's stub hike is no climb (climbShown), left off as in the details
     const marks = [...(climb === null ? [] : [["↑ " + fig.gainM + " m", PROFILE.side, "start"]]), ["↔ " + fig.lengthKm + " km", w / 2, "middle"], ["∠ " + fig.steepestDeg + "°", w - PROFILE.side, "end"]];
     return drawn(
@@ -206,8 +208,7 @@ function setUp(card, config) {
         ...bands,
         ...strokes,
         ...marks.map((m) => drawn("text", { x: m[1], y: 13, "text-anchor": m[2] }, [m[0]])),
-        drawn("text", { x: PROFILE.side, y: h - PROFILE.bottom - 2, class: "tpscale" }, [Math.round(lo) + " m"]),
-        drawn("text", { x: w - PROFILE.side, y: h - PROFILE.bottom - 2, class: "tpscale", "text-anchor": "end" }, [Math.round(hi) + " m"]),
+        ...[labels.start, labels.top, labels.end].filter((l) => l).map((l) => drawn("text", { x: l.x, y: l.y, class: "tpheight", "text-anchor": "middle" }, [l.text])),
       ],
     );
   }
@@ -219,14 +220,20 @@ function setUp(card, config) {
     const slopes = state.file.features.filter((x) => x.properties.layer === STEEP);
     const data = tourProfile(partsOf(p.loop), config.steep, { gainM: p.gainM, lengthM: p.lengthM, steepestDeg: p.steepestDeg }, slopes);
     if (data.points.length < 2) return [];
-    const key = config.steep.map((c) => {
+    // the key is for the bands: only the classes drawn, and the day's level with them; no bands, no key
+    const key = config.steep.filter((c) => data.steep.some((s) => s.deg === c[0])).map((c) => {
       const chip = node("span", { class: "tsteep" }, [c[0] + "°"]);
       chip.style.background = c[1];
       return chip;
     });
     const button = node("button", { type: "button", class: "tgpx", "aria-label": "Download this tour as a GPX file" }, ["⤓ GPX"]);
     button.addEventListener("click", () => download(f));
-    return [profile(data, climbShown(p.mode, p.gainM, config.liftHikeMinM)), node("div", { class: "tpkey" }, [...key, node("span", { class: "tlevel" }, levelNodes()), node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener" }, ["⌚ to your watch"]), button])];
+    const watch = node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener", "aria-label": "How to get it on your watch", title: "How to get it on your watch" }, ["⌚"]);
+    return [
+      profile(data, climbShown(p.mode, p.gainM, config.liftHikeMinM)),
+      ...(key.length ? [node("div", { class: "tpkey" }, [...key, node("span", { class: "tlevel" }, levelNodes())])] : []),
+      node("div", { class: "tgpxrow" }, [button, watch]),
+    ];
   }
 
   function details(f) {

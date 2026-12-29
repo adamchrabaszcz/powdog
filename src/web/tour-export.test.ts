@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TOURS_MAP } from './tours-layers.ts';
-import { tourGpx, tourProfile, type TourPart } from './tour-export.ts';
+import { profileLabels, tourGpx, tourProfile, type TourPart } from './tour-export.ts';
 
 // A tour's GPX and height profile (#339): a fixed made-up loop, its way up, descent and ride-out.
 
@@ -184,5 +184,74 @@ describe('tourProfile', () => {
     const copy = new Function(`return (${source});`)() as typeof tourProfile;
     expect(copy([UP, DOWN, OUT], classes)).toEqual(profile);
     expect(copy([UP, DOWN, OUT], classes, {}, [slope(35, [RING])])).toEqual(tourProfile([UP, DOWN, OUT], classes, {}, [slope(35, [RING])]));
+  });
+});
+
+describe('profileLabels (#437)', () => {
+  // the drawing's box as the script has it, and a made-up profile: start 800 m, peak 1500 m in the middle, end 900 m
+  const box = { width: 320, height: 110, top: 22, bottom: 6, side: 6 };
+  const at = (eles: number[]) => eles.map((ele, i) => ({ km: i, ele }));
+  const labels = profileLabels(at([800, 1500, 900]), box, 11);
+
+  it('writes the top’s height over the peak, centred on it', () => {
+    expect(labels.top!.text).toBe('1500 m');
+    // the peak is at the middle of the way: the middle of the drawing
+    expect(labels.top!.x).toBe(160);
+    // the peak is the top of the line (y = box.top): the text sits above it, by a font size
+    expect(labels.top!.y).toBeLessThanOrEqual(box.top - 11);
+  });
+
+  it('keeps a label inside the drawing when its point is at the edge', () => {
+    const edge = profileLabels(at([1500, 900, 800]), box, 11);
+    // the peak is the start here, at the left edge: the text's middle is moved in by half its width (6 chars × 11 px × 0.6 / 2)
+    expect(edge.top!.x).toBeCloseTo(box.side + 19.8, 5);
+    const right = profileLabels(at([800, 900, 1500]), box, 11);
+    expect(right.top!.x).toBeCloseTo(box.width - box.side - 19.8, 5);
+  });
+
+  it('writes the start’s height above the start, clear of the line by at least a font size', () => {
+    expect(labels.start!.text).toBe('800 m');
+    // the start is the lowest point: its y on the line is the box's bottom edge
+    const startY = box.height - box.bottom;
+    expect(startY - labels.start!.y).toBeGreaterThanOrEqual(11);
+  });
+
+  it('writes the end’s height only when it differs from the start by more than 20 m', () => {
+    expect(labels.end!.text).toBe('900 m');
+    expect(profileLabels(at([800, 1500, 820]), box, 11).end).toBeNull();
+    expect(profileLabels(at([800, 1500, 821]), box, 11).end).not.toBeNull();
+    expect(profileLabels(at([800, 1500, 780]), box, 11).end).toBeNull();
+    expect(profileLabels(at([800, 1500, 900]), box, 11, 150).end).toBeNull();
+  });
+
+  it('leaves out a start or end that is the peak, never a second label on the top', () => {
+    expect(profileLabels(at([1500, 900, 800]), box, 11).start).toBeNull();
+    expect(profileLabels(at([800, 900, 1500]), box, 11).end).toBeNull();
+  });
+
+  it('leaves out a start or end label that would overlap the top’s, next to the peak (a lift loop’s stub hike)', () => {
+    const script = { width: 320, height: 124, top: 36, bottom: 6, side: 6 };
+    const lift = profileLabels([{ km: 0, ele: 1800 }, { km: 0.3, ele: 1850 }, { km: 3, ele: 1300 }, { km: 5, ele: 1200 }], script, 11);
+    expect(lift.start).toBeNull();
+    expect(lift.top!.text).toBe('1850 m');
+    expect(lift.end!.text).toBe('1200 m');
+    const mirrored = profileLabels([{ km: 0, ele: 1200 }, { km: 2, ele: 1300 }, { km: 4.7, ele: 1850 }, { km: 5, ele: 1800 }], script, 11);
+    expect(mirrored.end).toBeNull();
+    expect(mirrored.top!.text).toBe('1850 m');
+    expect(mirrored.start!.text).toBe('1200 m');
+  });
+
+  it('has none for fewer than two points, and puts a flat line in the middle', () => {
+    expect(profileLabels([{ km: 0, ele: 800 }], box, 11)).toEqual({ start: null, top: null, end: null });
+    expect(profileLabels([], box, 11).top).toBeNull();
+    expect(profileLabels(at([800, 800]), box, 11).top!.text).toBe('800 m');
+  });
+
+  it('stands alone, so the script can carry its source', () => {
+    const source = String(profileLabels);
+    expect(source).not.toMatch(/\b(const|let|var)\s+\w+\s*=\s*(async\s*)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)/);
+    expect(source.slice(source.indexOf('{'))).not.toMatch(/\bfunction\s+\w+\s*\(/);
+    const copy = new Function(`return (${source});`)() as typeof profileLabels;
+    expect(copy(at([800, 1500, 900]), box, 11)).toEqual(labels);
   });
 });
