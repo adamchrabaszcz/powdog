@@ -72,7 +72,7 @@ export function tourGpx(parts: TourPart[], meta: TourMeta): string {
  * it lies inside, holes respected; the line is thinned, so each segment is sampled every `stepM` metres (default 10)
  * and a run of samples in one class is one stretch, from the first sample's km to the last's. And the figures: climb (the rises
  * along the way up), length in km and the steepest class reached. The file's own `gainM`, `lengthM` and `steepestDeg` are preferred to those worked out here,
- * where `known` has them. Points without a height are left out; a part that's missing adds nothing.
+ * where `known` has them; the steepest is never below the highest band drawn (the file's is the descent's only). Points without a height are left out; a part that's missing adds nothing.
  */
 export function tourProfile(
   parts: TourPart[],
@@ -145,7 +145,9 @@ export function tourProfile(
       prev = { lon: c[0], lat: c[1], ele: c[2] };
     }
   }
-  const [gainM, lengthM, steepestDeg] = [known.gainM, known.lengthM, known.steepestDeg].map((n, i) => (typeof n === 'number' && Number.isFinite(n) ? n : [gain, km * 1000, steepest][i]!));
+  const [gainM, lengthM, fileSteepest] = [known.gainM, known.lengthM, known.steepestDeg].map((n, i) => (typeof n === 'number' && Number.isFinite(n) ? n : [gain, km * 1000, steepest][i]!));
+  // the file's steepest is the descent's only, the bands cover the whole way: never a figure below a drawn band
+  const steepestDeg = Math.max(fileSteepest!, steepest);
   return {
     points,
     steep: stretches.map((s) => ({ fromKm: Math.round(s.fromKm * 1000) / 1000, toKm: Math.round(s.toKm * 1000) / 1000, deg: s.deg })),

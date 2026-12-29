@@ -164,6 +164,11 @@ describe('tourProfile', () => {
     expect(tourProfile([UP, DOWN, OUT], classes, { gainM: null }).figures.gainM).toBe(200);
   });
 
+  it('never shows a steepest figure below a drawn band: the file’s is the descent’s only', () => {
+    expect(tourProfile([UP, DOWN, OUT], classes, { steepestDeg: 28 }, [slope(35, [RING])]).figures.steepestDeg).toBe(35);
+    expect(tourProfile([UP, DOWN, OUT], classes, { steepestDeg: 38 }, [slope(35, [RING])]).figures.steepestDeg).toBe(38);
+  });
+
   it('never fails on missing parts, one point, a missing height or missing grades', () => {
     expect(tourProfile([], classes)).toEqual({ points: [], steep: [], figures: { gainM: 0, lengthKm: 0, steepestDeg: 0 } });
     expect(tourProfile([{ part: 'down', coords: [[19.5, 49.5, 1000]] }], classes).points).toHaveLength(1);
