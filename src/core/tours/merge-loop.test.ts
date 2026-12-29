@@ -58,7 +58,7 @@ describe('typicalRun: the descent along one real run (#393)', () => {
   it('is the run keeping most to the busy corridor, a cell at a time: no straight jump anywhere', () => {
     const pick = typicalRun(t, [...fromTop, early], top, S.nearM)!;
     // the two runs down column 30 to row 60 share it; the one cutting across to column 40 at row 50 doesn't
-    expect(pick.path).not.toBe(fromTop[2]!.path);
+    expect([fromTop[0]!.path, fromTop[1]!.path]).toContain(pick.path);
     const drawn = finishDescent(line(pick.path), lonLatAt(41, 71), S);
     expect(longest(drawn)).toBeLessThan(S.nearM);
   });
