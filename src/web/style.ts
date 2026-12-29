@@ -339,6 +339,11 @@ export const SPOT_CSS = `
 .tfacts dt{color:var(--muted)}
 .tfacts dd{margin:0}
 .tzones{margin:0;padding-left:16px}
+.tprofile{display:block;width:100%;height:auto;margin:6px 0 4px}
+.tprofile text{font-size:11px;font-weight:600;fill:var(--ink)}
+.tprofile .tpscale{font-size:9px;font-weight:400;fill:var(--muted)}
+.tpkey{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:8px;font-size:12px}
+.tgpx{margin-left:auto;padding:4px 12px;background:var(--track);color:var(--ink)}
 .tstatus{margin:0}
 .tstatus:empty{height:0}
 `;

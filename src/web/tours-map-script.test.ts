@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT } from './tours-map-script.ts';
+import { tourGpx, tourProfile } from './tour-export.ts';
 
 // The tours map's module (#338): read as text, as the Worker serves it.
 
@@ -12,6 +13,34 @@ describe('the tours map’s script', () => {
 
   it('carries the tested steps for a picked loop as their own source', () => {
     for (const fn of [descentPieces, faceLines, loopFilter, climbShown, loopTitle, pinGroups, viewFor]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
+  });
+
+  it('carries the GPX and profile steps as their own source, which stand alone (#339)', () => {
+    for (const fn of [tourGpx, tourProfile]) {
+      expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
+      const source = String(fn);
+      expect(source, fn.name).not.toMatch(/\b(const|let|var)\s+\w+\s*=\s*(async\s*)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)/);
+      expect(source.slice(source.indexOf('{')), fn.name).not.toMatch(/\bfunction\s+\w+\s*\(/);
+    }
+  });
+
+  it('gives a picked loop a GPX download from the loaded file by a Blob, and a profile drawn as SVG elements with the day’s level (#339)', () => {
+    expect(TOURS_MAP_SCRIPT).toContain('new Blob([tourGpx(partsOf(p.loop), meta)], { type: "application/gpx+xml" })');
+    expect(TOURS_MAP_SCRIPT).toContain('URL.createObjectURL(');
+    expect(TOURS_MAP_SCRIPT).toContain('URL.revokeObjectURL(url)');
+    expect(TOURS_MAP_SCRIPT).toContain('download: name');
+    expect(TOURS_MAP_SCRIPT).toContain('tourProfile(partsOf(p.loop), config.steep,');
+    expect(TOURS_MAP_SCRIPT).toContain('document.createElementNS(SVG, tag)');
+    // the level beside the bands is the legend's own, stale marking included, one builder for the facts and the key
+    expect(TOURS_MAP_SCRIPT).toContain('const levelNodes = () => avalanche(p.avalanche || null);');
+    expect(TOURS_MAP_SCRIPT).toContain('node("span", { class: "tlevel" }, levelNodes())');
+    expect(TOURS_MAP_SCRIPT).toContain('...takeAlong(f, p, levelNodes)');
+    // the steep bands' colours are the config's, and the way up is the dashed one
+    expect(TOURS_MAP_SCRIPT).toContain('config.steep.find((k) => k[0] === s.deg)');
+    expect(TOURS_MAP_SCRIPT).toContain('"stroke-dasharray": "5 3"');
+    expect(toursMapConfig('praded', null).steep).toEqual(TOURS_MAP.steep.classes);
+    expect(TOURS_MAP_SCRIPT).toContain('const UP = "loop-up";');
+    expect(TOURS_MAP_SCRIPT).toContain('const OUT = "loop-out";');
   });
 
   it('writes a loop’s ↑ in the list and the details only as climbShown allows: none for a lift loop’s stub hike', () => {

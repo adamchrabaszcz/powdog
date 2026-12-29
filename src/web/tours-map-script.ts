@@ -7,7 +7,13 @@
 // missing file, a failed file, no WebGL or a base map that doesn't load each say so; the list works without the map.
 // Plain DOM, no framework, no markup written as text; it fetches nothing but the file and MapLibre's own requests.
 
+import type { ToursLayer } from '../core/tours/tours-file.ts';
+import { tourGpx, tourProfile } from './tour-export.ts';
 import { climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
+
+/** The file's layers of a loop's way up and ride-out (`names` in the embedded config has the base, the descent and the ways down). */
+const UP_LAYER = 'loop-up' satisfies ToursLayer;
+const OUT_LAYER = 'loop-out' satisfies ToursLayer;
 
 /** Where the Worker serves the script, behind the sign-in as every /app route. */
 export const TOURS_MAP_PATH = '/app/tours-map.js';
@@ -21,6 +27,12 @@ const NO_BASE = "The base map didn't load: the lines are on a plain background."
 const LOADING = "Loading the tours map…";
 const BULLETINS = "https://www.avalanches.org/";
 const EMPTY = { type: "FeatureCollection", features: [] };
+const UP = ${JSON.stringify(UP_LAYER)};
+const OUT = ${JSON.stringify(OUT_LAYER)};
+const SVG = "http://www.w3.org/2000/svg";
+const PROFILE = { width: 320, height: 110, top: 22, bottom: 6, side: 6 };
+const tourGpx = ${String(tourGpx)};
+const tourProfile = ${String(tourProfile)};
 const descentPieces = ${String(descentPieces)};
 const faceLines = ${String(faceLines)};
 const loopFilter = ${String(loopFilter)};
@@ -31,6 +43,13 @@ const viewFor = ${String(viewFor)};
 
 const node = (tag, attrs, kids) => {
   const n = document.createElement(tag);
+  Object.keys(attrs).forEach((k) => n.setAttribute(k, attrs[k]));
+  n.append(...kids);
+  return n;
+};
+
+const drawn = (tag, attrs, kids) => {
+  const n = document.createElementNS(SVG, tag);
   Object.keys(attrs).forEach((k) => n.setAttribute(k, attrs[k]));
   n.append(...kids);
   return n;
@@ -113,6 +132,94 @@ function setUp(card, config) {
     if (level) level.replaceChildren(...avalanche(f ? f.properties.avalanche || null : config.avalanche));
   }
 
+  // A loop's way in riding order, from the file's own features: its pieces up, the descent, the ride-out. A loop
+  // without a way up or a ride-out has none of those.
+  function partsOf(n) {
+    const mine = state.file.features.filter((x) => x.properties.loop === n);
+    const of = (layer, name) => mine.filter((x) => x.properties.layer === layer).map((x) => ({ part: name, coords: x.geometry.coordinates, grade: x.properties.grade || null }));
+    return [...of(UP, "up"), ...of(config.names.main, "down"), ...of(OUT, "out")];
+  }
+
+  // The tour as a GPX file, built here from the loaded file and handed to the browser as a download: nothing fetched.
+  function download(f) {
+    const p = f.properties;
+    const base = state.file.features.find((x) => x.properties.layer === config.names.base && x.properties.id === p.base);
+    const meta = {
+      title: loopTitle(p),
+      built: (state.file.meta && state.file.meta.built) || "",
+      base: base ? { name: base.properties.name, lon: base.geometry.coordinates[0], lat: base.geometry.coordinates[1], ele: base.properties.ele } : null,
+      top: p.top || null,
+    };
+    const slug = loopTitle(p).normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    const name = ((state.file.meta && state.file.meta.spot) || "tour") + "-" + (slug || "loop") + ".gpx";
+    const url = URL.createObjectURL(new Blob([tourGpx(partsOf(p.loop), meta)], { type: "application/gpx+xml" }));
+    const link = node("a", { href: url, download: name }, []);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // Height over distance: the way up dashed, the descent and ride-out solid, the steep stretches as bands under the
+  // line in the safety colours, the figures written on it. Nothing, for a loop with fewer than two points.
+  function profile(data, climb) {
+    const w = PROFILE.width;
+    const h = PROFILE.height;
+    const inkOf = (id) => {
+      const l = config.layers.find((x) => x.spec.id === id);
+      return (l && l.spec.paint && l.spec.paint["line-color"]) || "#1f2329";
+    };
+    const ink = { up: inkOf("pd-up"), down: inkOf("pd-up"), out: inkOf("pd-out") };
+    const pts = data.points;
+    const total = pts[pts.length - 1].km || 1;
+    const lo = Math.min(...pts.map((q) => q.ele));
+    const hi = Math.max(...pts.map((q) => q.ele));
+    const x = (k) => PROFILE.side + (k / total) * (w - 2 * PROFILE.side);
+    const y = (e) => PROFILE.top + (hi > lo ? (1 - (e - lo) / (hi - lo)) : 0.5) * (h - PROFILE.top - PROFILE.bottom);
+    const bands = data.steep.map((s) => {
+      const c = config.steep.find((k) => k[0] === s.deg);
+      return drawn("rect", { x: x(s.fromKm).toFixed(1), y: PROFILE.top, width: Math.max(1, x(s.toKm) - x(s.fromKm)).toFixed(1), height: h - PROFILE.top - PROFILE.bottom, fill: c ? c[1] : "none", "fill-opacity": "0.45" }, []);
+    });
+    // one line per part, each starting where the one before ended
+    const lines = [];
+    pts.forEach((q, i) => {
+      const last = lines[lines.length - 1];
+      if (!last || last.part !== q.part) lines.push({ part: q.part, d: i > 0 ? ["M" + x(pts[i - 1].km).toFixed(1) + " " + y(pts[i - 1].ele).toFixed(1)] : [] });
+      const L = lines[lines.length - 1];
+      L.d.push((L.d.length ? "L" : "M") + x(q.km).toFixed(1) + " " + y(q.ele).toFixed(1));
+    });
+    const strokes = lines.map((l) => drawn("path", Object.assign({ d: l.d.join(" "), fill: "none", stroke: ink[l.part], "stroke-width": "2", "stroke-linejoin": "round", "stroke-linecap": "round" }, l.part === "up" ? { "stroke-dasharray": "5 3" } : {}), []));
+    const fig = data.figures;
+    // a lift loop's stub hike is no climb (climbShown), left off as in the details
+    const marks = [...(climb === null ? [] : [["↑ " + fig.gainM + " m", PROFILE.side, "start"]]), ["↔ " + fig.lengthKm + " km", w / 2, "middle"], ["∠ " + fig.steepestDeg + "°", w - PROFILE.side, "end"]];
+    return drawn(
+      "svg",
+      { class: "tprofile", viewBox: "0 0 " + w + " " + h, role: "img", "aria-label": "Height profile: " + (climb === null ? "" : "climb " + fig.gainM + " m, ") + "length " + fig.lengthKm + " km, steepest " + fig.steepestDeg + "°. Heights " + Math.round(lo) + " to " + Math.round(hi) + " m." },
+      [
+        ...bands,
+        ...strokes,
+        ...marks.map((m) => drawn("text", { x: m[1], y: 13, "text-anchor": m[2] }, [m[0]])),
+        drawn("text", { x: PROFILE.side, y: h - PROFILE.bottom - 2, class: "tpscale" }, [Math.round(lo) + " m"]),
+        drawn("text", { x: w - PROFILE.side, y: h - PROFILE.bottom - 2, class: "tpscale", "text-anchor": "end" }, [Math.round(hi) + " m"]),
+      ],
+    );
+  }
+
+  // The profile with its key under it (the safety colours of the bands, the day's avalanche level as the legend has it),
+  // and the GPX button; none of them for a loop without a line to draw.
+  function takeAlong(f, p, levelNodes) {
+    const data = tourProfile(partsOf(p.loop), config.steep, { gainM: p.gainM, lengthM: p.lengthM, steepestDeg: p.steepestDeg });
+    if (data.points.length < 2) return [];
+    const key = config.steep.map((c) => {
+      const chip = node("span", { class: "tsteep" }, [c[0] + "°"]);
+      chip.style.background = c[1];
+      return chip;
+    });
+    const button = node("button", { type: "button", class: "tgpx", "aria-label": "Download this tour as a GPX file" }, ["⤓ GPX"]);
+    button.addEventListener("click", () => download(f));
+    return [profile(data, climbShown(p.mode, p.gainM, config.liftHikeMinM)), node("div", { class: "tpkey" }, [...key, node("span", { class: "tlevel" }, levelNodes()), button])];
+  }
+
   function details(f) {
     const box = part("details");
     if (!f) {
@@ -120,6 +227,7 @@ function setUp(card, config) {
       return box.replaceChildren();
     }
     const p = f.properties;
+    const levelNodes = () => avalanche(p.avalanche || null);
     const line = (label, kids) => node("div", {}, [node("dt", {}, [label]), node("dd", {}, kids)]);
     const zones = (p.zones || []).map((z) => node("li", {}, [node("b", {}, [z.name || "Park zone"]), " " + (z.rule || "") + (z.dogs && z.dogs !== "unknown" ? " · dogs: " + z.dogs : "")]));
     const close = node("button", { type: "button", class: "tclose", "aria-label": "Show all loops" }, ["×"]);
@@ -132,10 +240,10 @@ function setUp(card, config) {
       line("Ride out", [p.rideOutM + " m"]),
       line("Steepest", [steepChip(p.steepestDeg)]),
       line("Aspects", [(p.aspects || []).join(", ") || "–"]),
-      line("Avalanche", avalanche(p.avalanche || null)),
+      line("Avalanche", levelNodes()),
     ];
     if (zones.length) facts.push(line("Park zones", [node("ul", { class: "tzones" }, zones)]));
-    box.replaceChildren(node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close]), node("dl", { class: "tfacts" }, facts), node("p", { class: "muted" }, [config.modelled]));
+    box.replaceChildren(node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close]), node("dl", { class: "tfacts" }, facts), ...takeAlong(f, p, levelNodes), node("p", { class: "muted" }, [config.modelled]));
     box.hidden = false;
   }
 

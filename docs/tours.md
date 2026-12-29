@@ -16,6 +16,15 @@ The R2 bucket, its token and the Actions secrets are set up once: see [The tours
 
 On the phone, the map is on each spot's page: see [The tours map on a spot](app.md#the-tours-map-on-a-spot).
 
+### Taking a tour along (GPX)
+
+A picked loop on the map has **⤓ GPX** (#339). The file is made in the browser from the loaded tours file, so nothing more is fetched. It is GPX 1.1 with one track of one segment: the way up, the descent and the ride-out, joined in that order, each point with its height, and two waypoints, the start and the top. Its description says it is modelled from terrain, not ridden tracks, with the date the tours file was built. One segment is what Garmin Connect imports reliably as a Course.
+
+- **Garmin watch:** open the file in Garmin Connect (import it as a course), then Course, then Send to device.
+- **Mapy.cz and Strava:** import the file as a route or track.
+
+Under the loop's facts is its height profile: height over distance, the way up dashed, steep stretches (over 30°, 35°, 40°) as bands in the safety colours next to the day's avalanche level, and the climb, length and steepest grade. The climb, length and steepest grade are the tours file's own figures where it has them. A loop with no way up or no ride-out simply has none of that part.
+
 ## Building by hand
 
 To build one by hand (Node 24, no install needed; the first run downloads the spot's 30–42 MB height tile into the git-ignored `.cache/tours/`):

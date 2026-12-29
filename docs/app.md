@@ -127,6 +127,7 @@ A spot the run hasn't scored yet says so.
 - It shows the whole spot's ways down as a green heat. Park zones are hatched, and slopes over 30°, 35° and 40° are always drawn, beside the day's avalanche level.
 - A Layers sheet has switches. It also has links to Strava's heatmap, Mapy.cz, Wikiloc and OpenStreetMap at the same place, and every source's credit.
 - Under the map are the loops, split and lift. Tap one to see it alone, its descent coloured by its own steepness, and its climb, descent, ride-out, steepest part, aspects, park zones and their rules and avalanche region.
+- A picked loop also has a height profile (#339): height over distance, the way up dashed, the descent and ride-out solid, the steep stretches as bands in the 30°, 35° and 40° colours with the day's avalanche level beside them (grey and said so when it's out of date), and its climb, length and steepest part written on it. **⤓ GPX** downloads the loop as one track (way up, descent, ride-out) with the start and the top as waypoints, made in the browser from the loaded file. It's modelled from terrain, not a ridden track; see [the tours guide](tours.md#taking-a-tour-along-gpx).
 - "No tours map for this spot yet" where none is built.
 
 ## Favourites
