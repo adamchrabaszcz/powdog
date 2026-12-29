@@ -99,7 +99,7 @@ function setUp(card, config) {
   const say = (text) => {
     status.textContent = text;
   };
-  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false };
+  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null, tilt: null };
   config.switches.forEach((s) => {
     state.on[s.id] = s.on;
   });
@@ -442,11 +442,27 @@ function setUp(card, config) {
     show();
   }
 
+  // Where the map is now: what a view switch keeps (#434).
+  // A tilt still easing counts as the angle it's heading for, not a halfway one (#434 review: 3D, then Topo at once).
+  const grab = () => ({
+    center: state.map.getCenter(),
+    zoom: state.map.getZoom(),
+    bearing: state.map.getBearing(),
+    pitch: state.tilt !== null && state.map.isEasing() ? state.tilt : state.map.getPitch(),
+  });
+
+  // A view switch never moves the map: the same place, zoom and rotation, only tilted for 3D on (the loop's angle when
+  // one is picked) and flat for 3D off. A new base style may carry a start position of its own, so the camera is held
+  // across the style's load and put back at style.load.
   function setView(v) {
     if (!state.map || v === state.view || !config.views[v]) return;
-    const before = JSON.stringify(config.views[state.view].style);
+    const was = config.views[state.view];
+    const before = JSON.stringify(was.style);
+    const keep = state.saved || grab();
+    if (config.views[v].terrain !== was.terrain) keep.pitch = config.views[v].terrain ? (state.picked !== null ? config.terrain.pitchLoop : config.terrain.pitchNone) : 0;
     state.view = v;
     if (state.blank || JSON.stringify(config.views[v].style) !== before) {
+      state.saved = keep;
       state.ready = false;
       state.styleLoaded = false;
       state.blank = false;
@@ -454,7 +470,11 @@ function setUp(card, config) {
       state.map.setStyle(config.views[v].style, { diff: false });
     } else if (state.ready) {
       applyView();
-      camera();
+      state.map.jumpTo({ center: keep.center, zoom: keep.zoom, bearing: keep.bearing });
+      if (keep.pitch !== state.map.getPitch()) {
+        state.tilt = keep.pitch;
+        state.map.easeTo({ pitch: keep.pitch });
+      }
     }
   }
 
@@ -498,7 +518,11 @@ function setUp(card, config) {
       state.ready = true;
       map.getSource(config.pick).setData(state.pieces);
       refresh();
-      camera();
+      // opening frames the spot; after a view switch the camera from before it goes back
+      if (state.saved) {
+        map.jumpTo(state.saved);
+        state.saved = null;
+      } else camera();
     });
     map.on("error", () => {
       if (state.styleLoaded || state.blank) return;

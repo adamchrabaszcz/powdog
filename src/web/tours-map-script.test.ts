@@ -79,6 +79,31 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT).toContain('chooseView(state.base, !state.three)');
   });
 
+  it('keeps the map where it is on a view switch: only the tilt changes, and a new style’s own start is undone (#434)', () => {
+    const set = TOURS_MAP_SCRIPT.slice(TOURS_MAP_SCRIPT.indexOf('function setView(v) {'), TOURS_MAP_SCRIPT.indexOf('function chooseView('));
+    // no framing, no flying, no bearing set, no camera() in a view switch
+    expect(set).not.toMatch(/camera\(\)|fitBounds|flyTo|cameraForBounds|facing\(/);
+    expect(set).toContain('config.terrain.pitchLoop : config.terrain.pitchNone) : 0');
+    expect(set).toContain('state.map.jumpTo({ center: keep.center, zoom: keep.zoom, bearing: keep.bearing });');
+    expect(set).toContain('state.map.easeTo({ pitch: keep.pitch })');
+    // a style switch saves the camera first, and style.load puts it back instead of framing; opening still frames
+    expect(set.indexOf('state.saved = keep;')).toBeLessThan(set.indexOf('state.map.setStyle('));
+    expect(TOURS_MAP_SCRIPT).toContain('if (state.saved) {\n        map.jumpTo(state.saved);\n        state.saved = null;\n      } else camera();');
+  });
+
+  it('saves the tilt a 3D switch is still easing to, not a halfway angle (#434 review)', () => {
+    const set = TOURS_MAP_SCRIPT.slice(TOURS_MAP_SCRIPT.indexOf('function setView(v) {'), TOURS_MAP_SCRIPT.indexOf('function chooseView('));
+    expect(set.indexOf('state.tilt = keep.pitch;')).toBeLessThan(set.indexOf('state.map.easeTo({ pitch: keep.pitch })'));
+    expect(TOURS_MAP_SCRIPT).toContain('pitch: state.tilt !== null && state.map.isEasing() ? state.tilt : state.map.getPitch(),');
+  });
+
+  it('still frames the opening and a picked loop, facing its descent from below in 3D (#434)', () => {
+    const show = TOURS_MAP_SCRIPT.slice(TOURS_MAP_SCRIPT.indexOf('function show() {'), TOURS_MAP_SCRIPT.indexOf('function pick(n) {'));
+    expect(show).toContain('camera();');
+    expect(TOURS_MAP_SCRIPT).toContain('const bearing = view.terrain && f ? facing(f.geometry.coordinates) : 0;');
+    expect(TOURS_MAP_SCRIPT).toContain('map = new gl.Map(Object.assign({ container: part("map"), style: config.views.simple.style, maxPitch: config.terrain.maxPitch, attributionControl: false }, box ? { bounds: box');
+  });
+
   it('uses the one title in the list’s rows (the chooser’s too) and the details’ head', () => {
     expect(TOURS_MAP_SCRIPT).toContain('node("span", { class: "tname" }, [loopTitle(p)]),');
     expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close])');
