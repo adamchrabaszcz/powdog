@@ -10,7 +10,7 @@ import { type DayPicks, type LatestView, OUT_OF_DATE_HOURS } from '../core/serve
 import type { Settings } from '../core/settings.ts';
 import { measuredWords } from '../core/stations.ts';
 import { hideWelcomeButton, homeButton } from './home-script.ts';
-import { esc, logo } from './html.ts';
+import { esc, logo, spotHref } from './html.ts';
 import type { NotificationsView } from './more-screen.ts';
 import { byRange, dayAxis, daysRead, rangeWords, strip } from './snow-screen.ts';
 import {
@@ -50,7 +50,7 @@ function hero(best: Best | null, v: LatestView): string {
   const s = best.score;
   return `<article class="hero card best">${RIDGE}${top}
 <p class="kicker"><span class="modeline">${icon(best.mode, 18)}Best · ${esc(MODE_NAME[best.mode])}</span></p>
-<div class="answer"><div><h1>${esc(v.spotNames[s.spotId] ?? s.spotId)}</h1><p class="muted">${esc(dayLabel(best.date))} · ${confidenceDots(s.confidence)}</p></div>${gauge(s.score, 88)}</div>
+<div class="answer"><div><h1><a href="${spotHref(s.spotId, 'best', best.date)}">${esc(v.spotNames[s.spotId] ?? s.spotId)}</a></h1><p class="muted">${esc(dayLabel(best.date))} · ${confidenceDots(s.confidence)}</p></div>${gauge(s.score, 88)}</div>
 </article>
 ${why(s, v)}`;
 }

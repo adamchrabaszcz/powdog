@@ -222,6 +222,18 @@ describe('worker', () => {
       expect((await call('GET', '/app/spot/praded?from=evil')).text).not.toContain('evil');
     });
 
+    it('goes back to the mode screen or Best it was opened from, for those values only (#375)', async () => {
+      const { call, store } = setup();
+      await store();
+      const back = (hash: string, label: string) => `<a class="back" href="/app#${hash}">‹ ${label}</a>`;
+      for (const [from, hash, label] of [['splitboard', 'splitboard', 'Split'], ['lift', 'lift', 'Lift'], ['dog', 'dog', 'Dog'], ['piste', 'piste', 'Piste'], ['best', 'best', 'Best']]) {
+        expect((await call('GET', `/app/spot/praded?from=${from}`)).text, from).toContain(back(hash!, label!));
+      }
+      for (const from of ['split', 'evil', 'Lift', 'splitboard%22']) {
+        expect((await call('GET', `/app/spot/praded?from=${from}`)).text, from).toContain(back('more', 'More'));
+      }
+    });
+
     it('lets a linked service token read it', async () => {
       const { call, store, link, serviceToken } = setup();
       await store();

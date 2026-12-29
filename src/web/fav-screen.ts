@@ -4,7 +4,7 @@
 import { type FavouriteSpot, bestDay } from '../core/favourites.ts';
 import { MODE_NAME, dayLabel } from '../core/labels.ts';
 import type { LatestView } from '../core/serve.ts';
-import { esc } from './html.ts';
+import { esc, spotHref } from './html.ts';
 import { outOfDateWarn, scoreRow, staleWords } from './score-detail.ts';
 import { chipRow, chipsFor, confidenceDots, gauge, icon } from './visuals.ts';
 
@@ -20,7 +20,7 @@ const EMPTY = '<p class="card muted">No spots yet: tap ☆ on any spot to add it
  */
 function favCard(f: FavouriteSpot, v: LatestView, stale: string | null, today: string): string {
   const name = esc(v.spotNames[f.spotId] ?? f.spotId);
-  const to = (date?: string) => `/app/spot/${esc(encodeURIComponent(f.spotId))}?from=fav${date ? `#${date}` : ''}`;
+  const to = (date?: string) => spotHref(f.spotId, 'fav', date);
   const days = f.days.filter((d) => d.date >= today);
   const best = bestDay({ days });
   if (!best) return `<div class="card day spotcard"><a class="cardlink" href="${to()}"><span class="headline"><span><b class="spot">${name}</b></span></span><span class="nothing muted">Not scored in this run yet.</span></a></div>`;

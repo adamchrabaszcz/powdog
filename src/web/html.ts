@@ -18,6 +18,12 @@ export interface Screen {
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /**
+ * A link to a spot's page (#230), escaped for an attribute: `from` is the screen it was opened from, so the page's back
+ * link returns there (#276, #375); `date` scrolls the page to that day's card.
+ */
+export const spotHref = (spotId: string, from: string, date?: string) => `/app/spot/${esc(encodeURIComponent(spotId))}?from=${esc(from)}${date ? `#${esc(date)}` : ''}`;
+
+/**
  * The brand files, served as plain files from docs/brand/ (#156): public, and outside the MIT-licensed code
  * (README, Licence). The page links them and never carries a copy.
  */

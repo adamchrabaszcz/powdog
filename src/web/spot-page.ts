@@ -3,8 +3,8 @@
 // app's look, built by the Worker. Plain TypeScript, no I/O; the home script for its star (#268) and the tours map's
 // module (`tours-map-script.ts`), the page reading fully without them.
 
-import { dayLabel, localDate } from '../core/labels.ts';
-import type { Score } from '../core/scoring/index.ts';
+import { MODE_NAME, dayLabel, localDate } from '../core/labels.ts';
+import { MODES, type Mode, type Score } from '../core/scoring/index.ts';
 import type { SpotDayScores, SpotView } from '../core/spot-view.ts';
 import type { AvalancheRegion } from '../core/spots.ts';
 import { HOME_SCRIPT, PAGE_STATUS, starButton } from './home-script.ts';
@@ -16,13 +16,26 @@ import { TOURS_MAP_PATH } from './tours-map-script.ts';
 import { TOURS_MAP, toursMapConfig, toursViews } from './tours-layers.ts';
 import { type Line, STRIPES, chipRow, chipsFor, groupedLines, icon, levelMark, liftBlock, problemRow } from './visuals.ts';
 
-/** Where the back link goes (#276): Your spots when the page was opened from there, else the list on More. */
-export type BackTo = 'fav' | 'more';
+/**
+ * Where the back link goes (#276, #375): the screen the page was opened from, a mode's (`MODES`), Best's or Your spots',
+ * else the list on More.
+ */
+export type BackTo = Mode | 'best' | 'fav' | 'more';
 
-/** Back to the list the page was picked from. */
+const backLink = (hash: string, label: string) => `<a class="back" href="/app#${hash}">‹ ${label}</a>`;
+
+/** The `?from` values a spot page's address may carry: every screen but More, which is what anything else means. */
+const FROM: readonly BackTo[] = ['fav', 'best', ...MODES];
+
+/** The back link for a `?from` value from the address: one of `FROM`, else More; the value itself is never written into the page. */
+export const backTo = (from: string | null): BackTo => FROM.find((f) => f === from) ?? 'more';
+
+/** Back to the screen the page was picked from. */
 const BACK: Record<BackTo, string> = {
-  more: '<a class="back" href="/app#more">‹ More</a>',
-  fav: '<a class="back" href="/app#fav">‹ Your spots</a>',
+  more: backLink('more', 'More'),
+  fav: backLink('fav', 'Your spots'),
+  best: backLink('best', 'Best'),
+  ...(Object.fromEntries(MODES.map((m) => [m, backLink(m, MODE_NAME[m])])) as Record<Mode, string>),
 };
 
 /**

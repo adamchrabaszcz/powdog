@@ -226,6 +226,7 @@ p.why,.why summary .reasons{display:flex;flex-direction:column;gap:8px;margin:0}
 .star.on{color:var(--accent)}
 .star[aria-pressed="true"] .ico-star,.star[aria-pressed="false"] .ico-starred{display:none}
 .named{display:flex;align-items:center;gap:4px;min-width:0}
+.named a,.answer h1 a{color:inherit;text-decoration:none}
 li.starred{display:flex;justify-content:space-between;align-items:center;gap:8px}
 div.row.scored,a.row.scored{display:flex;justify-content:space-between;align-items:center;gap:10px}
 a.row.scored,a.cardlink{color:inherit;text-decoration:none}
