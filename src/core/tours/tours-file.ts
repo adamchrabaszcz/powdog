@@ -20,6 +20,7 @@ import { besidePieces } from './beside.ts';
 import { avalancheOf, aspects, nameNear, steepestDeg, zonesCrossed } from './facts.ts';
 import { chaikinLine, finishLine2d, lengthM, round5 } from './geometry.ts';
 import { type Terrain, cellLonLat, heightAt, latOf, lonOf } from './grid.ts';
+import { descentSide, loopName, numberedNames } from './loop-names.ts';
 import type { Loop } from './loops.ts';
 import { type ModelResult, runModel } from './model.ts';
 import { osmLayers, parkZones } from './osm-layers.ts';
@@ -96,11 +97,19 @@ const lineString = (f: FinishedTrack) => ({ type: 'LineString', coordinates: f.c
 const cellsLine = (t: Terrain, cells: number[]): [number, number][] => chaikinLine(cells.map((c) => cellLonLat(t, c)));
 const flat = (track: Track): LonLat[] => track.points.map(([lon, lat]) => [lon, lat]);
 
-/** The given loops' features, numbered in their order from 0: `base` by its `id`, its lines by `loop` and `base`. */
+/** Where a loop's top is: its cell's centre. */
+const topAtOf = (t: Terrain, loop: Loop) => ({ lon: lonOf(t, loop.top % t.w), lat: latOf(t, Math.floor(loop.top / t.w)) });
+
+/**
+ * The given loops' features, numbered in their order from 0: `base` by its `id`, its lines by `loop` and `base`; each
+ * `loop-main` named after its top and the side it goes down, numbered where the file's loops share a name (#384).
+ */
 function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: ToursSettings, zones: ReturnType<typeof parkZones>): ToursFeature[] {
   const t = model.terrain;
   const tol = s.lines.simplifyM;
   const out: ToursFeature[] = [];
+  const tops = loops.map((loop) => ({ name: nameNear(topAtOf(t, loop), model.places, s.facts.topNameWithinM), ele: Math.round(t.z[loop.top]!) }));
+  const names = numberedNames(loops.map((loop, id) => ({ name: loopName(tops[id]!, descentSide(loop.main)), runs: loop.runs })));
   loops.forEach((loop, id) => {
     const ids = { loop: id, base: id, mode: loop.mode };
     const base = loop.base;
@@ -112,7 +121,6 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
     const main = trackOf(t, loop.main, s.lines);
     // the one way up, from the base to the descent's first point
     const up = loop.up.length >= 2 ? trackOf(t, [...cellsLine(t, loop.up), loop.main[0]!], s.lines) : null;
-    const topAt = { lon: lonOf(t, loop.top % t.w), lat: latOf(t, Math.floor(loop.top / t.w)) };
     const mainFlat = flat(main);
     const mainLine = finishTrack(main, tol);
     out.push(
@@ -120,15 +128,17 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
         ...ids,
         grade: mainLine.grade,
         runs: loop.runs,
-        top: { name: nameNear(topAt, model.places, s.facts.topNameWithinM), ele: Math.round(t.z[loop.top]!) },
-        gainM: Math.round(t.z[loop.top]! - t.z[loop.topRoot]!),
+        name: names[id],
+        top: tops[id],
+        // a lift loop's descent may start a little below the lift's top station (#398): no climb, never a negative one
+        gainM: Math.max(0, Math.round(t.z[loop.top]! - t.z[loop.topRoot]!)),
         lengthM: Math.round(lengthM(main.points) + (rideOut ? lengthM(rideOut.points) : 0) + (up ? lengthM(up.points) : 0)),
         descentM: Math.round(lengthM(main.points)),
         rideOutM: loop.rideOutM,
         steepestDeg: steepestDeg(t, mainFlat),
         aspects: aspects(t, mainFlat, s.facts.aspectMinShare),
         zones: zonesCrossed([mainFlat, ...(rideOut ? [flat(rideOut)] : []), ...(up ? [flat(up)] : [])], zones, input.dogRules),
-        avalanche: avalancheOf(topAt, input.spot.avalanche, input.regions),
+        avalanche: avalancheOf(topAtOf(t, loop), input.spot.avalanche, input.regions),
       }),
     );
     if (rideOut) {

@@ -62,23 +62,35 @@ export function zonesCrossed(lines: readonly (readonly LonLat[])[], zones: ParkZ
   return hit.map((z) => ({ osm: z.osm, name: z.name, protection_title: z.protectionTitle, rule: z.rule, dogs: rules.rules.find((r) => r.osm === z.osm)?.dogs ?? 'unknown' }));
 }
 
-/** A named place: a peak, hut or lift top. */
+/** The kinds of place a top is named after, the best first (#345). */
+export const PLACE_KINDS = ['peak', 'hut', 'lift'] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+
+/** A named place: a peak, a hut, or a lift's top ("top of <its name>"). */
 export interface NamedPlace extends LatLon {
   name: string;
+  kind: PlaceKind;
 }
 
-/** The name of the nearest named place within `withinM` of a point, else null. */
+/**
+ * The name of a place within `withinM` of a point, else null: a peak before a hut before a lift's top (#345), the
+ * nearest of the best kind there is.
+ */
 export function nameNear(p: LatLon, places: NamedPlace[], withinM: number): string | null {
-  let best: string | null = null;
-  let bestM = withinM;
-  for (const q of places) {
-    const m = distanceKm(p, q) * 1000;
-    if (m <= bestM) {
-      bestM = m;
-      best = q.name;
+  for (const kind of PLACE_KINDS) {
+    let best: string | null = null;
+    let bestM = withinM;
+    for (const q of places) {
+      if (q.kind !== kind) continue;
+      const m = distanceKm(p, q) * 1000;
+      if (m <= bestM) {
+        bestM = m;
+        best = q.name;
+      }
     }
+    if (best !== null) return best;
   }
-  return best;
+  return null;
 }
 
 /**

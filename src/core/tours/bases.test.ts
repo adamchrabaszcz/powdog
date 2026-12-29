@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { distanceKm } from '../stations.ts';
-import { type BasePlace, carParks, mergeNear, splitBases } from './bases.ts';
+import { type BasePlace, carParks, liftTops, mergeNear, splitBases } from './bases.ts';
 import { terrainOf } from './grid.ts';
 import { syntheticRaster, at } from './synthetic.fixture.ts';
 
@@ -41,5 +41,17 @@ describe('carParks (#337)', () => {
       { type: 'node' as const, id: 4, tags: { amenity: 'parking' }, lat: 10, lon: 10 },
     ];
     expect(carParks(t, els, 1100).map((p) => p.name)).toEqual(['Example low']);
+  });
+});
+
+describe('liftTops (#345)', () => {
+  const lift = (id: number, tags: Record<string, string>) => ({ type: 'way' as const, id, tags, geometry: [at(20, 90), at(20, 30)] });
+
+  it('names a lift’s top "top of <its name>" from a real name tag, and a nameless one never after a tag’s value', () => {
+    const t = terrainOf(syntheticRaster());
+    const tops = liftTops(t, [lift(1, { aerialway: 'chair_lift', name: 'Example Chair' }), lift(2, { aerialway: 'yes' }), lift(3, { aerialway: 'drag_lift' })]);
+    // all three are tops runs start from; only the named one carries a name
+    expect(tops.map((p) => p.name)).toEqual(['top of Example Chair', null, null]);
+    expect(tops[0]!).toMatchObject(at(20, 30));
   });
 });

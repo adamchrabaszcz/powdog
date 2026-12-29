@@ -103,9 +103,12 @@ export function liftsOf(t: Terrain, elements: OsmElement[]): Lift[] {
   return out;
 }
 
-/** Every lift's top station, for runs to start from (any lift but stations, as the prototype). */
-export function liftTops(t: Terrain, elements: OsmElement[]): { name: string; lat: number; lon: number }[] {
-  const out: { name: string; lat: number; lon: number }[] = [];
+/**
+ * Every lift's top station, for runs to start from (any lift but stations, as the prototype). Its name, for naming a
+ * loop's top, is "top of <the lift's name>", only from a real `name` tag: null without one, never a tag's value (#345).
+ */
+export function liftTops(t: Terrain, elements: OsmElement[]): { name: string | null; lat: number; lon: number }[] {
+  const out: { name: string | null; lat: number; lon: number }[] = [];
   for (const el of elements) {
     const tags = tagsOf(el);
     if (el.type !== 'way' || !tags.aerialway || tags.aerialway === 'station' || !el.geometry?.length) continue;
@@ -116,7 +119,7 @@ export function liftTops(t: Terrain, elements: OsmElement[]): { name: string; la
     const za = ca >= 0 ? t.z[ca]! : 0;
     const zb = cb >= 0 ? t.z[cb]! : 0;
     const top = za > zb ? a : b;
-    if (cellAt(t, top) >= 0) out.push({ name: tags.name ?? tags.aerialway, lat: top.lat, lon: top.lon });
+    if (cellAt(t, top) >= 0) out.push({ name: tags.name ? `top of ${tags.name}` : null, lat: top.lat, lon: top.lon });
   }
   return out;
 }

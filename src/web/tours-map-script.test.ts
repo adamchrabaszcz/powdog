@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter, pinGroups } from './tours-layers.ts';
+import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT } from './tours-map-script.ts';
 
 // The tours map's module (#338): read as text, as the Worker serves it.
@@ -11,7 +11,7 @@ describe('the tours map’s script', () => {
   });
 
   it('carries the tested steps for a picked loop as their own source', () => {
-    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, pinGroups]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
+    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, loopTitle, pinGroups]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
   });
 
   it('writes a loop’s ↑ in the list and the details only as climbShown allows: none for a lift loop’s stub hike', () => {
@@ -19,6 +19,22 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT).toContain('...(climb === null ? [] : [line("Climb", ["↑ " + climb + " m"])]),');
     expect(TOURS_MAP_SCRIPT).toContain('...(climb === null ? [] : [node("span", { class: "tfig", "aria-label": "climb " + climb + " m" }, ["↑" + climb])]),');
     expect(TOURS_MAP_SCRIPT).not.toContain('p.gainM + " m"');
+  });
+
+  it('titles a loop by its name and its top’s height, or as before for a file without names (#384)', () => {
+    expect(loopTitle({ name: 'Example Peak N', top: { name: 'Example Peak', ele: 1362 } })).toBe('Example Peak N 1362 m');
+    expect(loopTitle({ name: 'top of Example Chair S 2', top: { name: 'top of Example Chair', ele: 1180 } })).toBe('top of Example Chair S 2 1180 m');
+    // no place near the top: the name is its height already, not said twice
+    expect(loopTitle({ name: '1362 m N', top: { name: null, ele: 1362 } })).toBe('1362 m N');
+    // a file built before names
+    expect(loopTitle({ top: { name: 'Example Peak', ele: 1362 } })).toBe('Example Peak 1362 m');
+    expect(loopTitle({ top: { name: null, ele: 1362 } })).toBe('Unnamed top 1362 m');
+  });
+
+  it('uses the one title in the list’s rows (the chooser’s too) and the details’ head', () => {
+    expect(TOURS_MAP_SCRIPT).toContain('node("span", { class: "tname" }, [loopTitle(p)]),');
+    expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close])');
+    expect(TOURS_MAP_SCRIPT).not.toContain('topName');
   });
 
   it('loads MapLibre and its stylesheet only on the tap, from the embedded addresses: no script host, no other fetch than the file', () => {

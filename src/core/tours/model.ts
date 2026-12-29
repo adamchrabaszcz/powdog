@@ -5,6 +5,7 @@
 import { type Base, carParks, liftBases, liftTops, liftsOf, splitBases } from './bases.ts';
 import { coverOf } from './cover.ts';
 import { type DownLine, downLines, withTops } from './down-lines.ts';
+import type { NamedPlace, PlaceKind } from './facts.ts';
 import { type Terrain, cellAt, terrainOf } from './grid.ts';
 import { type Loop, findLoops } from './loops.ts';
 import { type Masks, buildMasks } from './masks.ts';
@@ -27,8 +28,8 @@ export interface ModelResult {
   /** The massif's ways down (from split mode's runs), each with its top as an index into `peaks`. */
   down: DownLine[];
   peaks: Peak[];
-  /** Huts and lift tops by name, for naming a loop's top. */
-  places: { name: string; lat: number; lon: number }[];
+  /** Named peaks, huts and lift tops, each with its kind, for naming a loop's top (#345). */
+  places: NamedPlace[];
   loops: Loop[];
   /** Per mode: runs kept and dropped per round, how many bases. */
   log: Record<Mode, { rounds: Runs['rounds']; kept: number; bases: number; loops: number }>;
@@ -91,6 +92,8 @@ export function runModel(raster: Raster, elements: OsmElement[], s: ToursSetting
     if (mode === 'split') splitRuns = runs;
   }
   const down = splitRuns ? withTops(downLines(t, splitRuns, s.down), splitRuns.kept, runTops(t, splitRuns, peaks)) : [];
-  const places = [...peaks, ...huts.flatMap((h) => (h.name ? [{ name: h.name, lat: h.lat, lon: h.lon }] : [])), ...tops];
+  const named = (kind: PlaceKind, list: { name: string | null; lat: number; lon: number }[]): NamedPlace[] =>
+    list.flatMap((q) => (q.name ? [{ name: q.name, kind, lat: q.lat, lon: q.lon }] : []));
+  const places = [...named('peak', peaks), ...named('hut', huts), ...named('lift', tops)];
   return { terrain: t, masks, down, peaks, places, loops: loops.sort((a, b) => b.runs - a.runs), log };
 }

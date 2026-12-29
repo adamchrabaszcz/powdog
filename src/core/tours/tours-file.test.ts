@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lineDistanceM, metresBetween } from './geometry.ts';
-import { slopeAt, terrainOf } from './grid.ts';
+import { cellAt, slopeAt, terrainOf } from './grid.ts';
 import { runModel } from './model.ts';
 import { DEFAULT_TOURS as S, settingsHash } from './settings.ts';
 import { ROAD_ROW, at, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
@@ -79,6 +79,47 @@ describe('buildToursFile (#337, decision 8)', () => {
     // the descent runs down the slope and ends at the ride-out's start
     const line = coords(of(file, 'loop-main')[0]!);
     expect(line[0]![2]!).toBeGreaterThan(line.at(-1)![2]! + 500);
+  });
+
+  it('takes the loop’s top where its descent starts: its height there, its climb from the base to there (#398)', () => {
+    const t = terrainOf(raster);
+    const main = of(file, 'loop-main')[0]!;
+    const top = main.properties.top as { ele: number };
+    const gainM = main.properties.gainM as number;
+    const start = coords(main)[0]!;
+    // the top is the grid cell under the descent's first point
+    expect(top.ele).toBe(Math.round(t.z[cellAt(t, { lon: start[0]!, lat: start[1]! })]!));
+    const baseEle = of(file, 'base')[0]!.properties.ele as number;
+    expect(Math.abs(gainM - (top.ele - baseEle))).toBeLessThanOrEqual(1);
+  });
+
+  it('never gives a loop a climb below zero: a lift loop’s descent may start below the lift’s top station (#398)', () => {
+    const elements = syntheticElements({ lift: true });
+    const s = { ...S, area: { ...S.area, seedLiftM: 300 } };
+    const model = runModel(raster, elements, s);
+    // each lift loop's descent moved to start at the lift's bottom station, far below its top
+    const below = { ...model, loops: model.loops.map((l) => (l.mode === 'lift' ? { ...l, top: l.base.outs[0]! } : l)) };
+    expect(below.loops.filter((l) => l.mode === 'lift').every((l) => model.terrain.z[l.top]! < model.terrain.z[l.topRoot]!)).toBe(true);
+    const spot = input({ spot: { id: 'example-top', ...at(65, 10), topElevationM: 1600, lifts: true, avalanche: null }, elements });
+    const mains = of(assembleToursFile(below, spot, s), 'loop-main');
+    expect(mains.length).toBeGreaterThan(0);
+    for (const f of mains) expect(f.properties.gainM).toBe(0);
+  });
+
+  it('names each loop after its top and the side it goes down, numbered where the file’s loops share a name (#384)', () => {
+    expect(of(file, 'loop-main')[0]!.properties.name).toBe('Example Peak S');
+    // the lift spot's two loops go down the same side: below the peak and the lift's top, two names
+    const elements = syntheticElements({ lift: true });
+    const s = { ...S, area: { ...S.area, seedLiftM: 300 } };
+    const spot = input({ spot: { id: 'example-top', ...at(65, 10), topElevationM: 1600, lifts: true, avalanche: null }, elements });
+    const names = (f: ToursFile) =>
+      of(f, 'loop-main')
+        .sort((a, b) => (b.properties.runs as number) - (a.properties.runs as number))
+        .map((x) => x.properties.name);
+    expect(names(assembleToursFile(runModel(raster, elements, s), spot, s))).toEqual(['Example Peak S', 'top of Example Lift S']);
+    // with the peak in reach of both tops, they'd share a name: both numbered, the busier 1
+    const far = { ...s, facts: { ...s.facts, topNameWithinM: 100_000 } };
+    expect(names(assembleToursFile(runModel(raster, elements, far), spot, far))).toEqual(['Example Peak S 1', 'Example Peak S 2']);
   });
 
   it('rides out separately, along the valley, and marks only the way up’s stretch beside it', () => {
@@ -197,6 +238,11 @@ describe('validateToursFile (#337, decision 10)', () => {
     expect(broken((f) => (firstOf(f, 'loop-up').properties.grade as number[]).pop()).join()).toMatch(/grade has \d+ values for \d+ points/);
     expect(broken((f) => delete firstOf(f, 'loop-out').properties.grade).join()).toMatch(/no grade array/);
     expect(broken((f) => ((firstOf(f, 'loop-main').properties.grade as number[])[0] = -3)).join()).toMatch(/angle/);
+  });
+
+  it('rejects a loop’s descent without its name (#384)', () => {
+    expect(broken((f) => delete firstOf(f, 'loop-main').properties.name).join()).toMatch(/loop-main\): no name/);
+    expect(broken((f) => (firstOf(f, 'loop-main').properties.name = '')).join()).toMatch(/no name/);
   });
 
   it('rejects a feature without its source, or with the wrong geometry', () => {
