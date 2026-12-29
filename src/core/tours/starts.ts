@@ -1,5 +1,7 @@
-// Where runs start (#337, ADR 0024): peaks, lift tops, huts and shelters (where people stop and drop in), every few
-// high cells, ridge lines at any height, and either side of marked trails high up. No I/O.
+// Where runs start (#337, ADR 0024): peaks, huts and shelters (where people stop and drop in), lift tops for the lift
+// mode only (the model passes split none, #424), every few high cells, ridge lines at any height, and either side of
+// marked trails high up. Each start's jitter, and each run's walk, draws its own seeded stream (`streamOf`), so adding
+// or removing one start leaves every other start where it was (#424). No I/O.
 
 import { type Terrain, cellAt } from './grid.ts';
 import type { Masks } from './masks.ts';
@@ -15,6 +17,23 @@ export function seededRandom(seed: number): () => number {
     r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
     return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** What a stream is drawn for, so a start's jitter and its run never draw the same numbers. */
+export const STREAM = { jitter: 1, run: 2 } as const;
+
+/** One mixing step of a 32-bit hash: `h` with `v` folded in. */
+function mix(h: number, v: number): number {
+  h = Math.imul(h ^ v, 0x85ebca6b);
+  return h ^ (h >>> 13);
+}
+
+/**
+ * The seeded stream of one start or run (#424): from the seed, what it's for, its cell and its number `k` among those
+ * at that cell, so it draws the same numbers whatever other starts there are.
+ */
+export function streamOf(seed: number, use: number, cell: number, k: number): () => number {
+  return seededRandom(mix(mix(mix(seed | 0, use), cell), k));
 }
 
 export interface StartPoints {
@@ -44,11 +63,16 @@ export function ridgeCells(t: Terrain, s: ToursSettings['starts']): number[] {
   return out;
 }
 
-/** Every run's start cell, in the order they're run each round. */
-export function startCells(t: Terrain, m: Masks, points: StartPoints, s: ToursSettings['starts'], rand: () => number): Int32Array {
+/** Every run's start cell, in the order they're run each round; `seed` is the runs' seed (`ToursSettings.seed`). */
+export function startCells(t: Terrain, m: Masks, points: StartPoints, s: ToursSettings['starts'], seed: number): Int32Array {
   const seeds: number[] = [];
   const J = s.jitterCells;
+  // how many jittered starts each cell has given so far: the next one's number in its stream
+  const fromCell = new Map<number, number>();
   const jittered = (i: number) => {
+    const k = fromCell.get(i) ?? 0;
+    fromCell.set(i, k + 1);
+    const rand = streamOf(seed, STREAM.jitter, i, k);
     const x = Math.min(t.w - 1, Math.max(0, (i % t.w) + Math.round((rand() - 0.5) * 2 * J)));
     const y = Math.min(t.h - 1, Math.max(0, Math.floor(i / t.w) + Math.round((rand() - 0.5) * 2 * J)));
     return y * t.w + x;

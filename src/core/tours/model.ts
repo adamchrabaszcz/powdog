@@ -12,7 +12,7 @@ import { type Masks, buildMasks } from './masks.ts';
 import { isHut, isPeak, isShelter, osmRef, pointOf, tagsOf } from './osm.ts';
 import { type Runs, runDown } from './runs.ts';
 import type { ToursSettings } from './settings.ts';
-import { seededRandom, startCells } from './starts.ts';
+import { startCells } from './starts.ts';
 import { MODES, type LatLon, type Mode, type OsmElement, type Raster } from './types.ts';
 import { effortOut, wayOutCells } from './way-out.ts';
 
@@ -82,9 +82,10 @@ export function runModel(raster: Raster, elements: OsmElement[], s: ToursSetting
   const log = {} as ModelResult['log'];
   let splitRuns: Runs | null = null;
   for (const mode of MODES) {
-    const rand = seededRandom(s.seed);
-    const seeds = startCells(t, masks, starts, s.starts, rand);
-    const runs = runDown({ terrain: t, masks, cover, wayOut: wayOutCells(t, masks, effort, s.wayOut[mode]), starts: seeds }, s, rand);
+    // a splitboard or dog tour never rides a lift: its runs don't start from lift tops, so lifts can't move them (#424)
+    const points = mode === 'split' ? { ...starts, liftTops: [] } : starts;
+    const seeds = startCells(t, masks, points, s.starts, s.seed);
+    const runs = runDown({ terrain: t, masks, cover, wayOut: wayOutCells(t, masks, effort, s.wayOut[mode]), starts: seeds }, s);
     const bases = basesOf(mode);
     const found = findLoops(t, masks, runs.kept, bases, mode, s);
     loops.push(...found);

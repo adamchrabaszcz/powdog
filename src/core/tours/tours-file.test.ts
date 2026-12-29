@@ -3,8 +3,9 @@ import { lineDistanceM, metresBetween } from './geometry.ts';
 import { cellAt, slopeAt, terrainOf } from './grid.ts';
 import { runModel } from './model.ts';
 import { DEFAULT_TOURS as S, settingsHash } from './settings.ts';
-import { ROAD_ROW, at, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
+import { CAR_PARK, PEAK, ROAD_ROW, at, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
 import { MODELLED, TOURS_LAYERS, TRACK_LAYERS, type ToursFile, type ToursInput, assembleToursFile, buildToursFile } from './tours-file.ts';
+import type { OsmElement } from './types.ts';
 import { validateToursFile } from './validate.ts';
 
 const raster = syntheticRaster();
@@ -28,7 +29,8 @@ const input = (over: Partial<ToursInput> = {}): ToursInput => ({
   ...over,
 });
 const file = buildToursFile(input());
-const of = (f: ToursFile, layer: string) => f.features.filter((x) => x.properties.layer === layer);
+const way = (id: number, tags: Record<string, string>, cells: [number, number][]): OsmElement => ({ type: 'way', id, tags, geometry: cells.map(([x, y]) => at(x, y)) });
+const of =(f: ToursFile, layer: string) => f.features.filter((x) => x.properties.layer === layer);
 const coords = (f: ToursFile['features'][number]) => f.geometry.coordinates as number[][];
 
 describe('buildToursFile (#337, decision 8)', () => {
@@ -38,6 +40,10 @@ describe('buildToursFile (#337, decision 8)', () => {
     expect(file.meta.sources.map((s) => s.name)).toEqual(['OpenStreetMap', 'Copernicus GLO-30']);
     expect(file.meta.attribution).toMatch(/OpenStreetMap contributors/);
     expect(file.meta.attribution).toMatch(/Copernicus/);
+  });
+
+  it('builds the same file from the same data and settings (#424)', () => {
+    expect(buildToursFile(input())).toEqual(file);
   });
 
   it('passes its own check, every feature with its layer and source', () => {
@@ -123,6 +129,25 @@ describe('buildToursFile (#337, decision 8)', () => {
   });
 
   it('rides out separately, along the valley, and marks only the way up’s stretch beside it', () => {
+    // the track leaves the valley at x = 34, west of where the runs from the peak come down, and the road steps a row
+    // down just before it (#424): the way up's stretch along the valley ends where the ride-out bends, apart from the
+    // descent, whichever way the runs fall
+    const elements: OsmElement[] = [
+      ...input().elements.filter((el) => el.id !== 10 && el.id !== 11),
+      way(10, { highway: 'unclassified', name: 'Example Road' }, [
+        [2, ROAD_ROW],
+        [32, ROAD_ROW],
+        [34, ROAD_ROW + 1],
+        [77, ROAD_ROW + 1],
+      ]),
+      way(11, { highway: 'track' }, [
+        [CAR_PARK[0], ROAD_ROW],
+        [34, ROAD_ROW],
+        [34, 5],
+        [PEAK[0], PEAK[1]],
+      ]),
+    ];
+    const file = buildToursFile(input({ elements }));
     const out = coords(of(file, 'loop-out')[0]!);
     const roadLat = lonLatAt(0, ROAD_ROW)[1];
     for (const p of out) expect(Math.abs(p[1]! - roadLat)).toBeLessThan(0.0005);
@@ -182,8 +207,9 @@ describe('buildToursFile (#337, decision 8)', () => {
   });
 
   it('keeps only the loops of the spot’s own area, numbered from 0 again (#350)', () => {
-    // a lift spot at the lift's top: its lift loop belongs, the car park's tour to the far peak doesn't
-    const elements = syntheticElements({ lift: true });
+    // a lift spot at the lift's top: its lift loop belongs, the car park's tour to the far peak doesn't. A shelter
+    // above the top station starts runs there, so that way down starts above the station: a way up to draw (#424)
+    const elements: OsmElement[] = [...syntheticElements({ lift: true }), { type: 'node', id: 3, tags: { amenity: 'shelter' }, ...at(65, 2) }];
     const atTop = input({ spot: { id: 'example-top', ...at(65, 10), topElevationM: 1600, lifts: true, avalanche: null }, elements });
     const s = { ...S, area: { ...S.area, seedLiftM: 300 } };
     const model = runModel(raster, elements, s);

@@ -1,12 +1,14 @@
 // Ways down (#337, ADR 0024): runs that carry speed downhill under friction, in rounds that lean towards earlier
 // runs' marks. Each step adds the height lost and takes off friction, so a run with speed crosses a flat or slightly
 // rising stretch and stops when its speed is gone. A run is kept from its start to the last cell with a way out,
-// if it dropped enough by then; kept runs leave a mark worth their drop for the next rounds. No I/O.
+// if it dropped enough by then; kept runs leave a mark worth their drop for the next rounds. Each start's run draws
+// its own seeded stream (#424). No I/O.
 
 import type { Cover } from './cover.ts';
 import { DIRS, type Terrain, inside } from './grid.ts';
 import type { Masks } from './masks.ts';
 import type { ToursSettings } from './settings.ts';
+import { STREAM, streamOf } from './starts.ts';
 
 const G = 9.81;
 
@@ -37,9 +39,17 @@ export interface RunInputs {
   starts: Int32Array;
 }
 
-export function runDown(inp: RunInputs, s: Pick<ToursSettings, 'runs' | 'cover'>, rand: () => number): Runs {
+export function runDown(inp: RunInputs, s: Pick<ToursSettings, 'runs' | 'cover' | 'seed'>): Runs {
   const { terrain: t, masks: m, cover, wayOut, starts } = inp;
   const r = s.runs;
+  // each start's run draws its own stream through every round (#424), from its cell and its number among the starts
+  // there, so another start added or gone doesn't change its picks; runs still meet through the marks they leave
+  const fromCell = new Map<number, number>();
+  const streams = Array.from(starts, (c) => {
+    const k = fromCell.get(c) ?? 0;
+    fromCell.set(c, k + 1);
+    return streamOf(s.seed, STREAM.run, c, k);
+  });
   const turnWeights = Float64Array.from({ length: 5 }, (_, k) => r.turnWeights[k] ?? 0);
   const mark = new Float64Array(t.n);
   const visits = new Uint32Array(t.n);
@@ -52,7 +62,7 @@ export function runDown(inp: RunInputs, s: Pick<ToursSettings, 'runs' | 'cover'>
   let len = 0;
 
   /** One run down from a cell, into `path` (and the direction of each step into `steps`). */
-  const walk = (start: number) => {
+  const walk = (start: number, rand: () => number) => {
     len = 0;
     let x = start % t.w;
     let y = Math.floor(start / t.w);
@@ -116,7 +126,7 @@ export function runDown(inp: RunInputs, s: Pick<ToursSettings, 'runs' | 'cover'>
     let keptNo = 0;
     let dropped = 0;
     for (let k = 0; k < starts.length; k++) {
-      walk(starts[k]!);
+      walk(starts[k]!, streams[k]!);
       runNo++;
       let end = len - 1;
       while (end > 0 && !wayOut[path[end]!]) end--;
