@@ -491,7 +491,7 @@
       "range": "Radstädter Tauern",
       "lat": 47.24961,
       "lon": 13.55769,
-      "topElevationM": 1774,
+      "topElevationM": 2288,
       "baseElevationM": 1628,
       "lifts": true,
       "pisteKm": 100,
@@ -502,7 +502,7 @@
       "ground": "mixed",
       "exposure": ["SW", "N"],
       "webcams": [],
-      "verify": ["baseElevationM", "dogs", "ground", "topElevationM", "pisteKm", "liftCount"]
+      "verify": ["baseElevationM", "dogs", "ground", "pisteKm", "liftCount"]
     }
   ]
 }
