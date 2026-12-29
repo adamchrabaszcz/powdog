@@ -16,6 +16,10 @@ export const liftradarIndexUrl = () => `${LIFTRADAR_URL}/json/index.json`;
 export const liftradarResortUrl = (ref: string) => `${LIFTRADAR_URL}/json/${ref}.json`;
 /** A resort's lifts and routes by name, with their heights. */
 export const liftradarDetailsUrl = (ref: string) => `${LIFTRADAR_URL}/json/${ref}.details.json`;
+/** A resort's page for people: its lifts and slopes with their status (#407). */
+export const liftradarPageUrl = (ref: string) => `${LIFTRADAR_URL}/resort/${ref}`;
+/** LiftRadar's map at a resort, as its page links it (#407). */
+export const liftradarMapUrl = (ref: string) => `${LIFTRADAR_URL}/map?r=${ref}`;
 
 export const ROUTE_DIFFICULTIES = ['easy', 'intermediate', 'difficult', 'other'] as const;
 export type RouteDifficulty = (typeof ROUTE_DIFFICULTIES)[number];

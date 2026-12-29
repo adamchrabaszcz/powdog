@@ -463,6 +463,46 @@
       "webcams": [],
       "basePoint": { "lat": 47.106389, "lon": 11.675 },
       "verify": ["dogs", "webcams", "pisteKm", "liftCount"]
+    },
+    {
+      "id": "grosseck-speiereck",
+      "name": "Grosseck-Speiereck",
+      "country": "AT",
+      "range": "Niedere Tauern",
+      "lat": 47.12703,
+      "lon": 13.62536,
+      "topElevationM": 2389,
+      "baseElevationM": 1080,
+      "lifts": true,
+      "pisteKm": 50,
+      "liftCount": 10,
+      "liftradar": "at/mauterndorf-grosseck-speiereck",
+      "avalanche": { "feed": "AT-05", "region": "AT-05-02" },
+      "dogs": "unknown",
+      "ground": "grassy",
+      "exposure": ["NE", "S"],
+      "webcams": [],
+      "verify": ["baseElevationM", "ground", "exposure", "pisteKm", "liftCount"]
+    },
+    {
+      "id": "obertauern",
+      "name": "Obertauern",
+      "country": "AT",
+      "range": "Radstädter Tauern",
+      "lat": 47.24961,
+      "lon": 13.55769,
+      "topElevationM": 2288,
+      "baseElevationM": 1628,
+      "lifts": true,
+      "pisteKm": 100,
+      "liftCount": 26,
+      "liftradar": "at/obertauern",
+      "avalanche": { "feed": "AT-05", "region": "AT-05-04" },
+      "dogs": "unknown",
+      "ground": "mixed",
+      "exposure": ["SW", "N"],
+      "webcams": [],
+      "verify": ["baseElevationM", "dogs", "ground", "pisteKm", "liftCount"]
     }
   ]
 }

@@ -42,7 +42,8 @@ describe('checkLinks (#301)', () => {
 
   it('sends a resort’s base, lifts and piste km to LiftRadar, a touring base to the maps', () => {
     for (const field of ['baseElevationM', 'pisteKm', 'liftCount'] as const) {
-      expect(urls(checkLinks(field, resort))).toEqual(['https://liftradar.eu/json/pl/example-resort.details.json']);
+      // its page and its map, for people; the JSON stays in the source column (#407)
+      expect(urls(checkLinks(field, resort))).toEqual(['https://liftradar.eu/resort/pl/example-resort', 'https://liftradar.eu/map?r=pl/example-resort']);
     }
     expect(checkLinks('baseElevationM', touring).map((l) => l.label)).toEqual(['OSM map', 'topo map']);
   });

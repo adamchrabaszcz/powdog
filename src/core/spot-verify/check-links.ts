@@ -2,7 +2,7 @@
 // coordinates, for the source table's "check" column. Built from the entry alone (and the query the run posted),
 // so nothing is fetched for them. No I/O.
 
-import { liftradarDetailsUrl } from '../lift-status.ts';
+import { liftradarMapUrl, liftradarPageUrl } from '../lift-status.ts';
 import type { Spot } from '../spots.ts';
 import { elevationUrls } from './elevation.ts';
 import type { VerifiedField } from './finding.ts';
@@ -39,7 +39,14 @@ export const height = (p: Point, label = 'Open-Meteo height'): CheckLink => ({ l
 /** The links to check one field at the spot's top, whether code sourced it or not. */
 export function checkLinks(field: VerifiedField, entry: Spot, ctx: CheckContext = {}): CheckLink[] {
   const p = { lat: entry.lat, lon: entry.lon };
-  const liftradar = entry.lifts && entry.liftradar ? [{ label: 'LiftRadar', url: liftradarDetailsUrl(entry.liftradar) }] : [];
+  // the resort's page and map, for people; the source column links its JSON (#407)
+  const liftradar =
+    entry.lifts && entry.liftradar
+      ? [
+          { label: 'LiftRadar', url: liftradarPageUrl(entry.liftradar) },
+          { label: 'LiftRadar map', url: liftradarMapUrl(entry.liftradar) },
+        ]
+      : [];
   switch (field) {
     case 'avalanche':
       return [{ label: 'EAWS map', url: EAWS_MAP_URL }, osmMap(p)];
