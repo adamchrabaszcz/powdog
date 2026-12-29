@@ -95,7 +95,11 @@ export interface ToursSettings {
     keepMinDropM: number;
     /** …over at least this many cells. */
     keepMinCells: number;
-    /** How strongly runs lean to earlier runs' marks, how much the marks fade between rounds, and how much more a run through corridors marks. */
+    /**
+     * How strongly runs lean to earlier runs' marks, how much the marks fade between rounds, and how much more a run
+     * through corridors marks. `markWeight` 2, not 4 (#425): a stronger lean let an early random run's line win, so
+     * the loops changed with the seed (seven spots, three seeds: 69% of split loops in every seed at 2, 56% at 4).
+     */
     markWeight: number;
     markFade: number;
     openBonus: number;

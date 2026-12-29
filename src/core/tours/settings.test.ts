@@ -40,6 +40,10 @@ describe('config/tours.json (#337)', () => {
     expect(DEFAULT_TOURS.loops.maxParkElevM).toBe(1100);
   });
 
+  it('leans runs to earlier marks at weight 2 (#425): stronger let the seed pick the loops', () => {
+    expect(DEFAULT_TOURS.runs.markWeight).toBe(2);
+  });
+
   it('keeps the ski area’s rule (#350): lifts within 1.5 km rising 100 m, 250 m outlets capped at 1.5 km, a 500 m margin, no heat within 40 m of a piste or under 10°', () => {
     expect(DEFAULT_TOURS.area).toEqual({
       startWithinM: 4000,

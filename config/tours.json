@@ -54,7 +54,7 @@
     "townStopMaxSlopeDeg": 8,
     "keepMinDropM": 80,
     "keepMinCells": 6,
-    "markWeight": 4,
+    "markWeight": 2,
     "markFade": 0.5,
     "openBonus": 4
   },
