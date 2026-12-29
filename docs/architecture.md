@@ -43,7 +43,7 @@ One short line per folder here; each part's modules are described in its own fil
 | Path | What |
 | --- | --- |
 | `.github/workflows/` | CI, the format check, releases, the Claude review, the spot request check (`spot-check.yml`, ADR 0021), the owner's corrections (`spot-set.yml`) and its pull request (`spot-accept.yml`, ADR 0022), the collector (`collect.yml`, started by the Worker 4 times a day) and the tours files (`tours.yml`, ADR 0024) |
-| `docs/` | This file, the part files in `docs/architecture/` and the decision records |
+| `docs/` | This file, the part files in `docs/architecture/`, the decision records and the guides: `app.md`, `menubar.md`, `tours.md` and `self-hosting.md` |
 | `docs/brand/` | The logo in colour and one ink, the simple icon, the menu bar icons for light and dark menu bars (`menubar-light`, `menubar-dark`: SVG source, PNG at 2x), and the GitHub App `powdog-suggest`'s logo (`suggest-bot`: SVG source, PNG 512×512, #274) |
 | `docs/vendor/` | MapLibre GL's committed copy for the tours map (#338, ADR 0024): `maplibre-gl/` with its module, worker, stylesheet and licence, served as files like `docs/brand/`; a test checks it is the installed package's version |
 | `config/` | Versioned shared config: the spots, the snow stations, the scoring weights, each model's known gaps, the parks' dog rules, the tours model and the manifest of its builds in R2; never personal data. [config.md](architecture/config.md) |
