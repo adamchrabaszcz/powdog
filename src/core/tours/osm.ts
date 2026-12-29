@@ -53,9 +53,19 @@ export const isRoad = (t: Record<string, string>) => /^(primary|secondary|tertia
 /** An old piste: a cleared line through the forest, ridden like a piste. */
 export const isOldPiste = (t: Record<string, string>) =>
   Object.keys(t).some((k) => /^(disused|abandoned|was):piste:type$/.test(k)) || t['piste:abandoned'] === 'yes' || /disused|abandoned|closed/.test(t['piste:status'] ?? '');
-/** A lift people ride: not a station, goods lift, zip line or carpet. */
-export const isLift = (t: Record<string, string>) => !!t.aerialway && t.aerialway !== 'station';
-export const isRiddenLift = (t: Record<string, string>) => isLift(t) && !/goods|zip_line|magic_carpet/.test(t.aerialway ?? '');
+/**
+ * `aerialway` values that are no lift people ride (#354): a station; a goods lift, zip line or carpet; a lift that
+ * doesn't run (disused, abandoned, being built or only proposed); and `yes`, a lift of no known kind a loop
+ * shouldn't rely on.
+ */
+const NOT_RIDDEN_AERIALWAYS = new Set(['station', 'goods', 'zip_line', 'magic_carpet', 'disused', 'abandoned', 'construction', 'proposed', 'yes']);
+/** Lifecycle tags that mark a lift as not running. */
+const NOT_RUNNING_TAGS = ['disused', 'abandoned', 'construction'] as const;
+/**
+ * A lift people ride: the one rule for the lift layer, the lift bases, the run starts and the ski area (#354). A way
+ * mapped only with a lifecycle prefix (`disused:aerialway=…`) carries no `aerialway` and is no lift either.
+ */
+export const isRiddenLift = (t: Record<string, string>) => !!t.aerialway && !NOT_RIDDEN_AERIALWAYS.has(t.aerialway) && !NOT_RUNNING_TAGS.some((k) => t[k] === 'yes');
 export const isPeak = (el: OsmElement) => el.type === 'node' && tagsOf(el).natural === 'peak';
 export const isParking = (t: Record<string, string>) => t.amenity === 'parking';
 export const isHut = (t: Record<string, string>) => /^(alpine_hut|wilderness_hut|chalet)$/.test(t.tourism ?? '');

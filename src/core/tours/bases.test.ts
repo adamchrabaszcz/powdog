@@ -50,8 +50,8 @@ describe('liftTops (#345)', () => {
   it('names a lift’s top "top of <its name>" from a real name tag, and a nameless one never after a tag’s value', () => {
     const t = terrainOf(syntheticRaster());
     const tops = liftTops(t, [lift(1, { aerialway: 'chair_lift', name: 'Example Chair' }), lift(2, { aerialway: 'yes' }), lift(3, { aerialway: 'drag_lift' })]);
-    // all three are tops runs start from; only the named one carries a name
-    expect(tops.map((p) => p.name)).toEqual(['top of Example Chair', null, null]);
+    // the chair and the drag lift are tops runs start from (the `aerialway=yes` way is no ridden lift, #354); only the named one carries a name
+    expect(tops.map((p) => p.name)).toEqual(['top of Example Chair', null]);
     expect(tops[0]!).toMatchObject(at(20, 30));
   });
 });
