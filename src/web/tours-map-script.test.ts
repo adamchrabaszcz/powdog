@@ -91,6 +91,12 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT).toContain('if (state.saved) {\n        map.jumpTo(state.saved);\n        state.saved = null;\n      } else camera();');
   });
 
+  it('saves the tilt a 3D switch is still easing to, not a halfway angle (#434 review)', () => {
+    const set = TOURS_MAP_SCRIPT.slice(TOURS_MAP_SCRIPT.indexOf('function setView(v) {'), TOURS_MAP_SCRIPT.indexOf('function chooseView('));
+    expect(set.indexOf('state.tilt = keep.pitch;')).toBeLessThan(set.indexOf('state.map.easeTo({ pitch: keep.pitch })'));
+    expect(TOURS_MAP_SCRIPT).toContain('pitch: state.tilt !== null && state.map.isEasing() ? state.tilt : state.map.getPitch(),');
+  });
+
   it('still frames the opening and a picked loop, facing its descent from below in 3D (#434)', () => {
     const show = TOURS_MAP_SCRIPT.slice(TOURS_MAP_SCRIPT.indexOf('function show() {'), TOURS_MAP_SCRIPT.indexOf('function pick(n) {'));
     expect(show).toContain('camera();');

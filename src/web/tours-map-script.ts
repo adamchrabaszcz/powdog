@@ -99,7 +99,7 @@ function setUp(card, config) {
   const say = (text) => {
     status.textContent = text;
   };
-  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null };
+  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null, tilt: null };
   config.switches.forEach((s) => {
     state.on[s.id] = s.on;
   });
@@ -443,7 +443,13 @@ function setUp(card, config) {
   }
 
   // Where the map is now: what a view switch keeps (#434).
-  const grab = () => ({ center: state.map.getCenter(), zoom: state.map.getZoom(), bearing: state.map.getBearing(), pitch: state.map.getPitch() });
+  // A tilt still easing counts as the angle it's heading for, not a halfway one (#434 review: 3D, then Topo at once).
+  const grab = () => ({
+    center: state.map.getCenter(),
+    zoom: state.map.getZoom(),
+    bearing: state.map.getBearing(),
+    pitch: state.tilt !== null && state.map.isEasing() ? state.tilt : state.map.getPitch(),
+  });
 
   // A view switch never moves the map: the same place, zoom and rotation, only tilted for 3D on (the loop's angle when
   // one is picked) and flat for 3D off. A new base style may carry a start position of its own, so the camera is held
@@ -465,7 +471,10 @@ function setUp(card, config) {
     } else if (state.ready) {
       applyView();
       state.map.jumpTo({ center: keep.center, zoom: keep.zoom, bearing: keep.bearing });
-      if (keep.pitch !== state.map.getPitch()) state.map.easeTo({ pitch: keep.pitch });
+      if (keep.pitch !== state.map.getPitch()) {
+        state.tilt = keep.pitch;
+        state.map.easeTo({ pitch: keep.pitch });
+      }
     }
   }
 
