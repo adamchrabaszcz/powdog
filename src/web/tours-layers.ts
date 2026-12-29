@@ -6,6 +6,7 @@
 // steps' own source, so they are tested here and run there unchanged.
 
 import type { AvalancheRegion } from '../core/spots.ts';
+import { TRAIL_COLOURS, TRAIL_COLOUR_HEX } from '../core/tours/osm.ts';
 import type { ToursLayer } from '../core/tours/tours-file.ts';
 
 /** A spot's tours file, as the Worker serves it from R2 (ADR 0025). */
@@ -61,6 +62,11 @@ export const TOURS_MAP = {
     opacity: 0.75,
   },
   trail: { pathColour: '#78716c', colour: '#57534e', pathWidthPx: 1, widthPx: 1.6 },
+  /**
+   * A marked hiking route in its own colour (#379), as on signposts: a thin white edge under it for contrast. Each
+   * colour sits a few px to one side (`offsetsPx`, in the order of `TRAIL_COLOURS`) so routes sharing a way stay side by side.
+   */
+  hiking: { widthPx: 2.5, edgeColour: '#ffffff', edgeWidthPx: 0.75, offsetsPx: [0, 2, -2, 4, -4] },
   skitour: { colour: '#c2410c', widthPx: 2.5, dash: [4, 2] },
   label: { font: 'Noto Sans Regular', colour: '#1c1917', halo: '#ffffff', haloWidthPx: 1.5, sizePx: 12 },
   /** Simple and 3D: the base style's ground fills (by layer id) toned to one neutral, so the only strong green is ours. */
@@ -142,6 +148,9 @@ export function toursLayers(s: ToursMapSettings = TOURS_MAP): ToursMapLayer[] {
   const line = { 'line-cap': 'round', 'line-join': 'round' };
   const label = { 'text-color': s.label.colour, 'text-halo-color': s.label.halo, 'text-halo-width': s.label.haloWidthPx };
   const text = (field: unknown[]) => ({ 'text-field': field, 'text-font': [s.label.font], 'text-size': s.label.sizePx, 'text-anchor': 'top', 'text-offset': [0, 0.3] });
+  // A marked hiking route: a trail of kind `hiking` with a colour (no colour, null or missing, stays grey in `pd-trail`, which leaves these out).
+  const coloured = ['all', isLayer('trail'), ['==', ['get', 'kind'], 'hiking'], ['==', ['typeof', ['get', 'colour']], 'string']];
+  const hikingOffset = ['match', ['get', 'colour'], ...TRAIL_COLOURS.flatMap((name, i) => [TRAIL_COLOUR_HEX[name], s.hiking.offsetsPx[i] ?? 0]), 0];
   return [
     { spec: { id: 'pd-heat', type: 'heatmap', source: FILE, filter: isLayer('down'), paint: heatPaint(s, s.heat.radius, interpolate(['zoom'], s.heat.intensity)) }, group: 'heat' },
     { spec: { id: 'pd-face', type: 'heatmap', source: FILE, filter: isLayer('down'), paint: heatPaint(s, s.face.radius, s.face.intensity, s.face.opacity) }, group: 'face', face: true },
@@ -172,7 +181,7 @@ export function toursLayers(s: ToursMapSettings = TOURS_MAP): ToursMapLayer[] {
         id: 'pd-trail',
         type: 'line',
         source: FILE,
-        filter: isLayer('trail'),
+        filter: ['all', isLayer('trail'), ['!', coloured]],
         paint: {
           'line-color': ['match', ['get', 'kind'], 'path', s.trail.pathColour, s.trail.colour],
           'line-width': ['match', ['get', 'kind'], 'path', s.trail.pathWidthPx, s.trail.widthPx],
@@ -180,6 +189,9 @@ export function toursLayers(s: ToursMapSettings = TOURS_MAP): ToursMapLayer[] {
       },
       group: 'routes',
     },
+    // The marked hiking routes in their colours (#379): the edge under, the colour over, both beside each other by colour.
+    { spec: { id: 'pd-hiking-edge', type: 'line', source: FILE, filter: coloured, layout: line, paint: { 'line-color': s.hiking.edgeColour, 'line-width': s.hiking.widthPx + 2 * s.hiking.edgeWidthPx, 'line-offset': hikingOffset } }, group: 'routes' },
+    { spec: { id: 'pd-hiking', type: 'line', source: FILE, filter: coloured, layout: line, paint: { 'line-color': ['get', 'colour'], 'line-width': s.hiking.widthPx, 'line-offset': hikingOffset } }, group: 'routes' },
     { spec: { id: 'pd-skitour', type: 'line', source: FILE, filter: isLayer('skitour'), paint: { 'line-color': s.skitour.colour, 'line-width': s.skitour.widthPx, 'line-dasharray': s.skitour.dash } }, group: 'routes' },
     {
       spec: {
@@ -357,7 +369,8 @@ export function toursMapConfig(spotId: string, avalanche: AvalancheRegion | null
 export type ToursMapConfig = ReturnType<typeof toursMapConfig>;
 
 /** Every layer name a filter of ours reads: a test checks each is the file's own (TOURS_LAYERS). */
-export const layersRead = (layers: ToursMapLayer[]) => [...new Set(layers.flatMap((l) => (l.spec.filter[0] === '==' ? [l.spec.filter[2] as string] : [])))];
+export const layersRead = (layers: ToursMapLayer[]) =>
+  [...new Set(layers.flatMap((l) => (l.spec.filter[0] === '==' ? [l.spec.filter[2] as string] : l.spec.filter[0] === 'all' ? [(l.spec.filter[1] as unknown[])[2] as string] : [])))];
 
 // The steps below run in the browser as their own source (`String(fn)`, tours-map-script.ts): each stands
 // alone, with no helper outside it and no named function inside it (the Worker's bundler would wrap a named one in
