@@ -341,9 +341,10 @@ export const SPOT_CSS = `
 .tzones{margin:0;padding-left:16px}
 .tprofile{display:block;width:100%;height:auto;margin:6px 0 4px}
 .tprofile text{font-size:11px;font-weight:600;fill:var(--ink)}
-.tprofile .tpscale{font-size:9px;font-weight:400;fill:var(--muted)}
 .tpkey{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:8px;font-size:12px}
-.tgpx{margin-left:auto;padding:4px 12px;background:var(--track);color:var(--ink)}
+.tgpxrow{display:flex;align-items:stretch;gap:6px;margin-bottom:8px}
+.tgpx{padding:4px 12px;background:var(--track);color:var(--ink)}
+.twatch{display:inline-flex;align-items:center;justify-content:center;aspect-ratio:1;border-radius:50%;background:var(--track);color:var(--ink);text-decoration:none}
 .tstatus{margin:0}
 .tstatus:empty{height:0}
 `;
