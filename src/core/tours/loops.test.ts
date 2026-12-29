@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { carParks, liftBases, liftsOf, splitBases } from './bases.ts';
 import { cutToWayHome } from './cut-back.ts';
 import { metresBetween } from './geometry.ts';
-import { cellAt, heightAt, terrainOf, xOf } from './grid.ts';
+import { cellAt, cellLonLat, heightAt, terrainOf, xOf } from './grid.ts';
 import { type Loop, findLoops } from './loops.ts';
 import { buildMasks } from './masks.ts';
 import { runModel } from './model.ts';
@@ -92,11 +92,45 @@ describe('findLoops (#337, ADR 0024)', () => {
   });
 });
 
+describe('runModel: split loops don’t depend on lifts (#424)', () => {
+  const noLift = runModel(syntheticRaster(), syntheticElements(), S);
+  const disused = runModel(
+    syntheticRaster(),
+    syntheticElements({ lift: true }).map((el) => (el.id === 20 ? { ...el, tags: { ...el.tags, disused: 'yes' } } : el)),
+    S,
+  );
+  const ofMode = (m: typeof model, mode: Loop['mode']) => m.loops.filter((l) => l.mode === mode);
+  const runsOf = (m: typeof model, mode: Loop['mode']) => m.log[mode].rounds.reduce((n, r) => n + r.kept + r.dropped, 0);
+
+  it('makes the same split loops with the lift, without it, and with it disused', () => {
+    expect(ofMode(model, 'split')).toHaveLength(1);
+    expect(ofMode(model, 'split')).toEqual(ofMode(noLift, 'split'));
+    expect(ofMode(disused, 'split')).toEqual(ofMode(noLift, 'split'));
+    expect(runsOf(model, 'split')).toBe(runsOf(noLift, 'split'));
+  });
+
+  it('still starts lift mode’s runs from the lift’s top, so a lift changes the lift loops', () => {
+    expect(runsOf(model, 'lift') - runsOf(noLift, 'lift')).toBe(S.runs.rounds * S.starts.perLiftTop);
+    expect(runsOf(disused, 'lift')).toBe(runsOf(noLift, 'lift'));
+    expect(ofMode(model, 'lift').length).toBeGreaterThan(0);
+    expect(ofMode(noLift, 'lift')).toEqual([]);
+  });
+
+  it('still draws the ways down from the lift’s top, apart from the split runs; a disused lift draws none', () => {
+    // the down lines' cells within 700 m of the lift's top station, at (65, 10), weighted by their runs
+    const nearTop = (m: typeof model) =>
+      m.down.reduce((n, l) => n + l.cells.filter((c) => metresBetween(cellLonLat(m.terrain, c), cellLonLat(m.terrain, cellAt(m.terrain, at(65, 10)))) <= 700).length * l.runs, 0);
+    expect(nearTop(model)).toBeGreaterThan(2 * nearTop(noLift));
+    expect(disused.down).toEqual(noLift.down);
+  });
+});
+
 describe('findLoops: runs cut back to a way home (#373)', () => {
   const way = (id: number, tags: Record<string, string>, cells: [number, number][]): OsmElement => ({ type: 'way', id, tags, geometry: cells.map(([x, y]) => at(x, y)) });
   // the valley road stops at x = 35; east of a gap another stretch of it leads nowhere near the car, so the runs
-  // ending there have no way home. A path comes down across the slope from the east to the track.
-  const cutOff = [
+  // ending there have no way home. A path comes down across the slope from the east to the track. A shelter high up
+  // in the east starts runs there that all go down one way, across the path (#424): the cut runs' loop, by far.
+  const cutOff: OsmElement[] = [
     ...syntheticElements().filter((el) => el.id !== 10),
     way(10, { highway: 'unclassified', name: 'Example Road' }, [
       [2, ROAD_ROW],
@@ -110,6 +144,7 @@ describe('findLoops: runs cut back to a way home (#373)', () => {
       [77, 40],
       [40, 60],
     ]),
+    { type: 'node', id: 3, tags: { amenity: 'shelter' }, ...at(63, 3) },
   ];
   // the first pass alone: no extra loop has this many runs (nor a second way down from a base, #382)
   const firstOnly = { ...S, loops: { ...S.loops, groupMinRuns: Number.MAX_SAFE_INTEGER } };

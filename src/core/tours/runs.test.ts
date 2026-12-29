@@ -4,7 +4,7 @@ import { terrainOf } from './grid.ts';
 import { buildMasks } from './masks.ts';
 import { runDown } from './runs.ts';
 import { DEFAULT_TOURS as S } from './settings.ts';
-import { seededRandom, startCells } from './starts.ts';
+import { STREAM, startCells, streamOf } from './starts.ts';
 import { PEAK, ROAD_ROW, VALLEY_ROW, at, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
 import { effortOut, wayOutCells } from './way-out.ts';
 
@@ -12,9 +12,9 @@ const t = terrainOf(syntheticRaster());
 const masks = buildMasks(t, syntheticElements(), S.cover.corridorMinForestCells);
 const cover = coverOf(masks, S);
 const wayOut = wayOutCells(t, masks, effortOut(t, masks, S.wayOut), S.wayOut.split);
-const rand = seededRandom(S.seed);
-const starts = startCells(t, masks, { peaks: [at(...PEAK)], liftTops: [], huts: [], shelters: [] }, S.starts, rand);
-const runs = runDown({ terrain: t, masks, cover, wayOut, starts }, S, rand);
+const points = { peaks: [at(...PEAK)], liftTops: [], huts: [], shelters: [] };
+const starts = startCells(t, masks, points, S.starts, S.seed);
+const runs = runDown({ terrain: t, masks, cover, wayOut, starts }, S);
 const xy = (i: number) => [i % t.w, Math.floor(i / t.w)] as const;
 
 describe('runDown (#337)', () => {
@@ -63,8 +63,39 @@ describe('runDown (#337)', () => {
   });
 
   it('draws the same runs from the same seed', () => {
-    const r2 = seededRandom(S.seed);
-    const again = runDown({ terrain: t, masks, cover, wayOut, starts: startCells(t, masks, { peaks: [at(...PEAK)], liftTops: [], huts: [], shelters: [] }, S.starts, r2) }, S, r2);
+    const again = runDown({ terrain: t, masks, cover, wayOut, starts: startCells(t, masks, points, S.starts, S.seed) }, S);
     expect(again.kept.map((r) => r.end)).toEqual(runs.kept.map((r) => r.end));
+  });
+});
+
+describe('own streams per start and run (#424)', () => {
+  // a second peak on the ridge, away from the first
+  const more = { ...points, peaks: [...points.peaks, at(15, 4)] };
+  const added = startCells(t, masks, more, S.starts, S.seed);
+
+  it('leaves every other start’s jittered cell where it was when a start is added', () => {
+    expect(added.length).toBe(starts.length + S.starts.perPeak);
+    // the new peak's starts come right after the first peak's; every other start is the same cell in the same order
+    const without = [...added.slice(0, S.starts.perPeak), ...added.slice(2 * S.starts.perPeak)];
+    expect(without).toEqual([...starts]);
+  });
+
+  it('draws the same numbers for a start whatever other starts there are, and other numbers for its run', () => {
+    const c = starts[0]!;
+    const a = streamOf(S.seed, STREAM.jitter, c, 0);
+    const b = streamOf(S.seed, STREAM.jitter, c, 0);
+    const draws = (r: () => number) => Array.from({ length: 4 }, () => r());
+    expect(draws(a)).toEqual(draws(b));
+    expect(draws(streamOf(S.seed, STREAM.run, c, 0))).not.toEqual(draws(streamOf(S.seed, STREAM.jitter, c, 0)));
+    expect(draws(streamOf(S.seed, STREAM.jitter, c, 1))).not.toEqual(draws(streamOf(S.seed, STREAM.jitter, c, 0)));
+  });
+
+  it('walks each run the same way when another start is added, but for the marks runs leave', () => {
+    // the marks weigh nothing: each run's walk is its own stream's alone
+    const one = { ...S, runs: { ...S.runs, markWeight: 0 } };
+    const run = (st: Int32Array) => runDown({ terrain: t, masks, cover, wayOut, starts: st }, one).kept.map((r) => [...r.path].join());
+    const before = run(starts);
+    const after = new Set(run(added));
+    for (const p of before) expect(after.has(p)).toBe(true);
   });
 });
