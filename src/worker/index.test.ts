@@ -360,7 +360,7 @@ describe('worker', () => {
       expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
       expect(res.headers.get('x-content-type-options')).toBe('nosniff');
       expect(res.text).toMatch(/^<!doctype html>/);
-      expect(res.text).toContain('<a class="cta" href="/app">Open powdog</a>');
+      expect(res.text).toContain('<a class="cta cta-in" href="/app">Open powdog');
       expect(res.text).not.toContain('<script');
     });
 

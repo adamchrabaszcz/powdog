@@ -6,7 +6,7 @@
 
 Sign in through Access with your email and the code you get. Once signed in, `/` opens the app straight away.
 
-New here? **Ask for access →** on the landing page (`/ask`): your email and Send. Once the admin accepts, **Open powdog** sends you the code. Until then your email and when you asked are kept, and deleted once the admin decides (#270).
+New here? **Ask for access**, the landing page's first button (`/ask`): your email and Send. The code only comes once you're accepted (#422). Once the admin accepts, **Open powdog** sends you the code. Until then your email and when you asked are kept, and deleted once the admin decides (#270).
 
 ## Reading the pictures
 

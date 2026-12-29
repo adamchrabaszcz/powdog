@@ -19,17 +19,19 @@ describe('renderLanding', () => {
     expect(page).toContain('@media (prefers-color-scheme:dark)');
   });
 
-  it('opens with the logo, the name, the manifest’s own description and the big button to the app', () => {
+  it('opens with the logo, the name and the manifest’s own description', () => {
     const top = page.slice(page.indexOf('<header class="hero intro">'), page.indexOf('</header>'));
     expect(top).toContain('<img class="logo" src="/brand/logo-colour.svg"');
     expect(top).toContain('<h1 class="name">powdog</h1>');
     expect(top).toContain(`<p>${TAGLINE}</p>`);
-    expect(top).toContain('<a class="cta" href="/app">Open powdog</a>');
   });
 
-  it('links the ask page right after the big button, so a stranger sees the way in before signing in (#281)', () => {
+  it('asks for access first, the big button, and signs in under it, saying the code comes only once you’re in (#422)', () => {
     const top = page.slice(page.indexOf('<header class="hero intro">'), page.indexOf('</header>'));
-    expect(top).toMatch(/<a class="cta" href="\/app">Open powdog<\/a><p class="hero-ask">New here\? <a href="\/ask">Ask for access →<\/a><\/p>$/);
+    expect(top).toMatch(
+      /<a class="cta" href="\/ask">Ask for access<\/a><a class="cta cta-in" href="\/app">Open powdog<span class="cta-note">✉ code only once you’re in<\/span><\/a>$/,
+    );
+    expect(top).not.toContain('New here?');
   });
 
   it('keeps the tagline the web app manifest’s description, word for word', () => {

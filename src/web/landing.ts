@@ -58,8 +58,11 @@ const WHAT = [
 /** Only accepted people can sign in (#270, ADR 0020): the sign-in step links the ask page, so a stranger knows how to get a code. */
 const SIGN_UP_NOTE = `<a href="${ASK_PATH}">Ask for access →</a>`;
 
-/** The same way in, right under the big button (#281): a stranger taps Open powdog first and gets no code. */
-const HERO_ASK = `<p class="hero-ask">New here? ${SIGN_UP_NOTE}</p>`;
+/**
+ * The two ways in (#281, #422): asking for access first, the big filled button, as a stranger taps the first one and
+ * Open powdog sends no code to an email not accepted yet; then Open powdog, the same size, outlined, saying so on itself.
+ */
+const HERO_BUTTONS = `<a class="cta" href="${ASK_PATH}">Ask for access</a><a class="cta cta-in" href="${APP_PATH}">Open powdog<span class="cta-note">✉ code only once you’re in</span></a>`;
 
 /** The steps to set it up, in order: a picture, a title and a line or two each. */
 const STEPS = [
@@ -88,7 +91,7 @@ export function renderLanding(): string {
 ${head(CSS + LANDING_CSS)}
 <body class="landing">
 <main class="land">
-<header class="hero intro">${RIDGE}${logo(72)}<h1 class="name">powdog</h1><p>${TAGLINE}</p><a class="cta" href="${APP_PATH}">Open powdog</a>${HERO_ASK}</header>
+<header class="hero intro">${RIDGE}${logo(72)}<h1 class="name">powdog</h1><p>${TAGLINE}</p>${HERO_BUTTONS}</header>
 <h2>What it is</h2>
 ${sampleCard()}
 <ul class="card reasons icons what">${WHAT.map(([pic, words]) => `<li>${pic}<span>${words}</span></li>`).join('')}</ul>

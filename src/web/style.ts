@@ -260,8 +260,8 @@ export const LANDING_CSS = `
 .setup p+p{margin-top:4px}
 .land a{color:var(--snow)}
 .land .cta{color:var(--card)}
-.intro .hero-ask{font-size:15px}
-.intro .hero-ask a{font-weight:700}
+.land .cta-in{background:none;border:2px solid var(--snow);padding:12px 16px;color:var(--snow)}
+.cta-note{display:block;margin-top:2px;font-size:13px;font-weight:500;color:var(--muted)}
 .land .about{flex-direction:column;gap:6px;margin:12px 0 0;text-align:center}
 `;
 
