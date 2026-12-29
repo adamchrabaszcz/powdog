@@ -55,6 +55,7 @@ export function checkLinks(field: VerifiedField, entry: Spot, ctx: CheckContext 
     case 'pisteKm':
     case 'liftCount':
       return liftradar.length ? liftradar : [osmMap(p)];
+    case 'topElevationM':
     case 'exposure':
       return [topoMap(p), height(p)];
     case 'ground':

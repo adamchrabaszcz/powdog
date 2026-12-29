@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Spot } from './spots.ts';
 import { DEFAULT_SPOT_VERIFY, ENTRY_MARKER, SOURCES_END, SOURCES_START, applyFindings, entryBlock, entryFromComment, iconD2Marker, sourceTable } from './spot-verify.ts';
-import { sourced, unsourced } from './spot-verify/finding.ts';
+import { VERIFIED_FIELDS, sourced, unsourced } from './spot-verify/finding.ts';
+import { verifyTop } from './spot-verify/top.ts';
 
 // A made-up touring hill, as the model proposes it.
 const entry: Spot = {
@@ -49,6 +50,19 @@ describe('applyFindings (#273)', () => {
     const { verify: _dropped, ...noVerify } = entry;
     expect(applyFindings(noVerify, [unsourced('ground', 'no land cover')]).entry.verify).toEqual(['ground']);
     expect(applyFindings({ ...entry, verify: ['dogs'] }, [sourced('dogs', 'leash', 'x')]).entry).not.toHaveProperty('verify');
+  });
+
+  it('writes the top’s height as the table’s first row, and keeps a to-confirm top in verify even when the model listed none (#412)', () => {
+    const { verify: _dropped, ...noVerify } = entry;
+    const v = applyFindings(noVerify, VERIFIED_FIELDS.filter((f) => f !== 'pisteKm' && f !== 'liftCount').map((f) => (f === 'topElevationM' ? verifyTop(2000, { what: 'ground', m: 2400 }, DEFAULT_SPOT_VERIFY, 2000) : unsourced(f, 'x'))), strong);
+    expect(v.rows[0]).toMatchObject({ field: 'topElevationM', value: '2000' });
+    expect(v.rows[0]!.check.map((l) => l.label)).toEqual(['topo map', 'Open-Meteo height']);
+    expect(v.rows[0]!.note).toContain('still to verify');
+    expect(v.entry.topElevationM).toBe(2000);
+    expect(v.entry.verify).toContain('topElevationM');
+    // Without the warning the top leaves verify, though the model listed it.
+    const ok = applyFindings({ ...entry, verify: ['topElevationM'] }, [verifyTop(2380, { what: 'ground', m: 2400 }, DEFAULT_SPOT_VERIFY, 2380)], strong);
+    expect(ok.entry).not.toHaveProperty('verify');
   });
 
   it('keeps a weak field in verify with its sourced value, so it never opens a pull request alone', () => {

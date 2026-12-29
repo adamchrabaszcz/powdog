@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { liftFindings, pisteKmFrom } from './lifts.ts';
+import { highestLiftTopM, liftFindings, pisteKmFrom } from './lifts.ts';
+import { topToCompare } from './top.ts';
 
 // Trimmed from LiftRadar's Szrenica files (23 Dec 2026): a resort's own file and its details.
 const resort = (over: Record<string, unknown> = {}) => ({
@@ -37,6 +38,21 @@ describe('pisteKmFrom (#273)', () => {
   });
 });
 
+describe('highestLiftTopM (#412)', () => {
+  it('takes the highest lift top, a lift’s map top when its own is null', () => {
+    const lifts = [{ top_m: 1900, map_top_m: 1890 }, { top_m: null, map_top_m: 2411 }, { top_m: 0, map_top_m: null }, { name: 'no heights' }];
+    expect(highestLiftTopM(json({ lifts }))).toBe(2411);
+  });
+
+  it('is null with no lifts, no heights, or no details', () => {
+    expect(highestLiftTopM(json({ lifts: [] }))).toBeNull();
+    expect(highestLiftTopM(json({ lifts: [{ top_m: null, map_top_m: null }] }))).toBeNull();
+    expect(highestLiftTopM(json(details))).toBeNull();
+    expect(highestLiftTopM({ kind: 'missing' })).toBeNull();
+    expect(highestLiftTopM({ kind: 'failed', reason: 'timed out' })).toBeNull();
+  });
+});
+
 describe('liftFindings (#273)', () => {
   it('sources the base, the lifts and the km, crediting LiftRadar and its sources, OpenStreetMap among them', () => {
     const [base, lifts, km] = liftFindings('pl/szklarska-poreba-szrenica', json(resort()), json(details), 1362);
@@ -51,6 +67,11 @@ describe('liftFindings (#273)', () => {
     expect(base).toEqual({ field: 'baseElevationM', sourced: false, reason: "LiftRadar's details file is not there" });
     expect(lifts!.sourced).toBe(false);
     expect(km).toEqual({ field: 'pisteKm', sourced: false, reason: "LiftRadar's resort file could not be read (timed out)" });
+  });
+
+  it('compares the bottom with the top the run writes, the point’s height (#412)', () => {
+    expect(liftFindings('pl/x', json(resort()), json(details), 1362)[0]!.sourced).toBe(true);
+    expect(liftFindings('pl/x', json(resort()), json(details), topToCompare(702.6, 1362))[0]!.sourced).toBe(false);
   });
 
   it('never takes a bottom that isn’t below the top', () => {

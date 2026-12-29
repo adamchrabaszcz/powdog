@@ -28,6 +28,8 @@ export interface SpotVerifySettings {
   rockyMinShare: number;
   /** Mixed when at least this share is scrub (dwarf pine). */
   mixedMinShare: number;
+  /** Riding ground (a lift's top, the terrain around a touring point) more than this above the point warns that the point isn't the top, m. */
+  topMarginM: number;
   /**
    * Fields the calibration found too often wrong (ADR 0022): their sourced value is set but they stay in `verify`,
    * so a weak source never opens a pull request by itself.
@@ -48,6 +50,7 @@ export const DEFAULT_SPOT_VERIFY: SpotVerifySettings = {
   glacierMinShare: 0.1,
   rockyMinShare: 0.15,
   mixedMinShare: 0.15,
+  topMarginM: 100,
   // The calibration of 23 Dec 2026 (ADR 0022) against the owner's bar of 80%: base 76%, ground 70%, lift count 69%,
   // exposure 56% (touring tops read as flat), piste km 50%. Their values are set and shown with the source, but
   // the owner confirms them (`/spot accept`) until a better verifier passes the bar.

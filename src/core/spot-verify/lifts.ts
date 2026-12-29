@@ -3,6 +3,7 @@
 
 import { LIFTRADAR_CREDIT, creditHost, creditsOf, liftradarDetailsUrl, liftradarResortUrl } from '../lift-status.ts';
 import { type Fetched, type Finding, sourced, unsourced } from './finding.ts';
+import type { TopReach } from './top.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
@@ -31,12 +32,32 @@ function creditWords(resort: unknown): { words: string; osm: boolean } {
   return { words: [LIFTRADAR_CREDIT, ...credits.map(creditHost)].join(', '), osm };
 }
 
+/** The highest lift top in LiftRadar's details, m: each lift's `top_m`, else its `map_top_m`; null when none gives one. */
+export function highestLiftTopM(details: Fetched): number | null {
+  const lifts = details.kind === 'json' && isObject(details.json) && Array.isArray(details.json.lifts) ? details.json.lifts : [];
+  const tops = lifts.flatMap((l) => {
+    const top = isObject(l) ? (positive(l.top_m) ? l.top_m : l.map_top_m) : null;
+    return positive(top) ? [top] : [];
+  });
+  return tops.length ? Math.max(...tops) : null;
+}
+
+/** Why a LiftRadar file isn't there to read ("LiftRadar's details file could not be read (timed out)"); null when it is. */
+export const failedFile = (f: Fetched, what: string): string | null => (f.kind === 'json' ? null : `LiftRadar's ${what} file ${f.kind === 'missing' ? 'is not there' : `could not be read (${f.reason})`}`);
+
+/** What a lift spot's top is compared with: `highestLiftTopM`, else why there's none (the details' failure, if it failed). */
+export function liftReach(details: Fetched): TopReach {
+  const m = highestLiftTopM(details);
+  const why = failedFile(details, 'details');
+  return { what: 'lifts', m, ...(m === null && why && { why }) };
+}
+
 /**
  * baseElevationM (the details' `bottom.elevation_m`, below `topM`), liftCount (its lifts) and pisteKm
  * (`pisteKmFrom`) for a resort ("<country>/<id>"); each field a reason when its file failed or lacks it.
  */
 export function liftFindings(ref: string, resort: Fetched, details: Fetched, topM: number): Finding[] {
-  const failed = (f: Fetched, what: string) => (f.kind === 'json' ? null : `LiftRadar's ${what} file ${f.kind === 'missing' ? 'is not there' : `could not be read (${f.reason})`}`);
+  const failed = failedFile;
   const detailsJson = details.kind === 'json' ? details.json : null;
   const resortJson = resort.kind === 'json' ? resort.json : null;
   const { words, osm } = creditWords(resortJson);
