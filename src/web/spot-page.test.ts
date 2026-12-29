@@ -350,6 +350,10 @@ describe('the tours map’s card (#338)', () => {
     expect(ended).toContain('<span class="muted">avalanche danger 2, bulletin for Mon 30 Nov, expired</span>');
     expect(level({ outOfDate: true, ageHours: 9.2 })).toContain('<span class="muted">avalanche danger 2, not current</span>');
     expect(level({ days: [] })).toBe('<span class="muted">avalanche level not available</span>');
+    // In the evening the scores start tomorrow (#436): tomorrow's level, with its day, never "not available".
+    const evening = level({ days: [{ date: '2026-12-01', scores: [score('lift', 70, { date: '2026-12-01' })] }] });
+    expect(evening).toMatch(/^<span class="lvl" role="img" aria-label="avalanche danger 2">.*<\/span> <span>Tue 1 Dec: avalanche danger 2<\/span>$/);
+    expect(level({ days: [{ date: '2026-11-29', scores: [score('lift', 70, { date: '2026-11-29' })] }] })).toBe('<span class="muted">avalanche level not available</span>');
     // The legend shows the same level beside the steep slopes.
     const html = cardOf(renderSpotPage(view({ outOfDate: true, ageHours: 9.2 }), NOW, new Set(), 'more', tours()));
     expect(html).toContain('<span class="tlevel"><span class="lvl" role="img" aria-label="avalanche danger 2, not current">');
