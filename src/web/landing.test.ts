@@ -69,7 +69,7 @@ describe('renderLanding', () => {
   it('ends with the Mac’s menu bar, the repository and every data source More lists', () => {
     const mac = page.indexOf('<h2>On a Mac</h2>');
     expect(mac).toBeGreaterThan(page.indexOf('<ol class="setup">'));
-    expect(page).toContain('<a href="https://github.com/adamchrabaszcz/powdog#the-menu-bar-macos">');
+    expect(page).toContain('<a href="https://github.com/adamchrabaszcz/powdog/blob/main/docs/menubar.md">');
     const footer = page.slice(page.indexOf('<footer class="about">'));
     expect(footer).toContain('<a href="https://github.com/adamchrabaszcz/powdog">GitHub ↗</a>');
     for (const s of SOURCES) expect(footer).toContain(`>${s.name.replace(/&/g, '&amp;')}</a>`);

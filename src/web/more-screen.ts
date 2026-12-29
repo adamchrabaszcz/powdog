@@ -12,7 +12,7 @@ import { ZONE, esc, logo, where } from './html.ts';
 import { NO_SUGGEST, type SuggestView, suggestSpot, yourSuggestions } from './suggest-spot.ts';
 
 /** Where "How it works" leads. */
-const README = 'https://github.com/adamchrabaszcz/powdog#readme';
+const HOW_IT_WORKS = 'https://github.com/adamchrabaszcz/powdog/blob/main/docs/app.md';
 
 /**
  * The user's notifications (#172), passed to the page apart from the view, so the topic never reaches
@@ -138,6 +138,6 @@ export function moreScreen(
   const coverage = coverageLines(v.coverage ?? [], v.spotNames, ZONE);
   return `<section class="screen" id="more" aria-label="More"><div class="content">
 ${where('More')}${home(v)}${notifications(n)}${requests(waitingRequests)}<div class="card list">${checkSpot(spots, favourites)}${suggestSpot(suggest)}${yourSuggestions(suggest.mine)}${openable('Data problems', v.problems.slice(0, 40), 'No data problems')}${openable('Model coverage', coverage, 'Every model covers every spot')}${sources()}${stored()}</div>
-<p class="about">${logo(28)}<span>powdog · <a href="${README}">How it works</a> · <a href="${SIGN_OUT}">Sign out</a></span></p>
+<p class="about">${logo(28)}<span>powdog · <a href="${HOW_IT_WORKS}">How it works</a> · <a href="${SIGN_OUT}">Sign out</a></span></p>
 </div></section>`;
 }

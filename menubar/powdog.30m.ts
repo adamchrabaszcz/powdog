@@ -5,7 +5,7 @@
 // <xbar.author.github>adamchrabaszcz</xbar.author.github>
 // <xbar.image>https://raw.githubusercontent.com/adamchrabaszcz/powdog/main/docs/brand/logo-colour.png?v=acdabb60</xbar.image>
 // <xbar.dependencies>node (24),powdog Worker,Cloudflare Access service token in the Keychain</xbar.dependencies>
-// <xbar.abouturl>https://github.com/adamchrabaszcz/powdog#the-menu-bar-macos</xbar.abouturl>
+// <xbar.abouturl>https://github.com/adamchrabaszcz/powdog/blob/main/docs/menubar.md</xbar.abouturl>
 // <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
 // <swiftbar.hideDisappear>true</swiftbar.hideDisappear>
 //
@@ -64,13 +64,13 @@ async function fromWorker(id: string, secret: string): Promise<string> {
   } catch {
     return renderProblem('Offline: powdog can’t be reached', 'It tries again in 30 minutes.');
   }
-  if (res.status >= 300 && res.status < 400) return renderProblem('Access refused the token', 'Expired or revoked? Create a new service token (README, menu bar).');
+  if (res.status >= 300 && res.status < 400) return renderProblem('Access refused the token', 'Expired or revoked? Create a new service token (docs/menubar.md).');
   if (res.status === 403) {
     // The Worker's own 403 is JSON; Access's (no policy lets the token in) isn't.
     const fromWorker = (await res.text()).includes('"error"');
     return fromWorker
-      ? renderProblem('The token isn’t linked to a user', 'Link it once (README, menu bar).')
-      : renderProblem('Access refused the token', 'Check the Service Auth policy on the Access app (README, menu bar).');
+      ? renderProblem('The token isn’t linked to a user', 'Link it once (docs/menubar.md).')
+      : renderProblem('Access refused the token', 'Check the Service Auth policy on the Access app (docs/menubar.md).');
   }
   if (res.status === 503) return renderProblem('No run stored yet', 'The collector runs at 7 past 4, 10, 16 and 22 UTC.');
   if (!res.ok) return renderProblem(`powdog answered HTTP ${res.status}`, 'It tries again in 30 minutes.');
@@ -80,7 +80,7 @@ async function fromWorker(id: string, secret: string): Promise<string> {
 const id = keychain('client-id');
 const secret = keychain('client-secret');
 try {
-  console.log(id && secret ? await fromWorker(id, secret) : renderProblem('No token yet', 'Set up the menu bar’s service token (README, menu bar).'));
+  console.log(id && secret ? await fromWorker(id, secret) : renderProblem('No token yet', 'Set up the menu bar’s service token (docs/menubar.md).'));
 } catch (e) {
   console.log(renderProblem('Something went wrong', e instanceof Error ? e.message : String(e)));
 }

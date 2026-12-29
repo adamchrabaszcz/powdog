@@ -24,7 +24,7 @@ describe('the App’s JWT', () => {
   });
 
   it('refuses GitHub’s PKCS#1 key with how to convert it, and anything else, never the key in the message', async () => {
-    await expect(appKey(key.pkcs1)).rejects.toThrow('the App key is PKCS#1 ("BEGIN RSA PRIVATE KEY"): convert it with openssl pkcs8 -topk8 -nocrypt (README)');
+    await expect(appKey(key.pkcs1)).rejects.toThrow('the App key is PKCS#1 ("BEGIN RSA PRIVATE KEY"): convert it with openssl pkcs8 -topk8 -nocrypt (docs/self-hosting.md)');
     await expect(appKey('not a key')).rejects.toThrow('the App key is not a PKCS#8 PEM ("BEGIN PRIVATE KEY")');
     const error = await appKey(key.pkcs1).catch((e: Error) => e.message);
     expect(error).not.toContain(key.pem.split('\n')[1]!.slice(0, 20));

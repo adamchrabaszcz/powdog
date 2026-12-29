@@ -1,5 +1,5 @@
 // The Worker (#64, ADR 0002, 0012). Ids aren't secrets. A copy of powdog on another account replaces them
-// with its own (README).
+// with its own (docs/self-hosting.md).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   // The backend and the phone page: powdog.app (#257), and app.<account subdomain>.workers.dev
@@ -20,7 +20,7 @@
   // there, /app/tours/… among them, goes to the Worker, which checks the sign-in
   "assets": { "directory": "./docs", "binding": "ASSETS" },
   // The tours files (#353, ADR 0025): each spot's build, uploaded by the tours workflow, read by the Worker
-  // at the key config/tours-builds.json names, after the sign-in. The bucket is made once (README)
+  // at the key config/tours-builds.json names, after the sign-in. The bucket is made once (docs/self-hosting.md, step 13)
   "r2_buckets": [{ "binding": "TOURS", "bucket_name": "powdog-tours" }],
   // Version preview addresses sit outside the Access app; not used
   "preview_urls": false,
@@ -52,7 +52,7 @@
   },
   // Secrets, set with `wrangler secret put`, never here: INGEST_KEY, NTFY_TOPIC, GITHUB_DISPATCH_TOKEN,
   // TURNSTILE_SECRET, ADMIN_EMAIL, ACCESS_API_TOKEN, and SUGGEST_APP_ID and SUGGEST_APP_PRIVATE_KEY, the GitHub
-  // App that files spot suggestions in COLLECT_REPO (#274, ADR 0023) (README)
+  // App that files spot suggestions in COLLECT_REPO (#274, ADR 0023) (docs/self-hosting.md)
   // Hourly, at 7 past: starts the collector at 04, 10, 16 and 22 UTC (#87, ADR 0013) and runs the
   // missed-run watch (#77, ADR 0012); one of the free plan's five cron triggers
   "triggers": { "crons": ["7 * * * *"] },

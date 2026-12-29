@@ -25,7 +25,7 @@ The Cloudflare Worker (ADR 0002, 0012). Back to [the architecture](../architectu
 
 ## `wrangler.jsonc`
 
-The Worker's config: KV and D1 (EU) bindings, the R2 bucket of the tours builds (`TOURS`, `powdog-tours`, #353), the served files (`docs/brand/` and `docs/vendor/` only, no Worker first), the Access team and audience, the repository whose collector the cron starts (`COLLECT_REPO`), the ask page's Turnstile site key and the Access group's account and id (#270; `ACCESS_ACCOUNT_ID` is `account_id`, a test checks), and the hourly cron for that and the missed-run watch; the owner fills in the ids once (README). The secrets are only named in a comment (the GitHub App's `SUGGEST_APP_ID` and `SUGGEST_APP_PRIVATE_KEY` among them, #274).
+The Worker's config: KV and D1 (EU) bindings, the R2 bucket of the tours builds (`TOURS`, `powdog-tours`, #353), the served files (`docs/brand/` and `docs/vendor/` only, no Worker first), the Access team and audience, the repository whose collector the cron starts (`COLLECT_REPO`), the ask page's Turnstile site key and the Access group's account and id (#270; `ACCESS_ACCOUNT_ID` is `account_id`, a test checks), and the hourly cron for that and the missed-run watch; the owner fills in the ids once (docs/self-hosting.md). The secrets are only named in a comment (the GitHub App's `SUGGEST_APP_ID` and `SUGGEST_APP_PRIVATE_KEY` among them, #274).
 
 ## `migrations/`
 
