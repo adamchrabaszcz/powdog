@@ -122,7 +122,8 @@ describe('buildToursFile (#337, decision 8)', () => {
     const byMain = ups.filter((f) => f.properties.beside === true && coords(f).some((p) => toOut(p) > S.beside.withinM + 15));
     expect(byMain.length).toBeGreaterThan(0);
     for (const f of byMain) for (const p of coords(f)) expect(Math.min(toOut(p), toMain(p))).toBeLessThan(S.beside.withinM + 15);
-    for (const f of ups.filter((x) => x.properties.beside === false)) expect(coords(f).some((p) => Math.min(toOut(p), toMain(p)) > S.beside.withinM)).toBe(true);
+    // the file's lines are thinned within simplifyM, so a piece just past the reach can read up to that much nearer
+    for (const f of ups.filter((x) => x.properties.beside === false)) expect(coords(f).some((p) => Math.min(toOut(p), toMain(p)) > S.beside.withinM - S.lines.simplifyM)).toBe(true);
   });
 
   it('draws only the final loops: no candidate runs layer (#350)', () => {
