@@ -483,6 +483,26 @@
       "exposure": ["NE", "S"],
       "webcams": [],
       "verify": ["baseElevationM", "ground", "exposure", "pisteKm", "liftCount"]
+    },
+    {
+      "id": "obertauern",
+      "name": "Obertauern",
+      "country": "AT",
+      "range": "Radstädter Tauern",
+      "lat": 47.24961,
+      "lon": 13.55769,
+      "topElevationM": 1774,
+      "baseElevationM": 1628,
+      "lifts": true,
+      "pisteKm": 100,
+      "liftCount": 26,
+      "liftradar": "at/obertauern",
+      "avalanche": { "feed": "AT-05", "region": "AT-05-04" },
+      "dogs": "unknown",
+      "ground": "mixed",
+      "exposure": ["SW", "N"],
+      "webcams": [],
+      "verify": ["baseElevationM", "dogs", "ground", "topElevationM", "pisteKm", "liftCount"]
     }
   ]
 }
