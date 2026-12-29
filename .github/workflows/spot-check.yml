@@ -235,11 +235,12 @@ jobs:
           # --max-turns caps a run. The tools are the safety for the issue's text: reading the
           # checkout, the request, its point and the owner's notes, writing its three files, the
           # checker on its file, and three data hosts; no gh. Paths starting // are absolute, ./ the
-          # checkout (Claude Code's permission rules; a single / would be the project's root).
+          # checkout (Claude Code's permission rules; a single / would be the project's root). Its files
+          # are allowed with Edit rules: a Write rule no longer lets Claude Code write a file (#403).
           claude_args: |
             --model sonnet
             --max-turns 40
-            --allowedTools "Read(./**),Glob(./**),Grep(./**),Read(//tmp/issue.json),Read(//tmp/point.json),Read(//tmp/notes.txt),Write(//tmp/spot.json),Write(//tmp/comment.md),Write(//tmp/label),Bash(npm run spot-check -- /tmp/spot.json),WebFetch(domain:api.open-meteo.com),WebFetch(domain:geocoding-api.open-meteo.com),WebFetch(domain:liftradar.eu)"
+            --allowedTools "Read(./**),Glob(./**),Grep(./**),Read(//tmp/issue.json),Read(//tmp/point.json),Read(//tmp/notes.txt),Edit(//tmp/spot.json),Edit(//tmp/comment.md),Edit(//tmp/label),Bash(npm run spot-check -- /tmp/spot.json),WebFetch(domain:api.open-meteo.com),WebFetch(domain:geocoding-api.open-meteo.com),WebFetch(domain:liftradar.eu)"
       # Code, not the model, sources every field it can (#273, ADR 0022): spot-verify overrides the
       # model's values with their sources and keeps the rest in verify, then spot-check checks the result
       # again, which decides: not ok makes it spot-unclear. Ok with nothing left to verify (ICON-D2's

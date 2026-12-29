@@ -133,7 +133,8 @@ describe('the spot-check workflow (#272)', () => {
 
   it('may use only the tools ADR 0021 lists: the checkout, the request, its point and notes, its three files, the checker and three hosts', () => {
     // No EAWS host: spot-check finds the region in the pinned region files.
-    // `//` is an absolute path in Claude Code's permission rules, `./` the checkout.
+    // `//` is an absolute path in Claude Code's permission rules, `./` the checkout. Writing a file needs an
+    // `Edit(…)` rule: a `Write(…)` one no longer lets Claude Code write it, so the bot wrote no label (#403).
     expect(allowed.split(',')).toEqual([
       'Read(./**)',
       'Glob(./**)',
@@ -141,9 +142,9 @@ describe('the spot-check workflow (#272)', () => {
       'Read(//tmp/issue.json)',
       'Read(//tmp/point.json)',
       'Read(//tmp/notes.txt)',
-      'Write(//tmp/spot.json)',
-      'Write(//tmp/comment.md)',
-      'Write(//tmp/label)',
+      'Edit(//tmp/spot.json)',
+      'Edit(//tmp/comment.md)',
+      'Edit(//tmp/label)',
       'Bash(npm run spot-check -- /tmp/spot.json)',
       'WebFetch(domain:api.open-meteo.com)',
       'WebFetch(domain:geocoding-api.open-meteo.com)',
