@@ -229,6 +229,18 @@ describe('profileLabels (#437)', () => {
     expect(profileLabels(at([800, 900, 1500]), box, 11).end).toBeNull();
   });
 
+  it('leaves out a start or end label that would overlap the top’s, next to the peak (a lift loop’s stub hike)', () => {
+    const script = { width: 320, height: 124, top: 36, bottom: 6, side: 6 };
+    const lift = profileLabels([{ km: 0, ele: 1800 }, { km: 0.3, ele: 1850 }, { km: 3, ele: 1300 }, { km: 5, ele: 1200 }], script, 11);
+    expect(lift.start).toBeNull();
+    expect(lift.top!.text).toBe('1850 m');
+    expect(lift.end!.text).toBe('1200 m');
+    const mirrored = profileLabels([{ km: 0, ele: 1200 }, { km: 2, ele: 1300 }, { km: 4.7, ele: 1850 }, { km: 5, ele: 1800 }], script, 11);
+    expect(mirrored.end).toBeNull();
+    expect(mirrored.top!.text).toBe('1850 m');
+    expect(mirrored.start!.text).toBe('1200 m');
+  });
+
   it('has none for fewer than two points, and puts a flat line in the middle', () => {
     expect(profileLabels([{ km: 0, ele: 800 }], box, 11)).toEqual({ start: null, top: null, end: null });
     expect(profileLabels([], box, 11).top).toBeNull();

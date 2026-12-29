@@ -70,12 +70,12 @@ export function tourGpx(parts: TourPart[], meta: TourMeta): string {
  * start's just above the start and the end's above the end, only where it differs from the start by more than
  * `minDiffM` (default 20 m). Each is `{ x, y, text }`, `x` the middle of the text (to be drawn `text-anchor: middle`)
  * kept inside the drawing by the text's width at `fontPx`, `y` its baseline `gapPx` (default: one font size) above the
- * point, so it never sits on the line. A label that would land on the top's (the start or the end is the peak) is left
- * out; a profile of fewer than two points has none.
+ * point, so it never sits on the line. A start or end label whose text would overlap the top's (the point is the peak or
+ * next to it) is left out; a profile of fewer than two points has none.
  */
 export function profileLabels(
   points: { km: number; ele: number }[],
-  box: { width: number; height: number; top: number; bottom: number; side: number } = { width: 320, height: 110, top: 22, bottom: 6, side: 6 },
+  box: { width: number; height: number; top: number; bottom: number; side: number },
   fontPx = 11,
   minDiffM = 20,
   gapPx = fontPx,
@@ -94,10 +94,14 @@ export function profileLabels(
     const y = box.top + (hi > lo ? 1 - (q.ele - lo) / (hi - lo) : 0.5) * (box.height - box.top - box.bottom) - gapPx;
     return { i, label: { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text } };
   });
+  // a start or end label whose text would touch the top's (the peak itself, or a point next to it) is left out
+  const [first, last] = [start!, end!].map((s) =>
+    s.i === top!.i || (Math.abs(s.label.x - top!.label.x) < ((s.label.text.length + top!.label.text.length) * fontPx * 0.6) / 2 && Math.abs(s.label.y - top!.label.y) < fontPx) ? null : s.label,
+  );
   return {
-    start: start!.i === top!.i ? null : start!.label,
+    start: first!,
     top: top!.label,
-    end: end!.i === top!.i || Math.abs(points[end!.i]!.ele - points[0]!.ele) <= minDiffM ? null : end!.label,
+    end: Math.abs(points[end!.i]!.ele - points[0]!.ele) <= minDiffM ? null : last!,
   };
 }
 
