@@ -54,7 +54,7 @@ const setup = (now = NOW, extra: Partial<Env> = {}, toursBuilds?: ToursBuilds) =
   };
   const users = () => sqlite.prepare('SELECT email, home_lat, home_lon FROM users').all();
   const store = (runAt = RUN_AT) => cloudflareStore(d1, env.POWDOG, () => now).store(run(runAt));
-  /** Links a service token to the user with this email, as the owner does once (README). */
+  /** Links a service token to the user with this email, as the owner does once (docs/menubar.md). */
   const link = (clientId: string, email = 'rider@example.com') =>
     sqlite
       .prepare("INSERT INTO service_tokens (client_id, user_id, label, created_at) SELECT ?, id, 'menu bar', '2026-11-30T00:00:00Z' FROM users WHERE email = ?")
@@ -1104,7 +1104,7 @@ describe('suggesting a spot (#274, ADR 0023)', () => {
       'spot suggestion: GitHub installation: HTTP 404',
       'spot suggestion: GitHub token: HTTP 403',
       'spot suggestion: GitHub issue: HTTP 410',
-      'spot suggestion: the App key is PKCS#1 ("BEGIN RSA PRIVATE KEY"): convert it with openssl pkcs8 -topk8 -nocrypt (README)',
+      'spot suggestion: the App key is PKCS#1 ("BEGIN RSA PRIVATE KEY"): convert it with openssl pkcs8 -topk8 -nocrypt (docs/self-hosting.md)',
     ]);
     for (const line of logged) expect(line).not.toMatch(/Hala|Ola|example\.com|ghs_|PRIVATE KEY-----/);
     warn.mockRestore();

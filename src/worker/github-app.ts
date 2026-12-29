@@ -14,10 +14,10 @@ const jsonPart = (value: unknown) => base64url(new TextEncoder().encode(JSON.str
 
 /**
  * The App's private key for signing. GitHub hands out PKCS#1 ("BEGIN RSA PRIVATE KEY"), which Web Crypto can't
- * import: refused with how to convert it (README), never the key in the message.
+ * import: refused with how to convert it (docs/self-hosting.md), never the key in the message.
  */
 export async function appKey(pem: string): Promise<CryptoKey> {
-  if (pem.includes(PKCS1)) throw new Error('the App key is PKCS#1 ("BEGIN RSA PRIVATE KEY"): convert it with openssl pkcs8 -topk8 -nocrypt (README)');
+  if (pem.includes(PKCS1)) throw new Error('the App key is PKCS#1 ("BEGIN RSA PRIVATE KEY"): convert it with openssl pkcs8 -topk8 -nocrypt (docs/self-hosting.md)');
   const body = PKCS8.exec(pem)?.[1];
   if (!body) throw new Error('the App key is not a PKCS#8 PEM ("BEGIN PRIVATE KEY")');
   const der = Uint8Array.from(atob(body.replace(/\s+/g, '')), (c) => c.charCodeAt(0));

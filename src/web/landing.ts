@@ -18,8 +18,8 @@ export const APP_PATH = '/app';
 export const TAGLINE = 'A free powder radar: the best spot for today or tomorrow, and the snow coming.';
 
 const REPO = 'https://github.com/adamchrabaszcz/powdog';
-/** The README's menu bar section: what a Mac needs and how to set it up. */
-const MENU_BAR = `${REPO}#the-menu-bar-macos`;
+/** The menu bar guide: what a Mac needs and how to set it up. */
+const MENU_BAR = `${REPO}/blob/main/docs/menubar.md`;
 
 /**
  * The sample card's day: made up but plausible (a lift powder Saturday at Czarna Góra after a snowy night),

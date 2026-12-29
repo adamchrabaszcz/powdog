@@ -22,9 +22,9 @@ describe('the plugin header', () => {
     expect(tag('xbar.image')).toBe(`https://raw.githubusercontent.com/adamchrabaszcz/powdog/main/docs/brand/logo-colour.png?v=${hash.slice(0, 8)}`);
   });
 
-  it('lists what it needs and links to the README’s menu bar section', () => {
+  it('lists what it needs and links to the menu bar guide', () => {
     expect(tag('xbar.dependencies')).toMatch(/node.*Keychain/);
-    expect(tag('xbar.abouturl')).toBe('https://github.com/adamchrabaszcz/powdog#the-menu-bar-macos');
+    expect(tag('xbar.abouturl')).toBe('https://github.com/adamchrabaszcz/powdog/blob/main/docs/menubar.md');
   });
 
   it('keeps its run options, and no written version that would drift', () => {
