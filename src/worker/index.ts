@@ -36,7 +36,7 @@ import { HOME_SCRIPT_HASH } from '../web/home-script.ts';
 import { APP_PATH, renderLanding } from '../web/landing.ts';
 import { renderNoRun, renderPage } from '../web/render.ts';
 import { REQUESTS_PATH, renderRequestsPage } from '../web/requests-page.ts';
-import { renderSpotNotFound, renderSpotPage } from '../web/spot-page.ts';
+import { backTo, renderSpotNotFound, renderSpotPage } from '../web/spot-page.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT } from '../web/tours-map-script.ts';
 import { sendAvalancheAlerts, sendPickAlerts, sendPlanAheadAlerts, sendSnowAlerts } from './alerts.ts';
 
@@ -465,8 +465,8 @@ export function worker(
         if (!run) return page(503, renderNoRun());
         // Whether its star is filled (#268).
         const favourites = new Set(await catalogueFavourites(env.DB, user.id));
-        // Only ?from=fav is recognised (#276); anything else is More, and nothing from the address reaches the page.
-        const back = new URL(request.url).searchParams.get('from') === 'fav' ? 'fav' : 'more';
+        // Only ?from=fav, best or a mode's name is recognised (#276, #375); anything else is More, and nothing from the address reaches the page.
+        const back = backTo(new URL(request.url).searchParams.get('from'));
         // Its tours map (#338): the live build's loop count from the manifest; the file itself is never read here.
         const tours = { loops: liveBuild(builds, spot.id)?.loops ?? null, avalanche: spot.avalanche };
         return spotPage(200, renderSpotPage(spotView(run, spot, { now: now(), home: user.home, spots }), now(), favourites, back, tours));

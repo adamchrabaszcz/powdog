@@ -105,6 +105,15 @@ describe('renderSpotPage', () => {
     expect(page).not.toContain('‹ More');
   });
 
+  it('goes back to the mode screen or Best it was opened from (#375)', () => {
+    const bar = (hash: string, label: string) => `<div class="barrow"><a class="back" href="/app#${hash}">‹ ${label}</a>`;
+    for (const [back, label] of [['lift', 'Lift'], ['splitboard', 'Split'], ['dog', 'Dog'], ['piste', 'Piste'], ['best', 'Best']] as const) {
+      const page = renderSpotPage(view(), NOW, new Set(), back);
+      expect(page, back).toContain(bar(back, label));
+      expect(page, back).not.toContain('‹ More');
+    }
+  });
+
   it('keeps the status line in the accessibility tree while empty, so it is announced when it fills (#276)', () => {
     expect(CSS).not.toMatch(/\.pagestatus:empty\{[^}]*display:none/);
     expect(CSS).toMatch(/\.pagestatus:empty\{[^}]*height:0/);

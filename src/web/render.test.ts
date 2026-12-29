@@ -134,7 +134,8 @@ describe('renderPage', () => {
     expect(best).toContain('<svg class="ico ico-dog" width="18"');
     expect(best).toContain('</svg>Best · Dog</span>');
     // How sure as dots alone, named for screen readers (#174 review).
-    expect(best).toContain('<h1>Czarna Góra</h1><p class="muted">Mon 30 Nov · <span class="dots3 low" role="img" aria-label="low confidence"><i class="on"></i><i></i><i></i></span></p>');
+    // The name links to the spot's page at that day, back to Best (#375).
+    expect(best).toContain('<h1><a href="/app/spot/czarna?from=best#2026-11-30">Czarna Góra</a></h1><p class="muted">Mon 30 Nov · <span class="dots3 low" role="img" aria-label="low confidence"><i class="on"></i><i></i><i></i></span></p>');
     // The gauge says how far from worth going: no sentence for it (#174 review).
     expect(best).toContain('</span></p></div><svg class="gauge" width="88" height="88" viewBox="0 0 84 84" role="img" aria-label="score 68 of 100">');
     expect(best).not.toContain('short of worth going');
@@ -180,7 +181,7 @@ describe('renderPage', () => {
     v.modes.dog = [day('2026-11-30', [score('czarna', 72, 'dog')])];
     v.modes.piste = [day('2026-11-30', [score('snieznik', 90, 'piste')])];
     const best = screen(renderPage(v, NOW), 'best');
-    expect(best).toContain('<h1>Czarna Góra</h1>');
+    expect(best).toContain('Czarna Góra</a></h1>');
     expect(best).toContain('<svg class="gauge" width="88" height="88" viewBox="0 0 84 84" role="img" aria-label="score 72 of 100">');
   });
 
@@ -709,13 +710,23 @@ describe('renderPage', () => {
       // The day's spot big, with its gauge; how sure as dots and a word (#174).
       expect(liftScreen).toContain(
         '<summary><span class="kicker"><span>Mon 30 Nov <b class="chip">Best</b></span><span class="dots3 high" role="img" aria-label="high confidence"><i class="on"></i><i class="on"></i><i class="on"></i></span></span>' +
-          `<span class="headline"><span><span class="named"><b class="spot">Praděd</b>${starButton('praded', false, 'Praděd')}</span></span><svg class="gauge" width="72" height="72" viewBox="0 0 84 84" role="img" aria-label="score 82 of 100">`,
+          `<span class="headline"><span><span class="named"><a href="/app/spot/praded?from=lift#2026-11-30"><b class="spot">Praděd</b></a>${starButton('praded', false, 'Praděd')}</span></span><svg class="gauge" width="72" height="72" viewBox="0 0 84 84" role="img" aria-label="score 82 of 100">`,
       );
       // A day with nothing to open is a plain card.
       expect(liftScreen).toContain('<div class="card day"><span class="kicker"><span>Tue 1 Dec</span></span><span class="nothing muted">Nothing worth going for</span></div>');
       expect(screen(renderPage(modeView(), NOW), 'dog')).not.toContain('chip');
       // The best pick's tab is marked, here Lift.
       expect(renderPage(modeView(), NOW)).toContain('<a href="#lift" class="t3 win">Lift<span class="sr"> (best)</span></a>');
+    });
+
+    it('links a spot’s name to its page, back to this screen, with its star a separate button beside it (#375)', () => {
+      const split = view({ modes: { ...view().modes, splitboard: lift().map((d) => ({ ...d, picks: d.picks.map((s) => ({ ...s, mode: 'splitboard' as const })) })) } });
+      const splitScreen = screen(renderPage(split, NOW), 'splitboard');
+      expect(splitScreen).toContain('<a href="/app/spot/praded?from=splitboard#2026-11-30"><b class="spot">Praděd</b></a>');
+      expect(splitScreen).toContain('<a href="/app/spot/czarna?from=splitboard#2026-11-30">Czarna Góra</a>');
+      // The star is a button after the link, never inside it.
+      expect(splitScreen).toContain(`</a>${starButton('praded', false, 'Praděd')}</span>`);
+      expect(splitScreen).not.toMatch(/<a [^>]*>[^<]*<button/);
     });
 
     it('opens a day in place: the reasons, the day’s other spots, the near misses with why they’re out', () => {
@@ -728,12 +739,12 @@ describe('renderPage', () => {
       expect(liftScreen).not.toMatch(/<li class="(snow|sun|avalanche|temp|car)/);
       // The other spots with the same gauge as every score (#175 feedback), how sure as dots, opening on their reasons.
       expect(liftScreen).toContain(
-        `<div class="sub"><h3>Other spots</h3><details class="row scored"><summary><span class="sname"><span class="named">Czarna Góra${starButton('czarna', false, 'Czarna Góra')}</span> <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>` +
+        `<div class="sub"><h3>Other spots</h3><details class="row scored"><summary><span class="sname"><span class="named"><a href="/app/spot/czarna?from=lift#2026-11-30">Czarna Góra</a>${starButton('czarna', false, 'Czarna Góra')}</span> <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>` +
           '<svg class="gauge" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="score 61 of 100">',
       );
       // A near miss: a pale gauge to the score it would have had, and why it's out.
       expect(liftScreen).toContain(
-        `<div class="sub"><h3>Near misses</h3><details class="row scored out"><summary><span class="sname"><span class="named">Śnieżnik${starButton('snieznik', false, 'Śnieżnik')}</span><span class="muted outwhy">out: avalanche level 3: &lt;too&gt; risky</span></span>` +
+        `<div class="sub"><h3>Near misses</h3><details class="row scored out"><summary><span class="sname"><span class="named"><a href="/app/spot/snieznik?from=lift#2026-11-30">Śnieżnik</a>${starButton('snieznik', false, 'Śnieżnik')}</span><span class="muted outwhy">out: avalanche level 3: &lt;too&gt; risky</span></span>` +
           '<svg class="gauge out" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="would score 74">',
       );
       // Opened, as the lead (#225): its day as icons, then its reasons with an icon each, after the rule that put it out.
@@ -754,7 +765,7 @@ describe('renderPage', () => {
       expect(near).toBeGreaterThan(other);
       expect(liftScreen.indexOf('<h3>Near misses</h3>')).toBeGreaterThan(near);
       expect(liftScreen).toContain(
-        `<div class="sub"><h3>Nearby</h3><details class="row scored"><summary><span class="sname"><span class="named">Near Hill${starButton('nearhill', false, 'Near Hill')}</span> <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>` +
+        `<div class="sub"><h3>Nearby</h3><details class="row scored"><summary><span class="sname"><span class="named"><a href="/app/spot/nearhill?from=lift#2026-11-30">Near Hill</a>${starButton('nearhill', false, 'Near Hill')}</span> <span class="dots3 medium" role="img" aria-label="medium confidence"><i class="on"></i><i class="on"></i><i></i></span></span>` +
           '<svg class="gauge" width="40" height="40" viewBox="0 0 84 84" role="img" aria-label="score 58 of 100">',
       );
       // Without it, no section.
@@ -1278,8 +1289,8 @@ describe('your spots (#268)', () => {
     const lift = [{ date: '2026-11-30', picks: [score('praded', 82, 'lift'), score('czarna', 61, 'lift')], nearMisses: [], best: 'praded' }];
     const page = renderPage(view({ favourites, modes: { ...view().modes, lift } }), NOW);
     const liftScreen = screen(page, 'lift');
-    expect(liftScreen).toContain(`<b class="spot">Praděd</b>${starButton('praded', true, 'Praděd')}`);
-    expect(liftScreen).toContain(`Czarna Góra${starButton('czarna', true, 'Czarna Góra')}`);
+    expect(liftScreen).toContain(`<b class="spot">Praděd</b></a>${starButton('praded', true, 'Praděd')}`);
+    expect(liftScreen).toContain(`Czarna Góra</a>${starButton('czarna', true, 'Czarna Góra')}`);
     expect(screen(page, 'piste')).toContain(starButton('snieznik', true, 'Śnieżnik'));
     expect(screen(renderPage(view({ modes: { ...view().modes, lift } }), NOW), 'lift')).toContain(starButton('praded', false, 'Praděd'));
     expect(screen(page, 'best')).not.toContain('data-fav');
