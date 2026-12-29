@@ -113,7 +113,16 @@ describe('the tours map’s script', () => {
   it('saves the tilt a 3D switch is still easing to, not a halfway angle (#434 review)', () => {
     const set = TOURS_MAP_SCRIPT.slice(TOURS_MAP_SCRIPT.indexOf('function setView(v) {'), TOURS_MAP_SCRIPT.indexOf('function chooseView('));
     expect(set.indexOf('state.tilt = keep.pitch;')).toBeLessThan(set.indexOf('state.map.easeTo({ pitch: keep.pitch })'));
-    expect(TOURS_MAP_SCRIPT).toContain('pitch: state.tilt !== null && state.map.isEasing() ? state.tilt : state.map.getPitch(),');
+    expect(TOURS_MAP_SCRIPT).toContain('pitch: state.tilt !== null ? state.tilt : state.map.getPitch(),');
+    // the ease's end (or a drag stopping it) hands the pitch back to the map
+    expect(TOURS_MAP_SCRIPT).toContain('map.on("moveend", () => {\n      state.tilt = null;\n    });');
+  });
+
+  it('calls only methods the bundled MapLibre has: a missing one breaks every view switch after it (isEasing, #434)', () => {
+    const lib = readFileSync(new URL('../../docs/vendor/maplibre-gl/maplibre-gl.mjs', import.meta.url), 'utf8');
+    const called = new Set([...TOURS_MAP_SCRIPT.matchAll(/\b(?:state\.map|map)\.([a-zA-Z]+)\(/g)].map((m) => m[1]!));
+    expect(called.size).toBeGreaterThan(10);
+    for (const name of called) expect(lib, name).toMatch(new RegExp(`\\b${name}\\(`));
   });
 
   it('still frames the opening and a picked loop, facing its descent from below in 3D (#434)', () => {

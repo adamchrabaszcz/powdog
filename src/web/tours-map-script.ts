@@ -455,7 +455,7 @@ function setUp(card, config) {
     center: state.map.getCenter(),
     zoom: state.map.getZoom(),
     bearing: state.map.getBearing(),
-    pitch: state.tilt !== null && state.map.isEasing() ? state.tilt : state.map.getPitch(),
+    pitch: state.tilt !== null ? state.tilt : state.map.getPitch(),
   });
 
   // A view switch never moves the map: the same place, zoom and rotation, only tilted for 3D on (the loop's angle when
@@ -538,6 +538,10 @@ function setUp(card, config) {
       map.setStyle(config.blank, { diff: false });
     });
     map.on("moveend", links);
+    // the tilt's ease is over (ended, or stopped by a drag): the map's own pitch counts again (MapLibre has no isEasing)
+    map.on("moveend", () => {
+      state.tilt = null;
+    });
     // A pin with one loop picks it, as its row in the list does (#369); with several it opens the chooser (#383).
     map.on("click", config.baseLayer, (e) => {
       const id = e.features && e.features[0] ? e.features[0].properties.id : null;
