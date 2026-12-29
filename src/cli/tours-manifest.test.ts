@@ -11,6 +11,7 @@ import {
   parseArgs,
   prTable,
   pruneRuns,
+  retrySpots,
   runOutcome,
   spotOutcome,
   uploadsOf,
@@ -46,7 +47,7 @@ const old = (run: string, over: Partial<ToursBuild> = {}, spot = 'aa'): ToursBui
   loops: 10,
   ...over,
 });
-const result = (built: string[], failed: { id: string; reason: string }[] = []) => ({ built, failed, removed: [] });
+const result = (built: string[], failed: { id: string; reason: string; cause?: 'overpass' }[] = []) => ({ built, failed, removed: [] });
 
 describe('spotOutcome', () => {
   it('takes a built spot’s file: its size, hash, OSM date and loops', () => {
@@ -66,6 +67,64 @@ describe('spotOutcome', () => {
     expect(spotOutcome('aa', result(['aa']), read(fileText('bb', 1)))).toEqual({ id: 'aa', reason: "the built file isn't this spot's" });
     expect(spotOutcome('aa', result(['aa']), read('{"meta":'))).toEqual({ id: 'aa', reason: "the built file isn't JSON" });
     expect(fileFacts('aa', read(JSON.stringify({ meta: { spot: 'aa' } })))).toBe('the built file has no OpenStreetMap date');
+  });
+});
+
+describe('retrySpots', () => {
+  const plan = [
+    { id: 'aa', tiles: 'N50E015' },
+    { id: 'bb', tiles: 'N49E019' },
+    { id: 'cc', tiles: 'N49E020' },
+    { id: 'dd', tiles: 'N47E013' },
+  ];
+
+  it('gives the plan’s entries, with their tiles, of only the spots Overpass never answered for', () => {
+    const results: Record<string, ReturnType<typeof result>> = {
+      aa: result([], [{ id: 'aa', reason: 'Overpass: no answer, 5 tries', cause: 'overpass' }]),
+      bb: result([], [{ id: 'bb', reason: 'Overpass: HTTP 400' }]),
+      cc: result(['cc']),
+    };
+    // dd's job wrote no result: not retried
+    expect(retrySpots(plan, (id) => results[id] ?? null)).toEqual([{ id: 'aa', tiles: 'N50E015' }]);
+  });
+
+  it('gives [] when no spot failed on Overpass', () => {
+    expect(retrySpots(plan, (id) => result([id]))).toEqual([]);
+    expect(retrySpots(plan, () => null)).toEqual([]);
+    expect(retrySpots([], () => null)).toEqual([]);
+  });
+});
+
+describe('a retried spot (#367)', () => {
+  const before: ToursBuilds = { spots: { aa: old('800'), bb: old('800', {}, 'bb') } };
+
+  it('built on its retry: the table says so, and the manifest takes the build', () => {
+    const outcome = runOutcome([spotOutcome('aa', { ...result(['aa']), retried: true }, read(fileText('aa', 12)))]);
+    expect(outcome.built[0]).toMatchObject({ id: 'aa', retried: true });
+    const { manifest } = nextManifest(before, RUN, outcome, CATALOGUE);
+    expect(manifest.spots.aa).toMatchObject({ run: '900', key: 'builds/900/aa.json', loops: 12 });
+    expect(manifest.spots.aa).not.toHaveProperty('retried');
+    expect(validate(manifest)).toBe(true);
+    expect(prTable(before, manifest, outcome, [], CATALOGUE)).toMatch(/\| `aa` \| 12 \| [^\n]* UTC \| \+2 loops, [^\n|]* \(retried\) \|\n/);
+  });
+
+  it('failed on its retry too: the table says it failed after a retry, its previous build stays', () => {
+    const outcome = runOutcome([
+      spotOutcome('bb', { ...result([], [{ id: 'bb', reason: 'Overpass: no answer, 5 tries', cause: 'overpass' }]), retried: true }, null),
+      spotOutcome('cc', { ...result([], [{ id: 'cc', reason: 'Overpass: no answer, 5 tries', cause: 'overpass' }]), retried: true }, null),
+    ]);
+    const { manifest } = nextManifest(before, RUN, outcome, CATALOGUE);
+    expect(manifest.spots.bb).toEqual(before.spots.bb);
+    expect(manifest.spots).not.toHaveProperty('cc');
+    const table = prTable(before, manifest, outcome, [], CATALOGUE);
+    expect(table).toContain('| `bb` | 10 | 800 kB | 2026-12-01 08:00 UTC | **failed** after a retry, the previous build stays: Overpass: no answer, 5 tries |');
+    expect(table).toContain('| `cc` | – | – | – | **failed** after a retry, no file yet: Overpass: no answer, 5 tries |');
+  });
+
+  it('a spot not retried says nothing of a retry', () => {
+    const outcome = runOutcome([spotOutcome('aa', result(['aa']), read(fileText('aa', 12))), spotOutcome('bb', result([], [{ id: 'bb', reason: 'x' }]), null)]);
+    const table = prTable(before, nextManifest(before, RUN, outcome, CATALOGUE).manifest, outcome, [], CATALOGUE);
+    expect(table).not.toContain('retr');
   });
 });
 
@@ -206,6 +265,22 @@ describe('pruneRuns', () => {
 });
 
 describe('parseArgs', () => {
+  it('reads --retry with the spots and the plan, and nothing of the other uses', () => {
+    expect(parseArgs(['--retry', '--spots', 'aa bb', '--artifacts', 'a', '--plan', 'plan.json'])).toEqual({ mode: 'retry', spots: ['aa', 'bb'], artifacts: 'a', plan: 'plan.json' });
+    for (const args of [
+      ['--retry', '--spots', 'aa'],
+      ['--retry', '--plan', 'plan.json'],
+      ['--spots', 'aa', '--plan', 'plan.json'],
+      ['--retry', '--spots', 'aa', '--plan', ''],
+      ['--retry', '--spots', '../aa', '--plan', 'plan.json'],
+      ['--retry', '--spots', 'aa', '--plan', 'plan.json', '--run', '900'],
+      ['--retry', '--spots', 'aa', '--plan', 'plan.json', '--keys'],
+      ['--retry', '--spots', 'aa', '--plan', 'plan.json', '--body', 'b.md'],
+      ['--prune', 'runs.txt', '--manifest', 'a.json', '--retry'],
+    ])
+      expect(parseArgs(args), args.join(' ')).toHaveProperty('error');
+  });
+
   it('reads the three uses', () => {
     expect(parseArgs(['--run', '900', '--spots', 'aa bb', '--keys'])).toEqual({ mode: 'keys', run: '900', spots: ['aa', 'bb'], artifacts: 'artifacts', uploadFailed: null, body: null });
     expect(parseArgs(['--run', '900', '--spots', '', '--artifacts', 'a', '--upload-failed', 'f.txt', '--body', 'b.md'])).toEqual({

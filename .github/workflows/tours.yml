@@ -4,8 +4,10 @@ name: tours
 # the manifest that names them (#353, ADR 0025). On a push to main that changes the catalogue or anything the files
 # are made from (`npm run tours-plan` says which spots: all when the files' inputs changed, else the spots added or
 # moved and any spot config/tours-builds.json names no build for), and by hand (`spots`: ids separated by spaces,
-# empty: every spot). One job per spot, three at a time to be kind to Overpass (`npm run tours-build`); a spot that
-# fails keeps its previous build, doesn't stop the others and doesn't make the run red: it is listed in the pull
+# empty: every spot). One job per spot, three at a time to be kind to Overpass (`npm run tours-build`); the spots
+# Overpass never answered for (busy, not wrong) are built once more, one at a time, after a three-minute wait (#367:
+# `retry-plan` lists them with `npm run tours-manifest -- --retry`, `retry` builds them). A spot that fails, on its
+# retry too, keeps its previous build, doesn't stop the others and doesn't make the run red: it is listed in the pull
 # request and warned about on the run page; the run is red, and there's no pull request, only when every spot
 # failed. One last job uploads the files to the bucket powdog-tours under builds/<run id>/<spot id>.json (R2's S3
 # API with the runner's AWS CLI; secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, a key for that bucket
@@ -139,10 +141,95 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  pr:
+  # The spots whose build failed only because Overpass never answered in its tries (their result's `cause:
+  # 'overpass'`), as the plan's entries for the `retry` matrix; then three minutes for the server to calm down,
+  # only when there are any. Every other failure (an HTTP 400, a file that doesn't pass, the model throwing, a tile)
+  # isn't retried: waiting won't mend it.
+  retry-plan:
     needs: [plan, build]
-    # Also when some spots failed (the others' builds still go in a pull request) and when only spots are to be
-    # dropped from the manifest (no build job ran).
+    if: ${{ !cancelled() && github.repository == 'adamchrabaszcz/powdog' && needs.plan.result == 'success' && needs.plan.outputs.build != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.retry.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      # No artifact at all (every build job failed before it could upload) is no error here: nothing is retried.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tours-*
+          path: artifacts
+          merge-multiple: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # No `npm ci`, as in `pr`. The plan's build list goes in through env, quoted, and to the command as a file.
+      - name: List the spots to build once more
+        id: retry
+        env:
+          BUILD: ${{ needs.plan.outputs.build }}
+        run: |
+          printf '%s\n' "$BUILD" > /tmp/plan.json
+          ids="$(jq -r 'map(.id) | join(" ")' <<< "$BUILD")"
+          retry="$(npm run --silent tours-manifest -- --retry --spots "$ids" --artifacts artifacts --plan /tmp/plan.json)" || { echo "$retry"; exit 1; }
+          echo "build=$retry" >> "$GITHUB_OUTPUT"
+          echo "- Overpass didn't answer, to build once more: $(jq -r 'map(.id) | join(", ") | if . == "" then "none" else . end' <<< "$retry")" >> "$GITHUB_STEP_SUMMARY"
+      - name: Give Overpass a few minutes
+        if: steps.retry.outputs.build != '[]'
+        run: sleep 180
+
+  # The same build as `build`, once more for each spot `retry-plan` listed, one at a time: one more Overpass query per
+  # failed spot. Its artifact replaces the spot's first (`overwrite`), so `pr` reads one result per spot; the result
+  # says it was the retry (`--retried`).
+  retry:
+    needs: [plan, retry-plan]
+    if: ${{ !cancelled() && github.repository == 'adamchrabaszcz/powdog' && needs.retry-plan.result == 'success' && needs.retry-plan.outputs.build != '' && needs.retry-plan.outputs.build != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        spot: ${{ fromJSON(needs.retry-plan.outputs.build) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/tours
+          key: tours-tiles-${{ matrix.spot.tiles }}
+      - name: Build the spot's file once more
+        continue-on-error: true
+        env:
+          ID: ${{ matrix.spot.id }}
+        run: |
+          mkdir -p tours-result
+          npm run tours-build -- --spot "$ID" --out tours-out --result "tours-result/$ID.json" --retried
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tours-${{ matrix.spot.id }}
+          path: |
+            tours-out
+            tours-result
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+  pr:
+    needs: [plan, build, retry-plan, retry]
+    # Also when some spots failed (the others' builds still go in a pull request), when nothing was retried
+    # (`retry-plan` or `retry` skipped) and when only spots are to be dropped from the manifest (no build job ran).
     if: ${{ !cancelled() && github.repository == 'adamchrabaszcz/powdog' && needs.plan.result == 'success' && needs.plan.outputs.work == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -276,7 +363,7 @@ jobs:
           {
             printf '### What and why\nThe tours maps rebuilt by the tours workflow (ADR 0024, [the run](%s)): each spot'\''s file, modelled from terrain (Copernicus GLO-30) and OpenStreetMap, not from ridden tracks, is in the R2 bucket `%s` under `builds/%s/`, and `config/tours-builds.json` names each spot'\''s live build (ADR 0025). Merging this and deploying makes these builds live. The files are derived from OpenStreetMap, so under the ODbL, credited in each file'\''s header.\n\n' "$RUN_URL" "$BUCKET" "$RUN_ID"
             cat /tmp/summary.md
-            printf '\n**Free budget:** GitHub Actions minutes only (a public repository); one Overpass query per built spot, at most three at a time, and the height tiles from the public Copernicus bucket. R2'\''s free tier (10 GB stored, 1 million writes and 10 million reads a month): one write per built spot, a list and the deletes of old runs, about 20 MB a full build, at most the five newest runs and the live ones kept. No KV, D1 or scheduled run is added.\n\n'
+            printf '\n**Free budget:** GitHub Actions minutes only (a public repository); one Overpass query per built spot, at most three at a time, one more, one at a time, for each spot Overpass didn'\''t answer, and the height tiles from the public Copernicus bucket. R2'\''s free tier (10 GB stored, 1 million writes and 10 million reads a month): one write per built spot, a list and the deletes of old runs, about 20 MB a full build, at most the five newest runs and the live ones kept. No KV, D1 or scheduled run is added.\n\n'
             printf '### Checks\n- [x] every file passed `validateToursFile` before it was written\n- [ ] No personal data or secrets\n'
           } > /tmp/pr.md
           url="$(gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "chore(tours): rebuild the tours maps" --body-file /tmp/pr.md)"

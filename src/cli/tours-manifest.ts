@@ -1,16 +1,20 @@
 // `npm run --silent tours-manifest -- …`: the tours workflow's manifest and its pull request's table (#353, ADR 0025).
-// Three uses, each one step of the workflow's `pr` job, run from the repository's folder:
+// Four uses, each one step of the workflow's `retry-plan` or `pr` job, run from the repository's folder:
+//   `--retry --spots "<ids>" [--artifacts <folder>] --plan <file>`: the spots to build once more (#367), those
+//     Overpass never answered for, as the plan's entries `[{ id, tiles }]` in JSON (`retrySpots`); `[]` when none.
+//     `--plan`: the plan's build list, as the build matrix had it.
 //   `--run <id> --spots "<ids>" [--artifacts <folder>] --keys`: the files to upload, one line per spot built, tab
 //     separated: id, local file, bucket key (`buildKey`).
 //   `--run <id> --spots "<ids>" [--artifacts <folder>] [--upload-failed <file>] --body <file>`: writes
 //     config/tours-builds.json, from the one there and the run's results, and the table for the pull request into
-//     the body file; prints { built, failed: [{ id, reason }], removed } as JSON.
+//     the body file; prints { built, failed: [{ id, reason, retried? }], removed } as JSON.
 //   `--prune <file> --manifest <file> [--manifest <file> …]`: of the run folders listed in the file (`builds/<run>/`,
 //     as the bucket lists them), those to delete: named in no manifest given and not among the newest `KEEP_RUNS`.
 // `--spots`: the ids the plan built; `--artifacts`: the build jobs' artifacts, merged (`tours-out/<id>.json`,
-// `tours-result/<id>.json`); `--upload-failed`: the ids whose upload failed, one a line. A spot is built when its
-// result says so and its file is there and reads as its own; else it failed and its previous build stays. Spots
-// no longer in config/spots.json leave the manifest. Exit 1 with the reason for bad options.
+// `tours-result/<id>.json`, a retried spot's replacing its first); `--upload-failed`: the ids whose upload failed,
+// one a line. A spot is built when its result says so and its file is there and reads as its own; else it failed
+// and its previous build stays. Spots no longer in config/spots.json leave the manifest. Exit 1 with the reason for
+// bad options.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,11 +27,13 @@ const MANIFEST = 'config/tours-builds.json';
 /** How many of the newest runs' folders stay in the bucket whatever the manifests name. */
 export const KEEP_RUNS = 5;
 
-/** A spot's file as built this run: its manifest entry without the run and key. */
-export type BuiltFile = { id: string } & Omit<ToursBuild, 'run' | 'key'>;
+/** A spot's file as built this run: its manifest entry without the run and key; `retried`: built on its second go. */
+export type BuiltFile = { id: string; retried?: true } & Omit<ToursBuild, 'run' | 'key'>;
 export interface Failure {
   id: string;
   reason: string;
+  /** It failed on its second go too. */
+  retried?: true;
 }
 export interface RunOutcome {
   built: BuiltFile[];
@@ -59,13 +65,35 @@ export function fileFacts(id: string, { text, sha256 }: FileRead): BuiltFile | s
   return { id, bytes: new TextEncoder().encode(text).length, sha256, osmDate: file.meta.osmDate, loops };
 }
 
-/** What one planned spot's artifacts say: its result (null: the job never wrote one) and its file (null: none). */
+/**
+ * What one planned spot's artifacts say: its result (null: the job never wrote one) and its file (null: none);
+ * `retried` when the result is the workflow's second go at the spot (#367).
+ */
 export function spotOutcome(id: string, result: BuildResult | null, file: FileRead | null): BuiltFile | Failure {
+  const outcome = firstOutcome(id, result, file);
+  return result?.retried ? { ...outcome, retried: true } : outcome;
+}
+
+function firstOutcome(id: string, result: BuildResult | null, file: FileRead | null): BuiltFile | Failure {
   if (!result) return { id, reason: "the build job didn't finish, see the run" };
   if (!result.built.includes(id)) return { id, reason: cleanReason(result.failed.find((f) => f.id === id)?.reason ?? 'failed') };
   if (file === null) return { id, reason: 'the built file is missing' };
   const facts = fileFacts(id, file);
   return typeof facts === 'string' ? { id, reason: facts } : facts;
+}
+
+/** A spot as the plan lists it for the build matrix: its id and its tiles' cache key. */
+export interface PlannedSpot {
+  id: string;
+  tiles: string;
+}
+
+/**
+ * The spots to build once more (#367): of the planned ones, in the plan's order, those whose result says Overpass
+ * never answered (`cause: 'overpass'`); no other failure, nor a job that wrote no result.
+ */
+export function retrySpots(plan: PlannedSpot[], resultOf: (id: string) => BuildResult | null): PlannedSpot[] {
+  return plan.filter((s) => resultOf(s.id)?.failed.some((f) => f.id === s.id && f.cause === 'overpass')).map((s) => ({ id: s.id, tiles: s.tiles }));
 }
 
 /** The run's outcome, in the order planned. */
@@ -125,8 +153,9 @@ function changeOf(before: ToursBuild | null, now: BuiltFile): string {
 
 /**
  * The pull request's table: one line per spot built or failed, in the catalogue's order, with its loops, size, OSM
- * date and the change since its last build; a failed spot says whether its previous build stays or it has no file
- * yet. Then the spots that left the catalogue, and the live builds' total.
+ * date and the change since its last build, "(retried)" when it was built on its second go; a failed spot says
+ * whether it failed after a retry, and whether its previous build stays or it has no file yet. Then the spots that
+ * left the catalogue, and the live builds' total.
  */
 export function prTable(old: ToursBuilds, next: ToursBuilds, outcome: RunOutcome, removed: string[], catalogue: string[]): string {
   const rows: string[] = [];
@@ -136,9 +165,10 @@ export function prTable(old: ToursBuilds, next: ToursBuilds, outcome: RunOutcome
     const before = liveBuild(old, id);
     const b = built.get(id);
     const f = failed.get(id);
-    if (b) rows.push(`| \`${id}\` | ${b.loops} | ${size(b.bytes)} | ${osmDay(b.osmDate)} | ${changeOf(before, b)} |`);
-    else if (f && before) rows.push(`| \`${id}\` | ${before.loops} | ${size(before.bytes)} | ${osmDay(before.osmDate)} | **failed**, the previous build stays: ${f.reason} |`);
-    else if (f) rows.push(`| \`${id}\` | – | – | – | **failed**, no file yet: ${f.reason} |`);
+    const failedText = f?.retried ? '**failed** after a retry' : '**failed**';
+    if (b) rows.push(`| \`${id}\` | ${b.loops} | ${size(b.bytes)} | ${osmDay(b.osmDate)} | ${changeOf(before, b)}${b.retried ? ' (retried)' : ''} |`);
+    else if (f && before) rows.push(`| \`${id}\` | ${before.loops} | ${size(before.bytes)} | ${osmDay(before.osmDate)} | ${failedText}, the previous build stays: ${f.reason} |`);
+    else if (f) rows.push(`| \`${id}\` | – | – | – | ${failedText}, no file yet: ${f.reason} |`);
   }
   const live = Object.values(next.spots);
   const lines = [`**Built:** ${outcome.built.length} of ${outcome.built.length + outcome.failed.length}${outcome.failed.length ? `, **failed:** ${outcome.failed.length}` : ''}`, ''];
@@ -159,18 +189,21 @@ export function pruneRuns(listed: string[], keep: ToursBuilds[], newest = KEEP_R
 
 type Options =
   | { mode: 'keys' | 'write'; run: string; spots: string[]; artifacts: string; uploadFailed: string | null; body: string | null }
+  | { mode: 'retry'; spots: string[]; artifacts: string; plan: string }
   | { mode: 'prune'; listing: string; manifests: string[] };
 
 /** The command line's options, or why they're wrong. */
 export function parseArgs(args: string[]): Options | { error: string } {
   const usage =
-    'usage: npm run --silent tours-manifest -- --run <id> --spots "<ids>" [--artifacts <folder>] (--keys | [--upload-failed <file>] --body <file>) | --prune <file> --manifest <file> …';
+    'usage: npm run --silent tours-manifest -- --run <id> --spots "<ids>" [--artifacts <folder>] (--keys | [--upload-failed <file>] --body <file>) | --retry --spots "<ids>" [--artifacts <folder>] --plan <file> | --prune <file> --manifest <file> …';
   let run = '';
   let spots: string[] | null = null;
   let artifacts = 'artifacts';
   let uploadFailed: string | null = null;
   let body: string | null = null;
   let keys = false;
+  let retry = false;
+  let plan: string | null = null;
   let listing: string | null = null;
   const manifests: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -182,11 +215,18 @@ export function parseArgs(args: string[]): Options | { error: string } {
     else if (a === '--upload-failed') uploadFailed = value();
     else if (a === '--body') body = value();
     else if (a === '--keys') keys = true;
+    else if (a === '--retry') retry = true;
+    else if (a === '--plan') plan = value();
     else if (a === '--prune') listing = value();
     else if (a === '--manifest') manifests.push(value());
     else return { error: `unknown option ${a}` };
   }
-  if (listing !== null) return listing && manifests.length && manifests.every(Boolean) && !run && !spots && !keys && !body ? { mode: 'prune', listing, manifests } : { error: usage };
+  if (listing !== null) return listing && manifests.length && manifests.every(Boolean) && !run && !spots && !keys && !body && !retry && plan === null ? { mode: 'prune', listing, manifests } : { error: usage };
+  if (retry || plan !== null) {
+    if (!retry || !plan || !spots || !artifacts || run || keys || body !== null || uploadFailed !== null || manifests.length) return { error: usage };
+    const bad = checkIds(spots);
+    return bad ? { error: bad } : { mode: 'retry', spots, artifacts, plan };
+  }
   if (!RUN_ID.test(run) || !spots || !artifacts || keys === (body !== null) || body === '' || uploadFailed === '' || manifests.length) return { error: usage };
   const bad = checkIds(spots);
   if (bad) return { error: bad };
@@ -235,9 +275,17 @@ async function main(): Promise<void> {
     for (const p of pruneRuns(listed, parsed.manifests.map(manifestOf))) console.log(p);
     return;
   }
+  const resultFile = (id: string) => resultOf(readOrNull(join(parsed.artifacts, 'tours-result', `${id}.json`)));
+  if (parsed.mode === 'retry') {
+    // Only the plan's entries for the spots given, so nothing but a checked id reaches the retry's matrix
+    const wanted = new Set(parsed.spots);
+    const plan = (JSON.parse(readFileSync(parsed.plan, 'utf8')) as PlannedSpot[]).filter((s) => wanted.has(s.id));
+    console.log(JSON.stringify(retrySpots(plan, resultFile)));
+    return;
+  }
   const { run, spots, artifacts } = parsed;
   const each: (BuiltFile | Failure)[] = [];
-  for (const id of spots) each.push(spotOutcome(id, resultOf(readOrNull(join(artifacts, 'tours-result', `${id}.json`))), await readFile(outFile(artifacts, id))));
+  for (const id of spots) each.push(spotOutcome(id, resultFile(id), await readFile(outFile(artifacts, id))));
   const built = runOutcome(each);
   if (parsed.mode === 'keys') {
     for (const u of uploadsOf(run, built)) console.log(`${u.id}\t${outFile(artifacts, u.id)}\t${u.key}`);

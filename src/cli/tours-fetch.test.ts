@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { areaBox } from '../core/tours/grid.ts';
 import { OSM_DATE, SPOT, fakeFetch, overpassAnswer } from './tours.fixture.ts';
-import { DEFAULT_RETRY, fetchOverpass, fetchTile, fetchToursInputs, retrying, tileName } from './tours-fetch.ts';
+import { DEFAULT_RETRY, OverpassUnavailable, TriesUsedUp, fetchOverpass, fetchTile, fetchToursInputs, retrying, tileName } from './tours-fetch.ts';
 
 // `tours-fetch.ts` (#337, ADR 0024) on a `fetch` that serves the made-up valley: no network, no real waiting.
 
@@ -20,14 +20,16 @@ describe('tileName', () => {
 });
 
 describe('retrying', () => {
-  it('waits 10 s, then doubles, and gives up after the fifth try with the last reason', async () => {
+  it('waits 10 s, then doubles, and gives up after the fifth try with the last reason, its own error', async () => {
     const waits: number[] = [];
     let tries = 0;
     const attempt = async () => {
       tries++;
       return { again: 'HTTP 503' };
     };
-    await expect(retrying('Overpass', { sleep: async (ms) => void waits.push(ms) }, attempt)).rejects.toThrow('Overpass: HTTP 503, 5 tries');
+    const got = retrying('Overpass', { sleep: async (ms) => void waits.push(ms) }, attempt);
+    await expect(got).rejects.toThrow('Overpass: HTTP 503, 5 tries');
+    await expect(got).rejects.toBeInstanceOf(TriesUsedUp);
     expect(tries).toBe(DEFAULT_RETRY.tries);
     expect(waits).toEqual([10_000, 20_000, 40_000, 80_000]);
   });
@@ -55,22 +57,30 @@ describe('fetchOverpass', () => {
     expect(f.waits).toEqual([10_000, 20_000, 40_000, 80_000, 160_000]);
   });
 
-  it('gives up after five tries, naming the status', async () => {
+  it('gives up after five tries, naming the status, as Overpass being unavailable', async () => {
     const f = fakeFetch({ overpass: [{ status: 503 }] });
-    await expect(fetchOverpass(BOX, f.env(cache()))).rejects.toThrow('Overpass: HTTP 503, 5 tries');
+    const got = fetchOverpass(BOX, f.env(cache()));
+    await expect(got).rejects.toThrow('Overpass: HTTP 503, 5 tries');
+    await expect(got).rejects.toBeInstanceOf(OverpassUnavailable);
     expect(f.asked).toHaveLength(5);
   });
 
-  it('does not try again on an error that waiting won’t mend', async () => {
+  it('does not try again on an error that waiting won’t mend, nor call it Overpass being unavailable', async () => {
     const f = fakeFetch({ overpass: [{ status: 400 }] });
-    await expect(fetchOverpass(BOX, f.env(cache()))).rejects.toThrow('Overpass: HTTP 400');
+    const got = fetchOverpass(BOX, f.env(cache()));
+    await expect(got).rejects.toThrow('Overpass: HTTP 400');
+    await expect(got).rejects.not.toBeInstanceOf(OverpassUnavailable);
     expect(f.asked).toHaveLength(1);
     expect(f.waits).toEqual([]);
   });
 
-  it('refuses an answer with no data date', async () => {
-    const f = fakeFetch({ overpass: [{ status: 200, body: { elements: [] } }] });
-    await expect(fetchOverpass(BOX, f.env(cache()))).rejects.toThrow('Overpass: no date for the data');
+  it('refuses an answer with no data date, or without elements, and neither is Overpass being unavailable', async () => {
+    const noDate = fetchOverpass(BOX, fakeFetch({ overpass: [{ status: 200, body: { elements: [] } }] }).env(cache()));
+    await expect(noDate).rejects.toThrow('Overpass: no date for the data');
+    await expect(noDate).rejects.not.toBeInstanceOf(OverpassUnavailable);
+    const noElements = fetchOverpass(BOX, fakeFetch({ overpass: [{ status: 200, body: { remark: 'x' } }] }).env(cache()));
+    await expect(noElements).rejects.toThrow('Overpass: an answer without elements');
+    await expect(noElements).rejects.not.toBeInstanceOf(OverpassUnavailable);
   });
 });
 
@@ -91,6 +101,13 @@ describe('fetchTile', () => {
     const dir = cache();
     await expect(fetchTile('Copernicus_DSM_COG_10_N50_00_E015_00_DEM', f.env(dir))).rejects.toThrow('tile Copernicus_DSM_COG_10_N50_00_E015_00_DEM: HTTP 404');
     expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('a tile server busy through its tries is no Overpass failure', async () => {
+    const f = fakeFetch({ overpass: [ok], tile: 503 });
+    const got = fetchTile('Copernicus_DSM_COG_10_N50_00_E015_00_DEM', { ...f.env(cache()), retry: { ...DEFAULT_RETRY, tries: 2, firstWaitMs: 1 } });
+    await expect(got).rejects.toThrow('tile Copernicus_DSM_COG_10_N50_00_E015_00_DEM: HTTP 503, 2 tries');
+    await expect(got).rejects.not.toBeInstanceOf(OverpassUnavailable);
   });
 });
 

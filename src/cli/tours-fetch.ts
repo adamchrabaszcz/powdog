@@ -1,5 +1,6 @@
 // What one spot's tours file is built from (#337, ADR 0024), fetched: OpenStreetMap's layers over the spot's area from
-// Overpass (one query, tried again when it's busy or ran out of time) and the Copernicus GLO-30 height tiles the area
+// Overpass (one query, tried again when it's busy or ran out of time; `OverpassUnavailable` when it never answered,
+// which the tours workflow builds once more, #367) and the Copernicus GLO-30 height tiles the area
 // spans, kept in a cache folder so a rebuild doesn't download 30–42 MB tiles again. `fetch`, the wait and the inflate
 // come in as parameters, so the tests run without a network (ADR 0011). `tours-build.ts` builds the file from these.
 
@@ -52,13 +53,19 @@ export interface ToursFetched {
 /** One try: a value, or the reason it should be tried again; anything else is thrown and stops the spot. */
 type Attempt<T> = { value: T } | { again: string };
 
+/** Every try used up, the server busy or silent each time: `retrying`'s own error, its message the last reason. */
+export class TriesUsedUp extends Error {}
+
+/** Overpass didn't answer in its tries: busy, not wrong, so the tours workflow builds the spot once more (#367). */
+export class OverpassUnavailable extends Error {}
+
 /** Tries `attempt` until it has a value, waiting 10 s, 20 s, 40 s… between tries; the last reason is the error. */
 export async function retrying<T>(what: string, env: Pick<FetchEnv, 'sleep' | 'retry'>, attempt: () => Promise<Attempt<T>>): Promise<T> {
   const { tries, firstWaitMs } = env.retry ?? DEFAULT_RETRY;
   for (let k = 0, wait = firstWaitMs; ; k++, wait *= 2) {
     const result = await attempt();
     if ('value' in result) return result.value;
-    if (k + 1 >= tries) throw new Error(`${what}: ${result.again}, ${tries} tries`);
+    if (k + 1 >= tries) throw new TriesUsedUp(`${what}: ${result.again}, ${tries} tries`);
     await env.sleep(wait);
   }
 }
@@ -75,10 +82,24 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /** Overpass says it ran out of time or memory in a 200 answer's `remark`, with whatever it had found by then. */
 const gaveUp = (json: Record<string, unknown>) => typeof json.remark === 'string' && /runtime error/i.test(json.remark);
 
-/** OpenStreetMap's elements over the box and the data's date; throws when Overpass can't answer after its tries. */
+/**
+ * OpenStreetMap's elements over the box and the data's date; throws `OverpassUnavailable` when Overpass can't answer
+ * after its tries, a plain error for an answer that waiting won't mend.
+ */
 export async function fetchOverpass(box: Box, env: FetchEnv): Promise<{ elements: OsmElement[]; osmDate: string }> {
+  const json = await overpassJson(box, env).catch((e: unknown) => {
+    throw e instanceof TriesUsedUp ? new OverpassUnavailable(e.message) : e;
+  });
+  const base = isObject(json.osm3s) ? json.osm3s.timestamp_osm_base : undefined;
+  if (typeof base !== 'string' || Number.isNaN(Date.parse(base))) throw new Error('Overpass: no date for the data');
+  // Overpass writes "2026-12-26T10:00:00Z"; kept as UTC ISO without fractions
+  return { elements: json.elements as OsmElement[], osmDate: new Date(base).toISOString().slice(0, 19) + 'Z' };
+}
+
+/** Overpass's answer to the model's query, tried again while it's busy (`retrying`). */
+function overpassJson(box: Box, env: FetchEnv): Promise<Record<string, unknown>> {
   const retry = env.retry ?? DEFAULT_RETRY;
-  const json = await retrying('Overpass', env, async (): Promise<Attempt<Record<string, unknown>>> => {
+  return retrying('Overpass', env, async (): Promise<Attempt<Record<string, unknown>>> => {
     let res: Response;
     try {
       res = await env.fetch(OVERPASS_URL, {
@@ -102,10 +123,6 @@ export async function fetchOverpass(box: Box, env: FetchEnv): Promise<{ elements
     if (gaveUp(body)) return { again: 'the query ran out of time' };
     return { value: body };
   });
-  const base = isObject(json.osm3s) ? json.osm3s.timestamp_osm_base : undefined;
-  if (typeof base !== 'string' || Number.isNaN(Date.parse(base))) throw new Error('Overpass: no date for the data');
-  // Overpass writes "2026-12-26T10:00:00Z"; kept as UTC ISO without fractions
-  return { elements: json.elements as OsmElement[], osmDate: new Date(base).toISOString().slice(0, 19) + 'Z' };
 }
 
 const pad = (n: number, width: number) => String(Math.abs(n)).padStart(width, '0');
