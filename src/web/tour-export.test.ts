@@ -103,7 +103,13 @@ describe('tourProfile', () => {
     expect(profile.steep).toEqual([]);
     // a 35° polygon over the descent's last two points (4th and 5th of the line, the join written once)
     const over = tourProfile([UP, DOWN, OUT], classes, {}, [slope(35, [RING])]);
-    expect(over.steep).toEqual([{ fromKm: km[3], toKm: km[4], deg: 35 }]);
+    // sampled along the segments: it starts in the segment before the 4th point (the polygon's edge) and ends past the 5th
+    expect(over.steep).toHaveLength(1);
+    expect(over.steep[0]!.deg).toBe(35);
+    expect(over.steep[0]!.fromKm).toBeGreaterThan(km[2]!);
+    expect(over.steep[0]!.fromKm).toBeLessThanOrEqual(km[3]!);
+    expect(over.steep[0]!.toKm).toBeGreaterThanOrEqual(km[4]!);
+    expect(over.steep[0]!.toKm).toBeLessThan(km[5]!);
     // the highest class a point is inside: a 30 and a 40 over the same ground give 40
     expect(tourProfile([UP, DOWN, OUT], classes, {}, [slope(40, [RING]), slope(30, [RING])]).steep.map((s) => s.deg)).toEqual([40]);
     // a 30 polygon over the first of them and a 40 over the second: two stretches
@@ -121,7 +127,28 @@ describe('tourProfile', () => {
     // a hole around the descent's last point (lat 49.501, not the one before at 49.5015)
     const hole = [[19.5038, 49.5008], [19.50402, 49.5008], [19.50402, 49.5012], [19.5038, 49.5012], [19.5038, 49.5008]];
     const km = profile.points.map((p) => p.km);
-    expect(tourProfile([UP, DOWN, OUT], classes, {}, [slope(35, [RING, hole])]).steep).toEqual([{ fromKm: km[3], toKm: km[3], deg: 35 }]);
+    const steep = tourProfile([UP, DOWN, OUT], classes, {}, [slope(35, [RING, hole])]).steep;
+    expect(steep.length).toBeGreaterThan(0);
+    // the steep ground before the hole is found, the point in the hole is in no stretch
+    for (const s of steep) expect(s.toKm < km[4]! || s.fromKm > km[4]!).toBe(true);
+    expect(steep[0]!.toKm).toBeGreaterThanOrEqual(km[3]!);
+  });
+
+  it('finds a short steep band between two far-apart vertices, as a thinned line has them (stepM)', () => {
+    // two vertices 1.4 km apart, both outside a 35° polygon that the segment between them crosses
+    const far: TourPart = { part: 'down', coords: [[19.5, 49.5, 1500], [19.52, 49.5, 1000]] };
+    const band = [[19.509, 49.4995], [19.5105, 49.4995], [19.5105, 49.5005], [19.509, 49.5005], [19.509, 49.4995]];
+    const found = tourProfile([far], classes, {}, [slope(35, [band])]);
+    const [start, end] = [found.points[0]!.km, found.points[1]!.km];
+    expect(found.steep).toHaveLength(1);
+    expect(found.steep[0]!.deg).toBe(35);
+    expect(found.steep[0]!.fromKm).toBeGreaterThan(start);
+    expect(found.steep[0]!.toKm).toBeLessThan(end);
+    // the band is 0.0015° of longitude, about 107 m, found to within a step (10 m) at each end
+    expect(found.steep[0]!.toKm - found.steep[0]!.fromKm).toBeGreaterThan(0.09);
+    expect(found.steep[0]!.toKm - found.steep[0]!.fromKm).toBeLessThan(0.13);
+    // a coarser step finds it only if a sample lands inside; the vertices alone (a step longer than the segment) do not
+    expect(tourProfile([far], classes, {}, [slope(35, [band])], 5000).steep).toEqual([]);
   });
 
   it('works the figures out from the points: climb along the way up, length, steepest class', () => {

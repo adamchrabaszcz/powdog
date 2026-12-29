@@ -69,7 +69,8 @@ export function tourGpx(parts: TourPart[], meta: TourMeta): string {
  * part) in riding order, distance by haversine, a join point once; the steep stretches (from and to km, `deg` the
  * class reached): the terrain's slope under the line, as the map draws it, not the line's own grade, which is lower.
  * A point is in the highest class of `classes` whose `steep` feature (the file's Polygon or MultiPolygon, its `deg`)
- * it lies inside, holes respected; a run of points in one class is one stretch. And the figures: climb (the rises
+ * it lies inside, holes respected; the line is thinned, so each segment is sampled every `stepM` metres (default 10)
+ * and a run of samples in one class is one stretch, from the first sample's km to the last's. And the figures: climb (the rises
  * along the way up), length in km and the steepest class reached. The file's own `gainM`, `lengthM` and `steepestDeg` are preferred to those worked out here,
  * where `known` has them. Points without a height are left out; a part that's missing adds nothing.
  */
@@ -78,6 +79,7 @@ export function tourProfile(
   classes: readonly (readonly [number, unknown])[],
   known: TourKnown = {},
   steep: { properties: { deg?: unknown }; geometry: { type: string; coordinates: unknown } }[] = [],
+  stepM = 10,
 ) {
   const points: { km: number; ele: number; part: string }[] = [];
   const stretches: { fromKm: number; toKm: number; deg: number }[] = [];
@@ -95,42 +97,54 @@ export function tourProfile(
     for (const poly of polys) for (const ring of poly) for (const q of ring) box.splice(0, 4, Math.min(box[0]!, q[0]!), Math.min(box[1]!, q[1]!), Math.max(box[2]!, q[0]!), Math.max(box[3]!, q[1]!));
     slopes.push({ deg, box, polys });
   }
-  // the class of each point: the highest class whose polygon it is inside (rings by even-odd, so a hole is not inside)
-  const classOf: number[] = [];
+  // The class of the line at every sample: the highest class whose polygon it is inside (rings by even-odd, so a hole
+  // is not inside). The line is thinned, so its vertices can be far apart: each segment is sampled every `stepM` metres,
+  // a band across a gully between two vertices still found. The drawn points stay the vertices.
+  let last = 0;
+  let steepest = 0;
   for (const p of parts) {
     for (const c of p.coords || []) {
       if (typeof c[0] !== 'number' || typeof c[1] !== 'number' || typeof c[2] !== 'number') continue;
       if (prev && Math.abs(prev.lon - c[0]) < 5e-7 && Math.abs(prev.lat - c[1]) < 5e-7) continue;
+      let d = 0;
       if (prev) {
         const a = Math.sin(((c[1] - prev.lat) * rad) / 2) ** 2 + Math.cos(prev.lat * rad) * Math.cos(c[1] * rad) * Math.sin(((c[0] - prev.lon) * rad) / 2) ** 2;
-        km += (2 * 6371000 * Math.asin(Math.sqrt(a))) / 1000;
+        d = (2 * 6371000 * Math.asin(Math.sqrt(a))) / 1000;
         if (p.part === 'up' && c[2] > prev.ele) gain += c[2] - prev.ele;
       }
-      let reached = 0;
-      for (const s of slopes) {
-        if (s.deg <= reached || c[0] < s.box[0]! || c[0] > s.box[2]! || c[1] < s.box[1]! || c[1] > s.box[3]!) continue;
-        for (const poly of s.polys) {
-          let odd = false;
-          for (const ring of poly) {
-            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-              const u = ring[i]!;
-              const v = ring[j]!;
-              if (u[1]! > c[1] !== v[1]! > c[1] && c[0] < ((v[0]! - u[0]!) * (c[1] - u[1]!)) / (v[1]! - u[1]!) + u[0]!) odd = !odd;
+      const n = prev && stepM > 0 ? Math.max(1, Math.ceil((d * 1000) / stepM)) : 1;
+      for (let k = 1; k <= n; k++) {
+        const t = k / n;
+        const lon = prev ? prev.lon + (c[0] - prev.lon) * t : c[0];
+        const lat = prev ? prev.lat + (c[1] - prev.lat) * t : c[1];
+        const at = km + d * t;
+        let reached = 0;
+        for (const s of slopes) {
+          if (s.deg <= reached || lon < s.box[0]! || lon > s.box[2]! || lat < s.box[1]! || lat > s.box[3]!) continue;
+          for (const poly of s.polys) {
+            let odd = false;
+            for (const ring of poly) {
+              for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const u = ring[i]!;
+                const v = ring[j]!;
+                if (u[1]! > lat !== v[1]! > lat && lon < ((v[0]! - u[0]!) * (lat - u[1]!)) / (v[1]! - u[1]!) + u[0]!) odd = !odd;
+              }
             }
+            if (odd) reached = s.deg;
           }
-          if (odd) reached = s.deg;
         }
+        // runs of consecutive samples in one class are one stretch
+        const open = stretches[stretches.length - 1];
+        if (reached && open && open.deg === reached && last === reached) open.toKm = at;
+        else if (reached) stretches.push({ fromKm: at, toKm: at, deg: reached });
+        last = reached;
+        steepest = Math.max(steepest, reached);
       }
-      // runs of consecutive points in one class are one stretch
-      const open = stretches[stretches.length - 1];
-      if (reached && open && open.deg === reached && classOf[classOf.length - 1] === reached) open.toKm = km;
-      else if (reached) stretches.push({ fromKm: km, toKm: km, deg: reached });
-      classOf.push(reached);
+      km += d;
       points.push({ km: Math.round(km * 1000) / 1000, ele: c[2], part: p.part });
       prev = { lon: c[0], lat: c[1], ele: c[2] };
     }
   }
-  const steepest = Math.max(0, ...classOf);
   const [gainM, lengthM, steepestDeg] = [known.gainM, known.lengthM, known.steepestDeg].map((n, i) => (typeof n === 'number' && Number.isFinite(n) ? n : [gain, km * 1000, steepest][i]!));
   return {
     points,

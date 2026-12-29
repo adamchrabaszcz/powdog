@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
-import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT } from './tours-map-script.ts';
+import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT, WATCH_HELP } from './tours-map-script.ts';
 import { tourGpx, tourProfile } from './tour-export.ts';
 
 // The tours map's module (#338): read as text, as the Worker serves it.
@@ -43,6 +44,18 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT).toContain('const OUT = "loop-out";');
   });
 
+  it('links "to your watch" beside the GPX button to the tours guide’s GPX section, which has that heading and the steps (#339)', () => {
+    expect(WATCH_HELP).toBe('https://github.com/adamchrabaszcz/powdog/blob/main/docs/tours.md#taking-a-tour-along-gpx');
+    expect(TOURS_MAP_SCRIPT).toContain(`const WATCH = ${JSON.stringify(WATCH_HELP)};`);
+    expect(TOURS_MAP_SCRIPT).toContain('node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener" }, ["⌚ to your watch"]), button])');
+    // GitHub's slug of the heading is the anchor: lower case, punctuation gone, spaces dashes
+    const base64 = readFileSync(new URL('../../docs/tours.md', import.meta.url)).toString('base64');
+    const guide = new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
+    const heading = /^#+ (.+)$/m.exec(guide.slice(guide.indexOf('### Taking a tour along')))![1]!;
+    expect(heading.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-')).toBe(WATCH_HELP.split('#')[1]);
+    for (const step of ['Files', 'Garmin Connect', 'Send to device', 'Navigation', 'Courses', 'connect.garmin.com', 'Training & Planning', 'Import', 'GARMIN/NewFiles']) expect(guide, step).toContain(step);
+  });
+
   it('writes a loop’s ↑ in the list and the details only as climbShown allows: none for a lift loop’s stub hike', () => {
     expect(TOURS_MAP_SCRIPT.match(/const climb = climbShown\(p\.mode, p\.gainM, config\.liftHikeMinM\);/g)).toHaveLength(2);
     expect(TOURS_MAP_SCRIPT).toContain('...(climb === null ? [] : [line("Climb", ["↑ " + climb + " m"])]),');
@@ -79,7 +92,7 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT).not.toMatch(/^import /m);
     expect(TOURS_MAP_SCRIPT.match(/fetch\(/g)).toHaveLength(1);
     expect(TOURS_MAP_SCRIPT).toContain('fetch(config.url, { credentials: "same-origin" })');
-    expect(TOURS_MAP_SCRIPT).not.toMatch(/https:\/\/(?!www\.avalanches\.org\/)/);
+    expect(TOURS_MAP_SCRIPT).not.toMatch(/https:\/\/(?!www\.avalanches\.org\/|github\.com\/adamchrabaszcz\/powdog\/blob\/main\/docs\/tours\.md#)/);
     expect(MAPLIBRE.module.startsWith('/vendor/')).toBe(true);
     expect(TOURS_MAP_SCRIPT.indexOf('drawMap();')).toBeGreaterThan(TOURS_MAP_SCRIPT.indexOf('opener.addEventListener('));
   });

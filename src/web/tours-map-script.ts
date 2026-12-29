@@ -14,6 +14,9 @@ import { climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups,
 /** The file's layers of a loop's way up and ride-out (`names` in the embedded config has the base, the descent and the ways down). */
 const UP_LAYER = 'loop-up' satisfies ToursLayer;
 const OUT_LAYER = 'loop-out' satisfies ToursLayer;
+/** Where a GPX is explained for a watch: the tours guide's section, in the repository. */
+export const WATCH_HELP = 'https://github.com/adamchrabaszcz/powdog/blob/main/docs/tours.md#taking-a-tour-along-gpx';
+
 /** The file's steep slopes, polygons by class: what the profile's steep bands are made from. */
 const STEEP_LAYER = 'steep' satisfies ToursLayer;
 
@@ -32,6 +35,7 @@ const EMPTY = { type: "FeatureCollection", features: [] };
 const UP = ${JSON.stringify(UP_LAYER)};
 const OUT = ${JSON.stringify(OUT_LAYER)};
 const STEEP = ${JSON.stringify(STEEP_LAYER)};
+const WATCH = ${JSON.stringify(WATCH_HELP)};
 const SVG = "http://www.w3.org/2000/svg";
 const PROFILE = { width: 320, height: 110, top: 22, bottom: 6, side: 6 };
 const tourGpx = ${String(tourGpx)};
@@ -222,7 +226,7 @@ function setUp(card, config) {
     });
     const button = node("button", { type: "button", class: "tgpx", "aria-label": "Download this tour as a GPX file" }, ["⤓ GPX"]);
     button.addEventListener("click", () => download(f));
-    return [profile(data, climbShown(p.mode, p.gainM, config.liftHikeMinM)), node("div", { class: "tpkey" }, [...key, node("span", { class: "tlevel" }, levelNodes()), button])];
+    return [profile(data, climbShown(p.mode, p.gainM, config.liftHikeMinM)), node("div", { class: "tpkey" }, [...key, node("span", { class: "tlevel" }, levelNodes()), node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener" }, ["⌚ to your watch"]), button])];
   }
 
   function details(f) {
