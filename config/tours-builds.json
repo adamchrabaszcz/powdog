@@ -192,6 +192,14 @@
       "sha256": "4ecad67e1811d0d16ae7884761cd7e6fd5e48f7a101b31eb9e7212569c274f53",
       "osmDate": "2026-12-29T11:17:33Z",
       "loops": 12
+    },
+    "obertauern": {
+      "run": "52511327046",
+      "key": "builds/52511327046/obertauern.json",
+      "bytes": 1511441,
+      "sha256": "a87ddd0bf55622df69109c5323972433040f2d28f963dd14021617012060e8b0",
+      "osmDate": "2026-12-29T11:29:46Z",
+      "loops": 23
     }
   }
 }
