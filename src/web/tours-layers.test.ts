@@ -83,6 +83,32 @@ describe('toursLayers', () => {
     expect(TOURS_SWITCHES.filter((s) => s.on).map((s) => s.id)).toEqual(['heat', 'lifts', 'places']);
   });
 
+  it('draws marked hiking routes in their own colour, side by side, above the grey trails and under the loop', () => {
+    const find = (id: string) => layers.find((l) => l.spec.id === id)!;
+    const ids = layers.map((l) => l.spec.id);
+    const hiking = find('pd-hiking');
+    expect(hiking.spec.type).toBe('line');
+    expect(hiking.group).toBe('routes');
+    expect(find('pd-hiking-edge').group).toBe('routes');
+    expect(find('pd-trail').group).toBe('routes');
+    // only hiking routes with a colour; the colour is the feature's own
+    expect(JSON.stringify(hiking.spec.filter)).toContain('"hiking"');
+    expect(JSON.stringify(hiking.spec.filter)).toContain('["get","colour"]');
+    expect(hiking.spec.paint!['line-color']).toEqual(['get', 'colour']);
+    // the grey trails leave exactly those out: paths, tracks and hiking without a colour stay
+    expect(find('pd-trail').spec.filter).toEqual(['all', ['==', ['get', 'layer'], 'trail'], ['!', hiking.spec.filter]]);
+    // each colour its own offset, the edge following the line
+    const offset = hiking.spec.paint!['line-offset'] as unknown[];
+    expect(offset[0]).toBe('match');
+    expect(new Set(offset.filter((v, i) => i > 1 && i % 2 === 1 && i < offset.length - 1)).size).toBeGreaterThan(1);
+    expect(find('pd-hiking-edge').spec.paint!['line-offset']).toEqual(offset);
+    expect(find('pd-hiking-edge').spec.paint!['line-width']).toBeGreaterThan(hiking.spec.paint!['line-width'] as number);
+    // order: trails, the edge, the colour, then the loop's lines
+    expect(ids.indexOf('pd-trail')).toBeLessThan(ids.indexOf('pd-hiking-edge'));
+    expect(ids.indexOf('pd-hiking-edge')).toBeLessThan(ids.indexOf('pd-hiking'));
+    for (const loop of ['pd-out', 'pd-up', 'pd-descent']) expect(ids.indexOf('pd-hiking')).toBeLessThan(ids.indexOf(loop));
+  });
+
   it('takes its colours, widths and zooms from the settings', () => {
     const paint = (ls: ReturnType<typeof toursLayers>, id: string) => ls.find((l) => l.spec.id === id)!.spec.paint!;
     expect(paint(layers, 'pd-descent')['line-color']).toEqual(['interpolate', ['linear'], ['get', 'grade'], 0, '#45a87c', 8, '#1f9467', 15, '#00804f', 22, '#00613d', 28, '#003f28']);
