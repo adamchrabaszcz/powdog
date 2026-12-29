@@ -1,5 +1,5 @@
 // The tours map on a spot's page (#338, ADR 0024): what the map draws from the spot's tours file, as MapLibre
-// sources and layers (ids prefixed `pd-`, so they never clash with a base style's), its three views, the layer
+// sources and layers (ids prefixed `pd-`, so they never clash with a base style's), its four views, the layer
 // switches and the links, all from one settings object with defaults (ADR 0011). Plus the pure steps the map script
 // runs on a loop: its descent split into pieces by its own grade, its ways down on the face, its filter, its ↑. Plain
 // TypeScript, no I/O: the page embeds `toursMapConfig` as JSON, and the script (`tours-map-script.ts`) carries the
