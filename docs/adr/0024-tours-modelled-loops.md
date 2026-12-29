@@ -65,3 +65,6 @@ A car park or lift system made one loop of all its runs, so a second way down fr
 - **Run counts shrink, routes stay:** a loop counts only its own way down's runs, and runs from other tops that formed a group of their own outside the spot's area are dropped by the area rule. A rebuild of every spot lost none of today's routes.
 - The extra loops (#373) are unchanged: each needs 100 runs and is dropped as a near-copy of any first loop.
 - The settings serve both passes now and are renamed: `extraMinShare` → `groupMinShare`, `extraMinRuns` → `groupMinRuns`, `extraMaxSharedShare` → `copyMaxSharedShare`, `extraSharedM` → `copySharedM`. Their values are unchanged.
+
+## Amendment (#384)
+A loop is named after its top and the side it goes down, "Szrenica N" (N, E, S or W, the nearest to the bearing from the descent's first point to its last; "1362 m N" when no place is near its top); where loops of a spot's file would share a name, all of them are numbered, 1 = most runs. The map shows the name and the top's height. The top is where the drawn descent starts (#398), so its height, the climb and the name describe the line on the map. A top is named after a peak, else a hut, else a lift's top ("top of <the lift's name>") within 500 m, the nearest of the best kind; never after a tag's value (#345).
