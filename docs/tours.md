@@ -23,7 +23,7 @@ A picked loop on the map has **⤓ GPX** (#339). The file is made in the browser
 - **Garmin watch:** open the file in Garmin Connect (import it as a course), then Course, then Send to device.
 - **Mapy.cz and Strava:** import the file as a route or track.
 
-Under the loop's facts is its height profile: height over distance, the way up dashed, steep stretches (over 30°, 35°, 40°) as bands in the safety colours next to the day's avalanche level, and the climb, length and steepest grade. The climb, length and steepest grade are the tours file's own figures where it has them. A loop with no way up or no ride-out simply has none of that part.
+Under the loop's facts is its height profile: height over distance, the way up dashed, steep stretches (where the line runs over the terrain's steep slopes of 30°, 35° or 40°, the same as the map's, not the line's own lower grade) as bands in the safety colours next to the day's avalanche level, and the climb, length and steepest grade. The climb, length and steepest grade are the tours file's own figures where it has them. A loop with no way up or no ride-out simply has none of that part.
 
 ## Building by hand
 

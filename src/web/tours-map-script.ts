@@ -14,6 +14,8 @@ import { climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups,
 /** The file's layers of a loop's way up and ride-out (`names` in the embedded config has the base, the descent and the ways down). */
 const UP_LAYER = 'loop-up' satisfies ToursLayer;
 const OUT_LAYER = 'loop-out' satisfies ToursLayer;
+/** The file's steep slopes, polygons by class: what the profile's steep bands are made from. */
+const STEEP_LAYER = 'steep' satisfies ToursLayer;
 
 /** Where the Worker serves the script, behind the sign-in as every /app route. */
 export const TOURS_MAP_PATH = '/app/tours-map.js';
@@ -29,6 +31,7 @@ const BULLETINS = "https://www.avalanches.org/";
 const EMPTY = { type: "FeatureCollection", features: [] };
 const UP = ${JSON.stringify(UP_LAYER)};
 const OUT = ${JSON.stringify(OUT_LAYER)};
+const STEEP = ${JSON.stringify(STEEP_LAYER)};
 const SVG = "http://www.w3.org/2000/svg";
 const PROFILE = { width: 320, height: 110, top: 22, bottom: 6, side: 6 };
 const tourGpx = ${String(tourGpx)};
@@ -136,7 +139,7 @@ function setUp(card, config) {
   // without a way up or a ride-out has none of those.
   function partsOf(n) {
     const mine = state.file.features.filter((x) => x.properties.loop === n);
-    const of = (layer, name) => mine.filter((x) => x.properties.layer === layer).map((x) => ({ part: name, coords: x.geometry.coordinates, grade: x.properties.grade || null }));
+    const of = (layer, name) => mine.filter((x) => x.properties.layer === layer).map((x) => ({ part: name, coords: x.geometry.coordinates }));
     return [...of(UP, "up"), ...of(config.names.main, "down"), ...of(OUT, "out")];
   }
 
@@ -208,7 +211,9 @@ function setUp(card, config) {
   // The profile with its key under it (the safety colours of the bands, the day's avalanche level as the legend has it),
   // and the GPX button; none of them for a loop without a line to draw.
   function takeAlong(f, p, levelNodes) {
-    const data = tourProfile(partsOf(p.loop), config.steep, { gainM: p.gainM, lengthM: p.lengthM, steepestDeg: p.steepestDeg });
+    // the steep bands are the terrain's slopes under the line (the map's own steep features), not the line's grade
+    const slopes = state.file.features.filter((x) => x.properties.layer === STEEP);
+    const data = tourProfile(partsOf(p.loop), config.steep, { gainM: p.gainM, lengthM: p.lengthM, steepestDeg: p.steepestDeg }, slopes);
     if (data.points.length < 2) return [];
     const key = config.steep.map((c) => {
       const chip = node("span", { class: "tsteep" }, [c[0] + "°"]);

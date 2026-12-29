@@ -3,11 +3,10 @@
 // runs them in the browser on the loaded file, so a download needs no Worker route. Like the steps in
 // `tours-layers.ts`, each stands alone: no helper outside it and no named function inside it (a test checks).
 
-/** One piece of a tour's way, as the file gives it: its part, its [lon, lat, ele] points and its grade (°) per point. */
+/** One piece of a tour's way, as the file gives it: its part and its [lon, lat, ele] points. */
 export interface TourPart {
   part: 'up' | 'down' | 'out';
   coords: number[][];
-  grade?: number[] | null;
 }
 
 /** What the GPX says besides the way: the tour's title, the file's build date (UTC ISO) and the start and top places. */
@@ -68,49 +67,70 @@ export function tourGpx(parts: TourPart[], meta: TourMeta): string {
 /**
  * A tour's height profile as plain data for drawing: its points (km along the way from its start, height in m, which
  * part) in riding order, distance by haversine, a join point once; the steep stretches (from and to km, `deg` the
- * class reached: the highest of `classes`' degrees a segment's grade, the mean of its two points', is at or over;
- * neighbours of one class are one stretch); and the figures: climb (the rises along the way up), length in km and
- * the steepest grade. The file's own `gainM`, `lengthM` and `steepestDeg` are preferred to those worked out here,
+ * class reached): the terrain's slope under the line, as the map draws it, not the line's own grade, which is lower.
+ * A point is in the highest class of `classes` whose `steep` feature (the file's Polygon or MultiPolygon, its `deg`)
+ * it lies inside, holes respected; a run of points in one class is one stretch. And the figures: climb (the rises
+ * along the way up), length in km and the steepest class reached. The file's own `gainM`, `lengthM` and `steepestDeg` are preferred to those worked out here,
  * where `known` has them. Points without a height are left out; a part that's missing adds nothing.
  */
-export function tourProfile(parts: TourPart[], classes: readonly (readonly [number, unknown])[], known: TourKnown = {}) {
+export function tourProfile(
+  parts: TourPart[],
+  classes: readonly (readonly [number, unknown])[],
+  known: TourKnown = {},
+  steep: { properties: { deg?: unknown }; geometry: { type: string; coordinates: unknown } }[] = [],
+) {
   const points: { km: number; ele: number; part: string }[] = [];
   const stretches: { fromKm: number; toKm: number; deg: number }[] = [];
   const rad = Math.PI / 180;
   let km = 0;
   let gain = 0;
-  let steepest = 0;
-  let prev: { lon: number; lat: number; ele: number; grade: number | null } | null = null;
+  let prev: { lon: number; lat: number; ele: number } | null = null;
+  // The terrain's steep slopes by class (the map's own `steep` features): a ring list per polygon and a box to rule a point out fast.
+  const slopes: { deg: number; box: number[]; polys: number[][][][] }[] = [];
+  for (const f of steep) {
+    const deg = f.properties.deg;
+    const polys = (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][];
+    if (typeof deg !== 'number' || !classes.some((c) => c[0] === deg) || !Array.isArray(polys)) continue;
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const poly of polys) for (const ring of poly) for (const q of ring) box.splice(0, 4, Math.min(box[0]!, q[0]!), Math.min(box[1]!, q[1]!), Math.max(box[2]!, q[0]!), Math.max(box[3]!, q[1]!));
+    slopes.push({ deg, box, polys });
+  }
+  // the class of each point: the highest class whose polygon it is inside (rings by even-odd, so a hole is not inside)
+  const classOf: number[] = [];
   for (const p of parts) {
-    const coords = p.coords || [];
-    for (let k = 0; k < coords.length; k++) {
-      const c = coords[k]!;
+    for (const c of p.coords || []) {
       if (typeof c[0] !== 'number' || typeof c[1] !== 'number' || typeof c[2] !== 'number') continue;
-      const g = p.grade && typeof p.grade[k] === 'number' ? p.grade[k]! : null;
-      // a join point once: the next part's grade is the one that goes on from it
-      if (prev && Math.abs(prev.lon - c[0]) < 5e-7 && Math.abs(prev.lat - c[1]) < 5e-7) {
-        prev = { lon: prev.lon, lat: prev.lat, ele: prev.ele, grade: g ?? prev.grade };
-        continue;
-      }
+      if (prev && Math.abs(prev.lon - c[0]) < 5e-7 && Math.abs(prev.lat - c[1]) < 5e-7) continue;
       if (prev) {
         const a = Math.sin(((c[1] - prev.lat) * rad) / 2) ** 2 + Math.cos(prev.lat * rad) * Math.cos(c[1] * rad) * Math.sin(((c[0] - prev.lon) * rad) / 2) ** 2;
-        const from = km;
-        km += 2 * 6371000 * Math.asin(Math.sqrt(a)) / 1000;
+        km += (2 * 6371000 * Math.asin(Math.sqrt(a))) / 1000;
         if (p.part === 'up' && c[2] > prev.ele) gain += c[2] - prev.ele;
-        const seg = prev.grade !== null && g !== null ? (prev.grade + g) / 2 : (g ?? prev.grade);
-        if (seg !== null) {
-          steepest = Math.max(steepest, seg);
-          let reached = 0;
-          for (const [deg] of classes) if (seg >= deg) reached = Math.max(reached, deg);
-          const open = stretches[stretches.length - 1];
-          if (reached && open && open.deg === reached && open.toKm === from) open.toKm = km;
-          else if (reached) stretches.push({ fromKm: from, toKm: km, deg: reached });
+      }
+      let reached = 0;
+      for (const s of slopes) {
+        if (s.deg <= reached || c[0] < s.box[0]! || c[0] > s.box[2]! || c[1] < s.box[1]! || c[1] > s.box[3]!) continue;
+        for (const poly of s.polys) {
+          let odd = false;
+          for (const ring of poly) {
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+              const u = ring[i]!;
+              const v = ring[j]!;
+              if (u[1]! > c[1] !== v[1]! > c[1] && c[0] < ((v[0]! - u[0]!) * (c[1] - u[1]!)) / (v[1]! - u[1]!) + u[0]!) odd = !odd;
+            }
+          }
+          if (odd) reached = s.deg;
         }
       }
+      // runs of consecutive points in one class are one stretch
+      const open = stretches[stretches.length - 1];
+      if (reached && open && open.deg === reached && classOf[classOf.length - 1] === reached) open.toKm = km;
+      else if (reached) stretches.push({ fromKm: km, toKm: km, deg: reached });
+      classOf.push(reached);
       points.push({ km: Math.round(km * 1000) / 1000, ele: c[2], part: p.part });
-      prev = { lon: c[0], lat: c[1], ele: c[2], grade: g };
+      prev = { lon: c[0], lat: c[1], ele: c[2] };
     }
   }
+  const steepest = Math.max(0, ...classOf);
   const [gainM, lengthM, steepestDeg] = [known.gainM, known.lengthM, known.steepestDeg].map((n, i) => (typeof n === 'number' && Number.isFinite(n) ? n : [gain, km * 1000, steepest][i]!));
   return {
     points,

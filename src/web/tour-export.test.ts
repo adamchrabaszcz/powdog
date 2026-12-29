@@ -4,11 +4,14 @@ import { tourGpx, tourProfile, type TourPart } from './tour-export.ts';
 
 // A tour's GPX and height profile (#339): a fixed made-up loop, its way up, descent and ride-out.
 
-const UP: TourPart = { part: 'up', coords: [[19.5, 49.5, 1000.4], [19.501, 49.501, 1100], [19.502, 49.502, 1200.6]], grade: [10, 10, 10] };
+const UP: TourPart = { part: 'up', coords: [[19.5, 49.5, 1000.4], [19.501, 49.501, 1100], [19.502, 49.502, 1200.6]] };
 // the descent starts where the way up ended
-const DOWN: TourPart = { part: 'down', coords: [[19.502, 49.502, 1200.6], [19.503, 49.5015, 1100], [19.504, 49.501, 1000]], grade: [32, 32, 41] };
+const DOWN: TourPart = { part: 'down', coords: [[19.502, 49.502, 1200.6], [19.503, 49.5015, 1100], [19.504, 49.501, 1000]] };
 // the ride-out starts a little off the descent's end
-const OUT: TourPart = { part: 'out', coords: [[19.5041, 49.5011, 990], [19.505, 49.5, 950]], grade: [3, 3] };
+const OUT: TourPart = { part: 'out', coords: [[19.5041, 49.5011, 990], [19.505, 49.5, 950]] };
+// a steep polygon (made up) over the descent's last two points only, and the file's steep feature around rings
+const RING = [[19.5025, 49.5], [19.50405, 49.5], [19.50405, 49.5017], [19.5025, 49.5017], [19.5025, 49.5]];
+const slope = (deg: number, rings: number[][][]) => ({ properties: { deg }, geometry: { type: 'MultiPolygon', coordinates: [rings] } });
 const META = {
   title: 'Example Peak N 1200 m',
   built: '2026-12-20T03:00:00.000Z',
@@ -94,26 +97,37 @@ describe('tourProfile', () => {
     for (let i = 1; i < profile.points.length; i++) expect(profile.points[i]!.km).toBeGreaterThan(profile.points[i - 1]!.km);
   });
 
-  it('marks the steep stretches by the class reached: 32° is a 30, 41° a 40, neighbours of a class one stretch', () => {
-    // the descent's two segments: (32+32)/2 = 32 and (32+41)/2 = 36.5, the way up and the ride-out under 30
-    expect(profile.steep.map((s) => s.deg)).toEqual([30, 35]);
-    // the descent's first point is the way up's last (the join, written once), then two more
+  it('marks the steep stretches from the terrain’s slopes under the points, not the line’s own grade', () => {
     const km = profile.points.map((p) => p.km);
-    expect(profile.steep[0]!.fromKm).toBeCloseTo(km[2]!, 3);
-    expect(profile.steep[0]!.toKm).toBeCloseTo(km[3]!, 3);
-    expect(profile.steep[1]!.toKm).toBeCloseTo(km[4]!, 3);
-    const flat = tourProfile([{ part: 'down', coords: [[19.5, 49.5, 1100], [19.501, 49.5, 1000], [19.502, 49.5, 900]], grade: [41, 41, 41] }], classes);
-    expect(flat.steep).toHaveLength(1);
-    expect(flat.steep[0]!.deg).toBe(40);
-    const mild = tourProfile([{ part: 'down', coords: [[19.5, 49.5, 1100], [19.501, 49.5, 1000]], grade: [32, 32] }], classes);
-    expect(mild.steep.map((s) => s.deg)).toEqual([30]);
-    expect(mild.steep[0]!.fromKm).toBe(0);
-    expect(tourProfile([UP], classes).steep).toEqual([]);
+    // no steep feature: no stretch, whatever the line does
+    expect(profile.steep).toEqual([]);
+    // a 35° polygon over the descent's last two points (4th and 5th of the line, the join written once)
+    const over = tourProfile([UP, DOWN, OUT], classes, {}, [slope(35, [RING])]);
+    expect(over.steep).toEqual([{ fromKm: km[3], toKm: km[4], deg: 35 }]);
+    // the highest class a point is inside: a 30 and a 40 over the same ground give 40
+    expect(tourProfile([UP, DOWN, OUT], classes, {}, [slope(40, [RING]), slope(30, [RING])]).steep.map((s) => s.deg)).toEqual([40]);
+    // a 30 polygon over the first of them and a 40 over the second: two stretches
+    const first = [[19.5025, 49.5], [19.5035, 49.5], [19.5035, 49.5017], [19.5025, 49.5017], [19.5025, 49.5]];
+    const second = [[19.5036, 49.5], [19.50405, 49.5], [19.50405, 49.5017], [19.5036, 49.5017], [19.5036, 49.5]];
+    expect(tourProfile([UP, DOWN, OUT], classes, {}, [slope(30, [first]), slope(40, [second])]).steep.map((s) => s.deg)).toEqual([30, 40]);
+    // a Polygon, as well as a MultiPolygon
+    expect(tourProfile([UP, DOWN, OUT], classes, {}, [{ properties: { deg: 35 }, geometry: { type: 'Polygon', coordinates: [RING] } }]).steep).toHaveLength(1);
+    // a class the settings don't have, or no points inside: nothing
+    expect(tourProfile([UP, DOWN, OUT], classes, {}, [slope(33, [RING])]).steep).toEqual([]);
+    expect(tourProfile([UP], classes, {}, [slope(35, [RING])]).steep).toEqual([]);
   });
 
-  it('works the figures out from the points: climb along the way up, length, steepest', () => {
+  it('leaves out a point in a hole of a steep polygon', () => {
+    // a hole around the descent's last point (lat 49.501, not the one before at 49.5015)
+    const hole = [[19.5038, 49.5008], [19.50402, 49.5008], [19.50402, 49.5012], [19.5038, 49.5012], [19.5038, 49.5008]];
+    const km = profile.points.map((p) => p.km);
+    expect(tourProfile([UP, DOWN, OUT], classes, {}, [slope(35, [RING, hole])]).steep).toEqual([{ fromKm: km[3], toKm: km[3], deg: 35 }]);
+  });
+
+  it('works the figures out from the points: climb along the way up, length, steepest class', () => {
     expect(profile.figures.gainM).toBe(200);
-    expect(profile.figures.steepestDeg).toBe(37);
+    expect(profile.figures.steepestDeg).toBe(0);
+    expect(tourProfile([UP, DOWN, OUT], classes, {}, [slope(35, [RING])]).figures.steepestDeg).toBe(35);
     expect(profile.figures.lengthKm).toBeCloseTo(profile.points[6]!.km, 0);
   });
 
@@ -137,5 +151,6 @@ describe('tourProfile', () => {
     expect(source.slice(source.indexOf('{'))).not.toMatch(/\bfunction\s+\w+\s*\(/);
     const copy = new Function(`return (${source});`)() as typeof tourProfile;
     expect(copy([UP, DOWN, OUT], classes)).toEqual(profile);
+    expect(copy([UP, DOWN, OUT], classes, {}, [slope(35, [RING])])).toEqual(tourProfile([UP, DOWN, OUT], classes, {}, [slope(35, [RING])]));
   });
 });
