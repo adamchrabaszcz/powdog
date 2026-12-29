@@ -30,7 +30,7 @@ const input = (over: Partial<ToursInput> = {}): ToursInput => ({
 });
 const file = buildToursFile(input());
 const way = (id: number, tags: Record<string, string>, cells: [number, number][]): OsmElement => ({ type: 'way', id, tags, geometry: cells.map(([x, y]) => at(x, y)) });
-const of =(f: ToursFile, layer: string) => f.features.filter((x) => x.properties.layer === layer);
+const of = (f: ToursFile, layer: string) => f.features.filter((x) => x.properties.layer === layer);
 const coords = (f: ToursFile['features'][number]) => f.geometry.coordinates as number[][];
 
 describe('buildToursFile (#337, decision 8)', () => {

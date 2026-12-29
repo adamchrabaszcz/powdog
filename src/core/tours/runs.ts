@@ -157,3 +157,16 @@ export function runDown(inp: RunInputs, s: Pick<ToursSettings, 'runs' | 'cover' 
   }
   return { visits, next, kept, rounds };
 }
+
+/**
+ * Two batches of runs drawn apart as one, for the ways down (#424): the counts per cell and step added, the kept
+ * runs one after the other; the rounds are the first batch's.
+ */
+export function joinRuns(a: Runs, b: Runs): Runs {
+  return {
+    visits: a.visits.map((v, i) => v + b.visits[i]!),
+    next: a.next.map((v, i) => v + b.next[i]!),
+    kept: [...a.kept, ...b.kept],
+    rounds: a.rounds,
+  };
+}

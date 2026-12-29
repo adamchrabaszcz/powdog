@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { carParks, liftBases, liftsOf, splitBases } from './bases.ts';
 import { cutToWayHome } from './cut-back.ts';
 import { metresBetween } from './geometry.ts';
-import { cellAt, heightAt, terrainOf, xOf } from './grid.ts';
+import { cellAt, cellLonLat, heightAt, terrainOf, xOf } from './grid.ts';
 import { type Loop, findLoops } from './loops.ts';
 import { buildMasks } from './masks.ts';
 import { runModel } from './model.ts';
@@ -114,6 +114,14 @@ describe('runModel: split loops don’t depend on lifts (#424)', () => {
     expect(runsOf(disused, 'lift')).toBe(runsOf(noLift, 'lift'));
     expect(ofMode(model, 'lift').length).toBeGreaterThan(0);
     expect(ofMode(noLift, 'lift')).toEqual([]);
+  });
+
+  it('still draws the ways down from the lift’s top, apart from the split runs; a disused lift draws none', () => {
+    // the down lines' cells within 700 m of the lift's top station, at (65, 10), weighted by their runs
+    const nearTop = (m: typeof model) =>
+      m.down.reduce((n, l) => n + l.cells.filter((c) => metresBetween(cellLonLat(m.terrain, c), cellLonLat(m.terrain, cellAt(m.terrain, at(65, 10)))) <= 700).length * l.runs, 0);
+    expect(nearTop(model)).toBeGreaterThan(2 * nearTop(noLift));
+    expect(disused.down).toEqual(noLift.down);
   });
 });
 

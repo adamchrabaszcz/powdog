@@ -63,13 +63,11 @@ export function ridgeCells(t: Terrain, s: ToursSettings['starts']): number[] {
   return out;
 }
 
-/** Every run's start cell, in the order they're run each round; `seed` is the runs' seed (`ToursSettings.seed`). */
-export function startCells(t: Terrain, m: Masks, points: StartPoints, s: ToursSettings['starts'], seed: number): Int32Array {
-  const seeds: number[] = [];
-  const J = s.jitterCells;
+/** A start up to `jitterCells` from a cell, each way, from that cell's own stream. */
+function jitterer(t: Terrain, J: number, seed: number): (i: number) => number {
   // how many jittered starts each cell has given so far: the next one's number in its stream
   const fromCell = new Map<number, number>();
-  const jittered = (i: number) => {
+  return (i) => {
     const k = fromCell.get(i) ?? 0;
     fromCell.set(i, k + 1);
     const rand = streamOf(seed, STREAM.jitter, i, k);
@@ -77,12 +75,28 @@ export function startCells(t: Terrain, m: Masks, points: StartPoints, s: ToursSe
     const y = Math.min(t.h - 1, Math.max(0, Math.floor(i / t.w) + Math.round((rand() - 0.5) * 2 * J)));
     return y * t.w + x;
   };
-  const around = (list: LatLon[], per: number) => {
-    for (const p of list) {
-      const c = cellAt(t, p);
-      if (c >= 0) for (let k = 0; k < per; k++) seeds.push(jittered(c));
-    }
-  };
+}
+
+/** Adds `per` jittered starts round each of `list`'s points on the grid to `seeds`. */
+function addAround(seeds: number[], t: Terrain, list: LatLon[], per: number, jittered: (i: number) => number): void {
+  for (const p of list) {
+    const c = cellAt(t, p);
+    if (c >= 0) for (let k = 0; k < per; k++) seeds.push(jittered(c));
+  }
+}
+
+/** Only `per` jittered starts round each of `list`'s points, as `startCells` sets them off (the lift tops' runs for the ways down, #424). */
+export function pointStarts(t: Terrain, list: LatLon[], per: number, s: Pick<ToursSettings['starts'], 'jitterCells'>, seed: number): Int32Array {
+  const seeds: number[] = [];
+  addAround(seeds, t, list, per, jitterer(t, s.jitterCells, seed));
+  return Int32Array.from(seeds);
+}
+
+/** Every run's start cell, in the order they're run each round; `seed` is the runs' seed (`ToursSettings.seed`). */
+export function startCells(t: Terrain, m: Masks, points: StartPoints, s: ToursSettings['starts'], seed: number): Int32Array {
+  const seeds: number[] = [];
+  const jittered = jitterer(t, s.jitterCells, seed);
+  const around = (list: LatLon[], per: number) => addAround(seeds, t, list, per, jittered);
   around(points.peaks, s.perPeak);
   around(points.liftTops, s.perLiftTop);
   for (let y = 0; y < t.h; y += s.gridStride)

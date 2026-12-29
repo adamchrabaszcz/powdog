@@ -1,6 +1,6 @@
 // The tours model end to end for one spot (#337, ADR 0024): the terrain and OpenStreetMap's masks, the runs down
 // per mode (each mode decides what a way out is), the loops for each mode's bases, and the massif's ways down from
-// the split runs. Plain data in, plain data out; the file is assembled from it in `tours-file.ts`. No I/O.
+// the split runs and the lift tops' runs drawn apart. Plain data in, plain data out; the file is assembled from it in `tours-file.ts`. No I/O.
 
 import { type Base, carParks, liftBases, liftTops, liftsOf, splitBases } from './bases.ts';
 import { coverOf } from './cover.ts';
@@ -10,9 +10,9 @@ import { type Terrain, cellAt, terrainOf } from './grid.ts';
 import { type Loop, findLoops } from './loops.ts';
 import { type Masks, buildMasks } from './masks.ts';
 import { isHut, isPeak, isShelter, osmRef, pointOf, tagsOf } from './osm.ts';
-import { type Runs, runDown } from './runs.ts';
+import { type Runs, joinRuns, runDown } from './runs.ts';
 import type { ToursSettings } from './settings.ts';
-import { startCells } from './starts.ts';
+import { pointStarts, startCells } from './starts.ts';
 import { MODES, type LatLon, type Mode, type OsmElement, type Raster } from './types.ts';
 import { effortOut, wayOutCells } from './way-out.ts';
 
@@ -25,7 +25,7 @@ export interface Peak extends LatLon {
 export interface ModelResult {
   terrain: Terrain;
   masks: Masks;
-  /** The massif's ways down (from split mode's runs), each with its top as an index into `peaks`. */
+  /** The massif's ways down (from split mode's runs and the lift tops' own, #424), each with its top as an index into `peaks`. */
   down: DownLine[];
   peaks: Peak[];
   /** Named peaks, huts and lift tops, each with its kind, for naming a loop's top (#345). */
@@ -81,18 +81,25 @@ export function runModel(raster: Raster, elements: OsmElement[], s: ToursSetting
   const loops: Loop[] = [];
   const log = {} as ModelResult['log'];
   let splitRuns: Runs | null = null;
+  let splitWayOut: Uint8Array | null = null;
   for (const mode of MODES) {
     // a splitboard or dog tour never rides a lift: its runs don't start from lift tops, so lifts can't move them (#424)
     const points = mode === 'split' ? { ...starts, liftTops: [] } : starts;
     const seeds = startCells(t, masks, points, s.starts, s.seed);
-    const runs = runDown({ terrain: t, masks, cover, wayOut: wayOutCells(t, masks, effort, s.wayOut[mode]), starts: seeds }, s);
+    const wayOut = wayOutCells(t, masks, effort, s.wayOut[mode]);
+    const runs = runDown({ terrain: t, masks, cover, wayOut, starts: seeds }, s);
     const bases = basesOf(mode);
     const found = findLoops(t, masks, runs.kept, bases, mode, s);
     loops.push(...found);
     log[mode] = { rounds: runs.rounds, kept: runs.kept.length, bases: bases.length, loops: found.length };
-    if (mode === 'split') splitRuns = runs;
+    if (mode === 'split') [splitRuns, splitWayOut] = [runs, wayOut];
   }
-  const down = splitRuns ? withTops(downLines(t, splitRuns, s.down), splitRuns.kept, runTops(t, splitRuns, peaks)) : [];
+  // the massif's ways down still take runs from lift tops, split's way out, drawn on their own: their marks never
+  // steer split's runs, and they never reach split's loops (#424)
+  const liftTopStarts = pointStarts(t, tops, s.starts.perLiftTop, s.starts, s.seed);
+  const downRuns =
+    splitRuns && splitWayOut && liftTopStarts.length ? joinRuns(splitRuns, runDown({ terrain: t, masks, cover, wayOut: splitWayOut, starts: liftTopStarts }, s)) : splitRuns;
+  const down = downRuns ? withTops(downLines(t, downRuns, s.down), downRuns.kept, runTops(t, downRuns, peaks)) : [];
   const named = (kind: PlaceKind, list: { name: string | null; lat: number; lon: number }[]): NamedPlace[] =>
     list.flatMap((q) => (q.name ? [{ name: q.name, kind, lat: q.lat, lon: q.lon }] : []));
   const places = [...named('peak', peaks), ...named('hut', huts), ...named('lift', tops)];
