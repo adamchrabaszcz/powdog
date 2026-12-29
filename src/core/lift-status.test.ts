@@ -14,6 +14,8 @@ import {
   liftStatus,
   liftradarDetailsUrl,
   liftradarIndexUrl,
+  liftradarMapUrl,
+  liftradarPageUrl,
   liftradarResortUrl,
   liftsRunning,
   parseDetails,
@@ -99,6 +101,11 @@ describe('LiftRadar’s files', () => {
     expect(liftradarIndexUrl()).toBe('https://liftradar.eu/json/index.json');
     expect(liftradarResortUrl('pl/czarna-gora')).toBe('https://liftradar.eu/json/pl/czarna-gora.json');
     expect(liftradarDetailsUrl('pl/czarna-gora')).toBe('https://liftradar.eu/json/pl/czarna-gora.details.json');
+  });
+
+  it('links a resort’s page and its map for people, by the same id (#407)', () => {
+    expect(liftradarPageUrl('pl/czarna-gora')).toBe('https://liftradar.eu/resort/pl/czarna-gora');
+    expect(liftradarMapUrl('pl/czarna-gora')).toBe('https://liftradar.eu/map?r=pl/czarna-gora');
   });
 });
 
