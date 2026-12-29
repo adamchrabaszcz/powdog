@@ -138,13 +138,17 @@ export interface ToursCard {
 const NO_TOURS: ToursCard = { loops: null, avalanche: null };
 
 /**
- * Today's avalanche level as the day's chips show it (`levelMark`), with its words: grey and said so when its
- * bulletin has ended or the run is out of date (`noteMark`), never as current. No score today: not available.
+ * The avalanche level of the first day the page shows (today, or tomorrow in the evening when the scores start
+ * there, #436), as the day's chips show it (`levelMark`), with its words, and the day's name when it isn't today:
+ * grey and said so when its bulletin has ended or the run is out of date (`noteMark`), never as current. That day
+ * without a score: not available.
  */
 function levelLine(v: SpotView, today: string, stale: string | null): string {
-  const top = v.days.find((d) => d.date === today)?.scores[0];
-  if (!top) return '<span class="muted">avalanche level not available</span>';
-  return `${levelMark(top, v)} <span${noteMark(top, v, stale) ? ' class="muted"' : ''}>${esc(chipsFor(top, v)[0]!.said)}</span>`;
+  const day = v.days.find((d) => d.date >= today);
+  const top = day?.scores[0];
+  if (!day || !top) return '<span class="muted">avalanche level not available</span>';
+  const said = chipsFor(top, v)[0]!.said;
+  return `${levelMark(top, v)} <span${noteMark(top, v, stale) ? ' class="muted"' : ''}>${esc(day.date === today ? said : `${dayLabel(day.date)}: ${said}`)}</span>`;
 }
 
 /** The map's legend as swatches, in the map's own colours: descent by grade, ride-out, way up, park zone, steep slopes and the day's level. */
