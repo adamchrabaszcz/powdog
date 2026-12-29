@@ -167,6 +167,17 @@ describe('findLoops: a loop per way down from a base (#382)', () => {
     expect(sharedShare(loops[1]!, loops[0]!)).toBeLessThan(S.loops.copyMaxSharedShare);
   });
 
+  it('takes each loop’s top where its descent starts, its way up’s start from there (#398)', () => {
+    const loops = splitLoops([...down(8, 150), ...down(34, 120)]);
+    const park = cellAt(t, at(...CAR_PARK));
+    for (const l of loops) {
+      expect(l.top).toBe(cellAt(t, { lon: l.main[0]![0], lat: l.main[0]![1] }));
+      expect(l.topRoot).toBe(park);
+    }
+    // the smoothed descent starts below its runs' common start: the busiest start is no longer the top
+    expect(loops[0]!.top).not.toBe(down(8, 1)[0]!.start);
+  });
+
   it('keeps one loop holding all the runs where the second way has fewer runs than the floor', () => {
     // the floor: max(15% of 170, 100) = 100 runs
     const loops = splitLoops([...down(8, 150), ...down(34, 20)]);

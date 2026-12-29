@@ -39,7 +39,7 @@ export interface Loop {
   up: number[];
   /** The ride-out, from the busiest end's way out to the base. */
   out: number[];
-  /** The busiest start, and where its way up begins (a car park, or a lift's top station). */
+  /** Where its descent starts (`main`'s first point, #398; the busiest start where no way up reaches it), and where its way up begins (a car park, or a lift's top station). */
   top: number;
   topRoot: number;
   /** The busiest of the base's places by its loops' runs (split: the car park they leave from). */
@@ -178,7 +178,6 @@ function loopsOf(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mod
         starts.set(r.start, (starts.get(r.start) ?? 0) + 1);
         roots.set(up.root[r.start]!, (roots.get(up.root[r.start]!) ?? 0) + 1);
       }
-      const top = busiest(starts);
       const lines = loopLines(t, runs, L.lineMinRuns);
       // the descent is the most typical run from the top of the loop's busy lines, and decides where it ends (#393)
       const linesAt = linesTop(t, lines, s.mainLine.bandM);
@@ -201,7 +200,10 @@ function loopsOf(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mod
       if (heightAt(t, main[0]![0], main[0]![1]) - heightAt(t, main.at(-1)![0], main.at(-1)![1]) < L.minDescentDropM) continue;
       // one way up, as the approved design: the cheapest track from the base to where the descent starts (else to
       // the busiest start), not one to every top
-      const wayUp = traceUp(up, cellAt(t, { lon: main[0]![0], lat: main[0]![1] }));
+      // the loop's top is where its descent starts (#398), so its height, climb and name describe the line drawn
+      const descentTop = cellAt(t, { lon: main[0]![0], lat: main[0]![1] });
+      const wayUp = traceUp(up, descentTop);
+      const top = wayUp.length ? descentTop : busiest(starts);
       const place = busiest(roots);
       loops.push({
         mode,

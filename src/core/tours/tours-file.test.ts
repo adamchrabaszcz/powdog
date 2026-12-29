@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lineDistanceM, metresBetween } from './geometry.ts';
-import { slopeAt, terrainOf } from './grid.ts';
+import { cellAt, slopeAt, terrainOf } from './grid.ts';
 import { runModel } from './model.ts';
 import { DEFAULT_TOURS as S, settingsHash } from './settings.ts';
 import { ROAD_ROW, at, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
@@ -79,6 +79,18 @@ describe('buildToursFile (#337, decision 8)', () => {
     // the descent runs down the slope and ends at the ride-out's start
     const line = coords(of(file, 'loop-main')[0]!);
     expect(line[0]![2]!).toBeGreaterThan(line.at(-1)![2]! + 500);
+  });
+
+  it('takes the loop’s top where its descent starts: its height there, its climb from the base to there (#398)', () => {
+    const t = terrainOf(raster);
+    const main = of(file, 'loop-main')[0]!;
+    const top = main.properties.top as { ele: number };
+    const gainM = main.properties.gainM as number;
+    const start = coords(main)[0]!;
+    // the top is the grid cell under the descent's first point
+    expect(top.ele).toBe(Math.round(t.z[cellAt(t, { lon: start[0]!, lat: start[1]! })]!));
+    const baseEle = of(file, 'base')[0]!.properties.ele as number;
+    expect(Math.abs(gainM - (top.ele - baseEle))).toBeLessThanOrEqual(1);
   });
 
   it('rides out separately, along the valley, and marks only the way up’s stretch beside it', () => {
