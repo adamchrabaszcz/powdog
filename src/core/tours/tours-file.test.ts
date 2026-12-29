@@ -93,6 +93,19 @@ describe('buildToursFile (#337, decision 8)', () => {
     expect(Math.abs(gainM - (top.ele - baseEle))).toBeLessThanOrEqual(1);
   });
 
+  it('never gives a loop a climb below zero: a lift loop’s descent may start below the lift’s top station (#398)', () => {
+    const elements = syntheticElements({ lift: true });
+    const s = { ...S, area: { ...S.area, seedLiftM: 300 } };
+    const model = runModel(raster, elements, s);
+    // each lift loop's descent moved to start at the lift's bottom station, far below its top
+    const below = { ...model, loops: model.loops.map((l) => (l.mode === 'lift' ? { ...l, top: l.base.outs[0]! } : l)) };
+    expect(below.loops.filter((l) => l.mode === 'lift').every((l) => model.terrain.z[l.top]! < model.terrain.z[l.topRoot]!)).toBe(true);
+    const spot = input({ spot: { id: 'example-top', ...at(65, 10), topElevationM: 1600, lifts: true, avalanche: null }, elements });
+    const mains = of(assembleToursFile(below, spot, s), 'loop-main');
+    expect(mains.length).toBeGreaterThan(0);
+    for (const f of mains) expect(f.properties.gainM).toBe(0);
+  });
+
   it('names each loop after its top and the side it goes down, numbered where the file’s loops share a name (#384)', () => {
     expect(of(file, 'loop-main')[0]!.properties.name).toBe('Example Peak S');
     // the lift spot's two loops go down the same side: below the peak and the lift's top, two names

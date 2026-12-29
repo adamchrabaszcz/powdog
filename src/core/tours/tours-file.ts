@@ -130,7 +130,8 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
         runs: loop.runs,
         name: names[id],
         top: tops[id],
-        gainM: Math.round(t.z[loop.top]! - t.z[loop.topRoot]!),
+        // a lift loop's descent may start a little below the lift's top station (#398): no climb, never a negative one
+        gainM: Math.max(0, Math.round(t.z[loop.top]! - t.z[loop.topRoot]!)),
         lengthM: Math.round(lengthM(main.points) + (rideOut ? lengthM(rideOut.points) : 0) + (up ? lengthM(up.points) : 0)),
         descentM: Math.round(lengthM(main.points)),
         rideOutM: loop.rideOutM,
