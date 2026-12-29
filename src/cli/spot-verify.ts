@@ -25,8 +25,9 @@ import { type Fetched, type Finding, VERIFIED_FIELDS, unsourced } from '../core/
 import type { Point } from '../core/spot-verify/geo.ts';
 import { verifyGround } from '../core/spot-verify/ground.ts';
 import { type IconD2Finding, iconD2Coverage, iconD2Url } from '../core/spot-verify/icon-d2.ts';
-import { liftFindings } from '../core/spot-verify/lifts.ts';
+import { highestLiftTopM, liftFindings } from '../core/spot-verify/lifts.ts';
 import { OVERPASS_URL, type OsmData, overpassQuery, parseOverpass } from '../core/spot-verify/overpass.ts';
+import { type TopReach, verifyTop } from '../core/spot-verify/top.ts';
 import type { Catalogue, Spot } from '../core/spots.ts';
 import { REGIONS_DIR, readRegions, schemaErrors } from './spot-files.ts';
 
@@ -122,17 +123,26 @@ async function verifySpot(entry: Spot, ctx: Context): Promise<SpotResult> {
   const avalanche = verifyAvalanche(found, bulletin, ctx.date, ctx.regionsSource);
 
   const ref = entry.lifts ? entry.liftradar : undefined;
-  const lifts = ref ? liftFindings(ref, await getJson(liftradarResortUrl(ref)), await getJson(liftradarDetailsUrl(ref)), entry.topElevationM) : null;
+  const resort = ref ? await getJson(liftradarResortUrl(ref)) : null;
+  const details = ref ? await getJson(liftradarDetailsUrl(ref)) : null;
+  const lifts = ref && resort && details ? liftFindings(ref, resort, details, entry.topElevationM) : null;
 
   const query = overpassQuery(p, { base: !lifts, pistes: entry.lifts }, settings);
   const osm = await overpass(query);
   const candidates = typeof osm === 'string' || lifts ? [] : baseCandidates(osm.bases, p, settings);
   const pistes = typeof osm === 'string' || !entry.lifts ? [] : osm.pistes;
-  const grid = entry.lifts ? [] : terrainGrid(p, settings);
+  // A lift spot's only terrain point is the point itself (its top's height); a touring spot's grid starts with it.
+  const grid = entry.lifts ? [p] : terrainGrid(p, settings);
   const ends = pisteEnds(pistes);
   const all = await heights([...candidates, ...ends, ...grid]);
   const slice = (from: number, n: number) => (typeof all === 'string' ? [] : all.slice(from, from + n));
   const noHeights = (field: Finding['field']) => unsourced(field, typeof all === 'string' ? all : '');
+
+  const terrain = slice(candidates.length + ends.length, grid.length);
+  const grounds = terrain.filter((h): h is number => typeof h === 'number');
+  const liftTop = details ? highestLiftTopM(details) : null;
+  const reach: TopReach = entry.lifts ? (liftTop === null ? 'no-lift-tops' : { what: 'lifts', m: liftTop }) : { what: 'ground', m: Math.max(...grounds) };
+  const top = verifyTop(terrain[0] ?? null, reach, settings, typeof all === 'string' ? all : undefined);
 
   const pick = (field: Finding['field']) => lifts?.find((f) => f.field === field);
   const base = pick('baseElevationM') ?? (typeof osm === 'string' ? unsourced('baseElevationM', osm) : typeof all === 'string' ? noHeights('baseElevationM') : verifyBase(candidates, slice(0, candidates.length), p, entry.topElevationM, settings));
@@ -145,12 +155,12 @@ async function verifySpot(entry: Spot, ctx: Context): Promise<SpotResult> {
         : pisteExposure(pistes, slice(candidates.length, ends.length), settings)
     : typeof all === 'string'
       ? noHeights('exposure')
-      : terrainExposure(slice(candidates.length + ends.length, grid.length), settings);
+      : terrainExposure(terrain, settings);
   const ground = typeof osm === 'string' ? unsourced('ground', osm) : verifyGround(osm.cover, p, settings);
   const dogs = typeof osm === 'string' ? unsourced('dogs', osm) : verifyDogs(osm.areas, ctx.rules);
 
   const iconD2 = iconD2Coverage(await getJson(iconD2Url(p)), p);
-  return { findings: [avalanche, base, ...size, exposure, ground, dogs], iconD2, areas: typeof osm === 'string' ? null : osm.areas, query };
+  return { findings: [top, avalanche, base, ...size, exposure, ground, dogs], iconD2, areas: typeof osm === 'string' ? null : osm.areas, query };
 }
 
 function option(args: string[], name: string): string | undefined {
@@ -226,7 +236,7 @@ async function calibrate(args: string[]): Promise<void> {
     [
       `### Calibration on ${catalogue.spots.length} catalogue spots, ${ctx.date}`,
       '',
-      `Agreeing: baseElevationM within ±${TOLERANCE.baseElevationM} m, pisteKm within ±${TOLERANCE.pisteKmShare * 100}%, liftCount within ±${TOLERANCE.liftCount}, exposure sharing a side, the rest exactly.`,
+      `Agreeing: topElevationM within ±${TOLERANCE.topElevationM} m, baseElevationM within ±${TOLERANCE.baseElevationM} m, pisteKm within ±${TOLERANCE.pisteKmShare * 100}%, liftCount within ±${TOLERANCE.liftCount}, exposure sharing a side, the rest exactly.`,
       '',
       '| field | applies | sourced | agree | agree / sourced |',
       '| --- | --- | --- | --- | --- |',

@@ -31,6 +31,16 @@ function creditWords(resort: unknown): { words: string; osm: boolean } {
   return { words: [LIFTRADAR_CREDIT, ...credits.map(creditHost)].join(', '), osm };
 }
 
+/** The highest lift top in LiftRadar's details, m: each lift's `top_m`, else its `map_top_m`; null when none gives one. */
+export function highestLiftTopM(details: Fetched): number | null {
+  const lifts = details.kind === 'json' && isObject(details.json) && Array.isArray(details.json.lifts) ? details.json.lifts : [];
+  const tops = lifts.flatMap((l) => {
+    const top = isObject(l) ? (positive(l.top_m) ? l.top_m : l.map_top_m) : null;
+    return positive(top) ? [top] : [];
+  });
+  return tops.length ? Math.max(...tops) : null;
+}
+
 /**
  * baseElevationM (the details' `bottom.elevation_m`, below `topM`), liftCount (its lifts) and pisteKm
  * (`pisteKmFrom`) for a resort ("<country>/<id>"); each field a reason when its file failed or lacks it.

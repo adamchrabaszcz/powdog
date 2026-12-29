@@ -20,6 +20,14 @@ describe('the calibration (#273)', () => {
     expect(agrees('dogs', 'unknown', szrenica)).toBe(false);
   });
 
+  it('counts a top within 50 m either way (#412)', () => {
+    const top = szrenica.topElevationM;
+    expect(agrees('topElevationM', top + 50, szrenica)).toBe(true);
+    expect(agrees('topElevationM', top - 50, szrenica)).toBe(true);
+    expect(agrees('topElevationM', top + 51, szrenica)).toBe(false);
+    expect(agrees('topElevationM', top - 51, szrenica)).toBe(false);
+  });
+
   it('rates each field by how many of the spots it sourced agree, and names the weak ones', () => {
     const rows = agreement([
       { spot: szrenica, findings: [sourced('ground', 'grassy', 'x'), sourced('dogs', 'unknown', 'x'), unsourced('exposure', 'x')] },

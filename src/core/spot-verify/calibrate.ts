@@ -7,6 +7,8 @@ import { type Finding, VERIFIED_FIELDS, type VerifiedField } from './finding.ts'
 /** How close a number must be to count as agreeing. */
 export const TOLERANCE = {
   /** m either way. */
+  topElevationM: 50,
+  /** m either way. */
   baseElevationM: 150,
   /** A share of the catalogue's km either way. */
   pisteKmShare: 0.2,
@@ -17,6 +19,7 @@ export const TOLERANCE = {
 /** Whether a sourced value agrees with the catalogue's: numbers within `TOLERANCE`, sides when they share one, the rest exactly. */
 export function agrees(field: VerifiedField, found: unknown, spot: Spot): boolean {
   const known = spot[field];
+  if (field === 'topElevationM') return typeof found === 'number' && Math.abs(found - spot.topElevationM) <= TOLERANCE.topElevationM;
   if (field === 'baseElevationM') return typeof found === 'number' && Math.abs(found - spot.baseElevationM) <= TOLERANCE.baseElevationM;
   if (field === 'pisteKm') return typeof found === 'number' && typeof known === 'number' && Math.abs(found - known) <= known * TOLERANCE.pisteKmShare;
   if (field === 'liftCount') return typeof found === 'number' && typeof known === 'number' && Math.abs(found - known) <= TOLERANCE.liftCount;

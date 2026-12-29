@@ -5,7 +5,7 @@ import type { Spot } from '../spots.ts';
 import type { CheckLink } from './check-links.ts';
 
 /** The fields code sources; the rest (name, range, lifts, webcams) stay as the model made them. */
-export const VERIFIED_FIELDS = ['avalanche', 'baseElevationM', 'pisteKm', 'liftCount', 'exposure', 'ground', 'dogs'] as const;
+export const VERIFIED_FIELDS = ['topElevationM', 'avalanche', 'baseElevationM', 'pisteKm', 'liftCount', 'exposure', 'ground', 'dogs'] as const;
 export type VerifiedField = (typeof VERIFIED_FIELDS)[number];
 
 export type Finding =

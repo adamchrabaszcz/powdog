@@ -35,6 +35,11 @@ describe('checkLinks (#301)', () => {
     for (const field of VERIFIED_FIELDS) expect(checkLinks(field, touring).length).toBeGreaterThan(0);
   });
 
+  it('links the top’s height to the topo map and Open-Meteo’s height at the point (#412)', () => {
+    expect(checkLinks('topElevationM', resort).map((l) => l.label)).toEqual(['topo map', 'Open-Meteo height']);
+    expect(urls(checkLinks('topElevationM', touring))).toEqual(urls(checkLinks('exposure', touring)));
+  });
+
   it('sends a resort’s base, lifts and piste km to LiftRadar, a touring base to the maps', () => {
     for (const field of ['baseElevationM', 'pisteKm', 'liftCount'] as const) {
       expect(urls(checkLinks(field, resort))).toEqual(['https://liftradar.eu/json/pl/example-resort.details.json']);
