@@ -10,10 +10,10 @@ import {
   isHikingRoute,
   isHut,
   type ZoneClasses,
-  isLift,
   isPathOrTrack,
   isPeak,
   isPiste,
+  isRiddenLift,
   isSkitour,
   lineOf,
   memberLines,
@@ -92,7 +92,7 @@ export function osmLayers(elements: OsmElement[], box: Box, tolM: number, classe
       const l = lineOf(el.geometry);
       if (isSkitour(t)) line('skitour', l, { name: t.name ?? null, difficulty: t['piste:difficulty'] ?? null });
       else if (isPiste(t)) line('piste', l, { name: t.name ?? null, difficulty: t['piste:difficulty'] ?? null });
-      else if (isLift(t)) line('lift', l, { name: t.name ?? null, kind: t.aerialway });
+      else if (isRiddenLift(t)) line('lift', l, { name: t.name ?? null, kind: t.aerialway });
       else if (isPathOrTrack(t)) line('trail', l, { kind: t.highway, name: t.name ?? null });
     }
     if (isHikingRoute(el)) {
