@@ -323,7 +323,7 @@ describe('the tours map’s card (#338)', () => {
     expect(html).toContain('<button type="button" data-tours-open>Show the tours map</button>');
     expect(html).toContain('<div class="tbox" data-tours-box hidden>');
     expect(html).toContain(
-      '<span class="views" role="group" aria-label="View" data-tours-views><button type="button" data-view="simple" aria-pressed="true">Simple</button><button type="button" data-view="topo" aria-pressed="false">Topo</button><button type="button" data-view="3d" aria-pressed="false">3D</button></span><button type="button" class="tlayers" data-tours-layers aria-expanded="false">Layers</button>',
+      '<span class="views" role="group" aria-label="View" data-tours-views><button type="button" data-base="simple" aria-pressed="true">Simple</button><button type="button" data-base="topo" aria-pressed="false">Topo</button></span><button type="button" class="t3d" data-tours-3d aria-pressed="false">3D</button><button type="button" class="tlayers" data-tours-layers aria-expanded="false">Layers</button>',
     );
     for (const part of ['data-tours-map', 'data-tours-sheet hidden', 'data-tours-details hidden', 'data-tours-list', 'data-tours-status role="status"', 'class="tlegend"']) expect(html, part).toContain(part);
     // The legend in the map's own colours: the descent's ramp, the safety colours of the steep slopes.

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TOURS_LAYERS } from '../core/tours/tours-file.ts';
-import { MAPLIBRE, MODELLED_LOOP, PIN_IMAGE, TOURS_MAP, pinSvg, TOURS_SWITCHES, climbShown, descentPieces, faceLines, layersRead, loopFilter, pinGroups, toursLayers, toursMapConfig, toursUrl, toursViews } from './tours-layers.ts';
+import { MAPLIBRE, MODELLED_LOOP, PIN_IMAGE, TOURS_MAP, pinSvg, TOURS_SWITCHES, climbShown, descentPieces, faceLines, layersRead, loopFilter, pinGroups, toursLayers, toursMapConfig, toursUrl, toursViews, viewFor } from './tours-layers.ts';
 
 // The tours map's layers (#338): built from the settings, checked against a small made-up tours file.
 
@@ -144,9 +144,12 @@ describe('toursMapConfig', () => {
     expect(Object.keys(config.sources).every((id) => id.startsWith('pd-'))).toBe(true);
   });
 
-  it('has three views: Simple first, on the toned vector base; Topo, OpenTopoMap’s tiles credited; 3D, Simple on the terrain', () => {
+  it('has four views: Simple first, on the toned vector base; Topo, OpenTopoMap’s tiles credited; 3D, Simple on the terrain; 3D topo, Topo’s tiles on the terrain (#380)', () => {
     const views = toursViews();
-    expect(Object.entries(views).map(([id, v]) => [id, v.label])).toEqual([['simple', 'Simple'], ['topo', 'Topo'], ['3d', '3D']]);
+    expect(Object.entries(views).map(([id, v]) => [id, v.label])).toEqual([['simple', 'Simple'], ['topo', 'Topo'], ['3d', '3D'], ['3d-topo', '3D topo']]);
+    expect(views['3d-topo']).toMatchObject({ style: views.topo.style, neutral: false, hillshade: null, terrain: true });
+    expect(JSON.stringify(views['3d-topo'].style)).toContain('"maxzoom":17');
+    expect(JSON.stringify(views['3d-topo'].style)).toContain('© OpenTopoMap (CC-BY-SA)');
     expect(views.simple).toMatchObject({ style: 'https://tiles.openfreemap.org/styles/liberty', neutral: true, terrain: false });
     expect(views['3d']).toMatchObject({ style: views.simple.style, neutral: true, terrain: true });
     expect(JSON.stringify(views.topo.style)).toContain('https://a.tile.opentopomap.org/{z}/{x}/{y}.png');
@@ -237,7 +240,7 @@ describe('the steps the map script runs on a picked loop', () => {
   });
 
   it('stand alone, so the script can carry their source: no helper outside them, no named function inside', () => {
-    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, pinGroups]) {
+    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, pinGroups, viewFor]) {
       const source = String(fn);
       expect(source, fn.name).not.toMatch(/\b(const|let|var)\s+\w+\s*=\s*(async\s*)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)/);
       expect(source.slice(source.indexOf('{')), fn.name).not.toMatch(/\bfunction\s+\w+\s*\(/);
@@ -254,6 +257,13 @@ describe('the steps the map script runs on a picked loop', () => {
     const groups = new Function(`return (${String(pinGroups)});`)() as typeof pinGroups;
     const features = [{ properties: { layer: 'base', id: 0, mode: 'split', name: 'A' }, geometry: { coordinates: [1, 2] } }, { properties: { layer: 'loop-main', loop: 0, runs: 3 }, geometry: { coordinates: [] } }];
     expect(groups(features)).toEqual(pinGroups(features));
+    const view = new Function(`return (${String(viewFor)});`)() as typeof viewFor;
+    expect(view('topo', true)).toBe('3d-topo');
+  });
+
+  it('picks the view from the base and the 3D toggle: simple, topo, 3d, 3d-topo (#380)', () => {
+    expect([viewFor('simple', false), viewFor('topo', false), viewFor('simple', true), viewFor('topo', true)]).toEqual(['simple', 'topo', '3d', '3d-topo']);
+    for (const id of ['simple', 'topo', '3d', '3d-topo']) expect(Object.keys(toursViews())).toContain(id);
   });
 });
 

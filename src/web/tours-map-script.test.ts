@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups } from './tours-layers.ts';
+import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT } from './tours-map-script.ts';
 
 // The tours map's module (#338): read as text, as the Worker serves it.
@@ -11,7 +11,7 @@ describe('the tours map’s script', () => {
   });
 
   it('carries the tested steps for a picked loop as their own source', () => {
-    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, loopTitle, pinGroups]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
+    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, loopTitle, pinGroups, viewFor]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
   });
 
   it('writes a loop’s ↑ in the list and the details only as climbShown allows: none for a lift loop’s stub hike', () => {
@@ -29,6 +29,12 @@ describe('the tours map’s script', () => {
     // a file built before names
     expect(loopTitle({ top: { name: 'Example Peak', ele: 1362 } })).toBe('Example Peak 1362 m');
     expect(loopTitle({ top: { name: null, ele: 1362 } })).toBe('Unnamed top 1362 m');
+  });
+
+  it('makes the view from the base and the 3D toggle, each keeping the other (#380)', () => {
+    expect(TOURS_MAP_SCRIPT).toContain('setView(viewFor(base, three));');
+    expect(TOURS_MAP_SCRIPT).toContain('chooseView(b.getAttribute("data-base"), state.three)');
+    expect(TOURS_MAP_SCRIPT).toContain('chooseView(state.base, !state.three)');
   });
 
   it('uses the one title in the list’s rows (the chooser’s too) and the details’ head', () => {
