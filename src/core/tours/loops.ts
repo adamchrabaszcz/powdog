@@ -173,11 +173,9 @@ function loopsOf(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mod
       if (ks.length < L.lineMinRuns * 3) continue;
       const runs = ks.map((k) => kept[k]!);
       const starts = new Map<number, number>();
-      const ends = new Map<number, number>();
       const roots = new Map<number, number>();
       for (const r of runs) {
         starts.set(r.start, (starts.get(r.start) ?? 0) + 1);
-        ends.set(r.end, (ends.get(r.end) ?? 0) + 1);
         roots.set(up.root[r.start]!, (roots.get(up.root[r.start]!) ?? 0) + 1);
       }
       const top = busiest(starts);
