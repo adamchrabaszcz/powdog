@@ -304,8 +304,9 @@ export const SPOT_CSS = `
 .tbar{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .views{display:inline-flex;border-radius:10px;overflow:hidden;background:var(--track)}
 .views button{border-radius:0;background:none;color:var(--ink);padding:6px 12px}
-.views button[aria-pressed=true],.tlayers[aria-expanded=true]{background:var(--ink);color:var(--card)}
-.tlayers{background:var(--track);color:var(--ink)}
+.views button[aria-pressed=true],.t3d[aria-pressed=true],.tlayers[aria-expanded=true]{background:var(--ink);color:var(--card)}
+.t3d,.tlayers{background:var(--track);color:var(--ink)}
+.tbar .t3d{margin-right:auto;padding:6px 12px}
 .tmap{height:62vh;min-height:320px;max-height:640px;border-radius:12px;overflow:hidden;background:var(--track)}
 .tsheet{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px}
 .tsheet fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}

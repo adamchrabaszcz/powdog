@@ -156,22 +156,22 @@ function toursLegend(level: string): string {
 }
 
 /**
- * The tours map's card (#338), after the scores: its loop count and a button; the map, its views (Simple, Topo,
- * 3D), the layers button, the legend and the loop list appear on tap, by the module script, which reads the
+ * The tours map's card (#338), after the scores: its loop count and a button; the map, its views (Simple or Topo,
+ * and a 3D toggle), the layers button, the legend and the loop list appear on tap, by the module script, which reads the
  * layers embedded as JSON. Nothing loads before the tap. A spot without a live build says so, no button.
  */
 function toursCard(v: SpotView, tours: ToursCard, today: string, stale: string | null): string {
   const kicker = (count: string) => `<h2 class="kicker"><span>Tours map</span>${count}</h2>`;
   if (tours.loops === null) return `<section class="card tours">${kicker('')}<p class="muted">No tours map for this spot yet.</p></section>`;
-  const views = Object.entries(toursViews())
-    .map(([id, view], i) => `<button type="button" data-view="${id}" aria-pressed="${i === 0}">${view.label}</button>`)
-    .join('');
+  // The base switch (Simple, Topo) and a 3D toggle over either: four views (`viewFor`, #380).
+  const all = toursViews();
+  const views = (['simple', 'topo'] as const).map((id, i) => `<button type="button" data-base="${id}" aria-pressed="${i === 0}">${all[id].label}</button>`).join('');
   const level = levelLine(v, today, stale);
   // `<` written as <: the data can't end its own tag.
   const config = JSON.stringify(toursMapConfig(v.spot.id, tours.avalanche)).replace(/</g, '\\u003c');
   return `<section class="card tours" data-tours-card>${kicker(`<span>${tours.loops === 1 ? '1 loop' : `${tours.loops} loops`}</span>`)}
 <button type="button" data-tours-open>Show the tours map</button>
-<div class="tbox" data-tours-box hidden><div class="tframe" data-tours-frame><div class="tbar"><span class="views" role="group" aria-label="View" data-tours-views>${views}</span><button type="button" class="tlayers" data-tours-layers aria-expanded="false">Layers</button></div><div class="tsheet" data-tours-sheet hidden></div><div class="tmap" data-tours-map></div>${toursLegend(level)}</div><p class="muted tstatus" data-tours-status role="status" aria-live="polite"></p><div class="tdetails" data-tours-details hidden></div><div class="tlist" data-tours-list></div></div>
+<div class="tbox" data-tours-box hidden><div class="tframe" data-tours-frame><div class="tbar"><span class="views" role="group" aria-label="View" data-tours-views>${views}</span><button type="button" class="t3d" data-tours-3d aria-pressed="false">${all['3d'].label}</button><button type="button" class="tlayers" data-tours-layers aria-expanded="false">Layers</button></div><div class="tsheet" data-tours-sheet hidden></div><div class="tmap" data-tours-map></div>${toursLegend(level)}</div><p class="muted tstatus" data-tours-status role="status" aria-live="polite"></p><div class="tdetails" data-tours-details hidden></div><div class="tlist" data-tours-list></div></div>
 <template data-tours-level>${level}</template><template data-tours-icon="lift">${icon('lift', 18)}</template><template data-tours-icon="split">${icon('splitboard', 18)}</template>
 <script type="application/json" id="pd-tours">${config}</script>
 <script type="module" src="${TOURS_MAP_PATH}"></script>

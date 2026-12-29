@@ -1,5 +1,5 @@
 // The tours map on a spot's page (#338, ADR 0024): what the map draws from the spot's tours file, as MapLibre
-// sources and layers (ids prefixed `pd-`, so they never clash with a base style's), its three views, the layer
+// sources and layers (ids prefixed `pd-`, so they never clash with a base style's), its four views, the layer
 // switches and the links, all from one settings object with defaults (ADR 0011). Plus the pure steps the map script
 // runs on a loop: its descent split into pieces by its own grade, its ways down on the face, its filter, its ↑. Plain
 // TypeScript, no I/O: the page embeds `toursMapConfig` as JSON, and the script (`tours-map-script.ts`) carries the
@@ -94,7 +94,7 @@ const TOPO_CREDIT = 'Kartendaten: © OpenStreetMap-Mitwirkende, SRTM | Kartendar
 const TERRAIN_CREDIT = 'Terrain: Mapzen terrain tiles, AWS Open Data';
 const OPENFREEMAP_CREDIT = 'OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors';
 
-export type ViewId = 'simple' | 'topo' | '3d';
+export type ViewId = 'simple' | 'topo' | '3d' | '3d-topo';
 export type SwitchId = 'heat' | 'lines' | 'face' | 'routes' | 'pistes' | 'lifts' | 'places';
 
 /** A view: its base style, whether its ground is toned neutral, its relief, and whether it stands on the terrain. */
@@ -289,7 +289,10 @@ export const TOURS_LINKS: readonly { label: string; url: string }[] = [
   { label: 'OpenStreetMap', url: 'https://www.openstreetmap.org/#map={z}/{lat}/{lon}' },
 ];
 
-/** The views (ADR 0024, amended #338): Simple, the default; Topo, OpenTopoMap's tiles; 3D, Simple on the terrain. */
+/**
+ * The views (ADR 0024, amended #338, #380): Simple, the default; Topo, OpenTopoMap's tiles; 3D, Simple on the terrain;
+ * 3D topo, Topo's tiles on the terrain. The page shows them as a base (Simple or Topo) and a 3D toggle (`viewFor`).
+ */
 export function toursViews(s: ToursMapSettings = TOURS_MAP): Record<ViewId, View> {
   const topo = {
     version: 8,
@@ -301,6 +304,8 @@ export function toursViews(s: ToursMapSettings = TOURS_MAP): Record<ViewId, View
     simple: { label: 'Simple', style: LIBERTY, neutral: true, hillshade: s.hillshade, terrain: false },
     topo: { label: 'Topo', style: topo, neutral: false, hillshade: null, terrain: false },
     '3d': { label: '3D', style: LIBERTY, neutral: true, hillshade: s.hillshade, terrain: true },
+    // The same tiles and zoom limit as Topo (no prefetching), no hillshade, ground not toned: the tiles are the relief.
+    '3d-topo': { label: '3D topo', style: topo, neutral: false, hillshade: null, terrain: true },
   };
 }
 
@@ -375,6 +380,12 @@ export const layersRead = (layers: ToursMapLayer[]) =>
 // The steps below run in the browser as their own source (`String(fn)`, tours-map-script.ts): each stands
 // alone, with no helper outside it and no named function inside it (the Worker's bundler would wrap a named one in
 // a helper the browser hasn't got; a test checks).
+
+/** The view a base ('simple' or 'topo') and the 3D toggle make: simple, topo, 3d (Simple in 3D) or 3d-topo. */
+export function viewFor(base: string, three: boolean): ViewId {
+  if (base === 'topo') return three ? '3d-topo' : 'topo';
+  return three ? '3d' : 'simple';
+}
 
 /**
  * A descent split into one piece per segment, each with the mean of its two points' grades (°): MapLibre colours a

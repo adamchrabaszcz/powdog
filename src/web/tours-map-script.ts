@@ -2,12 +2,12 @@
 // page with `<script type="module" src>` (`script-src 'self'`). It reads the layers the page embeds (`#pd-tours`,
 // `toursMapConfig`), and on the card's button fetches the spot's tours file once, lists its loops, and imports
 // MapLibre from our own copy (docs/vendor/) to draw it: our sources and layers go on at every `style.load` (a view
-// switch replaces the style), never at `load`, which waits for every tile. A picked loop's descent is split by grade,
+// switch to another base style replaces it), never at `load`, which waits for every tile. A picked loop's descent is split by grade,
 // its options on the face and its filter by the steps in tours-layers.ts, carried here as their own source. A
 // missing file, a failed file, no WebGL or a base map that doesn't load each say so; the list works without the map.
 // Plain DOM, no framework, no markup written as text; it fetches nothing but the file and MapLibre's own requests.
 
-import { climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups } from './tours-layers.ts';
+import { climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 
 /** Where the Worker serves the script, behind the sign-in as every /app route. */
 export const TOURS_MAP_PATH = '/app/tours-map.js';
@@ -27,6 +27,7 @@ const loopFilter = ${String(loopFilter)};
 const climbShown = ${String(climbShown)};
 const loopTitle = ${String(loopTitle)};
 const pinGroups = ${String(pinGroups)};
+const viewFor = ${String(viewFor)};
 
 const node = (tag, attrs, kids) => {
   const n = document.createElement(tag);
@@ -72,7 +73,7 @@ function setUp(card, config) {
   const say = (text) => {
     status.textContent = text;
   };
-  const state = { view: "simple", picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false };
+  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false };
   config.switches.forEach((s) => {
     state.on[s.id] = s.on;
   });
@@ -328,7 +329,6 @@ function setUp(card, config) {
     if (!state.map || v === state.view || !config.views[v]) return;
     const before = JSON.stringify(config.views[state.view].style);
     state.view = v;
-    part("views").querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-view") === v)));
     if (state.blank || JSON.stringify(config.views[v].style) !== before) {
       state.ready = false;
       state.styleLoaded = false;
@@ -339,6 +339,16 @@ function setUp(card, config) {
       applyView();
       camera();
     }
+  }
+
+  // The base (Simple or Topo) and the 3D toggle make the view; switching one keeps the other.
+  function chooseView(base, three) {
+    if (!state.map) return;
+    state.base = base;
+    state.three = three;
+    part("views").querySelectorAll("[data-base]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-base") === base)));
+    part("3d").setAttribute("aria-pressed", String(three));
+    setView(viewFor(base, three));
   }
 
   function noMap(text) {
@@ -433,7 +443,8 @@ function setUp(card, config) {
     sheet.hidden = !open;
     if (open) links();
   });
-  part("views").querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.getAttribute("data-view"))));
+  part("views").querySelectorAll("[data-base]").forEach((b) => b.addEventListener("click", () => chooseView(b.getAttribute("data-base"), state.three)));
+  part("3d").addEventListener("click", () => chooseView(state.base, !state.three));
   // Esc closes a pin's chooser: back to all loops.
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && state.choosing) pick(null);

@@ -68,3 +68,9 @@ A car park or lift system made one loop of all its runs, so a second way down fr
 
 ## Amendment (#384)
 A loop is named after its top and the side it goes down, "Szrenica N" (N, E, S or W, the nearest to the bearing from the descent's first point to its last; "1362 m N" when no place is near its top); where loops of a spot's file would share a name, all of them are numbered, 1 = most runs. The map shows the name and the top's height. The top is where the drawn descent starts (#398), so its height, the climb and the name describe the line on the map. A top is named after a peak, else a hut, else a lift's top ("top of <the lift's name>") within 500 m, the nearest of the best kind; never after a tag's value (#345).
+
+## Amendment (#380)
+The topo tiles on the terrain, which the #338 amendment left out. The 3D button becomes a **toggle over either base**: Simple or Topo, each flat or in 3D, so the views are simple, topo, 3d (Simple in 3D) and **3d-topo**. Switching the base keeps 3D as it is; toggling 3D keeps the base.
+
+- **3D topo draws the tiles as Topo does:** the same OpenTopoMap raster, its zoom limit (17) and its credit, with no hillshade and the ground not toned (the tiles are the relief). No prefetching, so OpenTopoMap's load grows only by what the tilted view asks for. Our lines go on top as in Topo, and the camera faces the descent from below as in 3D.
+- **Switching between Topo and 3D topo keeps the style** (it's the same), so only the terrain and the camera change.

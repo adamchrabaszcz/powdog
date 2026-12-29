@@ -123,7 +123,7 @@ A spot the run hasn't scored yet says so.
 
 (#338) The spot's page shows the number of modelled loops and **Show the tours map**, which loads the map only then. What the tours files hold is in [the tours guide](tours.md).
 
-- The map has three views: Simple, Topo and 3D.
+- The map has two bases, Simple and Topo, each flat or, with the 3D toggle, on the terrain.
 - It shows the whole spot's ways down as a green heat. Park zones are hatched, and slopes over 30°, 35° and 40° are always drawn, beside the day's avalanche level.
 - A Layers sheet has switches. It also has links to Strava's heatmap, Mapy.cz, Wikiloc and OpenStreetMap at the same place, and every source's credit.
 - Under the map are the loops, split and lift. Tap one to see it alone, its descent coloured by its own steepness, and its climb, descent, ride-out, steepest part, aspects, park zones and their rules and avalanche region.
