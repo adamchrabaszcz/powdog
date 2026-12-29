@@ -7,7 +7,7 @@
 // missing file, a failed file, no WebGL or a base map that doesn't load each say so; the list works without the map.
 // Plain DOM, no framework, no markup written as text; it fetches nothing but the file and MapLibre's own requests.
 
-import { climbShown, descentPieces, faceLines, loopFilter, pinGroups } from './tours-layers.ts';
+import { climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups } from './tours-layers.ts';
 
 /** Where the Worker serves the script, behind the sign-in as every /app route. */
 export const TOURS_MAP_PATH = '/app/tours-map.js';
@@ -25,6 +25,7 @@ const descentPieces = ${String(descentPieces)};
 const faceLines = ${String(faceLines)};
 const loopFilter = ${String(loopFilter)};
 const climbShown = ${String(climbShown)};
+const loopTitle = ${String(loopTitle)};
 const pinGroups = ${String(pinGroups)};
 
 const node = (tag, attrs, kids) => {
@@ -83,7 +84,6 @@ function setUp(card, config) {
     return Math.round((c[0][2] || 0) - (c[c.length - 1][2] || 0));
   };
   const km = (m) => Math.round(m / 100) / 10 + " km";
-  const topName = (p) => ((p.top && p.top.name) || "Unnamed top") + (p.top ? " " + p.top.ele + " m" : "");
   const spotFeatures = () => {
     const mine = state.file.features.filter((f) => f.properties.layer === config.names.base || f.properties.layer === config.names.main);
     return mine.length ? mine : state.file.features;
@@ -134,7 +134,7 @@ function setUp(card, config) {
       line("Avalanche", avalanche(p.avalanche || null)),
     ];
     if (zones.length) facts.push(line("Park zones", [node("ul", { class: "tzones" }, zones)]));
-    box.replaceChildren(node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [topName(p)]), close]), node("dl", { class: "tfacts" }, facts), node("p", { class: "muted" }, [config.modelled]));
+    box.replaceChildren(node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close]), node("dl", { class: "tfacts" }, facts), node("p", { class: "muted" }, [config.modelled]));
     box.hidden = false;
   }
 
@@ -143,7 +143,7 @@ function setUp(card, config) {
     const climb = climbShown(p.mode, p.gainM, config.liftHikeMinM);
     const button = node("button", { type: "button", class: "tloop", "data-loop": String(p.loop), "aria-pressed": "false" }, [
       icon(p.mode),
-      node("span", { class: "tname" }, [topName(p)]),
+      node("span", { class: "tname" }, [loopTitle(p)]),
       ...(climb === null ? [] : [node("span", { class: "tfig", "aria-label": "climb " + climb + " m" }, ["↑" + climb])]),
       node("span", { class: "tfig", "aria-label": "descent " + drop(f) + " m" }, ["↓" + drop(f)]),
       steepChip(p.steepestDeg),

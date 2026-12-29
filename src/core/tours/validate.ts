@@ -1,7 +1,7 @@
 // The check a tours file passes before it's written (#337, decision 10), so a broken file never lands: the header
 // whole, only known layers, each with its source and the right geometry, every coordinate a real place, and on the
-// modelled tracks a height per point and a grade per point. By hand, not with a schema library: ajv stays out of
-// the core (it's a dev dependency, as `spot-check.ts` notes). No I/O.
+// modelled tracks a height per point and a grade per point, and each loop's name (#384). By hand, not with a schema
+// library: ajv stays out of the core (it's a dev dependency, as `spot-check.ts` notes). No I/O.
 
 import { TOURS_LAYERS, TRACK_LAYERS, type ToursLayer } from './tours-file.ts';
 
@@ -126,6 +126,8 @@ export function validateToursFile(file: unknown): string[] {
       const g = gradeProblem(f.properties.grade, ((f.geometry as Record<string, unknown>).coordinates as unknown[]).length);
       if (g) problems.push(`${at} (${l}): ${g}`);
     }
+    // a loop's name (#384): files are checked as they're built, so every new one has it (the page falls back without)
+    if (l === 'loop-main' && !isText(f.properties.name)) problems.push(`${at} (${l}): no name`);
   });
   return problems;
 }

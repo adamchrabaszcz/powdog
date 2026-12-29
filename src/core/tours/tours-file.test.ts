@@ -93,6 +93,22 @@ describe('buildToursFile (#337, decision 8)', () => {
     expect(Math.abs(gainM - (top.ele - baseEle))).toBeLessThanOrEqual(1);
   });
 
+  it('names each loop after its top and the side it goes down, numbered where the file’s loops share a name (#384)', () => {
+    expect(of(file, 'loop-main')[0]!.properties.name).toBe('Example Peak S');
+    // the lift spot's two loops go down the same side: below the peak and the lift's top, two names
+    const elements = syntheticElements({ lift: true });
+    const s = { ...S, area: { ...S.area, seedLiftM: 300 } };
+    const spot = input({ spot: { id: 'example-top', ...at(65, 10), topElevationM: 1600, lifts: true, avalanche: null }, elements });
+    const names = (f: ToursFile) =>
+      of(f, 'loop-main')
+        .sort((a, b) => (b.properties.runs as number) - (a.properties.runs as number))
+        .map((x) => x.properties.name);
+    expect(names(assembleToursFile(runModel(raster, elements, s), spot, s))).toEqual(['Example Peak S', 'top of Example Lift S']);
+    // with the peak in reach of both tops, they'd share a name: both numbered, the busier 1
+    const far = { ...s, facts: { ...s.facts, topNameWithinM: 100_000 } };
+    expect(names(assembleToursFile(runModel(raster, elements, far), spot, far))).toEqual(['Example Peak S 1', 'Example Peak S 2']);
+  });
+
   it('rides out separately, along the valley, and marks only the way up’s stretch beside it', () => {
     const out = coords(of(file, 'loop-out')[0]!);
     const roadLat = lonLatAt(0, ROAD_ROW)[1];
@@ -209,6 +225,11 @@ describe('validateToursFile (#337, decision 10)', () => {
     expect(broken((f) => (firstOf(f, 'loop-up').properties.grade as number[]).pop()).join()).toMatch(/grade has \d+ values for \d+ points/);
     expect(broken((f) => delete firstOf(f, 'loop-out').properties.grade).join()).toMatch(/no grade array/);
     expect(broken((f) => ((firstOf(f, 'loop-main').properties.grade as number[])[0] = -3)).join()).toMatch(/angle/);
+  });
+
+  it('rejects a loop’s descent without its name (#384)', () => {
+    expect(broken((f) => delete firstOf(f, 'loop-main').properties.name).join()).toMatch(/loop-main\): no name/);
+    expect(broken((f) => (firstOf(f, 'loop-main').properties.name = '')).join()).toMatch(/no name/);
   });
 
   it('rejects a feature without its source, or with the wrong geometry', () => {

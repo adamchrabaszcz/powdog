@@ -424,6 +424,16 @@ export function climbShown(mode: string, gainM: number, liftHikeMinM: number): n
 }
 
 /**
+ * A loop's title, the same in the list, its details and a pin's chooser (#384): its name and its top's height
+ * ("Example Peak N 1362 m"); a name without a top's name is the height already ("1362 m N"), shown as it is. A file
+ * from before loops had names: the top's name, or "Unnamed top", and its height.
+ */
+export function loopTitle(p: { name?: string | null; top?: { name: string | null; ele: number } | null }): string {
+  if (p.name) return p.top && p.top.name ? p.name + ' ' + p.top.ele + ' m' : p.name;
+  return ((p.top && p.top.name) || 'Unnamed top') + (p.top ? ' ' + p.top.ele + ' m' : '');
+}
+
+/**
  * A layer's filter with a loop picked, or the loops of a pin being chosen from (a list of numbers): only their
  * features, by `key`; none, the filter as it is. The key `loops` is a pin's own list: any of the loops is in it.
  */
