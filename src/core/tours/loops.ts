@@ -13,7 +13,7 @@ import { cutToWayHome } from './cut-back.ts';
 import { metresBetween } from './geometry.ts';
 import { DIRS, type Terrain, cellAt, cellLonLat, heightAt, inside } from './grid.ts';
 import type { Masks } from './masks.ts';
-import { mainDescent } from './merge-loop.ts';
+import { finishDescent, linesTop, typicalRun } from './merge-loop.ts';
 import { type RideOut, exitsAt, rideOut, traceOut } from './ride-out.ts';
 import { groupsByWay } from './run-groups.ts';
 import type { KeptRun } from './runs.ts';
@@ -33,7 +33,7 @@ export interface Loop {
   /** How many runs make this loop. */
   runs: number;
   lines: LoopLine[];
-  /** Its descent as one line (`mainDescent`), from the top down to where the ride-out starts. */
+  /** Its descent as one line, along its most typical run (`linesTop`, `typicalRun`, `finishDescent`, #393), from the top down to where the ride-out starts. */
   main: [number, number][];
   /** The one way up: the cheapest skin track (split) or hike from a top station (lift) to where `main` starts. */
   up: number[];
@@ -173,16 +173,19 @@ function loopsOf(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mod
       if (ks.length < L.lineMinRuns * 3) continue;
       const runs = ks.map((k) => kept[k]!);
       const starts = new Map<number, number>();
-      const ends = new Map<number, number>();
       const roots = new Map<number, number>();
       for (const r of runs) {
         starts.set(r.start, (starts.get(r.start) ?? 0) + 1);
-        ends.set(r.end, (ends.get(r.end) ?? 0) + 1);
         roots.set(up.root[r.start]!, (roots.get(up.root[r.start]!) ?? 0) + 1);
       }
       const top = busiest(starts);
-      const end = busiest(ends);
-      // the ride-out starts at the busiest end's nearest way out
+      const lines = loopLines(t, runs, L.lineMinRuns);
+      // the descent is the most typical run from the top of the loop's busy lines, and decides where it ends (#393)
+      const linesAt = linesTop(t, lines, s.mainLine.bandM);
+      const typical = linesAt ? typicalRun(t, runs, linesAt, s.mainLine.nearM) : null;
+      if (!typical) continue;
+      const end = typical.end;
+      // the ride-out starts at that end's nearest way out
       let exitCell = -1;
       let exitCost = Infinity;
       const ex = kept.findIndex((r) => r.end === end);
@@ -193,8 +196,7 @@ function loopsOf(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mod
         }
       }
       const outCells = exitCell >= 0 ? traceOut(out, exitCell) : [];
-      const lines = loopLines(t, runs, L.lineMinRuns);
-      const main = mainDescent(t, lines, outCells.length ? cellLonLat(t, outCells[0]!) : [base.lon, base.lat], s.mainLine);
+      const main = finishDescent(Array.from(typical.path, (c) => cellLonLat(t, c)), outCells.length ? cellLonLat(t, outCells[0]!) : [base.lon, base.lat], s.mainLine);
       // runs that only share their way down near the ride-out leave no descent to draw: not a loop (#349)
       if (heightAt(t, main[0]![0], main[0]![1]) - heightAt(t, main.at(-1)![0], main.at(-1)![1]) < L.minDescentDropM) continue;
       // one way up, as the approved design: the cheapest track from the base to where the descent starts (else to

@@ -167,7 +167,7 @@ export interface ToursSettings {
   };
   /** Car parks this close become one base, m. */
   bases: { mergeM: number };
-  /** The loop's descent: each height band's centre of its runs, only near the band above, smoothed. */
+  /** The loop's descent along one of its runs (#393): starting within `nearM` of the top of its lines' highest `bandM` band, smoothed over `smoothPoints`. */
   mainLine: { bandM: number; nearM: number; smoothPoints: number };
   /** Lines: points every `densifyM` for heights and grade, grade over ± `gradePoints`, then simplified to `simplifyM`. */
   lines: { densifyM: number; gradePoints: number; simplifyM: number };
