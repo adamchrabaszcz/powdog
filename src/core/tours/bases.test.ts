@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { distanceKm } from '../stations.ts';
-import { type BasePlace, carParks, liftTops, mergeNear, splitBases } from './bases.ts';
+import { type BasePlace, carParks, liftBases, liftTops, liftsOf, mergeNear, pisteLines, splitBases } from './bases.ts';
 import { terrainOf } from './grid.ts';
+import { DEFAULT_TOURS as S } from './settings.ts';
 import { syntheticRaster, at } from './synthetic.fixture.ts';
+import type { LatLon, OsmElement } from './types.ts';
 
 /** A point `m` metres east of 50°N 19°E. */
 const eastBy = (m: number) => ({ lat: 50, lon: 19 + m / (111_320 * Math.cos((50 * Math.PI) / 180)) });
@@ -41,6 +43,47 @@ describe('carParks (#337)', () => {
       { type: 'node' as const, id: 4, tags: { amenity: 'parking' }, lat: 10, lon: 10 },
     ];
     expect(carParks(t, els, 1100).map((p) => p.name)).toEqual(['Example low']);
+  });
+});
+
+describe('lift systems: one per ski area, by its pistes and its stations in metres (#447)', () => {
+  const t = terrainOf(syntheticRaster());
+  /** A point `m` metres east of `p`. */
+  const east = (p: LatLon, m: number): LatLon => ({ lat: p.lat, lon: p.lon + m / (111_320 * Math.cos((p.lat * Math.PI) / 180)) });
+  const lift = (id: number, bottom: LatLon, top: LatLon): OsmElement => ({ type: 'way', id, tags: { aerialway: 'chair_lift', name: `Example Lift ${id}` }, geometry: [bottom, top] });
+  const piste = (id: number, line: LatLon[]): OsmElement => ({ type: 'way', id, tags: { 'piste:type': 'downhill' }, geometry: line });
+  const systems = (elements: OsmElement[]) => liftBases(t, liftsOf(t, elements), pisteLines(elements), S.loops).map((b) => b.places.map((p) => p.name));
+
+  // the lower lift's top is about 390 m from the higher one's bottom, the bottoms about 520 m apart
+  const lower = lift(1, at(20, 92), at(20, 70));
+  const higher = lift(2, at(30, 78), at(30, 30));
+
+  it('takes two lifts whose stations lie by one piste as one system: a run from the higher top down to the lower bottom', () => {
+    expect(systems([lower, higher, piste(10, [at(30, 30), at(25, 60), at(20, 92)])])).toEqual([['Example Lift 1', 'Example Lift 2']]);
+  });
+
+  it('keeps them two systems without the piste', () => {
+    expect(systems([lower, higher])).toEqual([['Example Lift 1'], ['Example Lift 2']]);
+  });
+
+  it('links a top 140 m from another’s bottom with no piste, and not one 170 m off: metres, not cells', () => {
+    const below = lift(1, at(10, 92), at(10, 60));
+    expect(systems([below, lift(2, east(at(10, 60), 140), at(40, 20))])).toEqual([['Example Lift 1', 'Example Lift 2']]);
+    // four cells each way, about 170 m: linked by the old five-cell rule, not by 150 m
+    expect(systems([below, lift(2, at(14, 56), at(40, 20))])).toEqual([['Example Lift 1'], ['Example Lift 2']]);
+  });
+
+  it('joins pistes 30 m apart into one network, not pistes 100 m apart', () => {
+    // one lift's bottom at the foot of one piste; a second piste sets off `m` east of it, far from that bottom, to the
+    // other lift's bottom: neither station is near the other's piste
+    const beside = (m: number) => [
+      lift(1, at(20, 90), at(5, 40)),
+      lift(2, at(50, 65), at(60, 20)),
+      piste(10, [at(20, 40), at(20, 90)]),
+      piste(11, [east(at(20, 65), m), at(50, 65)]),
+    ];
+    expect(systems(beside(30))).toEqual([['Example Lift 1', 'Example Lift 2']]);
+    expect(systems(beside(100))).toEqual([['Example Lift 1'], ['Example Lift 2']]);
   });
 });
 

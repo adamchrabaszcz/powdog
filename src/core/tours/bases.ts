@@ -1,12 +1,15 @@
 // Where loops start and end (#337, ADR 0024): split mode's bases are car parks below the limit, those within
 // `bases.mergeM` of each other one base (decision 7: Pilsko's resort has five within a few hundred metres); lift
-// mode's are lift systems, lifts chained top to bottom or sharing a bottom station. No I/O.
+// mode's are lift systems, one per ski area: lifts whose stations lie by one piste network, chained top to bottom or
+// sharing a bottom station (#447). No I/O.
 
 import { distanceKm } from '../stations.ts';
+import { cellOfLonLat, emptyMask, markStrip, pieceLabels } from './area-mask.ts';
+import { lineDistanceM } from './geometry.ts';
 import { type Terrain, cellAt } from './grid.ts';
-import { isParking, isRiddenLift, pointOf, tagsOf } from './osm.ts';
+import { isParking, isPiste, isRiddenLift, lineOf, pointOf, tagsOf } from './osm.ts';
 import type { ToursSettings } from './settings.ts';
-import type { LatLon, Mode, OsmElement } from './types.ts';
+import type { LatLon, LonLat, Mode, OsmElement } from './types.ts';
 
 /** One place a base is made of: a car park, or a lift's bottom station. */
 export interface BasePlace extends LatLon {
@@ -124,15 +127,55 @@ export function liftTops(t: Terrain, elements: OsmElement[]): { name: string | n
   return out;
 }
 
-const nearCells = (t: Terrain, a: number, b: number, r: number) => Math.abs((a % t.w) - (b % t.w)) <= r && Math.abs(Math.floor(a / t.w) - Math.floor(b / t.w)) <= r;
+/** The mapped downhill pistes' lines (`isPiste` ways), for the lift systems (#447). */
+export function pisteLines(elements: OsmElement[]): LonLat[][] {
+  return elements.flatMap((el) => (el.type === 'way' && el.geometry?.length && isPiste(tagsOf(el)) ? [lineOf(el.geometry)] : []));
+}
 
-/** Lift mode's bases: lifts whose top lands near another's bottom, or whose bottoms share a station, ride as one. */
-export function liftBases(t: Terrain, lifts: Lift[], s: Pick<ToursSettings['loops'], 'liftLinkCells' | 'parkReachCells'>): Base[] {
+/**
+ * Each piste's network: pistes within `joinM` of each other are one, each drawn on the grid as a strip of half that
+ * each side and the strips joined where they touch; -1 for a piste off the grid.
+ */
+export function pisteNetworks(t: Terrain, pistes: LonLat[][], joinM: number): number[] {
+  const mask = emptyMask(t);
+  for (const line of pistes) markStrip(t, mask, line, joinM / 2);
+  const label = pieceLabels(t, mask);
+  return pistes.map((line) => {
+    for (const p of line) {
+      const c = cellOfLonLat(t, p);
+      if (c >= 0 && label[c]! >= 0) return label[c]!;
+    }
+    return -1;
+  });
+}
+
+const metres = (a: LatLon, b: LatLon) => distanceKm(a, b) * 1000;
+
+/**
+ * Lift mode's bases, one per ski area (#447): lifts with a top or bottom station within `stationPisteM` of one piste
+ * network (`pisteNetworks`, pistes within `pisteJoinM` of each other), a top within `liftLinkM` of another's bottom
+ * (it rides on into it), or bottoms within `liftLinkM` of each other (one station) ride as one system.
+ */
+export function liftBases(t: Terrain, lifts: Lift[], pistes: LonLat[][], s: Pick<ToursSettings['loops'], 'liftLinkM' | 'stationPisteM' | 'pisteJoinM'>): Base[] {
   const root = lifts.map((_, k) => k);
   const find = (k: number): number => (root[k] === k ? k : (root[k] = find(root[k]!)));
+  const join = (a: number, b: number) => (root[find(a)] = find(b));
+  // stations by one piste network: the network's first lift takes every other
+  const nets = pisteNetworks(t, pistes, s.pisteJoinM);
+  const firstOnNet = new Map<number, number>();
+  lifts.forEach((l, k) => {
+    for (const at of [l.topAt, l.bottomAt])
+      pistes.forEach((line, j) => {
+        const net = nets[j]!;
+        if (net < 0 || lineDistanceM([at.lon, at.lat], line) > s.stationPisteM) return;
+        const first = firstOnNet.get(net);
+        if (first === undefined) firstOnNet.set(net, k);
+        else join(k, first);
+      });
+  });
   for (let a = 0; a < lifts.length; a++)
     for (let b = 0; b < lifts.length; b++)
-      if (a !== b && (nearCells(t, lifts[a]!.top, lifts[b]!.bottom, s.liftLinkCells) || nearCells(t, lifts[a]!.bottom, lifts[b]!.bottom, s.parkReachCells))) root[find(a)] = find(b);
+      if (a !== b && (metres(lifts[a]!.topAt, lifts[b]!.bottomAt) <= s.liftLinkM || metres(lifts[a]!.bottomAt, lifts[b]!.bottomAt) <= s.liftLinkM)) join(a, b);
   const groups = new Map<number, Lift[]>();
   lifts.forEach((l, k) => groups.set(find(k), [...(groups.get(find(k)) ?? []), l]));
   return [...groups.values()].map((g) => {

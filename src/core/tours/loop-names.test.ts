@@ -98,6 +98,12 @@ describe('numberedNames (#384, #426)', () => {
   });
 });
 
+describe('NAMES_VERSION', () => {
+  it('is 2 since a lift loop’s bottom is named around the station it ends at (#447): the names reset once', () => {
+    expect(NAMES_VERSION).toBe(2);
+  });
+});
+
 describe('carriedNames (#443)', () => {
   const M_LON = 111_320 * Math.cos((50 * Math.PI) / 180);
   /** A straight descent southwards, `east` metres east of 19°E, from `fromM` to `toM` metres south of 50°N, a point every 50 m, as the model draws it. */

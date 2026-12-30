@@ -128,7 +128,7 @@
     "loops": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["maxParkElevM", "maxRideOutM", "parkReachCells", "minTopShare", "lineMinRuns", "minDescentDropM", "liftMaxRideOutM", "liftMaxHikeM", "liftStartBelowTopM", "liftLinkCells", "groupBlockCells", "groupShare", "groupMinShare", "groupMinRuns", "copyMaxSharedShare", "copySharedM"],
+      "required": ["maxParkElevM", "maxRideOutM", "parkReachCells", "minTopShare", "lineMinRuns", "minDescentDropM", "liftMaxRideOutM", "liftMaxHikeM", "liftStartBelowTopM", "liftLinkM", "stationPisteM", "pisteJoinM", "groupBlockCells", "groupShare", "groupMinShare", "liftGroupMinShare", "groupMinRuns", "copyMaxSharedShare", "copySharedM"],
       "properties": {
         "maxParkElevM": { "type": "number" },
         "maxRideOutM": { "type": "number", "minimum": 0 },
@@ -139,10 +139,13 @@
         "liftMaxRideOutM": { "type": "number", "minimum": 0 },
         "liftMaxHikeM": { "type": "number", "minimum": 0 },
         "liftStartBelowTopM": { "type": "number", "minimum": 0 },
-        "liftLinkCells": { "$ref": "#/$defs/count" },
+        "liftLinkM": { "$ref": "#/$defs/metres", "description": "A lift whose top is this close to another's bottom, or two bottoms this close, ride as one lift system (#447)." },
+        "stationPisteM": { "$ref": "#/$defs/metres", "description": "Lifts with a station this close to the same piste network are one lift system (#447)." },
+        "pisteJoinM": { "$ref": "#/$defs/metres", "description": "Pistes this close to each other are one network (#447)." },
         "groupBlockCells": { "$ref": "#/$defs/stride", "description": "A base's runs (#382), and the cut runs (#373), are grouped by the blocks of this many cells each way they cross." },
         "groupShare": { "$ref": "#/$defs/share", "description": "A run joins a group from this share of the smaller run's blocks shared." },
         "groupMinShare": { "$ref": "#/$defs/share", "description": "A base's group after its biggest is its own loop from this share of the base's runs…" },
+        "liftGroupMinShare": { "$ref": "#/$defs/share", "description": "…lift mode's share instead (#447): its base is a whole ski area." },
         "groupMinRuns": { "$ref": "#/$defs/count", "description": "…and this many runs; any extra loop (#373) needs this many." },
         "copyMaxSharedShare": { "$ref": "#/$defs/share", "description": "A loop with at least this share of its descent near a busier loop's of the same base and mode, or an extra loop near a first loop's, is a near-copy: dropped." },
         "copySharedM": { "$ref": "#/$defs/metres", "description": "…near: within this many metres." }

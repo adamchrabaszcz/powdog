@@ -49,6 +49,15 @@ describe('config/tours.json (#337)', () => {
     expect(validate({ ...toursJson, facts })).toBe(false);
   });
 
+  it('makes lift systems by their stations within 150 m and pistes within 40 m, stations within 60 m of them, in metres (#447)', () => {
+    expect(DEFAULT_TOURS.loops).toMatchObject({ liftLinkM: 150, stationPisteM: 60, pisteJoinM: 40 });
+    expect('liftLinkCells' in DEFAULT_TOURS.loops).toBe(false);
+  });
+
+  it('gives a lift base’s second way down no share floor, split’s 15%, both 100 runs (#447)', () => {
+    expect(DEFAULT_TOURS.loops).toMatchObject({ liftGroupMinShare: 0, groupMinShare: 0.15, groupMinRuns: 100 });
+  });
+
   it('leans runs to earlier marks at weight 2 (#425): stronger let the seed pick the loops', () => {
     expect(DEFAULT_TOURS.runs.markWeight).toBe(2);
   });

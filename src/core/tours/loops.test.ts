@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { carParks, liftBases, liftsOf, splitBases } from './bases.ts';
+import { carParks, liftBases, liftsOf, pisteLines, splitBases } from './bases.ts';
 import { cutToWayHome } from './cut-back.ts';
 import { metresBetween } from './geometry.ts';
 import { cellAt, cellLonLat, heightAt, terrainOf, xOf } from './grid.ts';
-import { type Loop, findLoops } from './loops.ts';
+import { type Loop, basePointOf, findLoops, loopPlace } from './loops.ts';
 import { buildMasks } from './masks.ts';
 import { runModel } from './model.ts';
 import type { KeptRun } from './runs.ts';
@@ -59,7 +59,8 @@ describe('findLoops (#337, ADR 0024)', () => {
   it('finds a lift loop per way down from the lift: hike at most 300 m above its top station, out to its bottom station (#382)', () => {
     const lift = model.loops.filter((l) => l.mode === 'lift');
     expect(lift).toHaveLength(2);
-    const [system] = liftBases(model.terrain, liftsOf(model.terrain, syntheticElements({ lift: true })), S.loops);
+    const elements = syntheticElements({ lift: true });
+    const [system] = liftBases(model.terrain, liftsOf(model.terrain, elements), pisteLines(elements), S.loops);
     for (const loop of lift) {
       expect(loop.base.name).toBe('Example Lift');
       expect(loop.topRoot).toBe(system!.ups[0]);
@@ -89,6 +90,73 @@ describe('findLoops (#337, ADR 0024)', () => {
     const fewer = runModel(syntheticRaster(), syntheticElements({ lift: true }), strict);
     expect(fewer.loops.filter((l) => l.mode === 'split')).toEqual([]);
     for (const l of fewer.loops) expect(drop(l)).toBeGreaterThanOrEqual(strict.loops.minDescentDropM);
+  });
+});
+
+describe('findLoops: lift loops ride the ski area’s lifts (#447)', () => {
+  const way = (id: number, tags: Record<string, string>, cells: [number, number][]): OsmElement => ({ type: 'way', id, tags, geometry: cells.map(([x, y]) => at(x, y)) });
+  // a higher lift on the slope, a lower one from the valley, their bottoms about 1 km apart, and a piste from the
+  // higher lift's top down to the lower one's bottom: one ski area. The higher lift is the system's first place
+  const upper = way(21, { aerialway: 'chair_lift', name: 'Example Upper Lift' }, [
+    [50, 60],
+    [50, 15],
+  ]);
+  const lower = way(22, { aerialway: 'chair_lift', name: 'Example Lower Lift' }, [
+    [65, ROAD_ROW + 1],
+    [65, 60],
+  ]);
+  const run = way(23, { 'piste:type': 'downhill', name: 'Example Run' }, [
+    [50, 15],
+    [58, 50],
+    [65, ROAD_ROW],
+  ]);
+  const resort = runModel(syntheticRaster(), [...syntheticElements(), upper, lower, run], S);
+  const apart = runModel(syntheticRaster(), [...syntheticElements(), upper, lower], S);
+  const upperTop = cellAt(t, at(50, 15));
+  const lowerBottom = cellAt(t, at(65, ROAD_ROW + 1));
+  const fromUpperTop = (m: typeof model) => m.loops.filter((l) => l.mode === 'lift' && l.topRoot === upperTop);
+
+  it('rides the higher lift up and out to the lower lift’s bottom: its way up starts at the higher top, no hike beside the lift', () => {
+    const loops = fromUpperTop(resort);
+    expect(loops.length).toBeGreaterThan(0);
+    for (const l of loops) {
+      expect(l.base.places.map((p) => p.name)).toEqual(['Example Upper Lift', 'Example Lower Lift']);
+      expect(l.up[0]).toBe(upperTop);
+      expect(l.out.at(-1)).toBe(lowerBottom);
+    }
+    // two lift systems without the piste: no loop from the higher top rides out to the lower bottom
+    expect(fromUpperTop(apart).filter((l) => l.out.at(-1) === lowerBottom)).toEqual([]);
+  });
+
+  it('takes the bottom station its ride-out ends at as its place: the second lift’s, not the first', () => {
+    for (const l of fromUpperTop(resort)) expect(l.busiestPlace).toBe(1);
+  });
+
+  it('pins a lift loop with no ride-out at the system’s lowest bottom, not its first lift’s', () => {
+    const elements = [...syntheticElements(), upper, lower, run];
+    const [system] = liftBases(t, liftsOf(t, elements), pisteLines(elements), S.loops);
+    expect(system!.places.map((p) => p.name)).toEqual(['Example Upper Lift', 'Example Lower Lift']);
+    const upperBottom = cellAt(t, at(50, 60));
+    // no ride-out: the lowest bottom, where the base's own point is, whatever top its runs went up from
+    expect(loopPlace(system!, 'lift', upperTop, [])).toBe(1);
+    expect(basePointOf({ mode: 'lift', base: system!, busiestPlace: 1 })).toEqual({ lat: system!.lat, lon: system!.lon });
+    // a ride-out: the station it ends at
+    expect(loopPlace(system!, 'lift', upperTop, [lowerBottom - 1, upperBottom])).toBe(0);
+    expect(loopPlace(system!, 'lift', upperTop, [upperBottom - 1, lowerBottom])).toBe(1);
+  });
+
+  it('keeps a split loop’s place the car park its busiest way up leaves from', () => {
+    const parks = splitBases(carParks(t, syntheticElements(), S.loops.maxParkElevM), S.bases.mergeM);
+    const park = cellAt(t, at(...CAR_PARK));
+    expect(loopPlace(parks[0]!, 'split', park, [])).toBe(0);
+    expect(loopPlace(parks[0]!, 'split', park, [park + 1])).toBe(0);
+  });
+
+  it('still hikes from the highest top to a start above it, up to liftMaxHikeM', () => {
+    const z = resort.terrain.z;
+    const hikes = fromUpperTop(resort).map((l) => z[l.top]! - z[l.topRoot]!);
+    expect(hikes.some((h) => h > 0)).toBe(true);
+    for (const h of hikes) expect(h).toBeLessThanOrEqual(S.loops.liftMaxHikeM);
   });
 });
 

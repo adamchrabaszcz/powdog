@@ -156,6 +156,39 @@ describe('buildToursFile (#337, decision 8)', () => {
     expect(names(assembleToursFile(model, { ...spot, lastNames: null }, s))).toEqual(names(live));
   });
 
+  it('pins a lift loop’s base at the bottom station it ends at, with that lift’s name (#447)', () => {
+    // a higher lift on the slope, a lower one from the valley, and a piste from the higher top to the lower bottom
+    const elements = [
+      ...syntheticElements(),
+      way(21, { aerialway: 'chair_lift', name: 'Example Upper Lift' }, [
+        [50, 60],
+        [50, 15],
+      ]),
+      way(22, { aerialway: 'chair_lift', name: 'Example Lower Lift' }, [
+        [65, ROAD_ROW + 1],
+        [65, 60],
+      ]),
+      way(23, { 'piste:type': 'downhill', name: 'Example Run' }, [
+        [50, 15],
+        [58, 50],
+        [65, ROAD_ROW],
+      ]),
+    ];
+    const t = terrainOf(raster);
+    const resort = buildToursFile(input({ spot: { id: 'example-resort', ...at(50, 15), topElevationM: Math.round(t.z[cellAt(t, at(50, 15))]!), lifts: true, avalanche: null }, elements }));
+    const lift = of(resort, 'base').filter((f) => f.properties.mode === 'lift');
+    expect(lift.length).toBeGreaterThan(0);
+    const [lon, lat] = lonLatAt(65, ROAD_ROW + 1);
+    for (const f of lift) {
+      expect(f.properties.name).toBe('Example Lower Lift');
+      expect(metresBetween(coords(f) as unknown as [number, number], [lon, lat])).toBeLessThan(5);
+    }
+    // the loop's way up starts at the higher lift's top: no hike beside the lower lift
+    const up = of(resort, 'loop-up').filter((x) => x.properties.loop === lift[0]!.properties.id);
+    expect(up.length).toBeGreaterThan(0);
+    expect(metresBetween(coords(up[0]!)[0] as unknown as [number, number], lonLatAt(50, 15))).toBeLessThan(30);
+  });
+
   it('names a loop’s bottom after a settlement near its base, before its car park (#426)', () => {
     expect(of(villageFile, 'loop-main')[0]!.properties.name).toBe('Example Peak – Example Village S');
     // the base pin keeps its car park's name
