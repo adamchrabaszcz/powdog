@@ -1,0 +1,5 @@
+{
+  "$schema": "./tours-names.schema.json",
+  "version": 1,
+  "spots": {}
+}

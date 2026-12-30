@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/adamchrabaszcz/powdog/config/tours-names.schema.json",
+  "title": "powdog tours loop names",
+  "description": "Each spot's loops in its live tours build (#443, ADR 0024): their mode, name, the side it says and descent, so the next build gives a loop whose line comes back the same name. Written by `npm run tours-manifest` in the tours workflow's pull request, next to config/tours-builds.json; read by `npm run tours-build`, never by the Worker. src/core/tours-names.ts holds its type. Shared, never personal data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "spots"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "integer", "minimum": 1, "description": "The naming rules' version the names were made with (NAMES_VERSION in src/core/tours/loop-names.ts): another version's names aren't carried." },
+    "spots": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+      "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/loop" } },
+      "description": "Per spot id in config/spots.json, its live build's loops, in the file's order."
+    }
+  },
+  "$defs": {
+    "loop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "name", "side", "line"],
+      "properties": {
+        "mode": { "enum": ["split", "lift"], "description": "The loop's mode: only a loop of the same mode takes its name." },
+        "name": { "type": "string", "minLength": 1, "description": "Its name in the live build." },
+        "side": { "enum": ["N", "E", "S", "W"], "description": "The side its name says: a descent turned more than 67.5° from it doesn't take the name." },
+        "line": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }], "minItems": 2, "maxItems": 2 },
+          "description": "Its descent, [lon, lat], simplified to 25 m and rounded to 4 decimals."
+        }
+      }
+    }
+  }
+}

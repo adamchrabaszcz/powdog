@@ -10,7 +10,7 @@ The files are derived from OpenStreetMap, so they are under the [ODbL](https://o
 
 ### Where they live
 
-The files aren't in git ([ADR 0025](adr/0025-tours-builds-in-r2.md)). The tours workflow (`.github/workflows/tours.yml`) rebuilds them when the catalogue, the model or the dog rules change. It uploads them to the R2 bucket `powdog-tours` and opens a pull request with only `config/tours-builds.json`, the manifest naming each spot's live build, and a table of what changed. Merging it and deploying makes them live at `/app/tours/<spot id>.json`, for signed-in users.
+The files aren't in git ([ADR 0025](adr/0025-tours-builds-in-r2.md)). The tours workflow (`.github/workflows/tours.yml`) rebuilds them when the catalogue, the model or the dog rules change. It uploads them to the R2 bucket `powdog-tours` and opens a pull request with only `config/tours-builds.json`, the manifest naming each spot's live build, `config/tours-names.json`, each live loop's name and line (#443: a loop whose line comes back in the next build keeps its name, so its diff shows every renamed loop), and a table of what changed. Merging it and deploying makes them live at `/app/tours/<spot id>.json`, for signed-in users.
 
 The R2 bucket, its token and the Actions secrets are set up once: see [The tours files (R2)](self-hosting.md#13-the-tours-files-r2) in the self-hosting guide.
 

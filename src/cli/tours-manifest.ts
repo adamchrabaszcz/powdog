@@ -6,8 +6,9 @@
 //   `--run <id> --spots "<ids>" [--artifacts <folder>] --keys`: the files to upload, one line per spot built, tab
 //     separated: id, local file, bucket key (`buildKey`).
 //   `--run <id> --spots "<ids>" [--artifacts <folder>] [--upload-failed <file>] --body <file>`: writes
-//     config/tours-builds.json, from the one there and the run's results, and the table for the pull request into
-//     the body file; prints { built, failed: [{ id, reason, retried? }], removed } as JSON.
+//     config/tours-builds.json, from the one there and the run's results, config/tours-names.json the same way (#443:
+//     each built spot's loops from its result's `names`), and the table for the pull request into the body file;
+//     prints { built, failed: [{ id, reason, retried? }], removed } as JSON.
 //   `--prune <file> --manifest <file> [--manifest <file> …]`: of the run folders listed in the file (`builds/<run>/`,
 //     as the bucket lists them), those to delete: named in no manifest given and not among the newest `KEEP_RUNS`.
 // `--spots`: the ids the plan built; `--artifacts`: the build jobs' artifacts, merged (`tours-out/<id>.json`,
@@ -20,7 +21,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Catalogue } from '../core/spots.ts';
 import { RUN_ID, TOURS_BUILD_FIELDS, type ToursBuild, type ToursBuilds, buildKey, liveBuild } from '../core/tours-builds.ts';
-import { type BuildResult, checkIds } from './tours-build.ts';
+import { NAMED_LOOP_FIELDS, type NamedLoop, type ToursNames, lastNamesOf, namedLoopsOf, namesOf } from '../core/tours-names.ts';
+import { NAMES_VERSION } from '../core/tours/loop-names.ts';
+import { type BuildResult, NAMES_FILE, checkIds } from './tours-build.ts';
 
 const MANIFEST = 'config/tours-builds.json';
 
@@ -134,6 +137,30 @@ export function nextManifest(old: ToursBuilds, run: string, outcome: RunOutcome,
 
 /** config/tours-builds.json's text: two-space indents, ending in a new line, its schema named. */
 export const manifestText = (m: ToursBuilds) => `${JSON.stringify({ $schema: './tours-builds.schema.json', ...m }, null, 2)}\n`;
+
+/**
+ * The new names file (#443), by the manifest's rules: a built spot gets the loops its result gives (`loopsOf`), a
+ * failed one keeps the old file's, spots no longer in the catalogue are dropped, in the catalogue's order. Old names
+ * made by other rules (another `version`) aren't kept: they'd be carried as if made by these.
+ */
+export function nextNames(old: ToursNames | null, outcome: RunOutcome, loopsOf: (id: string) => NamedLoop[] | null, catalogue: string[]): ToursNames {
+  const kept = old?.version === NAMES_VERSION ? old : null;
+  const built = new Set(outcome.built.map((b) => b.id));
+  const spots: Record<string, NamedLoop[]> = {};
+  for (const id of catalogue) {
+    const loops = (built.has(id) ? loopsOf(id) : null) ?? lastNamesOf(kept, id)?.loops ?? null;
+    if (loops) spots[id] = loops;
+  }
+  return { version: NAMES_VERSION, spots };
+}
+
+const loopText = (l: NamedLoop) => JSON.stringify(Object.fromEntries(NAMED_LOOP_FIELDS.map((f) => [f, l[f]])));
+
+/** config/tours-names.json's text: as the manifest's, but one loop a line, its fields in order, so the pull request's diff shows each name. */
+export function namesText(n: ToursNames): string {
+  const spots = Object.entries(n.spots).map(([id, loops]) => `    ${JSON.stringify(id)}: ${loops.length ? `[\n${loops.map((l) => `      ${loopText(l)}`).join(',\n')}\n    ]` : '[]'}`);
+  return `{\n  "$schema": "./tours-names.schema.json",\n  "version": ${n.version},\n  "spots": ${spots.length ? `{\n${spots.join(',\n')}\n  }` : '{}'}\n}\n`;
+}
 
 const size = (bytes: number) => (bytes < 1_000_000 ? `${Math.round(bytes / 1000)} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
 const signed = (n: number, text: string) => `${n > 0 ? '+' : '−'}${text}`;
@@ -260,6 +287,16 @@ async function readFile(path: string): Promise<FileRead | null> {
   return { text, sha256: [...digest].map((b) => b.toString(16).padStart(2, '0')).join('') };
 }
 
+/** A names file's text as names, or null when there is none or it doesn't read as one: no old names then. */
+function namesOfText(text: string | null): ToursNames | null {
+  if (text === null) return null;
+  try {
+    return namesOf(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
+
 const outFile = (artifacts: string, id: string) => join(artifacts, 'tours-out', `${id}.json`);
 const manifestOf = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as ToursBuilds;
 
@@ -297,6 +334,8 @@ async function main(): Promise<void> {
   const old = manifestOf(MANIFEST);
   const { manifest, removed } = nextManifest(old, run, outcome, catalogue);
   writeFileSync(MANIFEST, manifestText(manifest));
+  const loopsOf = (id: string) => namedLoopsOf(resultFile(id)?.names?.[id]);
+  writeFileSync(NAMES_FILE, namesText(nextNames(namesOfText(readOrNull(NAMES_FILE)), outcome, loopsOf, catalogue)));
   writeFileSync(parsed.body!, prTable(old, manifest, outcome, removed, catalogue));
   console.log(JSON.stringify({ built: outcome.built.map((b) => b.id), failed: outcome.failed, removed }));
 }

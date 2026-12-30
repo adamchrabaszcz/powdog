@@ -306,8 +306,8 @@ jobs:
             echo "::error::every spot failed: no pull request"
             exit 1
           fi
-          if git diff --quiet -- config/tours-builds.json; then
-            echo "Nothing changed in config/tours-builds.json: no pull request." | tee -a "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- config/tours-builds.json config/tours-names.json; then
+            echo "Nothing changed in config/tours-builds.json or config/tours-names.json: no pull request." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -341,8 +341,8 @@ jobs:
           private-key: ${{ secrets.SPOT_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      # Only the manifest is committed: the files stay in R2. Authored and committed by the App's bot user, its id
-      # from its login, so GitHub shows the App.
+      # Only the manifest and the loops' names (#443) are committed: the files stay in R2. Authored and committed by the
+      # App's bot user, its id from its login, so GitHub shows the App.
       - name: Commit and push the branch
         if: steps.collect.outputs.changed == 'true'
         env:
@@ -350,8 +350,8 @@ jobs:
         run: |
           user_id="$(gh api 'users/powdog-spot-bot%5Bbot%5D' --jq .id)"
           git switch -q -c "$BRANCH"
-          git add config/tours-builds.json
-          git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "chore(tours): rebuild the tours maps" -- config/tours-builds.json
+          git add config/tours-builds.json config/tours-names.json
+          git -c user.name="$BOT" -c user.email="$user_id+$BOT@users.noreply.github.com" commit -q -m "chore(tours): rebuild the tours maps" -- config/tours-builds.json config/tours-names.json
           git push -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" "$BRANCH"
       # The template's shape (.github/pull_request_template.md), with no `Closes` line: the format check lets these
       # pull requests (chore/tours-*) through without one, and the Claude review skips them (generated data).

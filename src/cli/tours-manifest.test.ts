@@ -1,13 +1,19 @@
+import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import schema from '../../config/tours-builds.schema.json' with { type: 'json' };
+import namesSchema from '../../config/tours-names.schema.json' with { type: 'json' };
 import type { ToursBuild, ToursBuilds } from '../core/tours-builds.ts';
+import type { NamedLoop, ToursNames } from '../core/tours-names.ts';
+import { NAMES_VERSION } from '../core/tours/loop-names.ts';
 import {
   KEEP_RUNS,
   cleanReason,
   fileFacts,
   manifestText,
+  namesText,
   nextManifest,
+  nextNames,
   parseArgs,
   prTable,
   pruneRuns,
@@ -184,6 +190,62 @@ describe('nextManifest', () => {
     expect(text).toMatch(/^\{\n {2}"\$schema": "\.\/tours-builds\.schema\.json",\n {2}"spots": \{\n {4}"aa": \{\n {6}"run": "900",\n {6}"key": "builds\/900\/aa\.json",\n {6}"bytes": /);
     expect(text.endsWith('}\n')).toBe(true);
     expect(manifestText({ spots: {} })).toBe('{\n  "$schema": "./tours-builds.schema.json",\n  "spots": {}\n}\n');
+  });
+});
+
+describe('nextNames and namesText (#443)', () => {
+  const validateNames = new Ajv2020({ allErrors: true, strict: false }).compile(namesSchema);
+  const loop = (name: string, mode: 'split' | 'lift' = 'split'): NamedLoop => ({ mode, name, side: 'S', line: [[19.1, 49.6], [19.1, 49.59]] });
+  const before: ToursNames = { version: NAMES_VERSION, spots: { bb: [loop('Example Peak S')], aa: [loop('Example Ridge N')], cc: [loop('Example Hut W')], gone: [loop('Example Gone E')] } };
+  // aa built with its new loops, bb failed, cc built but its result has no loops, dd built with none
+  const outcome = runOutcome([spotOutcome('aa', result(['aa']), read(fileText('aa', 2))), { id: 'bb', reason: 'x' }, spotOutcome('cc', result(['cc']), read(fileText('cc', 1))), spotOutcome('dd', result(['dd']), read(fileText('dd', 0)))]);
+  const fromResults: Record<string, NamedLoop[]> = { aa: [loop('Example Ridge – Example Village N'), loop('Example Ridge S', 'lift')], dd: [] };
+  const loopsOf = (id: string) => fromResults[id] ?? null;
+
+  it('gives a built spot its new loops, keeps a failed one’s, drops a removed one’s, in the catalogue’s order, at the rules’ version', () => {
+    const next = nextNames(before, outcome, loopsOf, CATALOGUE);
+    expect(next.version).toBe(NAMES_VERSION);
+    expect(Object.keys(next.spots)).toEqual(['aa', 'bb', 'cc', 'dd']);
+    expect(next.spots.aa).toEqual(fromResults.aa);
+    expect(next.spots.bb).toEqual(before.spots.bb);
+    expect(next.spots.cc).toEqual(before.spots.cc);
+    expect(next.spots.dd).toEqual([]);
+    expect(next.spots).not.toHaveProperty('gone');
+    expect(validateNames(JSON.parse(namesText(next)))).toBe(true);
+  });
+
+  it('keeps no old names made by other rules: a failed spot’s are dropped, so its next build is named by the rules', () => {
+    const next = nextNames({ ...before, version: NAMES_VERSION + 1 }, outcome, loopsOf, CATALOGUE);
+    expect(next).toEqual({ version: NAMES_VERSION, spots: { aa: fromResults.aa, dd: [] } });
+  });
+
+  it('starts from no names when there is no old file', () => {
+    expect(nextNames(null, outcome, loopsOf, CATALOGUE)).toEqual({ version: NAMES_VERSION, spots: { aa: fromResults.aa, dd: [] } });
+  });
+
+  it('writes one loop a line, its fields in order, so the pull request’s diff shows each name', () => {
+    const text = namesText({ version: NAMES_VERSION, spots: { aa: [{ name: 'Example Peak S', line: [[19.1, 49.6], [19.1, 49.59]], side: 'S', mode: 'split' } as NamedLoop, loop('Example Hut W', 'lift')], dd: [] } });
+    expect(text).toBe(
+      [
+        '{',
+        '  "$schema": "./tours-names.schema.json",',
+        `  "version": ${NAMES_VERSION},`,
+        '  "spots": {',
+        '    "aa": [',
+        '      {"mode":"split","name":"Example Peak S","side":"S","line":[[19.1,49.6],[19.1,49.59]]},',
+        '      {"mode":"lift","name":"Example Hut W","side":"S","line":[[19.1,49.6],[19.1,49.59]]}',
+        '    ],',
+        '    "dd": []',
+        '  }',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    expect(validateNames(JSON.parse(text))).toBe(true);
+  });
+
+  it('writes the committed file’s text for no names', () => {
+    expect(namesText({ version: NAMES_VERSION, spots: {} })).toBe(readFileSync(new URL('../../config/tours-names.json', import.meta.url), 'utf8'));
   });
 });
 

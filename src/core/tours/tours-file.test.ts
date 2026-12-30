@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { namedLoops } from '../tours-names.ts';
 import { lineDistanceM, metresBetween } from './geometry.ts';
 import { cellAt, slopeAt, terrainOf } from './grid.ts';
+import { NAMES_VERSION } from './loop-names.ts';
 import { runModel } from './model.ts';
 import { DEFAULT_TOURS as S, settingsHash } from './settings.ts';
 import { CAR_PARK, PEAK, ROAD_ROW, VALLEY_ROW, at, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
@@ -132,6 +134,26 @@ describe('buildToursFile (#337, decision 8)', () => {
     // within 500 m only the first: below the peak and the lift's top, two names
     const near = { ...s, facts: { ...s.facts, topNameWithinM: 500 } };
     expect(westToEast(assembleToursFile(model, spot, near))).toEqual(['Example Peak S', 'top of Example Lift S']);
+  });
+
+  it('gives each loop whose line comes back the name it had in the live build, the names file’s loops by line, not by id (#443)', () => {
+    const elements = syntheticElements({ lift: true });
+    const s = { ...S, area: { ...S.area, seedLiftM: 300 } };
+    const spot = input({ spot: { id: 'example-top', ...at(65, 10), topElevationM: 1600, lifts: true, avalanche: null }, elements });
+    const model = runModel(raster, elements, s);
+    const names = (f: ToursFile) => of(f, 'loop-main').map((x) => x.properties.name);
+    const live = assembleToursFile(model, spot, s);
+    expect(names(live)).toHaveLength(2);
+    // the live build's loops under other names, in the other order
+    const kept = namedLoops(live)
+      .map((l, k) => ({ ...l, name: `Example Old Name ${k}` }))
+      .reverse();
+    const carried = assembleToursFile(model, { ...spot, lastNames: { version: NAMES_VERSION, loops: kept } }, s);
+    expect(names(carried)).toEqual(['Example Old Name 0', 'Example Old Name 1']);
+    expect(validateToursFile(carried)).toEqual([]);
+    // names made by other rules aren't carried, nor are there any without last names
+    expect(names(assembleToursFile(model, { ...spot, lastNames: { version: NAMES_VERSION + 1, loops: kept } }, s))).toEqual(names(live));
+    expect(names(assembleToursFile(model, { ...spot, lastNames: null }, s))).toEqual(names(live));
   });
 
   it('names a loop’s bottom after a settlement near its base, before its car park (#426)', () => {
