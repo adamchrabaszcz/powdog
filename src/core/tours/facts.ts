@@ -33,8 +33,27 @@ export interface ZoneCrossed {
   dogs: DogRule;
 }
 
-/** The steepest terrain under a line, degrees, rounded. */
-export const steepestDeg = (t: Terrain, line: readonly LonLat[]) => Math.round(line.reduce((a, p) => Math.max(a, slopeAt(t, p[0], p[1])), 0));
+/**
+ * The steepest terrain under a line, degrees, rounded (#346): the highest slope the terrain stays at or above over
+ * `stretchM` of the line (the whole line when shorter), not at one point, so a lone cliff cell beside the line doesn't
+ * count; and never less than the line's own steepest `grade` (`grades`), so it never reads softer than the line. The
+ * line's points close together, as a track's are (every `lines.densifyM`).
+ */
+export function steepestDeg(t: Terrain, line: readonly LonLat[], stretchM: number, grade: readonly number[] = []): number {
+  const slope = line.map((p) => slopeAt(t, p[0], p[1]));
+  const along = [0];
+  for (let k = 1; k < line.length; k++) along.push(along[k - 1]! + metresBetween(line[k - 1]!, line[k]!));
+  let held = 0;
+  for (let i = 0; i < line.length; i++) {
+    // the stretch from point i on: its lowest slope, once it reaches `stretchM`; the whole line's when the line is shorter
+    let low = slope[i]!;
+    let j = i;
+    while (j < line.length - 1 && along[j]! - along[i]! < stretchM) low = Math.min(low, slope[++j]!);
+    if (along[j]! - along[i]! < stretchM && i > 0) break;
+    held = Math.max(held, low);
+  }
+  return Math.round(grade.reduce((a, g) => Math.max(a, g), held));
+}
 
 /** The sides a line's terrain faces, by the share of its length; those from `minShare` up, the biggest first. */
 export function aspects(t: Terrain, line: readonly LonLat[], minShare: number): Side[] {

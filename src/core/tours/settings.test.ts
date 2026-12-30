@@ -58,6 +58,13 @@ describe('config/tours.json (#337)', () => {
     expect(DEFAULT_TOURS.loops).toMatchObject({ liftGroupMinShare: 0, groupMinShare: 0.15, groupMinRuns: 100 });
   });
 
+  it('takes a loop’s steepest over 60 m of its descent (#346)', () => {
+    expect(DEFAULT_TOURS.facts.steepStretchM).toBe(60);
+    expect(validate({ ...toursJson, facts: { ...toursJson.facts, steepStretchM: -1 } })).toBe(false);
+    const { steepStretchM: _, ...facts } = toursJson.facts;
+    expect(validate({ ...toursJson, facts })).toBe(false);
+  });
+
   it('keeps runs out of terrain over 45° (#346), ways up over 45° too', () => {
     expect(DEFAULT_TOURS.runs.maxSlopeDeg).toBe(45);
     expect(DEFAULT_TOURS.up.maxSlopeDeg).toBe(45);

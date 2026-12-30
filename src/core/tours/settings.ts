@@ -192,6 +192,11 @@ export interface ToursSettings {
     /** A side is one of the loop's aspects from this share of its descent. */
     aspectMinShare: number;
     /**
+     * A loop's steepest is the terrain's slope held over this much of its descent, m (#346): at one point it took
+     * single cliff cells beside the line (up to 67° on alpine spots, where the descent's own grade was at most 41°).
+     */
+    steepStretchM: number;
+    /**
      * The loop's top takes the name of the highest peak, hut or lift top this close to its descent's first `topSpanM`
      * metres, m. Along a stretch, not at the first point, 1000 m, not 500, and the highest, not the nearest (#426): the
      * first point moves tens of metres between rebuilds, and a quarter of the loops that kept their line changed their

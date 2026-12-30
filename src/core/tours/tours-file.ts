@@ -158,7 +158,7 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
         lengthM: Math.round(lengthM(main.points) + (rideOut ? lengthM(rideOut.points) : 0) + (up ? lengthM(up.points) : 0)),
         descentM: Math.round(lengthM(main.points)),
         rideOutM: loop.rideOutM,
-        steepestDeg: steepestDeg(t, mainFlat),
+        steepestDeg: steepestDeg(t, mainFlat, s.facts.steepStretchM, main.grade),
         aspects: aspects(t, mainFlat, s.facts.aspectMinShare),
         zones: zonesCrossed([mainFlat, ...(rideOut ? [flat(rideOut)] : []), ...(up ? [flat(up)] : [])], zones, input.dogRules),
         avalanche: avalancheOf(topAtOf(t, loop), input.spot.avalanche, input.regions),
