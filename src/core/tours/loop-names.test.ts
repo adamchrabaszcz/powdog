@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { NamedLoop } from '../tours-names.ts';
-import { NAMES_VERSION, carriedNames, descentSide, loopName, numberedNames } from './loop-names.ts';
+import { type DescentSide, NAMES_VERSION, type NamedLoop, carriedNames, descentSide, loopName, numberedNames } from './loop-names.ts';
 import { DEFAULT_TOURS as S } from './settings.ts';
 import type { LonLat, Mode } from './types.ts';
 
@@ -105,10 +104,10 @@ describe('carriedNames (#443)', () => {
   const descent = (east: number, fromM = 0, toM = 1000): LonLat[] =>
     Array.from({ length: (toM - fromM) / 50 + 1 }, (_, k): LonLat => [19 + east / M_LON, 50 - (fromM + k * 50) / 111_320]);
   /** A loop of the live build, its line simplified as the names file keeps it: a straight one is its two ends. */
-  const old = (name: string, line: LonLat[], mode: Mode = 'split'): NamedLoop => ({ mode, name, line: [line[0]!, line.at(-1)!] });
+  const old = (name: string, line: LonLat[], mode: Mode = 'split', side: DescentSide = 'S'): NamedLoop => ({ mode, name, side, line: [line[0]!, line.at(-1)!] });
   const fresh = (name: string, line: LonLat[], runs = 100, mode: Mode = 'split') => ({ mode, line, runs, name });
   const last = (...loops: NamedLoop[]) => ({ version: NAMES_VERSION, loops });
-  const carry = (loops: ReturnType<typeof fresh>[], from: ReturnType<typeof last> | null) => carriedNames(loops, from, S.loops);
+  const carry = (loops: ReturnType<typeof fresh>[], from: ReturnType<typeof last> | null) => carriedNames(loops, from, S.loops).map((n) => n.name);
 
   it('gives a loop whose line comes back its old name, and one that matches none its rule name', () => {
     const names = carry([fresh('Example Peak S', descent(40)), fresh('Example Ridge S', descent(1000))], last(old('Example Peak – Example Hut S', descent(0))));
@@ -140,6 +139,19 @@ describe('carriedNames (#443)', () => {
     );
     expect(names).toEqual(['Example Peak S 3', 'Example Peak S', 'Example Peak S 2']);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('never carries a name past a turn of more than 67.5° from the side it says; a carried name keeps its side', () => {
+    // two short loops from one top, sharing most of their line within 150 m: the old one goes down S
+    const south = descent(0, 0, 200);
+    const from = last(old('Example Peak – Example Hut S', south));
+    /** 200 m from the same top at a bearing, as the model draws it: a point every 50 m. */
+    const at = (deg: number): LonLat[] =>
+      [0, 50, 100, 150, 200].map((m): LonLat => [19 + (m * Math.sin((deg * Math.PI) / 180)) / M_LON, 50 + (m * Math.cos((deg * Math.PI) / 180)) / 111_320]);
+    // due E: 90° from S, its rule name
+    expect(carriedNames([fresh('Example Peak E', at(90))], from, S.loops)).toEqual([{ name: 'Example Peak E', side: 'E' }]);
+    // SE, on the line between the sides: 45° from S, the name and its side carried
+    expect(carriedNames([fresh('Example Peak E', at(134))], from, S.loops)).toEqual([{ name: 'Example Peak – Example Hut S', side: 'S' }]);
   });
 
   it('numbers a name the rules numbered on from its stem, never twice', () => {

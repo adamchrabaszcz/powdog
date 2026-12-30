@@ -195,7 +195,7 @@ describe('nextManifest', () => {
 
 describe('nextNames and namesText (#443)', () => {
   const validateNames = new Ajv2020({ allErrors: true, strict: false }).compile(namesSchema);
-  const loop = (name: string, mode: 'split' | 'lift' = 'split'): NamedLoop => ({ mode, name, line: [[19.1, 49.6], [19.1, 49.59]] });
+  const loop = (name: string, mode: 'split' | 'lift' = 'split'): NamedLoop => ({ mode, name, side: 'S', line: [[19.1, 49.6], [19.1, 49.59]] });
   const before: ToursNames = { version: NAMES_VERSION, spots: { bb: [loop('Example Peak S')], aa: [loop('Example Ridge N')], cc: [loop('Example Hut W')], gone: [loop('Example Gone E')] } };
   // aa built with its new loops, bb failed, cc built but its result has no loops, dd built with none
   const outcome = runOutcome([spotOutcome('aa', result(['aa']), read(fileText('aa', 2))), { id: 'bb', reason: 'x' }, spotOutcome('cc', result(['cc']), read(fileText('cc', 1))), spotOutcome('dd', result(['dd']), read(fileText('dd', 0)))]);
@@ -224,7 +224,7 @@ describe('nextNames and namesText (#443)', () => {
   });
 
   it('writes one loop a line, its fields in order, so the pull request’s diff shows each name', () => {
-    const text = namesText({ version: NAMES_VERSION, spots: { aa: [{ name: 'Example Peak S', line: [[19.1, 49.6], [19.1, 49.59]], mode: 'split' } as NamedLoop, loop('Example Hut W', 'lift')], dd: [] } });
+    const text = namesText({ version: NAMES_VERSION, spots: { aa: [{ name: 'Example Peak S', line: [[19.1, 49.6], [19.1, 49.59]], side: 'S', mode: 'split' } as NamedLoop, loop('Example Hut W', 'lift')], dd: [] } });
     expect(text).toBe(
       [
         '{',
@@ -232,8 +232,8 @@ describe('nextNames and namesText (#443)', () => {
         `  "version": ${NAMES_VERSION},`,
         '  "spots": {',
         '    "aa": [',
-        '      {"mode":"split","name":"Example Peak S","line":[[19.1,49.6],[19.1,49.59]]},',
-        '      {"mode":"lift","name":"Example Hut W","line":[[19.1,49.6],[19.1,49.59]]}',
+        '      {"mode":"split","name":"Example Peak S","side":"S","line":[[19.1,49.6],[19.1,49.59]]},',
+        '      {"mode":"lift","name":"Example Hut W","side":"S","line":[[19.1,49.6],[19.1,49.59]]}',
         '    ],',
         '    "dd": []',
         '  }',

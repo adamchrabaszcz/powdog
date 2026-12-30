@@ -127,7 +127,7 @@ describe('buildTours', () => {
     const lines: string[] = [];
     const { out, deps } = setup({ overpass: [ok] }, { log: (l) => lines.push(l) });
     const path = `${out}-names.json`;
-    writeFileSync(path, JSON.stringify({ version: NAMES_VERSION, spots: { [SPOT.id]: [{ mode: 'split', name: 'Example Old Name', line: [[15.5, 50.08], [15.5, 50.07]] }] } }));
+    writeFileSync(path, JSON.stringify({ version: NAMES_VERSION, spots: { [SPOT.id]: [{ mode: 'split', name: 'Example Old Name', side: 'S', line: [[15.5, 50.08], [15.5, 50.07]] }] } }));
     const result = await buildTours({ spots: [SPOT.id, 'not-a-spot'], out, names: path }, deps);
     expect(result.built).toEqual([SPOT.id]);
     const file = JSON.parse(readFileSync(`${out}/${SPOT.id}.json`, 'utf8')) as ToursFile;

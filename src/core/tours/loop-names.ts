@@ -6,7 +6,6 @@
 // `carriedNames`). No I/O.
 
 import { bearing } from '../spot-verify/geo.ts';
-import type { LastNames } from '../tours-names.ts';
 import { densify, lineDistanceM } from './geometry.ts';
 import type { ToursSettings } from './settings.ts';
 import type { LonLat, Mode } from './types.ts';
@@ -23,15 +22,47 @@ export const NAMES_VERSION = 1;
  */
 export const NAMES_TOLERANCE_M = 25;
 
+/**
+ * How far a descent may turn from the side its carried name says, degrees (#443): 45 is the line between two sides,
+ * so a loop near it keeps its name, but a name never says a side more than 22.5° past that line.
+ */
+export const CARRY_SIDE_MAX_DEG = 67.5;
+
 /** The four sides a loop goes down, clockwise from north. */
 export const DESCENT_SIDES = ['N', 'E', 'S', 'W'] as const;
 export type DescentSide = (typeof DESCENT_SIDES)[number];
 
+/** The bearing from a descent's first point to its last, degrees clockwise from north. */
+const descentBearing = (line: readonly LonLat[]) => {
+  const [a, b] = [line[0]!, line.at(-1)!];
+  return bearing({ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] });
+};
+
 /** The side a descent goes down: of N, E, S and W, the nearest to the bearing from its first point to its last. */
 export function descentSide(line: readonly LonLat[]): DescentSide {
-  const [a, b] = [line[0]!, line.at(-1)!];
-  const deg = bearing({ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] });
-  return DESCENT_SIDES[Math.round(deg / 90) % 4]!;
+  return DESCENT_SIDES[Math.round(descentBearing(line) / 90) % 4]!;
+}
+
+/** How far, degrees (0–180), a descent goes from a side's own bearing. */
+const offSide = (line: readonly LonLat[], side: DescentSide) => {
+  const d = Math.abs(descentBearing(line) - DESCENT_SIDES.indexOf(side) * 90) % 360;
+  return d > 180 ? 360 - d : d;
+};
+
+/** One loop of a spot's live build, as config/tours-names.json keeps it (#443): how the next build knows it again. */
+export interface NamedLoop {
+  mode: Mode;
+  name: string;
+  /** The side its name says: the rules' when it was named, kept with the name when it's carried. */
+  side: DescentSide;
+  /** Its descent, [lon, lat], simplified (`NAMES_TOLERANCE_M`) and rounded to 4 decimals. */
+  line: LonLat[];
+}
+
+/** A spot's last names as the build takes them: its loops and the names file's version. */
+export interface LastNames {
+  version: number;
+  loops: NamedLoop[];
 }
 
 /**
@@ -88,7 +119,9 @@ export interface LoopToName {
  * loop it shares most with (the smaller of the two shares; a tie: the old file's order); each old name is used once.
  * A loop that matched none keeps its rule name; where a carried name already has it, it's numbered on: "<name> 2",
  * "<name> 3", …, or for a name the rules numbered, the next free number of its stem ("<stem> 1", "<stem> 3", …).
- * No last names, or names made by other rules (`version`), leave the rule names.
+ * An old name whose side (`side`) the new descent has turned more than `sideMaxDeg` from isn't carried: the name
+ * never says a side the line no longer goes down. Each name comes back with the side it says: a carried one's, else
+ * the new descent's (`descentSide`). No last names, or names made by other rules (`version`), leave the rule names.
  */
 export function carriedNames(
   loops: readonly LoopToName[],
@@ -96,37 +129,40 @@ export function carriedNames(
   s: Pick<ToursSettings['loops'], 'copySharedM' | 'copyMaxSharedShare'>,
   version = NAMES_VERSION,
   stepM = NAMES_TOLERANCE_M,
-): string[] {
+  sideMaxDeg = CARRY_SIDE_MAX_DEG,
+): { name: string; side: DescentSide }[] {
   const rule = loops.map((l) => l.name);
-  if (!last || last.version !== version || !last.loops.length) return rule;
-  const out: (string | null)[] = loops.map(() => null);
+  const ruleSide = loops.map((l) => descentSide(l.line));
+  if (!last || last.version !== version || !last.loops.length) return rule.map((name, k) => ({ name, side: ruleSide[k]! }));
+  const out: ({ name: string; side: DescentSide } | null)[] = loops.map(() => null);
   const used = new Set<string>();
   const lines = loops.map((l) => even(l.line, stepM));
   const oldLines = last.loops.map((l) => even(l.line, stepM));
   const order = loops.map((_, k) => k).sort((a, b) => loops[b]!.runs - loops[a]!.runs || a - b);
   for (const k of order) {
     const loop = loops[k]!;
-    let best: { name: string; share: number } | null = null;
+    let best: { old: NamedLoop; share: number } | null = null;
     for (const [j, old] of last.loops.entries()) {
-      if (old.mode !== loop.mode || used.has(old.name)) continue;
+      if (old.mode !== loop.mode || used.has(old.name) || offSide(loop.line, old.side) > sideMaxDeg) continue;
       const share = Math.min(nearShare(lines[k]!, old.line, s.copySharedM), nearShare(oldLines[j]!, loop.line, s.copySharedM));
-      if (share >= s.copyMaxSharedShare && (!best || share > best.share)) best = { name: old.name, share };
+      if (share >= s.copyMaxSharedShare && (!best || share > best.share)) best = { old, share };
     }
     if (best) {
-      out[k] = best.name;
-      used.add(best.name);
+      out[k] = { name: best.old.name, side: best.old.side };
+      used.add(best.old.name);
     }
   }
   // the unmatched keep their rule names where free; a clash with a carried name is numbered on
   const taken = new Set([...used, ...rule.filter((name, k) => out[k] === null && !used.has(name))]);
-  return out.map((name, k) => {
-    if (name !== null) return name;
-    if (!used.has(rule[k]!)) return rule[k]!;
+  return out.map((carried, k) => {
+    if (carried !== null) return carried;
+    const side = ruleSide[k]!;
+    if (!used.has(rule[k]!)) return { name: rule[k]!, side };
     // a name the rules numbered goes on from its stem; a plain one from 2, the name itself being the first
     const stem = loops[k]!.stem ?? rule[k]!;
     let n = stem === rule[k] ? 2 : 1;
     while (taken.has(`${stem} ${n}`)) n++;
     taken.add(`${stem} ${n}`);
-    return `${stem} ${n}`;
+    return { name: `${stem} ${n}`, side };
   });
 }

@@ -6,20 +6,15 @@
 // tours-builds.ts: a change here rebuilds no spot. The Worker never reads it. No I/O.
 
 import { simplifyIndices } from './tours/geometry.ts';
-import { NAMES_TOLERANCE_M } from './tours/loop-names.ts';
+import { DESCENT_SIDES, type DescentSide, type LastNames, NAMES_TOLERANCE_M, type NamedLoop } from './tours/loop-names.ts';
 import type { ToursFile } from './tours/tours-file.ts';
 import { MODES, type LonLat, type Mode } from './tours/types.ts';
 
-/** One loop of a spot's live build: how the next build knows it again. */
-export interface NamedLoop {
-  mode: Mode;
-  name: string;
-  /** Its descent, [lon, lat], simplified (`NAMES_TOLERANCE_M`) and rounded to 4 decimals. */
-  line: LonLat[];
-}
+// the shapes `carriedNames` takes, declared with it: one source, and no import back out of src/core/tours/
+export type { LastNames, NamedLoop };
 
 /** A loop's fields, in their order in the file; the schema names the same (a test checks). */
-export const NAMED_LOOP_FIELDS = ['mode', 'name', 'line'] as const satisfies readonly (keyof NamedLoop)[];
+export const NAMED_LOOP_FIELDS = ['mode', 'name', 'side', 'line'] as const satisfies readonly (keyof NamedLoop)[];
 
 export interface ToursNames {
   /** The naming rules' version the names were made with (`NAMES_VERSION`): another version's names aren't carried. */
@@ -28,18 +23,21 @@ export interface ToursNames {
   spots: Record<string, NamedLoop[]>;
 }
 
-/** A spot's last names as the build takes them: its loops and the file's version. */
-export interface LastNames {
-  version: number;
-  loops: NamedLoop[];
-}
-
 const SPOT_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const isPoint = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === 'number' && Number.isFinite(v));
 const isLoop = (l: unknown): l is NamedLoop => {
   if (typeof l !== 'object' || l === null) return false;
-  const { mode, name, line, ...rest } = l as Record<string, unknown>;
-  return Object.keys(rest).length === 0 && MODES.includes(mode as Mode) && typeof name === 'string' && name !== '' && Array.isArray(line) && line.length >= 2 && line.every(isPoint);
+  const { mode, name, side, line, ...rest } = l as Record<string, unknown>;
+  return (
+    Object.keys(rest).length === 0 &&
+    MODES.includes(mode as Mode) &&
+    typeof name === 'string' &&
+    name !== '' &&
+    DESCENT_SIDES.includes(side as DescentSide) &&
+    Array.isArray(line) &&
+    line.length >= 2 &&
+    line.every(isPoint)
+  );
 };
 
 /** A spot's loops as a file holds them, or null when they don't read as such. */
@@ -65,7 +63,7 @@ export const lastNamesOf = (names: ToursNames | null, spot: string): LastNames |
 
 const round4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
-/** A built file's loops as the names file keeps them: each `loop-main`'s mode, name and descent, 2D, simplified and rounded. */
+/** A built file's loops as the names file keeps them: each `loop-main`'s mode, name, the side it says, and descent, 2D, simplified and rounded. */
 export function namedLoops(file: ToursFile, tolM = NAMES_TOLERANCE_M): NamedLoop[] {
   return file.features
     .filter((f) => f.properties.layer === 'loop-main')
@@ -74,6 +72,6 @@ export function namedLoops(file: ToursFile, tolM = NAMES_TOLERANCE_M): NamedLoop
       const kept = simplifyIndices(coords, tolM).map((k): LonLat => [round4(coords[k]![0]), round4(coords[k]![1])]);
       // rounding can make two kept points one; a line keeps at least its two ends
       const line = kept.filter((p, k) => k === 0 || p[0] !== kept[k - 1]![0] || p[1] !== kept[k - 1]![1]);
-      return { mode: f.properties.mode as Mode, name: f.properties.name as string, line: line.length >= 2 ? line : [kept[0]!, kept.at(-1)!] };
+      return { mode: f.properties.mode as Mode, name: f.properties.name as string, side: f.properties.side as DescentSide, line: line.length >= 2 ? line : [kept[0]!, kept.at(-1)!] };
     });
 }
