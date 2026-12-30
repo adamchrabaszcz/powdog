@@ -111,7 +111,7 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
   const out: ToursFeature[] = [];
   // names from what stays between rebuilds (#426): the top along the descent's first metres, the bottom by the base
   const tops = loops.map((loop) => ({ name: nameNearLine(descentStart(loop.main, s.facts.topSpanM), model.places, s.facts.topNameWithinM), ele: Math.round(t.z[loop.top]!) }));
-  const bottoms = loops.map((loop) => bottomName(loop.base, model.places, s.facts.bottomNameWithinM));
+  const bottoms = loops.map((loop, k) => bottomName(loop.base, model.places, s.facts.bottomNameWithinM, tops[k]!.name));
   const names = numberedNames(
     loops.map((loop, id) => ({
       name: loopName(tops[id]!, bottoms[id]!, descentSide(loop.main), streamNear(loop.main, model.streams, s.facts.viaWithinM)),

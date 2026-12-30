@@ -142,13 +142,20 @@ export function lineMiddle(line: readonly LonLat[]): LatLon {
 }
 
 /**
- * The stream a descent goes down (#426): the named stream or river with a point within `withinM` of the descent's
- * middle, the nearest; else null. Every loop's name carries it: it belongs to the line, so it stays when a twin comes
+ * The stream a descent goes down (#426): the named stream or river whose line passes within `withinM` of the
+ * descent's middle, the nearest (a tie: by name); else null. Measured to the line, not its points, so a stream mapped
+ * with few points counts the same. Every loop's name carries it: it belongs to the line, so it stays when a twin comes
  * or goes.
  */
 export function streamNear(descent: readonly LonLat[], streams: readonly NamedLine[], withinM: number): string | null {
-  const points = streams.flatMap((s) => s.line.map(([lon, lat]) => ({ name: s.name, lon, lat })));
-  return pickName([lineMiddle(descent)], points, withinM, 'nearest');
+  const mid = lineMiddle(descent);
+  let best: { name: string; d: number } | null = null;
+  for (const s of streams) {
+    if (!s.line.length) continue;
+    const d = lineDistanceM([mid.lon, mid.lat], s.line);
+    if (d <= withinM && (!best || d < best.d || (d === best.d && s.name < best.name))) best = { name: s.name, d };
+  }
+  return best?.name ?? null;
 }
 
 /**
@@ -191,12 +198,14 @@ export function descentStart(line: readonly LonLat[], spanM: number): LatLon[] {
 /**
  * A loop's bottom (#426): the nearest settlement or hut within `withinM` of its base; else, for a car-park base, the
  * first of its car parks with a name, in the base's own order (never the busiest, which moves with the runs); else
- * null. A lift base's places are its lifts' bottom stations, named after the lifts: never a bottom.
+ * null. A lift base's places are its lifts' bottom stations, named after the lifts: never a bottom. A place called
+ * like the loop's `top` is skipped (a hut is both a top and a bottom kind, and a peak's hut often shares its name),
+ * so a loop is never "Example Hut – Example Hut".
  */
-export function bottomName(base: Pick<Base, 'lat' | 'lon' | 'mode' | 'places'>, places: readonly NamedPlace[], withinM: number): string | null {
-  const near = pickName([base], places.filter((q) => (BOTTOM_KINDS as readonly string[]).includes(q.kind)), withinM, 'nearest');
+export function bottomName(base: Pick<Base, 'lat' | 'lon' | 'mode' | 'places'>, places: readonly NamedPlace[], withinM: number, top: string | null = null): string | null {
+  const near = pickName([base], places.filter((q) => (BOTTOM_KINDS as readonly string[]).includes(q.kind) && q.name !== top), withinM, 'nearest');
   if (near !== null || base.mode !== 'split') return near;
-  return base.places.find((p) => p.name)?.name ?? null;
+  return base.places.find((p) => p.name && p.name !== top)?.name ?? null;
 }
 
 /**

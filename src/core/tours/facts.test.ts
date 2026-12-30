@@ -113,6 +113,12 @@ describe('streamNear: the stream a descent goes down (#426)', () => {
     expect(streamNear(descent, [creek('Example Creek', 350)], 300)).toBeNull();
     expect(streamNear(descent, [], 300)).toBeNull();
   });
+
+  it('measures to the stream’s line, not only its points', () => {
+    // two points 500 m from the middle, the line between them 50 m east of it
+    const sparse = { name: 'Example Creek', line: [lonLat(0, 50), lonLat(1000, 50)] };
+    expect(streamNear(descent, [sparse], 300)).toBe('Example Creek');
+  });
 });
 
 describe('rideOutTrail: the marked trail a ride-out follows (#426)', () => {
@@ -161,5 +167,13 @@ describe('bottomName (#426)', () => {
   it('never names a lift loop’s bottom after its lifts: a settlement or hut, else none', () => {
     expect(bottomName(lift, [], 1500)).toBeNull();
     expect(bottomName(lift, [placeAt('Example Village', 'village', 400, 0)], 1500)).toBe('Example Village');
+  });
+
+  it('skips a place called like the loop’s top, for the next one or the car park', () => {
+    const hut = placeAt('Example Hut', 'hut', 600, 0);
+    expect(bottomName(split, [hut, placeAt('Example Village', 'village', 1000, 0)], 1500, 'Example Hut')).toBe('Example Village');
+    expect(bottomName(split, [hut], 1500, 'Example Hut')).toBe('Example car park');
+    expect(bottomName(lift, [hut], 1500, 'Example Hut')).toBeNull();
+    expect(bottomName({ ...split, places: [car('Example Hut', 0)] }, [hut], 1500, 'Example Hut')).toBeNull();
   });
 });
