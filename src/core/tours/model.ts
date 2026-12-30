@@ -5,11 +5,11 @@
 import { type Base, carParks, liftBases, liftTops, liftsOf, splitBases } from './bases.ts';
 import { coverOf } from './cover.ts';
 import { type DownLine, downLines, withTops } from './down-lines.ts';
-import type { NamedPlace, PlaceKind } from './facts.ts';
-import { type Terrain, cellAt, terrainOf } from './grid.ts';
+import type { NamedLine, NamedPlace, PlaceKind } from './facts.ts';
+import { type Terrain, cellAt, heightAt, terrainOf } from './grid.ts';
 import { type Loop, findLoops } from './loops.ts';
 import { type Masks, buildMasks } from './masks.ts';
-import { isHut, isPeak, isSettlement, isShelter, osmRef, pointOf, tagsOf } from './osm.ts';
+import { isHut, isPeak, isSettlement, isShelter, isStream, lineOf, osmRef, pointOf, tagsOf } from './osm.ts';
 import { type Runs, joinRuns, runDown } from './runs.ts';
 import type { ToursSettings } from './settings.ts';
 import { pointStarts, startCells } from './starts.ts';
@@ -30,6 +30,8 @@ export interface ModelResult {
   peaks: Peak[];
   /** Named peaks, huts and lift tops, each with its kind, for naming a loop's top (#345); and named settlements, for its bottom (#426). */
   places: NamedPlace[];
+  /** Named streams and rivers, for telling twin loops apart by the one they go down (#426). */
+  streams: NamedLine[];
   loops: Loop[];
   /** Per mode: runs kept and dropped per round, how many bases. */
   log: Record<Mode, { rounds: Runs['rounds']; kept: number; bases: number; loops: number }>;
@@ -100,12 +102,17 @@ export function runModel(raster: Raster, elements: OsmElement[], s: ToursSetting
   const downRuns =
     splitRuns && splitWayOut && liftTopStarts.length ? joinRuns(splitRuns, runDown({ terrain: t, masks, cover, wayOut: splitWayOut, starts: liftTopStarts }, s)) : splitRuns;
   const down = downRuns ? withTops(downLines(t, downRuns, s.down), downRuns.kept, runTops(t, downRuns, peaks)) : [];
+  // each with the terrain's height there: a top is named after the highest in reach (#426)
   const named = (kind: PlaceKind, list: { name: string | null; lat: number; lon: number }[]): NamedPlace[] =>
-    list.flatMap((q) => (q.name ? [{ name: q.name, kind, lat: q.lat, lon: q.lon }] : []));
+    list.flatMap((q) => (q.name ? [{ name: q.name, kind, lat: q.lat, lon: q.lon, ele: heightAt(t, q.lon, q.lat) }] : []));
   const settlements = elements.flatMap((el) => {
     const p = el.type === 'node' && isSettlement(tagsOf(el)) ? pointOf(el) : null;
     return p ? [{ name: tagsOf(el).name ?? null, ...p }] : [];
   });
   const places = [...named('peak', peaks), ...named('hut', huts), ...named('lift', tops), ...named('village', settlements)];
-  return { terrain: t, masks, down, peaks, places, loops: loops.sort((a, b) => b.runs - a.runs), log };
+  const streams: NamedLine[] = elements.flatMap((el) => {
+    const tags = tagsOf(el);
+    return el.type === 'way' && isStream(tags) && tags.name && el.geometry?.length ? [{ name: tags.name, line: lineOf(el.geometry) }] : [];
+  });
+  return { terrain: t, masks, down, peaks, places, streams, loops: loops.sort((a, b) => b.runs - a.runs), log };
 }

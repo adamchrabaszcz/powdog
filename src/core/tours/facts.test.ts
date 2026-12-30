@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Base } from './bases.ts';
-import { type NamedPlace, type PlaceKind, bottomName, descentStart, nameNear, nameNearLine } from './facts.ts';
-import { lengthM } from './geometry.ts';
+import { type NamedPlace, type PlaceKind, bottomName, descentStart, lineMiddle, nameNear, nameNearLine, streamOf } from './facts.ts';
+import { lengthM, metresBetween } from './geometry.ts';
 import type { LonLat } from './types.ts';
 
 /** A point `m` metres north of 50°N 19°E. */
 const northBy = (m: number) => ({ lat: 50 + m / 111_320, lon: 19 });
-const place = (name: string, kind: PlaceKind, m: number): NamedPlace => ({ name, kind, ...northBy(m) });
+const place = (name: string, kind: PlaceKind, m: number): NamedPlace => ({ name, kind, ele: 1000, ...northBy(m) });
 const top = northBy(0);
 /** A point `south` metres south and `east` metres east of 50°N 19°E. */
 const offset = (south: number, east: number) => ({ lat: 50 - south / 111_320, lon: 19 + east / (111_320 * Math.cos((50 * Math.PI) / 180)) });
-const placeAt = (name: string, kind: PlaceKind, south: number, east: number): NamedPlace => ({ name, kind, ...offset(south, east) });
+const placeAt = (name: string, kind: PlaceKind, south: number, east: number, ele = 1000): NamedPlace => ({ name, kind, ele, ...offset(south, east) });
+const lonLat = (south: number, east: number): LonLat => [offset(south, east).lon, offset(south, east).lat];
 /** A descent from 50°N 19°E straight south for `m` metres, a point every 100 m. */
 const southFor = (m: number): LonLat[] => Array.from({ length: m / 100 + 1 }, (_, k) => [offset(k * 100, 0).lon, offset(k * 100, 0).lat]);
 
@@ -74,6 +75,43 @@ describe('nameNearLine: a top named from its descent’s first metres (#426)', (
 
   it('keeps the kinds’ order: a lift top near the first point, a peak near the span’s end, the peak', () => {
     expect(nameNearLine(span, [placeAt('top of Example Chair', 'lift', 0, 10), placeAt('Example Peak', 'peak', 300, 650)], 700)).toBe('Example Peak');
+  });
+
+  it('takes the highest of the best kind in reach, not the nearest', () => {
+    const places = [placeAt('Example Low Peak', 'peak', 0, 50, 1300), placeAt('Example High Peak', 'peak', 100, 600, 1450)];
+    expect(nameNearLine(span, places, 700)).toBe('Example High Peak');
+    // a single point still asks for the nearest
+    expect(nameNear(offset(0, 0), places, 700)).toBe('Example Low Peak');
+  });
+
+  it('keeps the kind first: a hut higher than a peak in reach doesn’t beat it', () => {
+    expect(nameNearLine(span, [placeAt('Example Peak', 'peak', 0, 400, 1300), placeAt('Example Hut', 'hut', 0, 50, 1500)], 700)).toBe('Example Peak');
+  });
+
+  it('never takes a higher peak just out of reach', () => {
+    // 710 m east of the first point, farther still from the rest of the span
+    expect(nameNearLine(span, [placeAt('Example Peak', 'peak', 0, 200, 1300), placeAt('Example High Peak', 'peak', 0, 710, 1600)], 700)).toBe('Example Peak');
+  });
+
+  it('takes the nearer of two as high, then by name', () => {
+    expect(nameNearLine(span, [placeAt('Example Far Peak', 'peak', 0, 500, 1400), placeAt('Example Near Peak', 'peak', 0, 100, 1400)], 700)).toBe('Example Near Peak');
+    expect(nameNearLine(span, [placeAt('Example B Peak', 'peak', 0, 100, 1400), placeAt('Example A Peak', 'peak', 0, 100, 1400)], 700)).toBe('Example A Peak');
+  });
+});
+
+describe('streamOf: the stream a descent goes down (#426)', () => {
+  const descent = southFor(1000);
+  const creek = (name: string, east: number) => ({ name, line: [lonLat(300, east), lonLat(500, east), lonLat(700, east)] });
+
+  it('is the halfway point by length', () => {
+    const mid = lineMiddle([lonLat(0, 0), lonLat(100, 0), lonLat(1000, 0)]);
+    expect(metresBetween([mid.lon, mid.lat], lonLat(500, 0))).toBeLessThan(0.01);
+  });
+
+  it('is the named stream nearest the descent’s middle, within the reach', () => {
+    expect(streamOf(descent, [creek('Example Creek', 250), creek('Example Brook', 100)], 300)).toBe('Example Brook');
+    expect(streamOf(descent, [creek('Example Creek', 350)], 300)).toBeNull();
+    expect(streamOf(descent, [], 300)).toBeNull();
   });
 });
 

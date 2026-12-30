@@ -40,8 +40,9 @@ describe('config/tours.json (#337)', () => {
     expect(DEFAULT_TOURS.loops.maxParkElevM).toBe(1100);
   });
 
-  it('names a top from its descent’s first 300 m within 700 m, a bottom within 1.5 km of its base (#426)', () => {
-    expect(DEFAULT_TOURS.facts).toMatchObject({ topSpanM: 300, topNameWithinM: 700, bottomNameWithinM: 1500 });
+  it('names a top from its descent’s first 300 m within 700 m, a bottom within 1.5 km of its base, twins by a stream within 300 m (#426)', () => {
+    expect(DEFAULT_TOURS.facts).toMatchObject({ topSpanM: 300, topNameWithinM: 700, bottomNameWithinM: 1500, viaWithinM: 300 });
+    expect(validate({ ...toursJson, facts: { ...toursJson.facts, viaWithinM: -1 } })).toBe(false);
     expect(validate({ ...toursJson, facts: { ...toursJson.facts, topSpanM: -1 } })).toBe(false);
     const { bottomNameWithinM: _, ...facts } = toursJson.facts;
     expect(validate({ ...toursJson, facts })).toBe(false);

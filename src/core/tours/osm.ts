@@ -69,6 +69,8 @@ export const isRiddenLift = (t: Record<string, string>) => !!t.aerialway && !NOT
 export const isPeak = (el: OsmElement) => el.type === 'node' && tagsOf(el).natural === 'peak';
 export const isParking = (t: Record<string, string>) => t.amenity === 'parking';
 export const isHut = (t: Record<string, string>) => /^(alpine_hut|wilderness_hut|chalet)$/.test(t.tourism ?? '');
+/** A stream or river: twin loops are told apart by the one they go down (#426). */
+export const isStream = (t: Record<string, string>) => /^(stream|river)$/.test(t.waterway ?? '');
 /** A settlement a loop's bottom is named after (#426): a village, hamlet, locality or lone dwelling. */
 export const isSettlement = (t: Record<string, string>) => /^(village|hamlet|locality|isolated_dwelling)$/.test(t.place ?? '');
 /** A shelter or a named place on the ridge (Česká budka): where people stop and drop in. */

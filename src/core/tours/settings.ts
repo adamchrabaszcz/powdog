@@ -183,14 +183,17 @@ export interface ToursSettings {
     /** A side is one of the loop's aspects from this share of its descent. */
     aspectMinShare: number;
     /**
-     * The loop's top takes the name of a peak, hut or lift top this close to its descent's first `topSpanM` metres, m.
-     * Along a stretch, not at the first point, and 700 m, not 500 (#426): the first point moves tens of metres between
-     * rebuilds, and a quarter of the loops that kept their line changed their top's name (#432).
+     * The loop's top takes the name of the highest peak, hut or lift top this close to its descent's first `topSpanM`
+     * metres, m. Along a stretch, not at the first point, 700 m, not 500, and the highest, not the nearest (#426): the
+     * first point moves tens of metres between rebuilds, and a quarter of the loops that kept their line changed their
+     * top's name (#432).
      */
     topSpanM: number;
     topNameWithinM: number;
     /** The loop's bottom takes the name of a settlement or hut this close to its base, else its car park's, m (#426). */
     bottomNameWithinM: number;
+    /** Twin loops are told apart by a named stream this close to their descent's middle, m (#426): numbers alone moved between rebuilds. */
+    viaWithinM: number;
   };
   /** Which protected areas are park zones, by their `protect_class` (Krkonoše's quiet zone and national parks always are). */
   zones: ZoneClasses;

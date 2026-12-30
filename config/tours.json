@@ -105,7 +105,7 @@
   "lines": { "densifyM": 10, "gradePoints": 4, "simplifyM": 5 },
   "beside": { "withinM": 25, "minM": 50 },
   "steep": { "classesDeg": [30, 35, 40], "closingCells": 1, "smoothPasses": 3 },
-  "facts": { "aspectMinShare": 0.2, "topSpanM": 300, "topNameWithinM": 700, "bottomNameWithinM": 1500 },
+  "facts": { "aspectMinShare": 0.2, "topSpanM": 300, "topNameWithinM": 700, "bottomNameWithinM": 1500, "viaWithinM": 300 },
   "zones": { "reserveClasses": ["1", "1a", "1b", "4"], "reserveWithoutClass": true, "protectedAreaClasses": ["1", "1a", "1b"] },
   "area": {
     "startWithinM": 4000,

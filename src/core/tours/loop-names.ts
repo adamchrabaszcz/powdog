@@ -1,6 +1,7 @@
 // A loop's name (#384, #426, ADR 0024): its top's name (or its height, without one), its bottom's name where it has
 // one and the side it goes down, "Szrenica – Jakuszyce W"; where two or more loops of a spot's file would share a
-// name, each is numbered by where its descent starts, west to east, so the numbers don't move with the runs. No I/O.
+// name, each gets the stream it goes down, and only where that leaves a clash a number by where its descent starts,
+// west to east, so the names don't move with the runs. No I/O.
 
 import { bearing } from '../spot-verify/geo.ts';
 import type { LonLat } from './types.ts';
@@ -23,18 +24,23 @@ export function descentSide(line: readonly LonLat[]): DescentSide {
 export const loopName = (top: { name: string | null; ele: number }, bottom: string | null, side: DescentSide) =>
   `${top.name ?? `${top.ele} m`}${bottom ? ` – ${bottom}` : ''} ${side}`;
 
-/**
- * The loops' names in their order: a name two or more share gets a number on each by where the loop's descent
- * starts (`at`, its first point), 1 the westernmost; a tie north to south, then the loops' order (#426).
- */
-export function numberedNames(loops: readonly { name: string; at: LonLat }[]): string[] {
-  const out = loops.map((l) => l.name);
+/** The indices of the names two or more share, a group per name. */
+function clashes(names: readonly string[]): number[][] {
   const byName = new Map<string, number[]>();
-  loops.forEach((l, k) => byName.set(l.name, [...(byName.get(l.name) ?? []), k]));
-  for (const ks of byName.values()) {
-    if (ks.length < 2) continue;
-    const at = (k: number) => loops[k]!.at;
-    [...ks].sort((a, b) => at(a)[0] - at(b)[0] || at(b)[1] - at(a)[1] || a - b).forEach((k, n) => (out[k] = `${loops[k]!.name} ${n + 1}`));
-  }
+  names.forEach((name, k) => byName.set(name, [...(byName.get(name) ?? []), k]));
+  return [...byName.values()].filter((ks) => ks.length >= 2);
+}
+
+/**
+ * The loops' names in their order (#426). A name two or more share gets the stream each loop's descent goes down
+ * (`via`), "Szrenica – Jakuszyce N via Example Creek"; where that still leaves names shared (no stream, or the same),
+ * those loops get their name without it and a number by where the descent starts (`at`, its first point), 1 the
+ * westernmost, a tie north to south, then the loops' order. A name no other loop has stays as it is.
+ */
+export function numberedNames(loops: readonly { name: string; at: LonLat; via: string | null }[]): string[] {
+  const out = loops.map((l) => l.name);
+  for (const ks of clashes(out)) for (const k of ks) if (loops[k]!.via) out[k] = `${loops[k]!.name} via ${loops[k]!.via}`;
+  const at = (k: number) => loops[k]!.at;
+  for (const ks of clashes(out)) [...ks].sort((a, b) => at(a)[0] - at(b)[0] || at(b)[1] - at(a)[1] || a - b).forEach((k, n) => (out[k] = `${loops[k]!.name} ${n + 1}`));
   return out;
 }

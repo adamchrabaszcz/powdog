@@ -196,12 +196,13 @@
     "facts": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["aspectMinShare", "topSpanM", "topNameWithinM", "bottomNameWithinM"],
+      "required": ["aspectMinShare", "topSpanM", "topNameWithinM", "bottomNameWithinM", "viaWithinM"],
       "properties": {
         "aspectMinShare": { "$ref": "#/$defs/share" },
         "topSpanM": { "type": "number", "minimum": 0, "description": "A loop's top is named after a place near its descent's first this many metres (#426)." },
-        "topNameWithinM": { "type": "number", "minimum": 0, "description": "…a peak, hut or lift top this close to them, m." },
-        "bottomNameWithinM": { "type": "number", "minimum": 0, "description": "A loop's bottom is named after a settlement or hut this close to its base, else its car park, m (#426)." }
+        "topNameWithinM": { "type": "number", "minimum": 0, "description": "…the highest peak, hut or lift top this close to them, m." },
+        "bottomNameWithinM": { "type": "number", "minimum": 0, "description": "A loop's bottom is named after a settlement or hut this close to its base, else its car park, m (#426)." },
+        "viaWithinM": { "type": "number", "minimum": 0, "description": "Twin loops are told apart by a named stream this close to their descent's middle, m (#426)." }
       }
     },
     "zones": {

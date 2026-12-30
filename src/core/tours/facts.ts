@@ -1,5 +1,6 @@
-// A loop's facts for its card (#337, ADR 0024): its top (named after a peak, hut or lift top near its descent's
-// first metres) and its bottom (a settlement or hut near its base, else its car park, #426), the climb,
+// A loop's facts for its card (#337, ADR 0024): its top (named after the highest peak, hut or lift top near its
+// descent's first metres), its bottom (a settlement or hut near its base, else its car park) and the stream its
+// descent goes down, which tells twins apart (#426), the climb,
 // the steepest terrain under the descent, the sides it faces, the park zones its lines cross with their dog rules,
 // and its avalanche region. Every number from the terrain and the lines the file carries. No I/O.
 
@@ -9,7 +10,7 @@ import type { DogRules } from '../spot-verify/dogs.ts';
 import type { AvalancheRegion, DogRule } from '../spots.ts';
 import { distanceKm } from '../stations.ts';
 import type { Base } from './bases.ts';
-import { metresBetween } from './geometry.ts';
+import { lengthM, metresBetween } from './geometry.ts';
 import { type Terrain, aspectDeg, slopeAt, xOf, yOf } from './grid.ts';
 import type { LatLon, LonLat } from './types.ts';
 
@@ -71,41 +72,75 @@ export const BOTTOM_KINDS = ['village', 'hut'] as const;
 /** A top's kinds, and `village`: a village, hamlet, locality or lone dwelling, only ever a bottom (#426). */
 export type PlaceKind = (typeof PLACE_KINDS)[number] | (typeof BOTTOM_KINDS)[number];
 
-/** A named place: a peak, a hut, a lift's top ("top of <its name>") or a settlement. */
+/** A named place: a peak, a hut, a lift's top ("top of <its name>") or a settlement, with the terrain's height there, m. */
 export interface NamedPlace extends LatLon {
   name: string;
   kind: PlaceKind;
+  ele: number;
 }
 
-/** The name of the place nearest any of the points, within `withinM` of it, else null. */
-function nearestName(points: readonly LatLon[], places: readonly NamedPlace[], withinM: number): string | null {
-  let best: string | null = null;
-  let bestM = withinM;
-  for (const q of places)
-    for (const p of points) {
-      const m = distanceKm(p, q) * 1000;
-      if (m <= bestM) {
-        bestM = m;
-        best = q.name;
-      }
-    }
-  return best;
+/** A named stream or river, the valley a loop's descent goes down (#426). */
+export interface NamedLine {
+  name: string;
+  line: LonLat[];
+}
+
+/** Which of the places in reach names a thing: the nearest, or the highest (#426); a tie the nearer, then by name. */
+export type PlacePick = 'nearest' | 'highest';
+
+/** The name of the place within `withinM` of any of the points that `pick` chooses, else null. */
+function pickName(points: readonly LatLon[], places: readonly (LatLon & { name: string; ele?: number })[], withinM: number, pick: PlacePick): string | null {
+  let best: { name: string; ele: number; m: number } | null = null;
+  for (const q of places) {
+    const m = Math.min(...points.map((p) => distanceKm(p, q) * 1000));
+    if (!(m <= withinM)) continue;
+    const c = { name: q.name, ele: q.ele ?? 0, m };
+    const higher = pick === 'highest' ? c.ele - (best?.ele ?? 0) : 0;
+    if (!best || higher > 0 || (higher === 0 && (c.m < best.m || (c.m === best.m && c.name < best.name)))) best = c;
+  }
+  return best?.name ?? null;
 }
 
 /**
  * The name of a place within `withinM` of any of the points, else null: of `kinds`, the best first (a peak before a
- * hut before a lift's top, #345), the nearest of the best kind there is to any point.
+ * hut before a lift's top, #345), then of the best kind there is the highest (a top, #426: the highest stays the
+ * same when the descent's start moves), or the nearest.
  */
-export function nameNearLine(points: readonly LatLon[], places: readonly NamedPlace[], withinM: number, kinds: readonly PlaceKind[] = PLACE_KINDS): string | null {
+export function nameNearLine(points: readonly LatLon[], places: readonly NamedPlace[], withinM: number, kinds: readonly PlaceKind[] = PLACE_KINDS, pick: PlacePick = 'highest'): string | null {
   for (const kind of kinds) {
-    const name = nearestName(points, places.filter((q) => q.kind === kind), withinM);
+    const name = pickName(points, places.filter((q) => q.kind === kind), withinM, pick);
     if (name !== null) return name;
   }
   return null;
 }
 
-/** The name of a place within `withinM` of a point, else null: `nameNearLine` for one point. */
-export const nameNear = (p: LatLon, places: readonly NamedPlace[], withinM: number) => nameNearLine([p], places, withinM);
+/** The name of a place within `withinM` of a point, else null: `nameNearLine` for one point, the nearest of the best kind. */
+export const nameNear = (p: LatLon, places: readonly NamedPlace[], withinM: number) => nameNearLine([p], places, withinM, PLACE_KINDS, 'nearest');
+
+/** The point halfway along a line by its length. */
+export function lineMiddle(line: readonly LonLat[]): LatLon {
+  const half = lengthM(line) / 2;
+  let along = 0;
+  for (let k = 1; k < line.length; k++) {
+    const [a, b] = [line[k - 1]!, line[k]!];
+    const m = metresBetween(a, b);
+    if (along + m >= half) {
+      const f = m > 0 ? (half - along) / m : 0;
+      return { lon: a[0] + (b[0] - a[0]) * f, lat: a[1] + (b[1] - a[1]) * f };
+    }
+    along += m;
+  }
+  return { lon: line[0]![0], lat: line[0]![1] };
+}
+
+/**
+ * The stream a descent goes down (#426): the named stream or river with a point within `withinM` of the descent's
+ * middle, the nearest; else null. Twins' names tell them apart by it.
+ */
+export function streamOf(descent: readonly LonLat[], streams: readonly NamedLine[], withinM: number): string | null {
+  const points = streams.flatMap((s) => s.line.map(([lon, lat]) => ({ name: s.name, lon, lat })));
+  return pickName([lineMiddle(descent)], points, withinM, 'nearest');
+}
 
 /**
  * The points of a descent's first `spanM` metres, the last cut where the span ends (#426): its top's name is looked
@@ -134,7 +169,7 @@ export function descentStart(line: readonly LonLat[], spanM: number): LatLon[] {
  * null. A lift base's places are its lifts' bottom stations, named after the lifts: never a bottom.
  */
 export function bottomName(base: Pick<Base, 'lat' | 'lon' | 'mode' | 'places'>, places: readonly NamedPlace[], withinM: number): string | null {
-  const near = nearestName([base], places.filter((q) => (BOTTOM_KINDS as readonly string[]).includes(q.kind)), withinM);
+  const near = pickName([base], places.filter((q) => (BOTTOM_KINDS as readonly string[]).includes(q.kind)), withinM, 'nearest');
   if (near !== null || base.mode !== 'split') return near;
   return base.places.find((p) => p.name)?.name ?? null;
 }
