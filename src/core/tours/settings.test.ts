@@ -58,6 +58,11 @@ describe('config/tours.json (#337)', () => {
     expect(DEFAULT_TOURS.loops).toMatchObject({ liftGroupMinShare: 0, groupMinShare: 0.15, groupMinRuns: 100 });
   });
 
+  it('keeps runs out of terrain over 45° (#346), ways up over 45° too', () => {
+    expect(DEFAULT_TOURS.runs.maxSlopeDeg).toBe(45);
+    expect(DEFAULT_TOURS.up.maxSlopeDeg).toBe(45);
+  });
+
   it('leans runs to earlier marks at weight 2 (#425): stronger let the seed pick the loops', () => {
     expect(DEFAULT_TOURS.runs.markWeight).toBe(2);
   });

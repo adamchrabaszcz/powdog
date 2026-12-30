@@ -46,7 +46,7 @@
     "maxSteps": 900,
     "startSpeed2": 36,
     "maxSpeed2": 400,
-    "maxSlopeDeg": 50,
+    "maxSlopeDeg": 45,
     "steepFromDeg": 40,
     "steepWeight": 0.15,
     "dropPower": 1.5,

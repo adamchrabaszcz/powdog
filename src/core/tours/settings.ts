@@ -80,7 +80,10 @@ export interface ToursSettings {
     /** Speed squared, m²/s²: a push-off; and the most a rider lets it get to. */
     startSpeed2: number;
     maxSpeed2: number;
-    /** Never into a cell steeper than this, degrees. */
+    /**
+     * Never into a cell steeper than this, degrees. 45, not 50 (#346): on alpine spots descents ran hundreds of metres
+     * through terrain over 45° (Kitzsteinhorn 6 of 18 loops, one 844 m); the steep layer still shows that terrain.
+     */
     maxSlopeDeg: number;
     /** A cell steeper than this is taken only this much as often. */
     steepFromDeg: number;
