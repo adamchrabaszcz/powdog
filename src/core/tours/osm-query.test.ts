@@ -13,4 +13,10 @@ describe('toursQuery', () => {
       expect(q, part).toContain(part);
     expect(q.match(/out geom;/g)).toHaveLength(1);
   });
+
+  it('asks for named settlements once, for a loop’s bottom (#426): the ridge’s named localities with them', () => {
+    const q = toursQuery(BOX);
+    expect(q).toContain(`node["place"~"^(village|hamlet|locality|isolated_dwelling)$"]["name"](${BOX.s},${BOX.w},${BOX.n},${BOX.e});`);
+    expect(q.match(/"place"/g)).toHaveLength(1);
+  });
 });

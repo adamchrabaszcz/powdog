@@ -37,7 +37,8 @@ export function toursQuery(box: Box): string {
     `  way["amenity"="parking"]${b};`,
     `  node["amenity"="shelter"]${b};`,
     `  way["amenity"="shelter"]${b};`,
-    `  node["place"="locality"]["name"~"budka|bouda",i]${b};`,
+    // named settlements, a loop's bottom (#426); the ridge's named places (Česká budka) among them
+    `  node["place"~"^(village|hamlet|locality|isolated_dwelling)$"]["name"]${b};`,
     `  node["tourism"~"^(alpine_hut|wilderness_hut|chalet)$"]${b};`,
     `  way["tourism"~"^(alpine_hut|wilderness_hut)$"]${b};`,
     // parks and reserves

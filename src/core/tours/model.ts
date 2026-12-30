@@ -9,7 +9,7 @@ import type { NamedPlace, PlaceKind } from './facts.ts';
 import { type Terrain, cellAt, terrainOf } from './grid.ts';
 import { type Loop, findLoops } from './loops.ts';
 import { type Masks, buildMasks } from './masks.ts';
-import { isHut, isPeak, isShelter, osmRef, pointOf, tagsOf } from './osm.ts';
+import { isHut, isPeak, isSettlement, isShelter, osmRef, pointOf, tagsOf } from './osm.ts';
 import { type Runs, joinRuns, runDown } from './runs.ts';
 import type { ToursSettings } from './settings.ts';
 import { pointStarts, startCells } from './starts.ts';
@@ -28,7 +28,7 @@ export interface ModelResult {
   /** The massif's ways down (from split mode's runs and the lift tops' own, #424), each with its top as an index into `peaks`. */
   down: DownLine[];
   peaks: Peak[];
-  /** Named peaks, huts and lift tops, each with its kind, for naming a loop's top (#345). */
+  /** Named peaks, huts and lift tops, each with its kind, for naming a loop's top (#345); and named settlements, for its bottom (#426). */
   places: NamedPlace[];
   loops: Loop[];
   /** Per mode: runs kept and dropped per round, how many bases. */
@@ -102,6 +102,10 @@ export function runModel(raster: Raster, elements: OsmElement[], s: ToursSetting
   const down = downRuns ? withTops(downLines(t, downRuns, s.down), downRuns.kept, runTops(t, downRuns, peaks)) : [];
   const named = (kind: PlaceKind, list: { name: string | null; lat: number; lon: number }[]): NamedPlace[] =>
     list.flatMap((q) => (q.name ? [{ name: q.name, kind, lat: q.lat, lon: q.lon }] : []));
-  const places = [...named('peak', peaks), ...named('hut', huts), ...named('lift', tops)];
+  const settlements = elements.flatMap((el) => {
+    const p = el.type === 'node' && isSettlement(tagsOf(el)) ? pointOf(el) : null;
+    return p ? [{ name: tagsOf(el).name ?? null, ...p }] : [];
+  });
+  const places = [...named('peak', peaks), ...named('hut', huts), ...named('lift', tops), ...named('village', settlements)];
   return { terrain: t, masks, down, peaks, places, loops: loops.sort((a, b) => b.runs - a.runs), log };
 }

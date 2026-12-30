@@ -17,7 +17,7 @@ import { loopShape, loopsInArea } from './area-loops.ts';
 import { type AreaSpot, type PeakAt, areaStart, pointAtTop } from './area-start.ts';
 import { liftsOf } from './bases.ts';
 import { besidePieces } from './beside.ts';
-import { avalancheOf, aspects, nameNear, steepestDeg, zonesCrossed } from './facts.ts';
+import { avalancheOf, aspects, bottomName, descentStart, nameNearLine, steepestDeg, zonesCrossed } from './facts.ts';
 import { chaikinLine, finishLine2d, lengthM, round5 } from './geometry.ts';
 import { type Terrain, cellLonLat, heightAt, latOf, lonOf } from './grid.ts';
 import { descentSide, loopName, numberedNames } from './loop-names.ts';
@@ -102,14 +102,17 @@ const topAtOf = (t: Terrain, loop: Loop) => ({ lon: lonOf(t, loop.top % t.w), la
 
 /**
  * The given loops' features, numbered in their order from 0: `base` by its `id`, its lines by `loop` and `base`; each
- * `loop-main` named after its top and the side it goes down, numbered where the file's loops share a name (#384).
+ * `loop-main` named after its top, its bottom and the side it goes down, numbered by position where the file's loops
+ * share a name (#384, #426).
  */
 function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: ToursSettings, zones: ReturnType<typeof parkZones>): ToursFeature[] {
   const t = model.terrain;
   const tol = s.lines.simplifyM;
   const out: ToursFeature[] = [];
-  const tops = loops.map((loop) => ({ name: nameNear(topAtOf(t, loop), model.places, s.facts.topNameWithinM), ele: Math.round(t.z[loop.top]!) }));
-  const names = numberedNames(loops.map((loop, id) => ({ name: loopName(tops[id]!, descentSide(loop.main)), runs: loop.runs })));
+  // names from what stays between rebuilds (#426): the top along the descent's first metres, the bottom by the base
+  const tops = loops.map((loop) => ({ name: nameNearLine(descentStart(loop.main, s.facts.topSpanM), model.places, s.facts.topNameWithinM), ele: Math.round(t.z[loop.top]!) }));
+  const bottoms = loops.map((loop) => bottomName(loop.base, model.places, s.facts.bottomNameWithinM));
+  const names = numberedNames(loops.map((loop, id) => ({ name: loopName(tops[id]!, bottoms[id]!, descentSide(loop.main)), at: loop.main[0]! })));
   loops.forEach((loop, id) => {
     const ids = { loop: id, base: id, mode: loop.mode };
     const base = loop.base;

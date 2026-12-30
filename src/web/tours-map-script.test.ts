@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT, WATCH_HELP } from './tours-map-script.ts';
 import { profileLabels, tourGpx, tourProfile } from './tour-export.ts';
+import { SPOT_CSS } from './style.ts';
 
 // The tours map's module (#338): read as text, as the Worker serves it.
 
@@ -85,6 +86,9 @@ describe('the tours map’s script', () => {
   it('titles a loop by its name and its top’s height, or as before for a file without names (#384)', () => {
     expect(loopTitle({ name: 'Example Peak N', top: { name: 'Example Peak', ele: 1362 } })).toBe('Example Peak N 1362 m');
     expect(loopTitle({ name: 'top of Example Chair S 2', top: { name: 'top of Example Chair', ele: 1180 } })).toBe('top of Example Chair S 2 1180 m');
+    // with a bottom (#426): still the top's height after it
+    expect(loopTitle({ name: 'Example Peak – Example Village W', top: { name: 'Example Peak', ele: 1362 } })).toBe('Example Peak – Example Village W 1362 m');
+    expect(loopTitle({ name: '1362 m – Example Village W', top: { name: null, ele: 1362 } })).toBe('1362 m – Example Village W');
     // no place near the top: the name is its height already, not said twice
     expect(loopTitle({ name: '1362 m N', top: { name: null, ele: 1362 } })).toBe('1362 m N');
     // a file built before names
@@ -136,6 +140,14 @@ describe('the tours map’s script', () => {
     expect(TOURS_MAP_SCRIPT).toContain('node("span", { class: "tname" }, [loopTitle(p)]),');
     expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close])');
     expect(TOURS_MAP_SCRIPT).not.toContain('topName');
+  });
+
+  it('cuts a long name on one line with an ellipsis in the rows, and shows it whole in the details (#426)', () => {
+    const rule = (sel: string) => SPOT_CSS.match(new RegExp(`(?:^|\\n)${sel.replace('.', '\\.')}\\{([^}]*)\\}`))?.[1] ?? '';
+    expect(rule('.tname')).toMatch(/white-space:nowrap/);
+    expect(rule('.tname')).toMatch(/overflow:hidden/);
+    expect(rule('.tname')).toMatch(/text-overflow:ellipsis/);
+    expect(rule('.thead b')).not.toMatch(/ellipsis|nowrap/);
   });
 
   it('loads MapLibre and its stylesheet only on the tap, from the embedded addresses: no script host, no other fetch than the file', () => {

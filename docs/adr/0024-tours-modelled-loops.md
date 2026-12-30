@@ -77,3 +77,12 @@ The topo tiles on the terrain, which the #338 amendment left out. The 3D button 
 
 ## Amendment (#434)
 A view switch keeps the map where it is: the same place, zoom and rotation. Simple and Topo also keep the tilt; 3D on only tilts the map (to the 3D angle, the loop's when one is picked) and 3D off only flattens it. Facing the descent from below, in the 3D lines above, happens when a loop is picked, not when 3D is switched on. Opening the map and picking a loop frame as before. A base style may carry a start position of its own, so the camera is saved before the style is replaced and put back when it has loaded.
+
+## Amendment (#426)
+A loop is named after its top, its bottom and the side it goes down, "Szrenica – Jakuszyce W", and the name stays between rebuilds. #432 measured it: of the loops that kept their line between two one-seed builds (seven spots), only 48% kept their name; 24% changed only the number (numbered by runs, which change from build to build) and about a quarter their top (the place nearest the descent's very first point, which moves tens of metres and flips between neighbours).
+
+- **The top** is named from the descent's first 300 m (`facts.topSpanM`), not its first point: a peak, else a hut, else a lift's top within 700 m (`facts.topNameWithinM`, was 500) of any point along it, the nearest of the best kind. Without one, its height as before; the `top`'s height stays the descent's first point's.
+- **The bottom** is the nearest named settlement (a village, hamlet, locality or lone dwelling) or hut within 1.5 km of the loop's base (`facts.bottomNameWithinM`); else, for a car park, the first of the base's car parks with a name, in the base's own order (not the busiest, which follows the runs); else none, and the name is "top side" as before. A lift loop's bottom is never its lifts' names. The Overpass query gets one line for named settlements, which also brings the ridge's named localities it fetched before. The base's pin keeps its own name.
+- **Numbers** only where two or more of a file's loops still share the whole name, by where the descent starts, west to east (a tie north to south), not by runs.
+- **The side** is unchanged.
+- **On the map** a long name is cut with an ellipsis in the list and a pin's chooser, and shown whole in the loop's details and the GPX.

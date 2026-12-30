@@ -449,7 +449,8 @@ export function climbShown(mode: string, gainM: number, liftHikeMinM: number): n
 
 /**
  * A loop's title, the same in the list, its details and a pin's chooser (#384): its name and its top's height
- * ("Example Peak N 1362 m"); a name without a top's name is the height already ("1362 m N"), shown as it is. A file
+ * ("Example Peak – Example Village N 1362 m", #426); a name without a top's name is the height already ("1362 m N"),
+ * shown as it is. The list's and the chooser's rows cut a long one with an ellipsis, the details show it whole. A file
  * from before loops had names: the top's name, or "Unnamed top", and its height.
  */
 export function loopTitle(p: { name?: string | null; top?: { name: string | null; ele: number } | null }): string {

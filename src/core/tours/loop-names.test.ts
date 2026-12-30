@@ -32,28 +32,45 @@ describe('descentSide (#384)', () => {
   });
 });
 
-describe('loopName (#384)', () => {
-  it('is the top’s name and the side, or its height without a name', () => {
-    expect(loopName({ name: 'Example Peak', ele: 1362 }, 'N')).toBe('Example Peak N');
-    expect(loopName({ name: null, ele: 1362 }, 'N')).toBe('1362 m N');
+describe('loopName (#384, #426)', () => {
+  it('is the top’s name and the side, or its height without a name, where there’s no bottom', () => {
+    expect(loopName({ name: 'Example Peak', ele: 1362 }, null, 'N')).toBe('Example Peak N');
+    expect(loopName({ name: null, ele: 1362 }, null, 'N')).toBe('1362 m N');
+  });
+
+  it('puts the bottom between the top and the side, after an en dash', () => {
+    expect(loopName({ name: 'Example Peak', ele: 1362 }, 'Example Village', 'W')).toBe('Example Peak – Example Village W');
+    expect(loopName({ name: null, ele: 1362 }, 'Example Village', 'W')).toBe('1362 m – Example Village W');
   });
 });
 
-describe('numberedNames (#384)', () => {
-  it('numbers every loop sharing a name, the one with most runs 1', () => {
+describe('numberedNames (#384, #426)', () => {
+  it('numbers every loop sharing a name by where its descent starts, the westernmost 1', () => {
     const names = numberedNames([
-      { name: 'Example Peak N', runs: 120 },
-      { name: 'Example Peak S', runs: 200 },
-      { name: 'Example Peak N', runs: 300 },
+      { name: 'Example Peak N', at: [19.02, 50] },
+      { name: 'Example Peak S', at: [19.0, 50] },
+      { name: 'Example Peak N', at: [19.01, 50] },
     ]);
     expect(names).toEqual(['Example Peak N 2', 'Example Peak S', 'Example Peak N 1']);
   });
 
-  it('leaves names alone where none is shared', () => {
-    expect(numberedNames([{ name: 'Example Peak N', runs: 120 }, { name: '1362 m E', runs: 300 }])).toEqual(['Example Peak N', '1362 m E']);
+  it('numbers by position only, never by runs: swapped runs or another order keep each loop’s number', () => {
+    const loops = [
+      { name: 'Example Peak N', at: [19.02, 50] as LonLat, runs: 300 },
+      { name: 'Example Peak N', at: [19.01, 50] as LonLat, runs: 100 },
+    ];
+    expect(numberedNames(loops)).toEqual(['Example Peak N 2', 'Example Peak N 1']);
+    const swapped = loops.map((l, k) => ({ ...l, runs: loops[1 - k]!.runs }));
+    expect(numberedNames(swapped)).toEqual(['Example Peak N 2', 'Example Peak N 1']);
+    expect(numberedNames([...loops].reverse())).toEqual(['Example Peak N 1', 'Example Peak N 2']);
   });
 
-  it('numbers a tie in the loops’ order', () => {
-    expect(numberedNames([{ name: 'Example Peak N', runs: 100 }, { name: 'Example Peak N', runs: 100 }])).toEqual(['Example Peak N 1', 'Example Peak N 2']);
+  it('leaves names alone where none is shared', () => {
+    expect(numberedNames([{ name: 'Example Peak N', at: [19, 50] }, { name: '1362 m E', at: [19, 50] }])).toEqual(['Example Peak N', '1362 m E']);
+  });
+
+  it('numbers a tie north to south, then in the loops’ order', () => {
+    expect(numberedNames([{ name: 'Example Peak N', at: [19, 50] }, { name: 'Example Peak N', at: [19, 50.01] }])).toEqual(['Example Peak N 2', 'Example Peak N 1']);
+    expect(numberedNames([{ name: 'Example Peak N', at: [19, 50] }, { name: 'Example Peak N', at: [19, 50] }])).toEqual(['Example Peak N 1', 'Example Peak N 2']);
   });
 });

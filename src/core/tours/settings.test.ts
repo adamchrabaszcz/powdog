@@ -40,6 +40,13 @@ describe('config/tours.json (#337)', () => {
     expect(DEFAULT_TOURS.loops.maxParkElevM).toBe(1100);
   });
 
+  it('names a top from its descent’s first 300 m within 700 m, a bottom within 1.5 km of its base (#426)', () => {
+    expect(DEFAULT_TOURS.facts).toMatchObject({ topSpanM: 300, topNameWithinM: 700, bottomNameWithinM: 1500 });
+    expect(validate({ ...toursJson, facts: { ...toursJson.facts, topSpanM: -1 } })).toBe(false);
+    const { bottomNameWithinM: _, ...facts } = toursJson.facts;
+    expect(validate({ ...toursJson, facts })).toBe(false);
+  });
+
   it('leans runs to earlier marks at weight 2 (#425): stronger let the seed pick the loops', () => {
     expect(DEFAULT_TOURS.runs.markWeight).toBe(2);
   });
