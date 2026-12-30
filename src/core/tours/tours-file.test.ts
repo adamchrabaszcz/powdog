@@ -46,6 +46,10 @@ describe('buildToursFile (#337, decision 8)', () => {
     expect(file.meta.attribution).toMatch(/Copernicus/);
   });
 
+  it('carries the box it was built on, so the map can fade out at its edge (#346)', () => {
+    expect(file.meta.box).toEqual(input().box);
+  });
+
   it('builds the same file from the same data and settings (#424)', () => {
     expect(buildToursFile(input())).toEqual(file);
   });
@@ -315,6 +319,14 @@ describe('validateToursFile (#337, decision 10)', () => {
     expect(broken((f) => delete (f as Partial<ToursFile>).meta)).toEqual(['no meta']);
     expect(broken((f) => (f.meta.osmDate = 'yesterday'))).toEqual(['meta.osmDate is not a UTC time']);
     expect(broken((f) => (f.meta.sources = []))).toEqual(['meta.sources missing']);
+  });
+
+  it('rejects a file without the box it was built on, or a box that isn’t one (#346)', () => {
+    expect(broken((f) => delete (f.meta as Partial<ToursFile['meta']>).box)).toEqual(['meta.box missing']);
+    expect(broken((f) => ((f.meta.box as unknown as Record<string, unknown>).n = '50.2'))).toEqual(['meta.box needs four numbers: w, s, e, n']);
+    expect(broken((f) => (f.meta.box.e = Number.NaN))).toEqual(['meta.box needs four numbers: w, s, e, n']);
+    expect(broken((f) => (f.meta.box = { w: f.meta.box.e, s: f.meta.box.s, e: f.meta.box.w, n: f.meta.box.n }))).toEqual(['meta.box must have w < e and s < n']);
+    expect(broken((f) => (f.meta.box.n = f.meta.box.s))).toEqual(['meta.box must have w < e and s < n']);
   });
 
   it('rejects a layer the page doesn’t know', () => {

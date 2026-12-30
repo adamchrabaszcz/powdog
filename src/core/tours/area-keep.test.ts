@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { heatPieces, keepInArea, pisteMask, withMargin } from './area-keep.ts';
 import { emptyMask, grownMask, inMask, markDisk, pieceCells, ringCovers } from './area-mask.ts';
-import { terrainOf } from './grid.ts';
+import { slopeAt, terrainOf } from './grid.ts';
 import { DEFAULT_TOURS } from './settings.ts';
-import { VALLEY_ROW, at, syntheticRaster } from './synthetic.fixture.ts';
+import { SLOPE_DEG, VALLEY_ROW, at, syntheticRaster } from './synthetic.fixture.ts';
 import type { ToursFeature } from './tours-file.ts';
 import type { LonLat } from './types.ts';
 
@@ -45,6 +45,29 @@ describe('heatPieces (#350)', () => {
     expect(more).toEqual([]);
     expect(piece![0]).toEqual(lonLat(50, 60));
     expect(piece!.length).toBeLessThan(intoValley.length - 3);
+  });
+});
+
+describe('heatPieces on alpine terrain (#346)', () => {
+  // the made-up valley with its slope steepened to 42° (faces over 30°, 35° and 40°), above the same flat floor
+  const dy = (1 / 3600) * 110_574;
+  const tan = (deg: number) => Math.tan((deg * Math.PI) / 180);
+  const alpine = terrainOf(syntheticRaster((_, y) => Math.max(0, VALLEY_ROW - y) * dy * (tan(42) - tan(SLOPE_DEG))));
+  const pt = (x: number, y: number): LonLat => [at(x, y).lon, at(x, y).lat];
+  // down the face from row 20, onto the floor and along it
+  const down = [...Array.from({ length: VALLEY_ROW + 6 - 20 + 1 }, (_, k) => pt(40, 20 + k)), ...Array.from({ length: 25 }, (_, k) => pt(41 + k, VALLEY_ROW + 6))];
+  const rowOf = (p: LonLat) => Math.round((alpine.lat0 - p[1]) / alpine.dlat);
+
+  it('keeps the heat on the steep faces and drops it on the valley floor', () => {
+    expect(slopeAt(alpine, ...pt(40, 50))).toBeGreaterThan(40);
+    const pieces = heatPieces(alpine, down, emptyMask(alpine), DEFAULT_TOURS.heat.flatDeg);
+    expect(pieces).toHaveLength(1);
+    const [piece] = pieces;
+    expect(piece![0]).toEqual(pt(40, 20));
+    // every point on the face is kept…
+    for (const p of down.filter((q) => rowOf(q) < VALLEY_ROW - 1)) expect(piece).toContainEqual(p);
+    // …and the piece ends where the floor starts: nothing along it
+    expect(piece!.every((p) => rowOf(p) <= VALLEY_ROW + 1)).toBe(true);
   });
 });
 

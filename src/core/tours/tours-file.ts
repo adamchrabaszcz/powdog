@@ -54,6 +54,8 @@ export interface ToursMeta {
   osmDate: string;
   method: string;
   settingsHash: string;
+  /** The box the file was built on (`input.box`): the map fades out towards its edge, where the model stops (#346). */
+  box: Box;
   sources: typeof SOURCES;
   attribution: string;
   modelled: string;
@@ -257,6 +259,7 @@ export function assembleToursFile(model: ModelResult, input: ToursInput, s: Tour
       osmDate: input.osmDate,
       method: s.method,
       settingsHash: settingsHash(s),
+      box: { w: input.box.w, s: input.box.s, e: input.box.e, n: input.box.n },
       sources: SOURCES,
       attribution: ATTRIBUTION,
       modelled: MODELLED,
