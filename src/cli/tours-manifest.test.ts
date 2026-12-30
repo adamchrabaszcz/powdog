@@ -244,8 +244,14 @@ describe('nextNames and namesText (#443)', () => {
     expect(validateNames(JSON.parse(text))).toBe(true);
   });
 
-  it('writes the committed file’s text for no names', () => {
-    expect(namesText({ version: NAMES_VERSION, spots: {} })).toBe(readFileSync(new URL('../../config/tours-names.json', import.meta.url), 'utf8'));
+  it('writes the committed file back to the same text, whatever names a rebuild left in it (#450)', () => {
+    const committed = readFileSync(new URL('../../config/tours-names.json', import.meta.url), 'utf8');
+    const { version, spots } = JSON.parse(committed);
+    expect(namesText({ version, spots })).toBe(committed);
+  });
+
+  it('writes the empty file’s text for no names', () => {
+    expect(namesText({ version: NAMES_VERSION, spots: {} })).toBe(`{\n  "$schema": "./tours-names.schema.json",\n  "version": ${NAMES_VERSION},\n  "spots": {}\n}\n`);
   });
 });
 
