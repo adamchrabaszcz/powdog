@@ -2,10 +2,26 @@
 // one, the side it goes down and the stream it goes down where there's one, "Szrenica – Jakuszyce W via Example
 // Creek"; where two or more loops of a spot's file would share a name, each gets the marked trail its ride-out
 // follows, and only where that leaves a clash a number by where its descent starts, west to east, so the names don't
-// move with the runs. No I/O.
+// move with the runs. A loop whose line comes back from the live build keeps the name it had there (#443,
+// `carriedNames`). No I/O.
 
 import { bearing } from '../spot-verify/geo.ts';
-import type { LonLat } from './types.ts';
+import type { LastNames } from '../tours-names.ts';
+import { densify, lineDistanceM } from './geometry.ts';
+import type { ToursSettings } from './settings.ts';
+import type { LonLat, Mode } from './types.ts';
+
+/**
+ * The naming rules' version, in config/tours-names.json (#443). Bump it whenever the rules above change: names made
+ * by other rules are then not carried, so every loop is named by the new rules once.
+ */
+export const NAMES_VERSION = 1;
+
+/**
+ * How far a stored descent may stray from the drawn one, m (#443): a few points per loop. Lines are matched with a
+ * point this far apart along both, so a share is one of length, not of the points simplification happened to keep.
+ */
+export const NAMES_TOLERANCE_M = 25;
 
 /** The four sides a loop goes down, clockwise from north. */
 export const DESCENT_SIDES = ['N', 'E', 'S', 'W'] as const;
@@ -45,4 +61,65 @@ export function numberedNames(loops: readonly { name: string; at: LonLat; trail:
   const at = (k: number) => loops[k]!.at;
   for (const ks of clashes(out)) [...ks].sort((a, b) => at(a)[0] - at(b)[0] || at(b)[1] - at(a)[1] || a - b).forEach((k, n) => (out[k] = `${loops[k]!.name} ${n + 1}`));
   return out;
+}
+
+/** The share of `points` within `withinM` of `line`, point to line: the other side may be simplified. */
+const nearShare = (points: readonly LonLat[], line: readonly LonLat[], withinM: number) => points.filter((p) => lineDistanceM(p, line) <= withinM).length / points.length;
+/** A line with a point every `stepM`: a stored line keeps only the points simplification left. */
+const even = (line: readonly LonLat[], stepM: number): LonLat[] => densify([...line], stepM);
+
+/** A new loop to name: its mode, its descent, its runs and its name by the rules (after `numberedNames`). */
+export interface LoopToName {
+  mode: Mode;
+  line: readonly LonLat[];
+  runs: number;
+  name: string;
+}
+
+/**
+ * The loops' final names (#443): a loop whose line comes back from the live build keeps the name it had there. A new
+ * loop matches an old one of the same mode when at least `copyMaxSharedShare` of its descent lies within
+ * `copySharedM` of the old line, and as much of the old line within that of its descent, both by length (a point
+ * every `stepM` along each): both ways, so a short spur can't take a long loop's name. The busiest loops choose first (a tie: their order), each taking the unused old
+ * loop it shares most with (the smaller of the two shares; a tie: the old file's order); each old name is used once.
+ * A loop that matched none keeps its rule name, numbered on, "<name> 2", "<name> 3", … where a carried name or
+ * another loop's already has it. No last names, or names made by other rules (`version`), leave the rule names.
+ */
+export function carriedNames(
+  loops: readonly LoopToName[],
+  last: LastNames | null,
+  s: Pick<ToursSettings['loops'], 'copySharedM' | 'copyMaxSharedShare'>,
+  version = NAMES_VERSION,
+  stepM = NAMES_TOLERANCE_M,
+): string[] {
+  const rule = loops.map((l) => l.name);
+  if (!last || last.version !== version || !last.loops.length) return rule;
+  const out: (string | null)[] = loops.map(() => null);
+  const used = new Set<string>();
+  const lines = loops.map((l) => even(l.line, stepM));
+  const oldLines = last.loops.map((l) => even(l.line, stepM));
+  const order = loops.map((_, k) => k).sort((a, b) => loops[b]!.runs - loops[a]!.runs || a - b);
+  for (const k of order) {
+    const loop = loops[k]!;
+    let best: { name: string; share: number } | null = null;
+    for (const [j, old] of last.loops.entries()) {
+      if (old.mode !== loop.mode || used.has(old.name)) continue;
+      const share = Math.min(nearShare(lines[k]!, old.line, s.copySharedM), nearShare(oldLines[j]!, loop.line, s.copySharedM));
+      if (share >= s.copyMaxSharedShare && (!best || share > best.share)) best = { name: old.name, share };
+    }
+    if (best) {
+      out[k] = best.name;
+      used.add(best.name);
+    }
+  }
+  // the unmatched keep their rule names where free; a clash with a carried name is numbered on
+  const taken = new Set([...used, ...rule.filter((name, k) => out[k] === null && !used.has(name))]);
+  return out.map((name, k) => {
+    if (name !== null) return name;
+    if (!used.has(rule[k]!)) return rule[k]!;
+    let n = 2;
+    while (taken.has(`${rule[k]} ${n}`)) n++;
+    taken.add(`${rule[k]} ${n}`);
+    return `${rule[k]} ${n}`;
+  });
 }

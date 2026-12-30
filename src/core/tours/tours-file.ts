@@ -10,6 +10,7 @@ import type { RegionFeed } from '../avalanche-region.ts';
 import type { DogRules } from '../spot-verify/dogs.ts';
 import { OSM_CREDIT } from '../spot-verify/overpass.ts';
 import type { AvalancheRegion } from '../spots.ts';
+import type { LastNames } from '../tours-names.ts';
 import { keepInArea, linesOf, pisteMask, withMargin } from './area-keep.ts';
 import { liftArea } from './area-lifts.ts';
 import type { CellMask } from './area-mask.ts';
@@ -20,7 +21,7 @@ import { besidePieces } from './beside.ts';
 import { avalancheOf, aspects, bottomName, descentStart, nameNearLine, rideOutTrail, steepestDeg, streamNear, zonesCrossed } from './facts.ts';
 import { chaikinLine, finishLine2d, lengthM, round5 } from './geometry.ts';
 import { type Terrain, cellLonLat, heightAt, latOf, lonOf } from './grid.ts';
-import { descentSide, loopName, numberedNames } from './loop-names.ts';
+import { carriedNames, descentSide, loopName, numberedNames } from './loop-names.ts';
 import type { Loop } from './loops.ts';
 import { type ModelResult, runModel } from './model.ts';
 import { osmLayers, parkZones } from './osm-layers.ts';
@@ -85,6 +86,8 @@ export interface ToursInput {
   dogRules: DogRules;
   /** The EAWS region files and the day to read them on; without them a loop takes the spot's own region. */
   regions?: { feeds: RegionFeed[]; date: string };
+  /** The spot's loops in its live build, from config/tours-names.json (#443): a loop whose line comes back keeps its name. */
+  lastNames?: LastNames | null;
 }
 
 const feature = (layer: ToursLayer, source: string, geometry: ToursFeature['geometry'], props: Record<string, unknown> = {}): ToursFeature => ({
@@ -103,7 +106,8 @@ const topAtOf = (t: Terrain, loop: Loop) => ({ lon: lonOf(t, loop.top % t.w), la
 /**
  * The given loops' features, numbered in their order from 0: `base` by its `id`, its lines by `loop` and `base`; each
  * `loop-main` named after its top, its bottom, the side and the stream it goes down; where the file's loops share a
- * name, by the trail each one's ride-out follows, then numbered by position (#384, #426).
+ * name, by the trail each one's ride-out follows, then numbered by position (#384, #426); a loop whose line comes
+ * back from the live build (`lastNames`) keeps the name it had there (#443).
  */
 function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: ToursSettings, zones: ReturnType<typeof parkZones>): ToursFeature[] {
   const t = model.terrain;
@@ -112,12 +116,18 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
   // names from what stays between rebuilds (#426): the top along the descent's first metres, the bottom by the base
   const tops = loops.map((loop) => ({ name: nameNearLine(descentStart(loop.main, s.facts.topSpanM), model.places, s.facts.topNameWithinM), ele: Math.round(t.z[loop.top]!) }));
   const bottoms = loops.map((loop, k) => bottomName(loop.base, model.places, s.facts.bottomNameWithinM, tops[k]!.name));
-  const names = numberedNames(
+  const ruleNames = numberedNames(
     loops.map((loop, id) => ({
       name: loopName(tops[id]!, bottoms[id]!, descentSide(loop.main), streamNear(loop.main, model.streams, s.facts.viaWithinM)),
       at: loop.main[0]!,
       trail: rideOutTrail(loop.out.map((c) => cellLonLat(t, c)), model.routes, s.facts.trailWithinM),
     })),
+  );
+  // a loop whose line comes back from the live build keeps the name it had there (#443)
+  const names = carriedNames(
+    loops.map((loop, id) => ({ mode: loop.mode, line: loop.main, runs: loop.runs, name: ruleNames[id]! })),
+    input.lastNames ?? null,
+    s.loops,
   );
   loops.forEach((loop, id) => {
     const ids = { loop: id, base: id, mode: loop.mode };

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { descentSide, loopName, numberedNames } from './loop-names.ts';
-import type { LonLat } from './types.ts';
+import type { NamedLoop } from '../tours-names.ts';
+import { NAMES_VERSION, carriedNames, descentSide, loopName, numberedNames } from './loop-names.ts';
+import { DEFAULT_TOURS as S } from './settings.ts';
+import type { LonLat, Mode } from './types.ts';
 
 /** A descent from 50°N 19°E to a point `north` and `east` metres away. */
 const toward = (north: number, east: number): LonLat[] => [
@@ -94,5 +96,61 @@ describe('numberedNames (#384, #426)', () => {
 
   it('never gives a loop whose name no other has its trail', () => {
     expect(numberedNames([loop('Example Peak N', 19.02, 50, 'red trail'), loop('Example Peak S', 19.01, 50, 'red trail')])).toEqual(['Example Peak N', 'Example Peak S']);
+  });
+});
+
+describe('carriedNames (#443)', () => {
+  const M_LON = 111_320 * Math.cos((50 * Math.PI) / 180);
+  /** A straight descent southwards, `east` metres east of 19°E, from `fromM` to `toM` metres south of 50°N, a point every 50 m, as the model draws it. */
+  const descent = (east: number, fromM = 0, toM = 1000): LonLat[] =>
+    Array.from({ length: (toM - fromM) / 50 + 1 }, (_, k): LonLat => [19 + east / M_LON, 50 - (fromM + k * 50) / 111_320]);
+  /** A loop of the live build, its line simplified as the names file keeps it: a straight one is its two ends. */
+  const old = (name: string, line: LonLat[], mode: Mode = 'split'): NamedLoop => ({ mode, name, line: [line[0]!, line.at(-1)!] });
+  const fresh = (name: string, line: LonLat[], runs = 100, mode: Mode = 'split') => ({ mode, line, runs, name });
+  const last = (...loops: NamedLoop[]) => ({ version: NAMES_VERSION, loops });
+  const carry = (loops: ReturnType<typeof fresh>[], from: ReturnType<typeof last> | null) => carriedNames(loops, from, S.loops);
+
+  it('gives a loop whose line comes back its old name, and one that matches none its rule name', () => {
+    const names = carry([fresh('Example Peak S', descent(40)), fresh('Example Ridge S', descent(1000))], last(old('Example Peak – Example Hut S', descent(0))));
+    expect(names).toEqual(['Example Peak – Example Hut S', 'Example Ridge S']);
+  });
+
+  it('gives a contested old name to the busier loop, whatever their order; the other keeps its rule name', () => {
+    const quiet = fresh('Example Peak S 1', descent(0), 100);
+    const busy = fresh('Example Peak S 2', descent(60), 300);
+    const from = last(old('Example Peak – Example Hut S', descent(30)));
+    expect(carry([quiet, busy], from)).toEqual(['Example Peak S 1', 'Example Peak – Example Hut S']);
+    expect(carry([busy, quiet], from)).toEqual(['Example Peak – Example Hut S', 'Example Peak S 1']);
+  });
+
+  it('never carries a name to a loop of the other mode', () => {
+    expect(carry([fresh('Example Peak S', descent(0), 100, 'lift')], last(old('Example Peak – Example Hut S', descent(0))))).toEqual(['Example Peak S']);
+  });
+
+  it('matches by length both ways: a short spur from a long loop’s top takes no name, nor a long loop a spur’s', () => {
+    // the long old line is only its two ends, one of them at the spur's top: half its points, a fifth of its length
+    expect(carry([fresh('Example Peak S', descent(0, 0, 300))], last(old('Example Peak – Example Hut S', descent(0, 0, 1500))))).toEqual(['Example Peak S']);
+    expect(carry([fresh('Example Peak S', descent(0, 0, 1500))], last(old('Example Peak – Example Hut S', descent(0, 0, 300))))).toEqual(['Example Peak S']);
+  });
+
+  it('numbers on a rule name a carried name already has, past any other loop’s', () => {
+    const names = carry(
+      [fresh('Example Peak S', descent(1000)), fresh('Example Hut S', descent(0)), fresh('Example Peak S 2', descent(2000))],
+      last(old('Example Peak S', descent(0))),
+    );
+    expect(names).toEqual(['Example Peak S 3', 'Example Peak S', 'Example Peak S 2']);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('uses each old name once', () => {
+    const names = carry([fresh('Example Peak S 1', descent(0), 300), fresh('Example Peak S 2', descent(20), 100)], last(old('Example Hut S', descent(0)), old('Example Hut S', descent(20))));
+    expect(names).toEqual(['Example Hut S', 'Example Peak S 2']);
+  });
+
+  it('leaves the rule names with no last names, none for the spot, or names made by other rules', () => {
+    const loops = [fresh('Example Peak S', descent(0))];
+    expect(carry(loops, null)).toEqual(['Example Peak S']);
+    expect(carry(loops, last())).toEqual(['Example Peak S']);
+    expect(carry(loops, { version: NAMES_VERSION + 1, loops: [old('Example Peak – Example Hut S', descent(0))] })).toEqual(['Example Peak S']);
   });
 });

@@ -1,11 +1,13 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
+import { namedLoops } from '../core/tours-names.ts';
+import { NAMES_VERSION } from '../core/tours/loop-names.ts';
 import { DEFAULT_TOURS } from '../core/tours/settings.ts';
 import type { ToursFile } from '../core/tours/tours-file.ts';
 import { validateToursFile } from '../core/tours/validate.ts';
 import { OSM_DATE, SPOT, fakeFetch, overpassAnswer } from './tours.fixture.ts';
-import { type BuildDeps, buildTours, checkIds, exitCodeOf, parseArgs } from './tours-build.ts';
+import { type BuildDeps, NAMES_FILE, buildTours, checkIds, exitCodeOf, parseArgs, readNames } from './tours-build.ts';
 
 // `npm run tours-build` (#337, ADR 0024) on the made-up valley, in folders of their own, with a `fetch` that serves it.
 
@@ -118,6 +120,42 @@ describe('buildTours', () => {
     const result = await buildTours({ spots: ['not-a-spot', SPOT.id], out }, deps);
     expect(result).toEqual({ built: [SPOT.id], failed: [{ id: 'not-a-spot', reason: 'not in the catalogue' }], removed: [] });
     expect(exitCodeOf(result)).toBe(0);
+  });
+
+  it('reads the names file, and its result holds each built spot’s loops as that file keeps them, for the manifest (#443)', async () => {
+    // the carrying itself is tours-file.test.ts's: this small area keeps no loop, so its entry is empty
+    const lines: string[] = [];
+    const { out, deps } = setup({ overpass: [ok] }, { log: (l) => lines.push(l) });
+    const path = `${out}-names.json`;
+    writeFileSync(path, JSON.stringify({ version: NAMES_VERSION, spots: { [SPOT.id]: [{ mode: 'split', name: 'Example Old Name', line: [[15.5, 50.08], [15.5, 50.07]] }] } }));
+    const result = await buildTours({ spots: [SPOT.id, 'not-a-spot'], out, names: path }, deps);
+    expect(result.built).toEqual([SPOT.id]);
+    const file = JSON.parse(readFileSync(`${out}/${SPOT.id}.json`, 'utf8')) as ToursFile;
+    // only built spots have an entry
+    expect(result.names).toEqual({ [SPOT.id]: namedLoops(file) });
+    expect(lines.filter((l) => l.includes('no last names'))).toEqual([]);
+    // the command writes the result as JSON: the entry goes with it
+    expect(JSON.parse(JSON.stringify(result)).names[SPOT.id]).toEqual(namedLoops(file));
+  });
+
+  it('builds as before, with one warning line, when the names file is missing or isn’t one (#443)', async () => {
+    const plain = setup({ overpass: [ok] });
+    await buildTours({ spots: [SPOT.id], out: plain.out }, plain.deps);
+    for (const text of [null, '{"version":', '{"version":1,"spots":{"x":"y"}}']) {
+      const lines: string[] = [];
+      const { out, deps } = setup({ overpass: [ok] }, { log: (l) => lines.push(l) });
+      const path = `${out}-names.json`;
+      if (text !== null) writeFileSync(path, text);
+      const result = await buildTours({ spots: [SPOT.id], out, names: path }, deps);
+      expect(result.built, String(text)).toEqual([SPOT.id]);
+      expect(readFileSync(`${out}/${SPOT.id}.json`, 'utf8'), String(text)).toBe(readFileSync(`${plain.out}/${SPOT.id}.json`, 'utf8'));
+      expect(lines.filter((l) => l.includes('no last names')), String(text)).toEqual([`${path}: no last names read, every loop is named by the rules`]);
+    }
+  });
+
+  it('reads config/tours-names.json by default, which names every loop by the rules today (#443)', () => {
+    expect(NAMES_FILE).toBe('config/tours-names.json');
+    expect(readNames(NAMES_FILE, () => {})).toEqual({ version: NAMES_VERSION, spots: {} });
   });
 
   it('refuses an id that is no file name, before building anything', async () => {

@@ -6,7 +6,9 @@
 // it is and is recorded. `--result` writes { built, failed: [{ id, reason, cause? }], removed } as JSON, `cause:
 // 'overpass'` when Overpass never answered (`OverpassUnavailable`: the workflow builds those spots once more, #367),
 // and `retried: true` with `--retried` (that once more); with `--all`, a file for a spot no longer in the catalogue is
-// deleted (`removed`). Exit code 1 only when every requested spot failed.
+// deleted (`removed`). The live build's names come from config/tours-names.json (#443): a loop whose line comes back
+// keeps its name; a missing or bad file is no names, with one warning line. The result also holds each built spot's
+// loops as that file keeps them (`names`), for the manifest step. Exit code 1 only when every requested spot failed.
 // The out folder is scratch, git-ignored by default: the tours workflow uploads the files to R2 and its pull request
 // holds only the manifest (#353, ADR 0025). Reads config/ in the current folder.
 
@@ -15,8 +17,9 @@ import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import type { DogRules } from '../core/spot-verify/dogs.ts';
 import type { Catalogue, Spot } from '../core/spots.ts';
+import { type NamedLoop, type ToursNames, lastNamesOf, namedLoops, namesOf } from '../core/tours-names.ts';
 import { DEFAULT_TOURS, type ToursSettings } from '../core/tours/settings.ts';
-import { buildToursFile } from '../core/tours/tours-file.ts';
+import { type ToursFile, buildToursFile } from '../core/tours/tours-file.ts';
 import { validateToursFile } from '../core/tours/validate.ts';
 import { type FetchEnv, OverpassUnavailable, fetchToursInputs } from './tours-fetch.ts';
 
@@ -30,13 +33,20 @@ export interface BuildResult {
   removed: string[];
   /** The build was the workflow's second go at these spots (`--retried`). */
   retried?: true;
+  /** Per built spot, its loops as config/tours-names.json keeps them (#443), for the manifest; with `names` asked only. */
+  names?: Record<string, NamedLoop[]>;
 }
+
+/** The loops' last names, as the command reads them (#443). */
+export const NAMES_FILE = 'config/tours-names.json';
 
 export interface BuildRequest {
   /** The spots to build, or 'all' of the catalogue. */
   spots: string[] | 'all';
   /** Where the files go, e.g. .cache/tours-out. */
   out: string;
+  /** The names file to carry the live build's names from (#443): with it, the result holds each built spot's loops. */
+  names?: string;
 }
 
 export interface BuildDeps {
@@ -63,8 +73,20 @@ function problemsText(problems: string[]): string {
   return `the file didn't pass its check (${problems.length} problems: ${shown}${problems.length > 3 ? '; …' : ''})`;
 }
 
-/** One spot's file written; throws with the reason, leaving any previous file as it was. */
-async function buildSpot(spot: Spot, out: string, deps: BuildDeps): Promise<void> {
+/** The names file, or null with one warning line when it's missing or isn't one: the rules name every loop then. */
+export function readNames(path: string, log: (line: string) => void): ToursNames | null {
+  let names: ToursNames | null = null;
+  try {
+    names = namesOf(JSON.parse(readFileSync(path, 'utf8')));
+  } catch {
+    // missing or not JSON: as a bad file
+  }
+  if (!names) log(`${path}: no last names read, every loop is named by the rules`);
+  return names;
+}
+
+/** One spot's file written, and returned; throws with the reason, leaving any previous file as it was. */
+async function buildSpot(spot: Spot, out: string, deps: BuildDeps, names: ToursNames | null): Promise<ToursFile> {
   const settings = deps.settings ?? DEFAULT_TOURS;
   const fetched = await fetchToursInputs(spot, deps.env, settings.areaKm);
   const file = buildToursFile(
@@ -73,6 +95,7 @@ async function buildSpot(spot: Spot, out: string, deps: BuildDeps): Promise<void
       ...fetched,
       built: utc(deps.now()),
       dogRules: deps.dogRules,
+      lastNames: lastNamesOf(names, spot.id),
     },
     settings,
   );
@@ -82,6 +105,7 @@ async function buildSpot(spot: Spot, out: string, deps: BuildDeps): Promise<void
   const path = join(out, `${spot.id}.json`);
   writeFileSync(`${path}.tmp`, JSON.stringify(file));
   renameSync(`${path}.tmp`, path);
+  return file;
 }
 
 /** Files in the folder for spots that are no longer in the catalogue, deleted; their ids. */
@@ -104,7 +128,8 @@ export async function buildTours(request: BuildRequest, deps: BuildDeps): Promis
   const wanted = request.spots === 'all' ? deps.catalogue.map((s) => s.id) : request.spots;
   const bad = checkIds(wanted);
   if (bad) throw new Error(bad);
-  const result: BuildResult = { built: [], failed: [], removed: [] };
+  const result: BuildResult = { built: [], failed: [], removed: [], ...(request.names !== undefined && { names: {} }) };
+  const names = request.names === undefined ? null : readNames(request.names, log);
   for (const id of wanted) {
     const spot = deps.catalogue.find((s) => s.id === id);
     if (!spot) {
@@ -112,7 +137,8 @@ export async function buildTours(request: BuildRequest, deps: BuildDeps): Promis
       continue;
     }
     try {
-      await buildSpot(spot, request.out, deps);
+      const file = await buildSpot(spot, request.out, deps, names);
+      if (result.names) result.names[id] = namedLoops(file);
       result.built.push(id);
       log(`${id}: built`);
     } catch (e) {
@@ -164,7 +190,7 @@ async function main(): Promise<void> {
   const catalogue = (JSON.parse(readFileSync('config/spots.json', 'utf8')) as Catalogue).spots;
   const dogRules = JSON.parse(readFileSync('config/dog-rules.json', 'utf8')) as DogRules;
   const env: FetchEnv = { fetch, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), inflate: inflateSync, cacheDir: parsed.cache };
-  const result = await buildTours({ spots: parsed.spots, out: parsed.out }, { catalogue, dogRules, env, now: () => new Date(), log: console.log });
+  const result = await buildTours({ spots: parsed.spots, out: parsed.out, names: NAMES_FILE }, { catalogue, dogRules, env, now: () => new Date(), log: console.log });
   if (parsed.result) writeFileSync(parsed.result, `${JSON.stringify(parsed.retried ? { ...result, retried: true } : result)}\n`);
   console.log(`built ${result.built.length}, failed ${result.failed.length}, removed ${result.removed.length}`);
   process.exitCode = exitCodeOf(result);

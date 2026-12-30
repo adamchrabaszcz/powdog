@@ -102,6 +102,16 @@ describe('TOURS_INPUTS', () => {
     const paths = yml.slice(yml.indexOf('paths:'), yml.indexOf('workflow_dispatch:')).match(/^\s+- '?([^'\n]+)'?$/gm)!.map((l) => l.replace(/^\s+- '?|'?$/g, ''));
     expect(paths.sort()).toEqual(['config/spots.json', ...TOURS_INPUTS.map((p) => (p.endsWith('/') ? `${p}**` : p))].sort());
   });
+
+  it('leaves out the loops’ names, which the tours pull request writes: merging it must not start another rebuild (#443)', () => {
+    const yml = read('.github/workflows/tours.yml');
+    const paths = yml.slice(yml.indexOf('paths:'), yml.indexOf('workflow_dispatch:'));
+    for (const file of ['config/tours-names.json', 'config/tours-names.schema.json', 'src/core/tours-names.ts']) {
+      expect(paths, file).not.toContain(file);
+      expect(TOURS_INPUTS.some((a) => (a.endsWith('/') ? file.startsWith(a) : file === a)), file).toBe(false);
+    }
+    expect(planPush({ ...same, changed: ['config/tours-names.json', 'config/tours-builds.json'] })).toEqual({ build: [], removed: [] });
+  });
 });
 
 describe('existingIds', () => {
