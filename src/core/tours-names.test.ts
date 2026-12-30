@@ -17,7 +17,7 @@ const fileWith = (...mains: { mode: string; name: string; side: string; coordina
     type: 'FeatureCollection',
     meta: {} as ToursFile['meta'],
     features: [
-      ...mains.map((m) => ({ type: 'Feature', properties: { layer: 'loop-main', source: 'x', mode: m.mode, name: m.name, side: m.side }, geometry: { type: 'LineString', coordinates: m.coordinates } })),
+      ...mains.map((m) => ({ type: 'Feature', properties: { layer: 'loop-main', source: 'x', mode: m.mode, name: m.name, nameSide: m.side }, geometry: { type: 'LineString', coordinates: m.coordinates } })),
       { type: 'Feature', properties: { layer: 'loop-out', source: 'x' }, geometry: { type: 'LineString', coordinates: [[19, 49, 900], [19.1, 49, 880]] } },
     ],
   }) as ToursFile;

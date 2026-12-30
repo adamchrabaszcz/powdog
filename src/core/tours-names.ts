@@ -72,6 +72,6 @@ export function namedLoops(file: ToursFile, tolM = NAMES_TOLERANCE_M): NamedLoop
       const kept = simplifyIndices(coords, tolM).map((k): LonLat => [round4(coords[k]![0]), round4(coords[k]![1])]);
       // rounding can make two kept points one; a line keeps at least its two ends
       const line = kept.filter((p, k) => k === 0 || p[0] !== kept[k - 1]![0] || p[1] !== kept[k - 1]![1]);
-      return { mode: f.properties.mode as Mode, name: f.properties.name as string, side: f.properties.side as DescentSide, line: line.length >= 2 ? line : [kept[0]!, kept.at(-1)!] };
+      return { mode: f.properties.mode as Mode, name: f.properties.name as string, side: f.properties.nameSide as DescentSide, line: line.length >= 2 ? line : [kept[0]!, kept.at(-1)!] };
     });
 }

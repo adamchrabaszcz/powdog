@@ -150,8 +150,11 @@ describe('carriedNames (#443)', () => {
       [0, 50, 100, 150, 200].map((m): LonLat => [19 + (m * Math.sin((deg * Math.PI) / 180)) / M_LON, 50 + (m * Math.cos((deg * Math.PI) / 180)) / 111_320]);
     // due E: 90° from S, its rule name
     expect(carriedNames([fresh('Example Peak E', at(90))], from, S.loops)).toEqual([{ name: 'Example Peak E', side: 'E' }]);
-    // SE, on the line between the sides: 45° from S, the name and its side carried
+    // SE, on the line between the sides: 46° from S, the name and its side carried
     expect(carriedNames([fresh('Example Peak E', at(134))], from, S.loops)).toEqual([{ name: 'Example Peak – Example Hut S', side: 'S' }]);
+    // at the limit: 67° from S carried, 68° not
+    expect(carriedNames([fresh('Example Peak E', at(113))], from, S.loops)[0]!.name).toBe('Example Peak – Example Hut S');
+    expect(carriedNames([fresh('Example Peak E', at(112))], from, S.loops)[0]!.name).toBe('Example Peak E');
   });
 
   it('numbers a name the rules numbered on from its stem, never twice', () => {

@@ -149,8 +149,9 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
         grade: mainLine.grade,
         runs: loop.runs,
         name: names[id]!.name,
-        // the side the name says (#443): the names file keeps it, so a carried name is never kept past a turn
-        side: names[id]!.side,
+        // the side the name says (#443), up to 67.5° off the line: never an aspect (`aspects` is). The names file keeps
+        // it, so a carried name is never kept past a turn
+        nameSide: names[id]!.side,
         top: tops[id],
         // a lift loop's descent may start a little below the lift's top station (#398): no climb, never a negative one
         gainM: Math.max(0, Math.round(t.z[loop.top]! - t.z[loop.topRoot]!)),
