@@ -43,8 +43,9 @@ export interface Loop {
   top: number;
   topRoot: number;
   /**
-   * One of the base's places, by index. Split: the car park most of its runs' ways up leave from. Lift: the bottom
-   * station its ride-out ends at (#447), the loop's base place: its base point and name, and where its bottom is named.
+   * One of the base's places, by index (`loopPlace`). Split: the car park most of its runs' ways up leave from. Lift:
+   * the bottom station its ride-out ends at (#447), else the system's lowest; the loop's base place: its base point
+   * and name, and where its bottom is named.
    */
   busiestPlace: number;
   /** Median climb (split) or hike from the top station (lift), median ride-out effort, best descent, m. */
@@ -57,6 +58,18 @@ export interface Loop {
 export function basePointOf(loop: Pick<Loop, 'mode' | 'base' | 'busiestPlace'>): LatLon {
   const p = loop.mode === 'lift' ? (loop.base.places[loop.busiestPlace] ?? loop.base) : loop.base;
   return { lat: p.lat, lon: p.lon };
+}
+
+/**
+ * A loop's place among its base's, by index (#447). Split: the car park its busiest way up leaves from (`upRoot`).
+ * Lift: the bottom station its ride-out ends at (`outCells`' last, a cell of `outs`, in the order of `places`); with
+ * no ride-out, the system's lowest bottom, the base's own point, so the pin and its name stay together.
+ */
+export function loopPlace(base: Base, mode: Mode, upRoot: number, outCells: number[]): number {
+  const index = (cell: number) => base.places.findIndex((pl) => pl.cell === cell);
+  if (mode === 'split') return Math.max(0, index(upRoot));
+  const endsAt = outCells.length ? index(outCells.at(-1)!) : -1;
+  return endsAt >= 0 ? endsAt : Math.max(0, base.places.findIndex((pl) => pl.lat === base.lat && pl.lon === base.lon));
 }
 
 const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] ?? 0;
@@ -204,11 +217,7 @@ function loopsOf(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mod
         }
       }
       const outCells = exitCell >= 0 ? traceOut(out, exitCell) : [];
-      // split: the car park the busiest way up leaves from; lift: the bottom station the ride-out ends at (#447),
-      // whose cell is in `outs`, in the order of `places`
-      const busiestUp = Math.max(0, base.places.findIndex((pl) => pl.cell === busiest(roots)));
-      const endsAt = mode === 'lift' && outCells.length ? base.places.findIndex((pl) => pl.cell === outCells.at(-1)) : -1;
-      const busiestPlace = endsAt >= 0 ? endsAt : busiestUp;
+      const busiestPlace = loopPlace(base, mode, busiest(roots), outCells);
       const at = basePointOf({ mode, base, busiestPlace });
       const main = finishDescent(Array.from(typical.path, (c) => cellLonLat(t, c)), outCells.length ? cellLonLat(t, outCells[0]!) : [at.lon, at.lat], s.mainLine);
       // runs that only share their way down near the ride-out leave no descent to draw: not a loop (#349)

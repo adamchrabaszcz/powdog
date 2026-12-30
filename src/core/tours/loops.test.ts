@@ -3,7 +3,7 @@ import { carParks, liftBases, liftsOf, pisteLines, splitBases } from './bases.ts
 import { cutToWayHome } from './cut-back.ts';
 import { metresBetween } from './geometry.ts';
 import { cellAt, cellLonLat, heightAt, terrainOf, xOf } from './grid.ts';
-import { type Loop, findLoops } from './loops.ts';
+import { type Loop, basePointOf, findLoops, loopPlace } from './loops.ts';
 import { buildMasks } from './masks.ts';
 import { runModel } from './model.ts';
 import type { KeptRun } from './runs.ts';
@@ -130,6 +130,26 @@ describe('findLoops: lift loops ride the ski area’s lifts (#447)', () => {
 
   it('takes the bottom station its ride-out ends at as its place: the second lift’s, not the first', () => {
     for (const l of fromUpperTop(resort)) expect(l.busiestPlace).toBe(1);
+  });
+
+  it('pins a lift loop with no ride-out at the system’s lowest bottom, not its first lift’s', () => {
+    const elements = [...syntheticElements(), upper, lower, run];
+    const [system] = liftBases(t, liftsOf(t, elements), pisteLines(elements), S.loops);
+    expect(system!.places.map((p) => p.name)).toEqual(['Example Upper Lift', 'Example Lower Lift']);
+    const upperBottom = cellAt(t, at(50, 60));
+    // no ride-out: the lowest bottom, where the base's own point is, whatever top its runs went up from
+    expect(loopPlace(system!, 'lift', upperTop, [])).toBe(1);
+    expect(basePointOf({ mode: 'lift', base: system!, busiestPlace: 1 })).toEqual({ lat: system!.lat, lon: system!.lon });
+    // a ride-out: the station it ends at
+    expect(loopPlace(system!, 'lift', upperTop, [lowerBottom - 1, upperBottom])).toBe(0);
+    expect(loopPlace(system!, 'lift', upperTop, [upperBottom - 1, lowerBottom])).toBe(1);
+  });
+
+  it('keeps a split loop’s place the car park its busiest way up leaves from', () => {
+    const parks = splitBases(carParks(t, syntheticElements(), S.loops.maxParkElevM), S.bases.mergeM);
+    const park = cellAt(t, at(...CAR_PARK));
+    expect(loopPlace(parks[0]!, 'split', park, [])).toBe(0);
+    expect(loopPlace(parks[0]!, 'split', park, [park + 1])).toBe(0);
   });
 
   it('still hikes from the highest top to a start above it, up to liftMaxHikeM', () => {
