@@ -1,6 +1,6 @@
 {
   "$schema": "./tours.schema.json",
-  "method": "tours-2",
+  "method": "tours-3",
   "areaKm": 8,
   "seed": 335,
   "snowCm": 150,

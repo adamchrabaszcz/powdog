@@ -28,7 +28,7 @@ The loop's **⌚ to your watch** link opens this section. To get the file onto a
 
 **Mapy.cz and Strava:** import the file as a route or track.
 
-Under the loop's facts is its height profile: height over distance, the way up dashed, steep stretches (where the line runs over the terrain's steep slopes of 30°, 35° or 40°, the same as the map's, not the line's own lower grade) as bands in the safety colours next to the day's avalanche level, and the climb, length and steepest grade. The climb, length and steepest grade are the tours file's own figures where it has them. A loop with no way up or no ride-out simply has none of that part.
+Under the loop's facts is its height profile: height over distance, the way up dashed, steep stretches (where the line runs over the terrain's steep slopes of 30°, 35° or 40°, the same as the map's, not the line's own lower grade) as bands in the safety colours next to the day's avalanche level, and the climb, length and steepest. The steepest is the terrain's slope under the descent held over at least 60 m of it, not a single steep spot beside the line, and never less than the line's own steepest grade (#346); it is never shown below a steep band the way crosses. The climb, length and steepest are the tours file's own figures where it has them. A loop with no way up or no ride-out simply has none of that part.
 
 ## Building by hand
 

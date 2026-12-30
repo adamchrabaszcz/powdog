@@ -33,7 +33,8 @@ describe('config/tours.json (#337)', () => {
 
   it('keeps the decisions: 8 km, 30/35/40°, a one-cell closing, beside within 25 m for 50 m, car parks within 400 m', () => {
     expect(DEFAULT_TOURS.areaKm).toBe(8);
-    expect(DEFAULT_TOURS.method).toBe('tours-2');
+    // tours-3 (#346): descents avoid terrain over 45°, the steepest held over 60 m, meta.box
+    expect(DEFAULT_TOURS.method).toBe('tours-3');
     expect(DEFAULT_TOURS.steep).toEqual({ classesDeg: [30, 35, 40], closingCells: 1, smoothPasses: 3 });
     expect(DEFAULT_TOURS.beside).toEqual({ withinM: 25, minM: 50 });
     expect(DEFAULT_TOURS.bases.mergeM).toBe(400);
