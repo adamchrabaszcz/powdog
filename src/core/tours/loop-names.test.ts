@@ -8,8 +8,8 @@ const toward = (north: number, east: number): LonLat[] => [
   [19 + east / (111_320 * Math.cos((50 * Math.PI) / 180)), 50 + north / 111_320],
 ];
 
-/** A loop to number: its name, where its descent starts, and the stream it goes down (none by default). */
-const loop = (name: string, lon: number, lat = 50, via: string | null = null) => ({ name, at: [lon, lat] as LonLat, via });
+/** A loop to number: its name, where its descent starts, and the trail its ride-out follows (none by default). */
+const loop = (name: string, lon: number, lat = 50, trail: string | null = null) => ({ name, at: [lon, lat] as LonLat, trail });
 
 describe('descentSide (#384)', () => {
   it('gives the side a descent goes down, from its first point to its last', () => {
@@ -45,6 +45,11 @@ describe('loopName (#384, #426)', () => {
     expect(loopName({ name: 'Example Peak', ele: 1362 }, 'Example Village', 'W')).toBe('Example Peak – Example Village W');
     expect(loopName({ name: null, ele: 1362 }, 'Example Village', 'W')).toBe('1362 m – Example Village W');
   });
+
+  it('ends with the stream its descent goes down, twin or not', () => {
+    expect(loopName({ name: 'Example Peak', ele: 1362 }, 'Example Village', 'W', 'Example Creek')).toBe('Example Peak – Example Village W via Example Creek');
+    expect(loopName({ name: 'Example Peak', ele: 1362 }, null, 'W', 'Example Creek')).toBe('Example Peak W via Example Creek');
+  });
 });
 
 describe('numberedNames (#384, #426)', () => {
@@ -73,22 +78,21 @@ describe('numberedNames (#384, #426)', () => {
     expect(numberedNames([loop('Example Peak N', 19), loop('Example Peak N', 19)])).toEqual(['Example Peak N 1', 'Example Peak N 2']);
   });
 
-  it('tells twins apart by the stream each goes down, with no numbers', () => {
-    expect(numberedNames([loop('Example Peak N', 19.02, 50, 'Example Creek'), loop('Example Peak N', 19.01, 50, 'Example Brook')])).toEqual([
-      'Example Peak N via Example Creek',
-      'Example Peak N via Example Brook',
-    ]);
+  it('tells twins apart by the trail each one’s ride-out follows, with no numbers', () => {
+    const twin = 'Example Peak N via Example Creek';
+    expect(numberedNames([loop(twin, 19.02, 50, 'red trail'), loop(twin, 19.01, 50, 'blue trail')])).toEqual([`${twin} · red trail`, `${twin} · blue trail`]);
   });
 
-  it('numbers twins on the same stream by position, without the stream', () => {
-    expect(numberedNames([loop('Example Peak N', 19.02, 50, 'Example Creek'), loop('Example Peak N', 19.01, 50, 'Example Creek')])).toEqual(['Example Peak N 2', 'Example Peak N 1']);
+  it('numbers twins on the same trail by position, from the name before the trail', () => {
+    const twin = 'Example Peak N via Example Creek';
+    expect(numberedNames([loop(twin, 19.02, 50, 'red trail'), loop(twin, 19.01, 50, 'red trail')])).toEqual([`${twin} 2`, `${twin} 1`]);
   });
 
-  it('gives a twin by a stream its stream, and the other its bare name: no numbers once the names differ', () => {
-    expect(numberedNames([loop('Example Peak N', 19.02, 50, 'Example Creek'), loop('Example Peak N', 19.01)])).toEqual(['Example Peak N via Example Creek', 'Example Peak N']);
+  it('gives a twin on a trail its trail, and the other its bare name: no numbers once the names differ', () => {
+    expect(numberedNames([loop('Example Peak N', 19.02, 50, 'red trail'), loop('Example Peak N', 19.01)])).toEqual(['Example Peak N · red trail', 'Example Peak N']);
   });
 
-  it('never gives a loop whose name no other has its stream', () => {
-    expect(numberedNames([loop('Example Peak N', 19.02, 50, 'Example Creek'), loop('Example Peak S', 19.01, 50, 'Example Creek')])).toEqual(['Example Peak N', 'Example Peak S']);
+  it('never gives a loop whose name no other has its trail', () => {
+    expect(numberedNames([loop('Example Peak N', 19.02, 50, 'red trail'), loop('Example Peak S', 19.01, 50, 'red trail')])).toEqual(['Example Peak N', 'Example Peak S']);
   });
 });

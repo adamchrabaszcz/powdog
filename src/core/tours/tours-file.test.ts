@@ -117,19 +117,21 @@ describe('buildToursFile (#337, decision 8)', () => {
   it('names each loop after its top, its bottom and the side it goes down, numbered by position where the file’s loops share a name (#384, #426)', () => {
     // no settlement near the car park: the bottom is the car park's name
     expect(of(file, 'loop-main')[0]!.properties.name).toBe('Example Peak – Example car park S');
-    // the lift spot's two loops go down the same side: below the peak and the lift's top, two names, and never the
-    // lift's name as their bottom
+    // the lift spot's two loops go down the same side, never with the lift's name as their bottom
     const elements = syntheticElements({ lift: true });
     const s = { ...S, area: { ...S.area, seedLiftM: 300 } };
     const spot = input({ spot: { id: 'example-top', ...at(65, 10), topElevationM: 1600, lifts: true, avalanche: null }, elements });
+    const model = runModel(raster, elements, s);
     const westToEast = (f: ToursFile) =>
       of(f, 'loop-main')
         .sort((a, b) => coords(a)[0]![0]! - coords(b)[0]![0]!)
         .map((x) => x.properties.name);
-    expect(westToEast(assembleToursFile(runModel(raster, elements, s), spot, s))).toEqual(['Example Peak S', 'top of Example Lift S']);
-    // with the peak in reach of both tops, they'd share a name: both numbered, the westernmost 1
-    const far = { ...s, facts: { ...s.facts, topNameWithinM: 100_000 } };
-    expect(westToEast(assembleToursFile(runModel(raster, elements, far), spot, far))).toEqual(['Example Peak S 1', 'Example Peak S 2']);
+    // within 1 km the peak is in reach of both tops (#426): they share a name, no stream or trail tells them apart,
+    // so both are numbered, the westernmost 1
+    expect(westToEast(assembleToursFile(model, spot, s))).toEqual(['Example Peak S 1', 'Example Peak S 2']);
+    // within 500 m only the first: below the peak and the lift's top, two names
+    const near = { ...s, facts: { ...s.facts, topNameWithinM: 500 } };
+    expect(westToEast(assembleToursFile(model, spot, near))).toEqual(['Example Peak S', 'top of Example Lift S']);
   });
 
   it('names a loop’s bottom after a settlement near its base, before its car park (#426)', () => {

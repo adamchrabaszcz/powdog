@@ -106,7 +106,8 @@ export function parkZoneRule(t: Record<string, string>, s: ZoneClasses): string 
 
 /** Marked trails' colours, in the order the trail mask stores them (index + 1), and how they're drawn. */
 export const TRAIL_COLOURS = ['red', 'blue', 'green', 'yellow', 'black'] as const;
-export const TRAIL_COLOUR_HEX: Record<(typeof TRAIL_COLOURS)[number], string> = { red: '#d62828', blue: '#1d4ed8', green: '#15803d', yellow: '#eab308', black: '#111111' };
+export type TrailColour = (typeof TRAIL_COLOURS)[number];
+export const TRAIL_COLOUR_HEX: Record<TrailColour, string> = { red: '#d62828', blue: '#1d4ed8', green: '#15803d', yellow: '#eab308', black: '#111111' };
 /** A hiking route's colour from its `osmc:symbol`, or null. */
 export function trailColour(t: Record<string, string>): (typeof TRAIL_COLOURS)[number] | null {
   const c = (t['osmc:symbol'] ?? '').split(':')[0] ?? '';

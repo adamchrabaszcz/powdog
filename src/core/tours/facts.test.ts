@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Base } from './bases.ts';
-import { type NamedPlace, type PlaceKind, bottomName, descentStart, lineMiddle, nameNear, nameNearLine, streamOf } from './facts.ts';
+import { type NamedPlace, type PlaceKind, bottomName, descentStart, lineMiddle, nameNear, nameNearLine, rideOutTrail, streamNear } from './facts.ts';
 import { lengthM, metresBetween } from './geometry.ts';
 import type { LonLat } from './types.ts';
 
@@ -99,7 +99,7 @@ describe('nameNearLine: a top named from its descent’s first metres (#426)', (
   });
 });
 
-describe('streamOf: the stream a descent goes down (#426)', () => {
+describe('streamNear: the stream a descent goes down (#426)', () => {
   const descent = southFor(1000);
   const creek = (name: string, east: number) => ({ name, line: [lonLat(300, east), lonLat(500, east), lonLat(700, east)] });
 
@@ -109,9 +109,36 @@ describe('streamOf: the stream a descent goes down (#426)', () => {
   });
 
   it('is the named stream nearest the descent’s middle, within the reach', () => {
-    expect(streamOf(descent, [creek('Example Creek', 250), creek('Example Brook', 100)], 300)).toBe('Example Brook');
-    expect(streamOf(descent, [creek('Example Creek', 350)], 300)).toBeNull();
-    expect(streamOf(descent, [], 300)).toBeNull();
+    expect(streamNear(descent, [creek('Example Creek', 250), creek('Example Brook', 100)], 300)).toBe('Example Brook');
+    expect(streamNear(descent, [creek('Example Creek', 350)], 300)).toBeNull();
+    expect(streamNear(descent, [], 300)).toBeNull();
+  });
+});
+
+describe('rideOutTrail: the marked trail a ride-out follows (#426)', () => {
+  // a ride-out south for 900 m, a point every 100 m: ten points
+  const rideOut = southFor(900);
+  const route = (colour: 'red' | 'blue' | null, name: string | null, fromM: number, toM: number, east = 20) => ({ colour, name, lines: [[lonLat(fromM, east), lonLat(toM, east)]] });
+
+  it('is the colour of the route most of its points lie along', () => {
+    expect(rideOutTrail(rideOut, [route('blue', 'Example Blue Way', 0, 400), route('red', 'Example Red Way', 0, 900)], 50)).toBe('red trail');
+  });
+
+  it('needs a third of the ride-out’s points along the route', () => {
+    // 0 to 200 m: three of ten points
+    expect(rideOutTrail(rideOut, [route('red', null, 0, 200)], 50)).toBeNull();
+    // 0 to 300 m: four of ten
+    expect(rideOutTrail(rideOut, [route('red', null, 0, 300)], 50)).toBe('red trail');
+  });
+
+  it('only counts points within the reach of the route', () => {
+    expect(rideOutTrail(rideOut, [route('red', null, 0, 900, 80)], 50)).toBeNull();
+  });
+
+  it('says a route without a colour by its name, and nothing for one without either', () => {
+    expect(rideOutTrail(rideOut, [route(null, 'Example Valley Way', 0, 900)], 50)).toBe('Example Valley Way');
+    expect(rideOutTrail(rideOut, [route(null, null, 0, 900)], 50)).toBeNull();
+    expect(rideOutTrail([], [route('red', null, 0, 900)], 50)).toBeNull();
   });
 });
 

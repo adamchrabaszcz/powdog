@@ -17,7 +17,7 @@ import { loopShape, loopsInArea } from './area-loops.ts';
 import { type AreaSpot, type PeakAt, areaStart, pointAtTop } from './area-start.ts';
 import { liftsOf } from './bases.ts';
 import { besidePieces } from './beside.ts';
-import { avalancheOf, aspects, bottomName, descentStart, nameNearLine, steepestDeg, streamOf, zonesCrossed } from './facts.ts';
+import { avalancheOf, aspects, bottomName, descentStart, nameNearLine, rideOutTrail, steepestDeg, streamNear, zonesCrossed } from './facts.ts';
 import { chaikinLine, finishLine2d, lengthM, round5 } from './geometry.ts';
 import { type Terrain, cellLonLat, heightAt, latOf, lonOf } from './grid.ts';
 import { descentSide, loopName, numberedNames } from './loop-names.ts';
@@ -102,8 +102,8 @@ const topAtOf = (t: Terrain, loop: Loop) => ({ lon: lonOf(t, loop.top % t.w), la
 
 /**
  * The given loops' features, numbered in their order from 0: `base` by its `id`, its lines by `loop` and `base`; each
- * `loop-main` named after its top, its bottom and the side it goes down; where the file's loops share a name, by
- * the stream each goes down, then numbered by position (#384, #426).
+ * `loop-main` named after its top, its bottom, the side and the stream it goes down; where the file's loops share a
+ * name, by the trail each one's ride-out follows, then numbered by position (#384, #426).
  */
 function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: ToursSettings, zones: ReturnType<typeof parkZones>): ToursFeature[] {
   const t = model.terrain;
@@ -113,7 +113,11 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
   const tops = loops.map((loop) => ({ name: nameNearLine(descentStart(loop.main, s.facts.topSpanM), model.places, s.facts.topNameWithinM), ele: Math.round(t.z[loop.top]!) }));
   const bottoms = loops.map((loop) => bottomName(loop.base, model.places, s.facts.bottomNameWithinM));
   const names = numberedNames(
-    loops.map((loop, id) => ({ name: loopName(tops[id]!, bottoms[id]!, descentSide(loop.main)), at: loop.main[0]!, via: streamOf(loop.main, model.streams, s.facts.viaWithinM) })),
+    loops.map((loop, id) => ({
+      name: loopName(tops[id]!, bottoms[id]!, descentSide(loop.main), streamNear(loop.main, model.streams, s.facts.viaWithinM)),
+      at: loop.main[0]!,
+      trail: rideOutTrail(loop.out.map((c) => cellLonLat(t, c)), model.routes, s.facts.trailWithinM),
+    })),
   );
   loops.forEach((loop, id) => {
     const ids = { loop: id, base: id, mode: loop.mode };

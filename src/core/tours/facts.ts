@@ -1,6 +1,6 @@
 // A loop's facts for its card (#337, ADR 0024): its top (named after the highest peak, hut or lift top near its
-// descent's first metres), its bottom (a settlement or hut near its base, else its car park) and the stream its
-// descent goes down, which tells twins apart (#426), the climb,
+// descent's first metres), its bottom (a settlement or hut near its base, else its car park), the stream its
+// descent goes down and the marked trail its ride-out follows, which tells twins apart (#426), the climb,
 // the steepest terrain under the descent, the sides it faces, the park zones its lines cross with their dog rules,
 // and its avalanche region. Every number from the terrain and the lines the file carries. No I/O.
 
@@ -10,7 +10,8 @@ import type { DogRules } from '../spot-verify/dogs.ts';
 import type { AvalancheRegion, DogRule } from '../spots.ts';
 import { distanceKm } from '../stations.ts';
 import type { Base } from './bases.ts';
-import { lengthM, metresBetween } from './geometry.ts';
+import { lengthM, lineDistanceM, metresBetween } from './geometry.ts';
+import type { TrailColour } from './osm.ts';
 import { type Terrain, aspectDeg, slopeAt, xOf, yOf } from './grid.ts';
 import type { LatLon, LonLat } from './types.ts';
 
@@ -85,6 +86,13 @@ export interface NamedLine {
   line: LonLat[];
 }
 
+/** A marked hiking route: its name and colour (`trailColour`), and its member ways; twins are told apart by it (#426). */
+export interface NamedRoute {
+  name: string | null;
+  colour: TrailColour | null;
+  lines: LonLat[][];
+}
+
 /** Which of the places in reach names a thing: the nearest, or the highest (#426); a tie the nearer, then by name. */
 export type PlacePick = 'nearest' | 'highest';
 
@@ -135,11 +143,28 @@ export function lineMiddle(line: readonly LonLat[]): LatLon {
 
 /**
  * The stream a descent goes down (#426): the named stream or river with a point within `withinM` of the descent's
- * middle, the nearest; else null. Twins' names tell them apart by it.
+ * middle, the nearest; else null. Every loop's name carries it: it belongs to the line, so it stays when a twin comes
+ * or goes.
  */
-export function streamOf(descent: readonly LonLat[], streams: readonly NamedLine[], withinM: number): string | null {
+export function streamNear(descent: readonly LonLat[], streams: readonly NamedLine[], withinM: number): string | null {
   const points = streams.flatMap((s) => s.line.map(([lon, lat]) => ({ name: s.name, lon, lat })));
   return pickName([lineMiddle(descent)], points, withinM, 'nearest');
+}
+
+/**
+ * The marked trail a ride-out follows (#426), "red trail", or a route without a colour by its name: of the hiking
+ * routes, the one with most of the ride-out's points within `withinM` of its ways (a tie: the first), at least
+ * `minShare` of them; else null, and null for that route without a colour or a name.
+ */
+export function rideOutTrail(rideOut: readonly LonLat[], routes: readonly NamedRoute[], withinM: number, minShare = 1 / 3): string | null {
+  let best: NamedRoute | null = null;
+  let most = 0;
+  for (const r of routes) {
+    const n = rideOut.filter((p) => r.lines.some((l) => l.length && lineDistanceM(p, l) <= withinM)).length;
+    if (n > most) [best, most] = [r, n];
+  }
+  if (!best || most < minShare * rideOut.length) return null;
+  return best.colour ? `${best.colour} trail` : best.name;
 }
 
 /**
