@@ -69,6 +69,10 @@ export const isRiddenLift = (t: Record<string, string>) => !!t.aerialway && !NOT
 export const isPeak = (el: OsmElement) => el.type === 'node' && tagsOf(el).natural === 'peak';
 export const isParking = (t: Record<string, string>) => t.amenity === 'parking';
 export const isHut = (t: Record<string, string>) => /^(alpine_hut|wilderness_hut|chalet)$/.test(t.tourism ?? '');
+/** A stream or river: twin loops are told apart by the one they go down (#426). */
+export const isStream = (t: Record<string, string>) => /^(stream|river)$/.test(t.waterway ?? '');
+/** A settlement a loop's bottom is named after (#426): a village, hamlet, locality or lone dwelling. */
+export const isSettlement = (t: Record<string, string>) => /^(village|hamlet|locality|isolated_dwelling)$/.test(t.place ?? '');
 /** A shelter or a named place on the ridge (Česká budka): where people stop and drop in. */
 export const isShelter = (t: Record<string, string>) =>
   (t.amenity === 'shelter' && !/picnic|pavilion|public_transport|gazebo/.test(t.shelter_type ?? '')) || (t.place === 'locality' && /budka|bouda/i.test(t.name ?? ''));
@@ -102,7 +106,8 @@ export function parkZoneRule(t: Record<string, string>, s: ZoneClasses): string 
 
 /** Marked trails' colours, in the order the trail mask stores them (index + 1), and how they're drawn. */
 export const TRAIL_COLOURS = ['red', 'blue', 'green', 'yellow', 'black'] as const;
-export const TRAIL_COLOUR_HEX: Record<(typeof TRAIL_COLOURS)[number], string> = { red: '#d62828', blue: '#1d4ed8', green: '#15803d', yellow: '#eab308', black: '#111111' };
+export type TrailColour = (typeof TRAIL_COLOURS)[number];
+export const TRAIL_COLOUR_HEX: Record<TrailColour, string> = { red: '#d62828', blue: '#1d4ed8', green: '#15803d', yellow: '#eab308', black: '#111111' };
 /** A hiking route's colour from its `osmc:symbol`, or null. */
 export function trailColour(t: Record<string, string>): (typeof TRAIL_COLOURS)[number] | null {
   const c = (t['osmc:symbol'] ?? '').split(':')[0] ?? '';

@@ -40,6 +40,15 @@ describe('config/tours.json (#337)', () => {
     expect(DEFAULT_TOURS.loops.maxParkElevM).toBe(1100);
   });
 
+  it('names a top from its descent’s first 300 m within 1 km, a bottom within 1.5 km of its base, a stream within 300 m, twins by a trail within 50 m (#426)', () => {
+    expect(DEFAULT_TOURS.facts).toMatchObject({ topSpanM: 300, topNameWithinM: 1000, bottomNameWithinM: 1500, viaWithinM: 300, trailWithinM: 50 });
+    expect(validate({ ...toursJson, facts: { ...toursJson.facts, viaWithinM: -1 } })).toBe(false);
+    expect(validate({ ...toursJson, facts: { ...toursJson.facts, trailWithinM: -1 } })).toBe(false);
+    expect(validate({ ...toursJson, facts: { ...toursJson.facts, topSpanM: -1 } })).toBe(false);
+    const { bottomNameWithinM: _, ...facts } = toursJson.facts;
+    expect(validate({ ...toursJson, facts })).toBe(false);
+  });
+
   it('leans runs to earlier marks at weight 2 (#425): stronger let the seed pick the loops', () => {
     expect(DEFAULT_TOURS.runs.markWeight).toBe(2);
   });

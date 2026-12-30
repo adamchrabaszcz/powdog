@@ -326,7 +326,7 @@ export const SPOT_CSS = `
 .tloops{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
 .tloop{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;background:var(--bg);color:var(--ink);font-weight:400;text-align:left}
 .tloop[aria-pressed=true]{outline:2px solid var(--high)}
-.tname{flex:1;min-width:0;overflow-wrap:anywhere}
+.tname{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .tfig{color:var(--muted)}
 .tdetails{padding:12px;border-radius:12px;background:var(--bg)}
 .thead{display:flex;align-items:center;gap:8px}

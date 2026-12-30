@@ -3,7 +3,7 @@ import { lineDistanceM, metresBetween } from './geometry.ts';
 import { cellAt, slopeAt, terrainOf } from './grid.ts';
 import { runModel } from './model.ts';
 import { DEFAULT_TOURS as S, settingsHash } from './settings.ts';
-import { CAR_PARK, PEAK, ROAD_ROW, at, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
+import { CAR_PARK, PEAK, ROAD_ROW, VALLEY_ROW, at, lonLatAt, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
 import { MODELLED, TOURS_LAYERS, TRACK_LAYERS, type ToursFile, type ToursInput, assembleToursFile, buildToursFile } from './tours-file.ts';
 import type { OsmElement } from './types.ts';
 import { validateToursFile } from './validate.ts';
@@ -29,6 +29,8 @@ const input = (over: Partial<ToursInput> = {}): ToursInput => ({
   ...over,
 });
 const file = buildToursFile(input());
+// a village down the valley, about 900 m east of the car park (#426)
+const villageFile = buildToursFile(input({ elements: [...input().elements, { type: 'node', id: 40, tags: { place: 'village', name: 'Example Village' }, ...at(CAR_PARK[0] + 30, VALLEY_ROW + 4) }] }));
 const way = (id: number, tags: Record<string, string>, cells: [number, number][]): OsmElement => ({ type: 'way', id, tags, geometry: cells.map(([x, y]) => at(x, y)) });
 const of = (f: ToursFile, layer: string) => f.features.filter((x) => x.properties.layer === layer);
 const coords = (f: ToursFile['features'][number]) => f.geometry.coordinates as number[][];
@@ -112,20 +114,30 @@ describe('buildToursFile (#337, decision 8)', () => {
     for (const f of mains) expect(f.properties.gainM).toBe(0);
   });
 
-  it('names each loop after its top and the side it goes down, numbered where the file’s loops share a name (#384)', () => {
-    expect(of(file, 'loop-main')[0]!.properties.name).toBe('Example Peak S');
-    // the lift spot's two loops go down the same side: below the peak and the lift's top, two names
+  it('names each loop after its top, its bottom and the side it goes down, numbered by position where the file’s loops share a name (#384, #426)', () => {
+    // no settlement near the car park: the bottom is the car park's name
+    expect(of(file, 'loop-main')[0]!.properties.name).toBe('Example Peak – Example car park S');
+    // the lift spot's two loops go down the same side, never with the lift's name as their bottom
     const elements = syntheticElements({ lift: true });
     const s = { ...S, area: { ...S.area, seedLiftM: 300 } };
     const spot = input({ spot: { id: 'example-top', ...at(65, 10), topElevationM: 1600, lifts: true, avalanche: null }, elements });
-    const names = (f: ToursFile) =>
+    const model = runModel(raster, elements, s);
+    const westToEast = (f: ToursFile) =>
       of(f, 'loop-main')
-        .sort((a, b) => (b.properties.runs as number) - (a.properties.runs as number))
+        .sort((a, b) => coords(a)[0]![0]! - coords(b)[0]![0]!)
         .map((x) => x.properties.name);
-    expect(names(assembleToursFile(runModel(raster, elements, s), spot, s))).toEqual(['Example Peak S', 'top of Example Lift S']);
-    // with the peak in reach of both tops, they'd share a name: both numbered, the busier 1
-    const far = { ...s, facts: { ...s.facts, topNameWithinM: 100_000 } };
-    expect(names(assembleToursFile(runModel(raster, elements, far), spot, far))).toEqual(['Example Peak S 1', 'Example Peak S 2']);
+    // within 1 km the peak is in reach of both tops (#426): they share a name, no stream or trail tells them apart,
+    // so both are numbered, the westernmost 1
+    expect(westToEast(assembleToursFile(model, spot, s))).toEqual(['Example Peak S 1', 'Example Peak S 2']);
+    // within 500 m only the first: below the peak and the lift's top, two names
+    const near = { ...s, facts: { ...s.facts, topNameWithinM: 500 } };
+    expect(westToEast(assembleToursFile(model, spot, near))).toEqual(['Example Peak S', 'top of Example Lift S']);
+  });
+
+  it('names a loop’s bottom after a settlement near its base, before its car park (#426)', () => {
+    expect(of(villageFile, 'loop-main')[0]!.properties.name).toBe('Example Peak – Example Village S');
+    // the base pin keeps its car park's name
+    expect(of(villageFile, 'base')[0]!.properties.name).toBe('Example car park');
   });
 
   it('rides out separately, along the valley, and marks only the way up’s stretch beside it', () => {
