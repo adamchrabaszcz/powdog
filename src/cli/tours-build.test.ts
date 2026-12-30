@@ -153,9 +153,11 @@ describe('buildTours', () => {
     }
   });
 
-  it('reads config/tours-names.json by default, which names every loop by the rules today (#443)', () => {
+  it('reads config/tours-names.json by default, whatever names a rebuild left in it (#443, #450)', () => {
     expect(NAMES_FILE).toBe('config/tours-names.json');
-    expect(readNames(NAMES_FILE, () => {})).toEqual({ version: NAMES_VERSION, spots: {} });
+    const { version, spots } = JSON.parse(readFileSync(NAMES_FILE, 'utf8'));
+    expect(version).toBe(NAMES_VERSION);
+    expect(readNames(NAMES_FILE, () => {})).toEqual({ version, spots });
   });
 
   it('refuses an id that is no file name, before building anything', async () => {
