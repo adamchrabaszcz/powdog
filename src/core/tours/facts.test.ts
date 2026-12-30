@@ -44,6 +44,20 @@ describe('steepestDeg: the terrain’s slope held over a stretch (#346)', () => 
     expect(steepestDeg(terrainWith({ 30: 41, 31: 40, 32: 42 }), line, 60, [12, 30])).toBe(40);
   });
 
+  it('never reads a class below a steep band under the line: a short 40° crossing is 40, a lone cliff the top class', () => {
+    const classes = [30, 35, 40];
+    // two 30 m cells of 40°+ (the line's points in them span about 50 m) under an otherwise 20° line: under the 60 m stretch, still a red band
+    expect(steepestDeg(terrainWith({ 30: 41, 31: 42 }), line, 60, [], classes)).toBe(40);
+    // a lone 67° cell reads 40°, the top class, not 67°
+    expect(steepestDeg(terrainWith({ 30: 67 }), line, 60, [], classes)).toBe(40);
+    // a 35° cell, the 35° class
+    expect(steepestDeg(terrainWith({ 30: 36 }), line, 60, [], classes)).toBe(35);
+    // a stretch held steeper than the top class still says its own degrees
+    expect(steepestDeg(terrainWith({ 30: 46, 31: 45, 32: 47 }), line, 60, [], classes)).toBe(45);
+    // gentle all the way: no class
+    expect(steepestDeg(terrainWith({}), line, 60, [12, 18], classes)).toBe(20);
+  });
+
   it('takes the whole line’s lowest slope when the line is shorter than the stretch', () => {
     expect(steepestDeg(terrainWith({ 30: 41, 31: 40, 32: 42 }), line.slice(0, 3), 60)).toBe(20);
     expect(steepestDeg(terrainWith({}), [], 60)).toBe(0);

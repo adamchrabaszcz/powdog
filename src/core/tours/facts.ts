@@ -36,11 +36,16 @@ export interface ZoneCrossed {
 /**
  * The steepest terrain under a line, degrees, rounded (#346): the highest slope the terrain stays at or above over
  * `stretchM` of the line (the whole line when shorter), not at one point, so a lone cliff cell beside the line doesn't
- * count; and never less than the line's own steepest `grade` (`grades`), so it never reads softer than the line. The
- * line's points close together, as a track's are (every `lines.densifyM`).
+ * count; never less than the line's own steepest `grade` (`grades`), so it never reads softer than the line; and never
+ * less than the highest of the steep `classesDeg` any point's slope reaches, so it never reads a class below a steep
+ * band the map and profile show under the line (a lone 67° cell reads 40°, the top class). The line's points close
+ * together, as a track's are (every `lines.densifyM`).
  */
-export function steepestDeg(t: Terrain, line: readonly LonLat[], stretchM: number, grade: readonly number[] = []): number {
+export function steepestDeg(t: Terrain, line: readonly LonLat[], stretchM: number, grade: readonly number[] = [], classesDeg: readonly number[] = []): number {
   const slope = line.map((p) => slopeAt(t, p[0], p[1]));
+  // the highest steep class any point reaches, at least its degrees as `steepMask` draws it: the band under the line
+  const top = slope.reduce((a, v) => Math.max(a, v), 0);
+  const reached = classesDeg.reduce((a, deg) => (top >= deg ? Math.max(a, deg) : a), 0);
   const along = [0];
   for (let k = 1; k < line.length; k++) along.push(along[k - 1]! + metresBetween(line[k - 1]!, line[k]!));
   let held = 0;
@@ -52,7 +57,7 @@ export function steepestDeg(t: Terrain, line: readonly LonLat[], stretchM: numbe
     if (along[j]! - along[i]! < stretchM && i > 0) break;
     held = Math.max(held, low);
   }
-  return Math.round(grade.reduce((a, g) => Math.max(a, g), held));
+  return Math.round(grade.reduce((a, g) => Math.max(a, g), Math.max(held, reached)));
 }
 
 /** The sides a line's terrain faces, by the share of its length; those from `minShare` up, the biggest first. */
