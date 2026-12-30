@@ -12,9 +12,10 @@ import type { LonLat, Mode } from './types.ts';
 
 /**
  * The naming rules' version, in config/tours-names.json (#443). Bump it whenever the rules above change: names made
- * by other rules are then not carried, so every loop is named by the new rules once.
+ * by other rules are then not carried, so every loop is named by the new rules once. 2 (#447): a lift loop's bottom
+ * is named around the station it ends at.
  */
-export const NAMES_VERSION = 1;
+export const NAMES_VERSION = 2;
 
 /**
  * How far a stored descent may stray from the drawn one, m (#443): a few points per loop. Lines are matched with a

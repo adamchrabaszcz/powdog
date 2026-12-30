@@ -2,7 +2,7 @@
 // per mode (each mode decides what a way out is), the loops for each mode's bases, and the massif's ways down from
 // the split runs and the lift tops' runs drawn apart. Plain data in, plain data out; the file is assembled from it in `tours-file.ts`. No I/O.
 
-import { type Base, carParks, liftBases, liftTops, liftsOf, splitBases } from './bases.ts';
+import { type Base, carParks, liftBases, liftTops, liftsOf, pisteLines, splitBases } from './bases.ts';
 import { coverOf } from './cover.ts';
 import { type DownLine, downLines, withTops } from './down-lines.ts';
 import type { NamedLine, NamedPlace, NamedRoute, PlaceKind } from './facts.ts';
@@ -80,7 +80,7 @@ export function runModel(raster: Raster, elements: OsmElement[], s: ToursSetting
   });
   const starts = { peaks: allPeaks, liftTops: tops, huts, shelters: pointsWhere(elements, (el) => isShelter(tagsOf(el))) };
   const basesOf = (mode: Mode): Base[] =>
-    mode === 'split' ? splitBases(carParks(t, elements, s.loops.maxParkElevM), s.bases.mergeM) : liftBases(t, liftsOf(t, elements), s.loops);
+    mode === 'split' ? splitBases(carParks(t, elements, s.loops.maxParkElevM), s.bases.mergeM) : liftBases(t, liftsOf(t, elements), pisteLines(elements), s.loops);
 
   const loops: Loop[] = [];
   const log = {} as ModelResult['log'];

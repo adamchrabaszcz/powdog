@@ -154,8 +154,12 @@ export interface ToursSettings {
     liftMaxHikeM: number;
     /** …and a start this far below the top station still counts, m. */
     liftStartBelowTopM: number;
-    /** A lift whose top is this close to another's bottom rides on into it: one lift system. */
-    liftLinkCells: number;
+    /** A lift whose top is this close to another's bottom rides on into it, and two bottoms this close share a station: one lift system, m (#447). */
+    liftLinkM: number;
+    /** Lifts with a top or bottom station this close to the same piste network are one lift system (one ski area), m (#447)… */
+    stationPisteM: number;
+    /** …pistes this close to each other being one network, m. */
+    pisteJoinM: number;
     /** A base's runs (#382), and those cut back to a way home (#373), are grouped by the blocks of this many cells each way their path crosses… */
     groupBlockCells: number;
     /** …a run joining a group when this share of the smaller of the two runs' blocks is shared. */

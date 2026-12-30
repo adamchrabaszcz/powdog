@@ -98,3 +98,11 @@ The #426 rules still change some names between rebuilds whose lines stay. So a r
 - **The names file:** `config/tours-names.json` holds each spot's live loops: mode, name, the side the name says and descent (simplified to 25 m, 4 decimals). The tours workflow's pull request writes it next to the manifest, by the manifest's rules: a failed spot keeps its entry and a spot that left the catalogue is dropped. It is committed, not kept in R2: it holds no secret, it is small, and its diff shows the owner every renamed loop. It isn't a push path of the workflow, so merging it starts no rebuild. The Worker never reads it.
 - **Rule changes reset names once:** the file records the naming rules' version, `NAMES_VERSION` in `src/core/tours/loop-names.ts`, which is bumped whenever the rules change. A file of another version carries nothing, so each loop is named by the new rules once. A missing or bad file also gives the rule names, as before.
 - **Accepted:** a place renamed in OpenStreetMap stays in a carried name until the next reset.
+
+## Amendment (#447)
+Each lift was its own system unless its stations were a few grid cells from another's, so a lift loop hiked beside a lift that went right up to its descent's start (at Pilsko, 250 m from the Baba lift's top beside the Jontek–Buczynka chairlift).
+
+- **A lift system is a ski area:** lifts whose top or bottom station lies within 60 m (`loops.stationPisteM`) of one piste network, pistes within 40 m of each other being one network (`loops.pisteJoinM`); and, without a piste, a top within 150 m of another's bottom or two bottoms within 150 m (`loops.liftLinkM`, in metres, was `liftLinkCells`, 5 cells). A lift loop then rides whichever of the area's lifts takes it highest.
+- **A lift loop's base is the bottom station it ends at** (the ride-out's last cell): its pin, the pin's name (that lift's) and where its bottom's name is looked for. Split loops are unchanged. The bottoms move, so `NAMES_VERSION` goes to 2 and names reset once.
+- **The hike cap stays:** at most 300 m from a top station up to a start (`loops.liftMaxHikeM`), for summits above the last lift.
+- **Accepted:** loops of lifts that used to be apart can now be near-copies of each other, so some lift loops go; a lift loop belongs to the spot's area when any of its system's bottoms is near a joined lift's.

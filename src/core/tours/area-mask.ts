@@ -63,17 +63,16 @@ export function nearMask(t: Terrain, mask: CellMask, p: LonLat, m: number): bool
 /** Whether a line (or a ring's edge) crosses a cell of the mask anywhere along it. */
 export const lineTouches = (t: Terrain, mask: CellMask, line: readonly LonLat[]): boolean => alongLine(t, line).some((p) => inMask(t, mask, p));
 
-/** One cell of each separate piece of the mask (pieces touching by a side or a corner are one), worked out once per mask. */
-const piecesOf = new WeakMap<CellMask, number[]>();
-export function pieceCells(t: Terrain, mask: CellMask): number[] {
-  const known = piecesOf.get(mask);
-  if (known) return known;
-  const seen = new Uint8Array(t.n);
-  const firsts: number[] = [];
+/**
+ * Each set cell's piece of the mask (pieces touching by a side or a corner are one), numbered from 0 in the order
+ * their first cell comes row by row; -1 where unset.
+ */
+export function pieceLabels(t: Terrain, mask: CellMask): Int32Array {
+  const label = new Int32Array(t.n).fill(-1);
+  let next = 0;
   for (let i = 0; i < t.n; i++) {
-    if (!mask[i] || seen[i]) continue;
-    firsts.push(i);
-    seen[i] = 1;
+    if (!mask[i] || label[i]! >= 0) continue;
+    label[i] = next;
     const queue = [i];
     while (queue.length) {
       const c = queue.pop()!;
@@ -82,12 +81,25 @@ export function pieceCells(t: Terrain, mask: CellMask): number[] {
       for (let dy = -1; dy <= 1; dy++)
         for (let dx = -1; dx <= 1; dx++) {
           const n = (cy + dy) * t.w + cx + dx;
-          if (!inside(t, cx + dx, cy + dy) || !mask[n] || seen[n]) continue;
-          seen[n] = 1;
+          if (!inside(t, cx + dx, cy + dy) || !mask[n] || label[n]! >= 0) continue;
+          label[n] = next;
           queue.push(n);
         }
     }
+    next++;
   }
+  return label;
+}
+
+/** One cell of each separate piece of the mask (`pieceLabels`), its first row by row, worked out once per mask. */
+const piecesOf = new WeakMap<CellMask, number[]>();
+export function pieceCells(t: Terrain, mask: CellMask): number[] {
+  const known = piecesOf.get(mask);
+  if (known) return known;
+  const label = pieceLabels(t, mask);
+  const firsts: number[] = [];
+  // pieces are numbered in the order their first cell comes, so piece k's first cell is the k-th new label
+  for (let i = 0; i < t.n; i++) if (label[i] === firsts.length) firsts.push(i);
   piecesOf.set(mask, firsts);
   return firsts;
 }

@@ -22,7 +22,7 @@ import { avalancheOf, aspects, bottomName, descentStart, nameNearLine, rideOutTr
 import { chaikinLine, finishLine2d, lengthM, round5 } from './geometry.ts';
 import { type Terrain, cellLonLat, heightAt, latOf, lonOf } from './grid.ts';
 import { carriedNames, descentSide, loopName, numberedNames } from './loop-names.ts';
-import type { Loop } from './loops.ts';
+import { type Loop, basePointOf } from './loops.ts';
 import { type ModelResult, runModel } from './model.ts';
 import { osmLayers, parkZones } from './osm-layers.ts';
 import { DEFAULT_TOURS, type ToursSettings, settingsHash } from './settings.ts';
@@ -115,7 +115,8 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
   const out: ToursFeature[] = [];
   // names from what stays between rebuilds (#426): the top along the descent's first metres, the bottom by the base
   const tops = loops.map((loop) => ({ name: nameNearLine(descentStart(loop.main, s.facts.topSpanM), model.places, s.facts.topNameWithinM), ele: Math.round(t.z[loop.top]!) }));
-  const bottoms = loops.map((loop, k) => bottomName(loop.base, model.places, s.facts.bottomNameWithinM, tops[k]!.name));
+  // a lift loop's bottom is looked for around the station it ends at (#447)
+  const bottoms = loops.map((loop, k) => bottomName({ ...loop.base, ...basePointOf(loop) }, model.places, s.facts.bottomNameWithinM, tops[k]!.name));
   const toNumber = loops.map((loop, id) => ({
     name: loopName(tops[id]!, bottoms[id]!, descentSide(loop.main), streamNear(loop.main, model.streams, s.facts.viaWithinM)),
     at: loop.main[0]!,
@@ -132,11 +133,10 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
   );
   loops.forEach((loop, id) => {
     const ids = { loop: id, base: id, mode: loop.mode };
-    const base = loop.base;
-    const baseName = loop.mode === 'lift' ? base.name : (base.places[loop.busiestPlace]?.name ?? null);
-    out.push(
-      feature('base', MODEL_SOURCE, { type: 'Point', coordinates: [round5(base.lon), round5(base.lat)] }, { id, mode: loop.mode, name: baseName, ele: Math.round(heightAt(t, base.lon, base.lat)) }),
-    );
+    // split: the base's point, named after its busiest car park; lift: the bottom station the loop ends at (#447)
+    const baseName = loop.base.places[loop.busiestPlace]?.name ?? null;
+    const at = basePointOf(loop);
+    out.push(feature('base', MODEL_SOURCE, { type: 'Point', coordinates: [round5(at.lon), round5(at.lat)] }, { id, mode: loop.mode, name: baseName, ele: Math.round(heightAt(t, at.lon, at.lat)) }));
     const rideOut = loop.out.length >= 2 ? trackOf(t, cellsLine(t, loop.out), s.lines) : null;
     const main = trackOf(t, loop.main, s.lines);
     // the one way up, from the base to the descent's first point
