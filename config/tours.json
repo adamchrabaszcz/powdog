@@ -98,6 +98,7 @@
     "groupBlockCells": 4,
     "groupShare": 0.4,
     "groupMinShare": 0.15,
+    "liftGroupMinShare": 0,
     "groupMinRuns": 100,
     "copyMaxSharedShare": 0.5,
     "copySharedM": 150

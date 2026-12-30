@@ -8,8 +8,11 @@ import type { Terrain } from './grid.ts';
 import type { KeptRun } from './runs.ts';
 import type { ToursSettings } from './settings.ts';
 
-/** The runs `ks` (indices into `kept`) in groups, biggest first. */
-export function groupsByWay(t: Terrain, kept: KeptRun[], ks: number[], s: Pick<ToursSettings, 'loops'>): number[][] {
+/**
+ * The runs `ks` (indices into `kept`) in groups, biggest first. A group after the biggest needs `minShare` of the
+ * runs and `groupMinRuns`: the mode's share, split's `groupMinShare` by default, lift's `liftGroupMinShare` (#447).
+ */
+export function groupsByWay(t: Terrain, kept: KeptRun[], ks: number[], s: Pick<ToursSettings, 'loops'>, minShare = s.loops.groupMinShare): number[][] {
   const L = s.loops;
   const B = L.groupBlockCells;
   const across = Math.ceil(t.w / B);
@@ -36,7 +39,7 @@ export function groupsByWay(t: Terrain, kept: KeptRun[], ks: number[], s: Pick<T
     groups.push(g);
   }
   groups.sort((a, b) => b.length - a.length);
-  const floor = Math.max(L.groupMinShare * ks.length, L.groupMinRuns);
+  const floor = Math.max(minShare * ks.length, L.groupMinRuns);
   const big = groups.filter((g, i) => i === 0 || g.length >= floor);
   for (const g of groups) if (!big.includes(g)) big[0]!.push(...g);
   return big;

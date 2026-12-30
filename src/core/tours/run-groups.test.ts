@@ -32,6 +32,17 @@ describe('groupsByWay (#373)', () => {
     expect(groups.map((g) => g.length)).toEqual([150, 120, 110]);
   });
 
+  it('keeps a lift base’s way down of groupMinRuns that split’s share would fold into the biggest (#447)', () => {
+    // a whole ski area's runs: 15% of 1020 is 153, more than the second way's 120
+    const kept = [...down(10, 900), ...down(60, 120)];
+    const ks = kept.map((_, k) => k);
+    expect(groupsByWay(t, kept, ks, S).map((g) => g.length)).toEqual([1020]);
+    expect(groupsByWay(t, kept, ks, S, S.loops.groupMinShare).map((g) => g.length)).toEqual([1020]);
+    // lift mode's share is 0: only groupMinRuns counts
+    expect(groupsByWay(t, kept, ks, S, S.loops.liftGroupMinShare).map((g) => g.length)).toEqual([900, 120]);
+    expect(groupsByWay(t, [...down(10, 900), ...down(60, 90)], ks.slice(0, 990), S, S.loops.liftGroupMinShare)).toHaveLength(1);
+  });
+
   it('keeps runs sharing most of their way in one group', () => {
     // one column over: the same blocks most of the way
     const kept = [...down(8, 150), ...down(9, 120)];

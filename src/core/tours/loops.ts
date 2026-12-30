@@ -254,11 +254,13 @@ function withoutCopies(loops: Loop[], L: ToursSettings['loops']): Loop[] {
 
 export function findLoops(t: Terrain, m: Masks, kept: KeptRun[], bases: Base[], mode: Mode, s: LoopSettings & Pick<ToursSettings, 'runs'>): Loop[] {
   const L = s.loops;
+  // a lift base is a whole ski area (#447): a share of its runs would drop most of its ways down
+  const minShare = mode === 'lift' ? L.liftGroupMinShare : L.groupMinShare;
   // each way down from a base is its own loop (#382)
-  const first = withoutCopies(loopsOf(t, m, kept, bases, mode, s, (ks) => groupsByWay(t, kept, ks, s)), L);
+  const first = withoutCopies(loopsOf(t, m, kept, bases, mode, s, (ks) => groupsByWay(t, kept, ks, s, minShare)), L);
   // a run with no way home ends where it still had one (#373): those runs alone make extra loops, never changing the first
   const cut = cutToWayHome(t, m, kept, bases, mode, s);
   if (!cut.length) return first;
-  const extra = loopsOf(t, m, cut, bases, mode, s, (ks) => groupsByWay(t, cut, ks, s)).filter((l) => l.runs >= L.groupMinRuns && !nearCopy(l, first, L));
+  const extra = loopsOf(t, m, cut, bases, mode, s, (ks) => groupsByWay(t, cut, ks, s, minShare)).filter((l) => l.runs >= L.groupMinRuns && !nearCopy(l, first, L));
   return [...first, ...extra].sort((a, b) => b.runs - a.runs);
 }

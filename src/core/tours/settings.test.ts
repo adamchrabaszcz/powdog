@@ -54,6 +54,10 @@ describe('config/tours.json (#337)', () => {
     expect('liftLinkCells' in DEFAULT_TOURS.loops).toBe(false);
   });
 
+  it('gives a lift base’s second way down no share floor, split’s 15%, both 100 runs (#447)', () => {
+    expect(DEFAULT_TOURS.loops).toMatchObject({ liftGroupMinShare: 0, groupMinShare: 0.15, groupMinRuns: 100 });
+  });
+
   it('leans runs to earlier marks at weight 2 (#425): stronger let the seed pick the loops', () => {
     expect(DEFAULT_TOURS.runs.markWeight).toBe(2);
   });

@@ -166,6 +166,8 @@ export interface ToursSettings {
     groupShare: number;
     /** A base's group after its biggest is its own loop from this share of the base's runs… */
     groupMinShare: number;
+    /** …lift mode's share instead (#447): its base is a whole ski area, so a share of its runs would drop most ways down… */
+    liftGroupMinShare: number;
     /** …and this many runs; an extra loop (#373) needs at least this many anyway. */
     groupMinRuns: number;
     /** A loop with at least this share of its descent's points near a busier loop's of its base and mode, or an extra loop near a first loop's, is a near-copy: dropped… */
