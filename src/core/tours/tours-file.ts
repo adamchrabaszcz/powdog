@@ -54,6 +54,8 @@ export interface ToursMeta {
   osmDate: string;
   method: string;
   settingsHash: string;
+  /** The box the file was built on (`input.box`): the map fades out towards its edge, where the model stops (#346). */
+  box: Box;
   sources: typeof SOURCES;
   attribution: string;
   modelled: string;
@@ -158,7 +160,7 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
         lengthM: Math.round(lengthM(main.points) + (rideOut ? lengthM(rideOut.points) : 0) + (up ? lengthM(up.points) : 0)),
         descentM: Math.round(lengthM(main.points)),
         rideOutM: loop.rideOutM,
-        steepestDeg: steepestDeg(t, mainFlat),
+        steepestDeg: steepestDeg(t, mainFlat, s.facts.steepStretchM, main.grade, s.steep.classesDeg),
         aspects: aspects(t, mainFlat, s.facts.aspectMinShare),
         zones: zonesCrossed([mainFlat, ...(rideOut ? [flat(rideOut)] : []), ...(up ? [flat(up)] : [])], zones, input.dogRules),
         avalanche: avalancheOf(topAtOf(t, loop), input.spot.avalanche, input.regions),
@@ -257,6 +259,7 @@ export function assembleToursFile(model: ModelResult, input: ToursInput, s: Tour
       osmDate: input.osmDate,
       method: s.method,
       settingsHash: settingsHash(s),
+      box: { w: input.box.w, s: input.box.s, e: input.box.e, n: input.box.n },
       sources: SOURCES,
       attribution: ATTRIBUTION,
       modelled: MODELLED,

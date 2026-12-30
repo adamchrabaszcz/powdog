@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Base } from './bases.ts';
-import { type NamedPlace, type PlaceKind, bottomName, descentStart, lineMiddle, nameNear, nameNearLine, rideOutTrail, streamNear } from './facts.ts';
-import { lengthM, metresBetween } from './geometry.ts';
+import { type NamedPlace, type PlaceKind, bottomName, descentStart, lineMiddle, nameNear, nameNearLine, rideOutTrail, steepestDeg, streamNear } from './facts.ts';
+import { densify, lengthM, metresBetween } from './geometry.ts';
+import { cellLonLat, terrainOf } from './grid.ts';
+import { W, syntheticRaster } from './synthetic.fixture.ts';
 import type { LonLat } from './types.ts';
 
 /** A point `m` metres north of 50°N 19°E. */
@@ -14,6 +16,53 @@ const placeAt = (name: string, kind: PlaceKind, south: number, east: number, ele
 const lonLat = (south: number, east: number): LonLat => [offset(south, east).lon, offset(south, east).lat];
 /** A descent from 50°N 19°E straight south for `m` metres, a point every 100 m. */
 const southFor = (m: number): LonLat[] => Array.from({ length: m / 100 + 1 }, (_, k) => [offset(k * 100, 0).lon, offset(k * 100, 0).lat]);
+
+describe('steepestDeg: the terrain’s slope held over a stretch (#346)', () => {
+  // the made-up valley's grid, every cell 20°; a line down column 40 from row 10 to row 60, a point every 10 m
+  const terrainWith = (steep: Record<number, number>) => {
+    const t = terrainOf(syntheticRaster());
+    t.slope.fill(20);
+    for (const [y, deg] of Object.entries(steep)) t.slope[Number(y) * t.w + 40] = deg;
+    return t;
+  };
+  const grid = terrainOf(syntheticRaster());
+  const line: LonLat[] = densify([cellLonLat(grid, 10 * W + 40), cellLonLat(grid, 60 * W + 40)], 10);
+
+  it('doesn’t count a lone steep cell the line passes: about 30 m, under the 60 m stretch', () => {
+    expect(steepestDeg(terrainWith({ 30: 67 }), line, 60)).toBe(20);
+  });
+
+  it('counts a stretch of 60 m and more, at the lowest slope along it', () => {
+    // three cells, about 90 m of line
+    expect(steepestDeg(terrainWith({ 30: 41, 31: 40, 32: 42 }), line, 60)).toBe(40);
+    // with a stretch of 0, the steepest single point, as before
+    expect(steepestDeg(terrainWith({ 30: 67 }), line, 0)).toBe(67);
+  });
+
+  it('is never less than the line’s own steepest grade', () => {
+    expect(steepestDeg(terrainWith({ 30: 67 }), line, 60, [12, 35.4, 20])).toBe(35);
+    expect(steepestDeg(terrainWith({ 30: 41, 31: 40, 32: 42 }), line, 60, [12, 30])).toBe(40);
+  });
+
+  it('never reads a class below a steep band under the line: a short 40° crossing is 40, a lone cliff the top class', () => {
+    const classes = [30, 35, 40];
+    // two 30 m cells of 40°+ (the line's points in them span about 50 m) under an otherwise 20° line: under the 60 m stretch, still a red band
+    expect(steepestDeg(terrainWith({ 30: 41, 31: 42 }), line, 60, [], classes)).toBe(40);
+    // a lone 67° cell reads 40°, the top class, not 67°
+    expect(steepestDeg(terrainWith({ 30: 67 }), line, 60, [], classes)).toBe(40);
+    // a 35° cell, the 35° class
+    expect(steepestDeg(terrainWith({ 30: 36 }), line, 60, [], classes)).toBe(35);
+    // a stretch held steeper than the top class still says its own degrees
+    expect(steepestDeg(terrainWith({ 30: 46, 31: 45, 32: 47 }), line, 60, [], classes)).toBe(45);
+    // gentle all the way: no class
+    expect(steepestDeg(terrainWith({}), line, 60, [12, 18], classes)).toBe(20);
+  });
+
+  it('takes the whole line’s lowest slope when the line is shorter than the stretch', () => {
+    expect(steepestDeg(terrainWith({ 30: 41, 31: 40, 32: 42 }), line.slice(0, 3), 60)).toBe(20);
+    expect(steepestDeg(terrainWith({}), [], 60)).toBe(0);
+  });
+});
 
 describe('nameNear (#345)', () => {
   it('names a top after a peak before a nearer lift top', () => {

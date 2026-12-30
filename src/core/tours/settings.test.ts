@@ -33,7 +33,8 @@ describe('config/tours.json (#337)', () => {
 
   it('keeps the decisions: 8 km, 30/35/40°, a one-cell closing, beside within 25 m for 50 m, car parks within 400 m', () => {
     expect(DEFAULT_TOURS.areaKm).toBe(8);
-    expect(DEFAULT_TOURS.method).toBe('tours-2');
+    // tours-3 (#346): descents avoid terrain over 45°, the steepest held over 60 m, meta.box
+    expect(DEFAULT_TOURS.method).toBe('tours-3');
     expect(DEFAULT_TOURS.steep).toEqual({ classesDeg: [30, 35, 40], closingCells: 1, smoothPasses: 3 });
     expect(DEFAULT_TOURS.beside).toEqual({ withinM: 25, minM: 50 });
     expect(DEFAULT_TOURS.bases.mergeM).toBe(400);
@@ -56,6 +57,18 @@ describe('config/tours.json (#337)', () => {
 
   it('gives a lift base’s second way down no share floor, split’s 15%, both 100 runs (#447)', () => {
     expect(DEFAULT_TOURS.loops).toMatchObject({ liftGroupMinShare: 0, groupMinShare: 0.15, groupMinRuns: 100 });
+  });
+
+  it('takes a loop’s steepest over 60 m of its descent (#346)', () => {
+    expect(DEFAULT_TOURS.facts.steepStretchM).toBe(60);
+    expect(validate({ ...toursJson, facts: { ...toursJson.facts, steepStretchM: -1 } })).toBe(false);
+    const { steepStretchM: _, ...facts } = toursJson.facts;
+    expect(validate({ ...toursJson, facts })).toBe(false);
+  });
+
+  it('keeps runs out of terrain over 45° (#346), ways up over 45° too', () => {
+    expect(DEFAULT_TOURS.runs.maxSlopeDeg).toBe(45);
+    expect(DEFAULT_TOURS.up.maxSlopeDeg).toBe(45);
   });
 
   it('leans runs to earlier marks at weight 2 (#425): stronger let the seed pick the loops', () => {

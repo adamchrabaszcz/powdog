@@ -9,7 +9,7 @@
 
 import type { ToursLayer } from '../core/tours/tours-file.ts';
 import { profileLabels, tourGpx, tourProfile } from './tour-export.ts';
-import { climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
+import { climbShown, descentPieces, edgeVeil, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 
 /** The file's layers of a loop's way up and ride-out (`names` in the embedded config has the base, the descent and the ways down). */
 const UP_LAYER = 'loop-up' satisfies ToursLayer;
@@ -48,6 +48,7 @@ const climbShown = ${String(climbShown)};
 const loopTitle = ${String(loopTitle)};
 const pinGroups = ${String(pinGroups)};
 const viewFor = ${String(viewFor)};
+const edgeVeil = ${String(edgeVeil)};
 
 const node = (tag, attrs, kids) => {
   const n = document.createElement(tag);
@@ -100,7 +101,7 @@ function setUp(card, config) {
   const say = (text) => {
     status.textContent = text;
   };
-  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null, tilt: null };
+  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, veil: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null, tilt: null };
   config.switches.forEach((s) => {
     state.on[s.id] = s.on;
   });
@@ -369,7 +370,7 @@ function setUp(card, config) {
     if (!map.hasImage("pd-hatch")) map.addImage("pd-hatch", hatch(), { pixelRatio: 2 });
     Object.keys(config.sources).forEach((id) => {
       if (map.getSource(id)) return;
-      const data = id === config.file ? state.file : id === config.pick ? state.pieces : id === config.pinSource ? state.pinData : null;
+      const data = id === config.file ? state.file : id === config.pick ? state.pieces : id === config.pinSource ? state.pinData : id === config.veil ? state.veil : null;
       map.addSource(id, data ? Object.assign({}, config.sources[id], { data: data }) : config.sources[id]);
     });
     const view = config.views[state.view];
@@ -619,6 +620,8 @@ function setUp(card, config) {
           (file) => {
             say("");
             state.file = file;
+            // the fade at the model's edge, from the box the file was built on; a file from before it had one has none
+            state.veil = edgeVeil(file.meta && file.meta.box, config.edge.insetM, config.edge.opacity);
             places();
             list();
             credits();

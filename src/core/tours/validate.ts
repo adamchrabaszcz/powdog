@@ -90,12 +90,24 @@ function gradeProblem(grade: unknown, points: number): string | null {
   return null;
 }
 
+/** What's wrong with the box the file was built on (#346), or null: four numbers, west of east and south of north. */
+function boxProblem(box: unknown): string | null {
+  if (!isObject(box)) return 'missing';
+  const sides = ['w', 's', 'e', 'n'].map((k) => box[k]);
+  if (!sides.every((v) => typeof v === 'number' && Number.isFinite(v))) return 'needs four numbers: w, s, e, n';
+  const [w, s, e, n] = sides as number[];
+  if (!(w! < e!) || !(s! < n!)) return 'must have w < e and s < n';
+  return null;
+}
+
 function metaProblems(meta: unknown): string[] {
   if (!isObject(meta)) return ['no meta'];
   const out: string[] = [];
   for (const key of ['spot', 'method', 'settingsHash', 'attribution', 'modelled']) if (!isText(meta[key])) out.push(`meta.${key} missing`);
   for (const key of ['built', 'osmDate']) if (!isUtc(meta[key])) out.push(`meta.${key} is not a UTC time`);
   if (!Array.isArray(meta.sources) || !meta.sources.length || !meta.sources.every((x) => isObject(x) && isText(x.name) && isText(x.credit))) out.push('meta.sources missing');
+  const why = boxProblem(meta.box);
+  if (why) out.push(`meta.box ${why}`);
   return out;
 }
 

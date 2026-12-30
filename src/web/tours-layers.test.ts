@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TOURS_LAYERS } from '../core/tours/tours-file.ts';
-import { MAPLIBRE, MODELLED_LOOP, PIN_IMAGE, TOURS_MAP, pinSvg, TOURS_SWITCHES, climbShown, descentPieces, faceLines, layersRead, loopFilter, pinGroups, toursLayers, toursMapConfig, toursUrl, toursViews, viewFor } from './tours-layers.ts';
+import { MAPLIBRE, MODELLED_LOOP, PIN_IMAGE, TOURS_MAP, pinSvg, TOURS_SWITCHES, climbShown, descentPieces, edgeVeil, faceLines, layersRead, loopFilter, pinGroups, toursLayers, toursMapConfig, toursUrl, toursViews, viewFor } from './tours-layers.ts';
 
 // The tours map's layers (#338): built from the settings, checked against a small made-up tours file.
 
@@ -49,7 +49,9 @@ describe('toursLayers', () => {
     const descent = layers.find((l) => l.spec.id === 'pd-descent')!;
     expect(descent.spec.source).toBe('pd-pick');
     expect(layers.filter((l) => l.spec.source === 'pd-pins').map((l) => l.spec.id)).toEqual(['pd-base', 'pd-base-count']);
-    expect(layers.filter((l) => !['pd-descent', 'pd-base', 'pd-base-count'].includes(l.spec.id)).every((l) => l.spec.source === 'pd-tours')).toBe(true);
+    // the fade at the model's edge has its own source, filled from the file's box (#346)
+    expect(layers.find((l) => l.spec.id === 'pd-veil')!.spec.source).toBe('pd-veil');
+    expect(layers.filter((l) => !['pd-descent', 'pd-base', 'pd-base-count', 'pd-veil'].includes(l.spec.id)).every((l) => l.spec.source === 'pd-tours')).toBe(true);
   });
 
   it('shows the number of loops only on a pin with more than one', () => {
@@ -77,7 +79,7 @@ describe('toursLayers', () => {
   });
 
   it('never puts park zones or steep slopes behind a switch; every other layer is behind one of the sheet’s', () => {
-    for (const id of ['pd-steep', 'pd-zone', 'pd-zone-edge']) expect(layers.find((l) => l.spec.id === id)!.group, id).toBeUndefined();
+    for (const id of ['pd-steep', 'pd-steep-30', 'pd-zone', 'pd-zone-edge']) expect(layers.find((l) => l.spec.id === id)!.group, id).toBeUndefined();
     const switches = new Set(TOURS_SWITCHES.map((s) => s.id));
     for (const l of layers) if (l.group) expect(switches, l.spec.id).toContain(l.group);
     expect(TOURS_SWITCHES.filter((s) => s.on).map((s) => s.id)).toEqual(['heat', 'lifts', 'places']);
@@ -109,13 +111,42 @@ describe('toursLayers', () => {
     for (const loop of ['pd-out', 'pd-up', 'pd-descent']) expect(ids.indexOf('pd-hiking')).toBeLessThan(ids.indexOf(loop));
   });
 
+  it('draws 30° as an outline only, always, and fills from 35° (#346)', () => {
+    const find = (id: string) => layers.find((l) => l.spec.id === id)!;
+    const outline = find('pd-steep-30');
+    expect(outline.spec.type).toBe('line');
+    expect(outline.spec.filter).toEqual(['all', ['==', ['get', 'layer'], 'steep'], ['==', ['to-number', ['get', 'deg'], 0], 30]]);
+    expect(outline.spec.paint!['line-color']).toBe(TOURS_MAP.steep.classes.find(([deg]) => deg === 30)![1]);
+    expect(outline.spec.paint!['line-width']).toEqual(['interpolate', ['linear'], ['zoom'], ...TOURS_MAP.steep.outline.widthPx.flat()]);
+    expect(outline.group).toBeUndefined();
+    // no hatch, no fill: a line
+    expect(JSON.stringify(outline.spec.paint)).not.toContain('pattern');
+    const fill = find('pd-steep').spec.paint!['fill-color'] as unknown[];
+    expect(fill.slice(3).filter((v) => typeof v === 'number')).toEqual([35, 40]);
+    // the width is a setting
+    const wider = toursLayers({ ...TOURS_MAP, steep: { ...TOURS_MAP.steep, outline: { ...TOURS_MAP.steep.outline, widthPx: [[10, 3]] } } });
+    expect(wider.find((l) => l.spec.id === 'pd-steep-30')!.spec.paint!['line-width']).toEqual(['interpolate', ['linear'], ['zoom'], 10, 3]);
+  });
+
+  it('fades the model’s edge over the heat and steep slopes, under the zones, the routes, the loop, the pins and names (#346)', () => {
+    const ids = layers.map((l) => l.spec.id);
+    const veil = layers.find((l) => l.spec.id === 'pd-veil')!;
+    expect(veil.spec.type).toBe('fill');
+    expect(veil.group).toBeUndefined();
+    expect(veil.picked).toBeUndefined();
+    for (const below of ['pd-heat', 'pd-face', 'pd-down', 'pd-steep', 'pd-steep-30']) expect(ids.indexOf(below), below).toBeLessThan(ids.indexOf('pd-veil'));
+    for (const above of ['pd-zone', 'pd-zone-edge', 'pd-trail', 'pd-hiking', 'pd-lift', 'pd-out', 'pd-up', 'pd-descent', 'pd-base', 'pd-base-count', 'pd-peak', 'pd-hut']) expect(ids.indexOf(above), above).toBeGreaterThan(ids.indexOf('pd-veil'));
+    expect(veil.spec.paint).toMatchObject({ 'fill-color': TOURS_MAP.edge.colour, 'fill-opacity': ['get', 'opacity'] });
+  });
+
   it('takes its colours, widths and zooms from the settings', () => {
     const paint = (ls: ReturnType<typeof toursLayers>, id: string) => ls.find((l) => l.spec.id === id)!.spec.paint!;
     expect(paint(layers, 'pd-descent')['line-color']).toEqual(['interpolate', ['linear'], ['get', 'grade'], 0, '#45a87c', 8, '#1f9467', 15, '#00804f', 22, '#00613d', 28, '#003f28']);
     expect(paint(layers, 'pd-descent')['line-width']).toBe(4);
     expect(paint(layers, 'pd-out')['line-color']).toBe('#86c9a8');
     expect(paint(layers, 'pd-up')['line-offset']).toEqual(['case', ['==', ['get', 'beside'], true], 4, 0]);
-    expect(paint(layers, 'pd-steep')['fill-color']).toEqual(['step', ['to-number', ['get', 'deg'], 0], 'rgba(0,0,0,0)', 30, '#e8c51a', 35, '#f97316', 40, '#d13a2a']);
+    // 35° and 40° filled; 30° is the outline's (#346)
+    expect(paint(layers, 'pd-steep')['fill-color']).toEqual(['step', ['to-number', ['get', 'deg'], 0], 'rgba(0,0,0,0)', 35, '#f97316', 40, '#d13a2a']);
     // The heat: (log2(runs) ÷ 11)^3, fading in from transparent.
     expect(paint(layers, 'pd-heat')['heatmap-weight']).toEqual(['^', ['/', ['log2', ['max', 1, ['to-number', ['get', 'runs'], 1]]], 11], 3]);
     expect(paint(layers, 'pd-heat')['heatmap-color']).toEqual(['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,128,79,0)', 0.1, 'rgba(0,128,79,0.08)', 0.3, 'rgba(0,128,79,0.25)', 0.6, 'rgba(0,128,79,0.5)', 1, 'rgba(0,128,79,0.75)']);
@@ -239,8 +270,41 @@ describe('the steps the map script runs on a picked loop', () => {
     expect(climbShown('lift', 40, 50)).toBeNull();
   });
 
+  it('fades the model’s edge from the file’s box: bands nested 1 km in, rising to near-opaque at the edge (#346)', () => {
+    const box = { w: 17.1, s: 50.0, e: 17.3, n: 50.15 };
+    const { insetM, opacity } = TOURS_MAP.edge;
+    const veil = edgeVeil(box, insetM, opacity);
+    expect(veil.features).toHaveLength(opacity.length);
+    expect(opacity.length).toBeGreaterThanOrEqual(3);
+    const ops = veil.features.map((f) => f.properties.opacity);
+    expect(ops).toEqual(opacity);
+    for (let k = 1; k < ops.length; k++) expect(ops[k]!).toBeGreaterThan(ops[k - 1]!);
+    expect(ops.at(-1)!).toBeGreaterThanOrEqual(0.8);
+    // the outermost band's outer edge is the box; the innermost's hole is insetM inside it; each band meets the next
+    const outerBand = veil.features.at(-1)!.geometry.coordinates;
+    expect(outerBand[0]![0]).toEqual([box.w, box.s]);
+    expect(outerBand[0]![2]).toEqual([box.e, box.n]);
+    const hole = veil.features[0]!.geometry.coordinates[1]!;
+    expect((hole[0]![1]! - box.s) * 110540).toBeCloseTo(insetM, 0);
+    expect((hole[0]![0]! - box.w) * 111320 * Math.cos((50.075 * Math.PI) / 180)).toBeCloseTo(insetM, 0);
+    for (let k = 1; k < veil.features.length; k++) expect(veil.features[k]!.geometry.coordinates[1]![0]).toEqual(veil.features[k - 1]!.geometry.coordinates[0]![0]);
+    // each ring closed
+    for (const f of veil.features) for (const ring of f.geometry.coordinates) expect(ring.at(-1)).toEqual(ring[0]);
+  });
+
+  it('draws no fade for a file without a box, or a box that isn’t one: an old build, no crash (#346)', () => {
+    const { insetM, opacity } = TOURS_MAP.edge;
+    expect(edgeVeil(undefined, insetM, opacity).features).toEqual([]);
+    expect(edgeVeil(null, insetM, opacity).features).toEqual([]);
+    expect(edgeVeil({ w: 17.1, s: 50 }, insetM, opacity).features).toEqual([]);
+    expect(edgeVeil({ w: 17.3, s: 50, e: 17.1, n: 50.15 }, insetM, opacity).features).toEqual([]);
+    expect(edgeVeil({ w: '17.1', s: 50, e: 17.3, n: 50.15 }, insetM, opacity).features).toEqual([]);
+  });
+
   it('stand alone, so the script can carry their source: no helper outside them, no named function inside', () => {
-    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, pinGroups, viewFor]) {
+    const veil = new Function(`return (${String(edgeVeil)});`)() as typeof edgeVeil;
+    expect(veil({ w: 1, s: 2, e: 1.2, n: 2.1 }, 1000, [0.3, 0.6])).toEqual(edgeVeil({ w: 1, s: 2, e: 1.2, n: 2.1 }, 1000, [0.3, 0.6]));
+    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, pinGroups, viewFor, edgeVeil]) {
       const source = String(fn);
       expect(source, fn.name).not.toMatch(/\b(const|let|var)\s+\w+\s*=\s*(async\s*)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)/);
       expect(source.slice(source.indexOf('{')), fn.name).not.toMatch(/\bfunction\s+\w+\s*\(/);

@@ -50,8 +50,17 @@ export const TOURS_MAP = {
   mainLines: { colour: '#00804f', width: [[0, 0.5], [3, 1.2], [6, 3.5]] as Stop[] },
   /** A picked loop's options on its face: the ways down within `withinM` metres of its descent, as a heat. */
   face: { withinM: 150, radius: [[13, 18], [16, 42]] as Stop[], intensity: 0.5, opacity: 0.9 },
-  /** Slopes over 30°, 35° and 40°: the safety colours, translucent. Always drawn. */
-  steep: { classes: [[30, '#e8c51a'], [35, '#f97316'], [40, '#d13a2a']] as Stop[], opacity: 0.3 },
+  /**
+   * Slopes over 30°, 35° and 40°: the safety colours, translucent. Always drawn. The `outline` class (30°) is its
+   * edge only, a line in its colour, `widthPx` by zoom (#346): filled, it covered 29–58% of an alpine spot's map.
+   */
+  steep: { classes: [[30, '#e8c51a'], [35, '#f97316'], [40, '#d13a2a']] as Stop[], opacity: 0.3, outline: { deg: 30, widthPx: [[11, 1.2], [15, 2.5]] as Stop[], opacity: 0.9 } },
+  /**
+   * The model's box fades out at its edge (#346), where the heat and the steep slopes stop in a straight line: bands
+   * of the background colour from `insetM` inside the box out to it, one per `opacity`, rising outward. Over our heat
+   * and steep slopes, under the zones, OpenStreetMap's lines, the loop, the pins and names.
+   */
+  edge: { colour: '#ffffff', insetM: 1000, opacity: [0.2, 0.4, 0.6, 0.85] },
   /** Park and quiet zones: red dashed edge over a hatch. Always drawn. */
   zone: { colour: '#c0392b', widthPx: 1.4, dash: [3, 2], hatchPx: 8, hatchOpacity: 0.35 },
   lift: { colour: '#8b9096', widthPx: 1.2 },
@@ -124,6 +133,7 @@ export interface ToursMapLayer {
 const FILE = 'pd-tours';
 const PICK = 'pd-pick';
 const PINS = 'pd-pins';
+const VEIL = 'pd-veil';
 const DEM = 'pd-dem';
 const SHADE = 'pd-shade';
 
@@ -143,7 +153,7 @@ function heatPaint(s: ToursMapSettings, radius: readonly Stop[], intensity: unkn
   };
 }
 
-/** Our layers, bottom to top: the heats, the slopes and zones, OpenStreetMap's lines, the loop, the pins and names. */
+/** Our layers, bottom to top: the heats, the slopes, the fade at the model's edge, the zones, OpenStreetMap's lines, the loop, the pins and names. */
 export function toursLayers(s: ToursMapSettings = TOURS_MAP): ToursMapLayer[] {
   const line = { 'line-cap': 'round', 'line-join': 'round' };
   const label = { 'text-color': s.label.colour, 'text-halo-color': s.label.halo, 'text-halo-width': s.label.haloWidthPx };
@@ -171,9 +181,23 @@ export function toursLayers(s: ToursMapSettings = TOURS_MAP): ToursMapLayer[] {
         type: 'fill',
         source: FILE,
         filter: isLayer('steep'),
-        paint: { 'fill-color': ['step', ['to-number', ['get', 'deg'], 0], 'rgba(0,0,0,0)', ...s.steep.classes.flatMap(([deg, c]) => [deg, c])], 'fill-opacity': s.steep.opacity },
+        // the outline class isn't filled: below the next class, transparent
+        paint: { 'fill-color': ['step', ['to-number', ['get', 'deg'], 0], 'rgba(0,0,0,0)', ...s.steep.classes.filter(([deg]) => deg !== s.steep.outline.deg).flatMap(([deg, c]) => [deg, c])], 'fill-opacity': s.steep.opacity },
       },
     },
+    {
+      // the outline class (30°) as its edge only, in its own colour (#346); always drawn, like the fill
+      spec: {
+        id: 'pd-steep-30',
+        type: 'line',
+        source: FILE,
+        filter: ['all', isLayer('steep'), ['==', ['to-number', ['get', 'deg'], 0], s.steep.outline.deg]],
+        layout: line,
+        paint: { 'line-color': s.steep.classes.find(([deg]) => deg === s.steep.outline.deg)?.[1] ?? 'rgba(0,0,0,0)', 'line-width': interpolate(['zoom'], s.steep.outline.widthPx), 'line-opacity': s.steep.outline.opacity },
+      },
+    },
+    // the fade at the model's box (#346): over the heat and the steep slopes, which stop at it; its bands from the file's `meta.box` (`edgeVeil`)
+    { spec: { id: 'pd-veil', type: 'fill', source: VEIL, filter: ['has', 'opacity'], paint: { 'fill-color': s.edge.colour, 'fill-opacity': ['get', 'opacity'], 'fill-antialias': false } } },
     { spec: { id: 'pd-zone', type: 'fill', source: FILE, filter: isLayer('park-zone'), paint: { 'fill-pattern': 'pd-hatch' } } },
     { spec: { id: 'pd-zone-edge', type: 'line', source: FILE, filter: isLayer('park-zone'), paint: { 'line-color': s.zone.colour, 'line-width': s.zone.widthPx, 'line-dasharray': s.zone.dash } } },
     {
@@ -340,11 +364,14 @@ export function toursMapConfig(spotId: string, avalanche: AvalancheRegion | null
     file: FILE,
     pick: PICK,
     pinSource: PINS,
+    veil: VEIL,
+    edge: { insetM: s.edge.insetM, opacity: s.edge.opacity },
     sources: {
       // No simplifying (`tolerance: 0`): it drops short pieces; ids are the features' order, for the face's filter.
       [FILE]: { type: 'geojson', data: toursUrl(spotId), tolerance: 0, generateId: true },
       [PICK]: { type: 'geojson', data: empty, tolerance: 0 },
       [PINS]: { type: 'geojson', data: empty },
+      [VEIL]: { type: 'geojson', data: empty },
       [DEM]: { ...dem, attribution: TERRAIN_CREDIT },
       [SHADE]: dem,
     },
@@ -385,6 +412,34 @@ export const layersRead = (layers: ToursMapLayer[]) =>
 export function viewFor(base: string, three: boolean): ViewId {
   if (base === 'topo') return three ? '3d-topo' : 'topo';
   return three ? '3d' : 'simple';
+}
+
+/**
+ * The fade at the model's edge (#346): from the file's `meta.box` ({w, s, e, n}, the box it was built on), one band
+ * per `opacity`, nested from `insetM` metres inside the box out to its edge, the innermost first; each a ring (the
+ * band's outer edge, its inner edge a hole) with its `opacity`, rising outward. A file without a box (built before it
+ * had one), or a box that isn't one, has no fade. Metres on a flat projection at the box's middle, fine over 16 km.
+ */
+export function edgeVeil(box: unknown, insetM: number, opacity: readonly number[]) {
+  const features: { type: 'Feature'; properties: { opacity: number }; geometry: { type: 'Polygon'; coordinates: number[][][] } }[] = [];
+  const b = (box && typeof box === 'object' ? box : {}) as Record<string, unknown>;
+  const [w, s, e, n] = [b.w, b.s, b.e, b.n].map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN));
+  if (!(w! < e!) || !(s! < n!)) return { type: 'FeatureCollection', features };
+  const mLat = 1 / 110540;
+  const mLon = 1 / (111320 * Math.cos((((s! + n!) / 2) * Math.PI) / 180));
+  const count = opacity.length;
+  for (let k = 0; k < count; k++) {
+    // the band's inner and outer edge, metres inside the box
+    const inner = (insetM * (count - k)) / count;
+    const outer = (insetM * (count - k - 1)) / count;
+    const ring = [outer, inner].map((d, hole) => {
+      const [x0, y0, x1, y1] = [w! + d * mLon, s! + d * mLat, e! - d * mLon, n! - d * mLat];
+      // the outer edge anticlockwise, the hole clockwise
+      return hole ? [[x0, y0], [x0, y1], [x1, y1], [x1, y0], [x0, y0]] : [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+    });
+    features.push({ type: 'Feature', properties: { opacity: opacity[k]! }, geometry: { type: 'Polygon', coordinates: ring } });
+  }
+  return { type: 'FeatureCollection', features };
 }
 
 /**

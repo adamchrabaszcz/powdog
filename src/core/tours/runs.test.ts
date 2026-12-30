@@ -5,7 +5,7 @@ import { buildMasks } from './masks.ts';
 import { runDown } from './runs.ts';
 import { DEFAULT_TOURS as S } from './settings.ts';
 import { STREAM, startCells, streamOf } from './starts.ts';
-import { PEAK, ROAD_ROW, VALLEY_ROW, at, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
+import { PEAK, ROAD_ROW, SLOPE_DEG, VALLEY_ROW, at, syntheticElements, syntheticRaster } from './synthetic.fixture.ts';
 import { effortOut, wayOutCells } from './way-out.ts';
 
 const t = terrainOf(syntheticRaster());
@@ -65,6 +65,28 @@ describe('runDown (#337)', () => {
   it('draws the same runs from the same seed', () => {
     const again = runDown({ terrain: t, masks, cover, wayOut, starts: startCells(t, masks, points, S.starts, S.seed) }, S);
     expect(again.kept.map((r) => r.end)).toEqual(runs.kept.map((r) => r.end));
+  });
+});
+
+describe('steep terrain (#346)', () => {
+  // the west half's slope steepens to 48° between rows 40 and 50, easing into the 18° slope over columns 30–40
+  const dy = (1 / 3600) * 110_574;
+  const rise = 10 * dy * (Math.tan((48 * Math.PI) / 180) - Math.tan((SLOPE_DEG * Math.PI) / 180));
+  const west = (x: number) => Math.min(1, Math.max(0, (40 - x) / 10));
+  const band = (y: number) => (y <= 40 ? 1 : y >= 50 ? 0 : (50 - y) / 10);
+  const steep = terrainOf(syntheticRaster((x, y) => rise * west(x) * band(y)));
+  const sm = buildMasks(steep, syntheticElements(), S.cover.corridorMinForestCells);
+  const sw = wayOutCells(steep, sm, effortOut(steep, sm, S.wayOut), S.wayOut.split);
+  const st = startCells(steep, sm, points, S.starts, S.seed);
+  const run = (maxSlopeDeg: number) => runDown({ terrain: steep, masks: sm, cover: coverOf(sm, S), wayOut: sw, starts: st }, { ...S, runs: { ...S.runs, maxSlopeDeg } }).kept;
+  // the cells a run steps into: its start is where it was set down
+  const over45 = (kept: ReturnType<typeof run>) => kept.filter((r) => [...r.path.slice(1)].some((i) => steep.slope[i]! > 45)).length;
+
+  it('never steps into a cell over 45°, where 50° let runs through the band', () => {
+    expect(over45(run(50))).toBeGreaterThan(0);
+    const kept = run(S.runs.maxSlopeDeg);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(over45(kept)).toBe(0);
   });
 });
 
