@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
+import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, edgeVeil, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT, WATCH_HELP } from './tours-map-script.ts';
 import { profileLabels, tourGpx, tourProfile } from './tour-export.ts';
 import { SPOT_CSS } from './style.ts';
@@ -216,10 +216,21 @@ describe('the tours map’s script', () => {
 
   it('fills the pins from pinGroups, at every style load, and keeps the choosing across a view switch', () => {
     expect(TOURS_MAP_SCRIPT).toContain('state.groups = pinGroups(state.file.features, config.names.base, config.names.main);');
-    expect(TOURS_MAP_SCRIPT).toContain('id === config.pinSource ? state.pinData : null');
+    expect(TOURS_MAP_SCRIPT).toContain('id === config.pinSource ? state.pinData : id === config.veil ? state.veil : null');
     // refresh() reads the choosing as it reads the pick, and the camera fits what is shown
     expect(TOURS_MAP_SCRIPT).toContain('loopFilter(l.spec.filter, l.loopKey, state.picked !== null ? state.picked : state.choosing)');
     expect(TOURS_MAP_SCRIPT).toContain('shown.indexOf(x.properties.loop) >= 0');
+  });
+
+  it('fades the model’s edge from the loaded file’s box, at every style load; none without a box (#346)', () => {
+    const config = toursMapConfig('praded', null);
+    expect(config.veil).toBe('pd-veil');
+    expect(config.sources['pd-veil']).toEqual({ type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    expect(config.edge).toEqual({ insetM: TOURS_MAP.edge.insetM, opacity: TOURS_MAP.edge.opacity });
+    expect(TOURS_MAP_SCRIPT).toContain(`const edgeVeil = ${String(edgeVeil)};`);
+    expect(TOURS_MAP_SCRIPT).toContain('state.veil = edgeVeil(file.meta && file.meta.box, config.edge.insetM, config.edge.opacity);');
+    // before a file is loaded, and for one without a box, the veil's data is empty
+    expect(TOURS_MAP_SCRIPT).toContain('veil: EMPTY,');
   });
 
   it('builds the chooser from the list’s own row(), with the pin’s icon, name and number, and a × to show all loops', () => {

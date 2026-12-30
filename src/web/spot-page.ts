@@ -155,8 +155,13 @@ function levelLine(v: SpotView, today: string, stale: string | null): string {
 function toursLegend(level: string): string {
   const s = TOURS_MAP;
   const sw = (label: string, style: string, cls = '') => `<span class="sw${cls}" role="img" aria-label="${label}" style="${style}"></span>`;
-  const steep = s.steep.classes.map(([deg, c]) => `<span class="tsteep" style="background:${c}">${deg}°</span>`).join('');
-  return `<div class="tlegend">${sw('descent, darker where steeper', `background:linear-gradient(90deg,${s.descent.ramp.map(([, c]) => c).join(',')})`)}${sw('ride out', `background:${s.rideOut.colour}`)}${sw('way up', `border-top-color:${s.wayUp.colour}`, ' up')}${sw('park zone', `border-color:${s.zone.colour};color:${s.zone.colour}`, ' zone')}<span class="tsteeps" role="img" aria-label="slopes over 30°, 35° and 40°">${steep}</span><span class="tlevel">${level}</span></div>`;
+  // the outline class (30°) as the map draws it: its edge in its colour, not filled (#346)
+  const steep = s.steep.classes
+    .map(([deg, c]) => (deg === s.steep.outline.deg ? `<span class="tsteep line" style="border-color:${c}">${deg}°</span>` : `<span class="tsteep" style="background:${c}">${deg}°</span>`))
+    .join('');
+  const names = s.steep.classes.map(([deg]) => `${deg}°${deg === s.steep.outline.deg ? ' (outlined)' : ''}`);
+  const said = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
+  return `<div class="tlegend">${sw('descent, darker where steeper', `background:linear-gradient(90deg,${s.descent.ramp.map(([, c]) => c).join(',')})`)}${sw('ride out', `background:${s.rideOut.colour}`)}${sw('way up', `border-top-color:${s.wayUp.colour}`, ' up')}${sw('park zone', `border-color:${s.zone.colour};color:${s.zone.colour}`, ' zone')}<span class="tsteeps" role="img" aria-label="slopes over ${said}">${steep}</span><span class="tlevel">${level}</span></div>`;
 }
 
 /**

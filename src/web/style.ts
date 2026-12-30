@@ -321,6 +321,7 @@ export const SPOT_CSS = `
 .tlegend .sw.zone{width:18px;height:12px;border:1.5px dashed;border-radius:2px;background:repeating-linear-gradient(135deg,currentColor 0 1.5px,transparent 1.5px 5px)}
 .tsteeps{display:inline-flex;gap:2px}
 .tsteep{padding:0 5px;border-radius:6px;font-size:12px;font-weight:600;color:#1f2329;background:var(--track)}
+.tsteep.line{padding:0 3px;border:2px solid;background:transparent}
 .tlevel{display:inline-flex;align-items:center;gap:4px}
 .tlist h3{margin:8px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .tloops{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
