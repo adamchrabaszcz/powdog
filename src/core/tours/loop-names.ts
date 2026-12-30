@@ -68,12 +68,16 @@ const nearShare = (points: readonly LonLat[], line: readonly LonLat[], withinM: 
 /** A line with a point every `stepM`: a stored line keeps only the points simplification left. */
 const even = (line: readonly LonLat[], stepM: number): LonLat[] => densify([...line], stepM);
 
-/** A new loop to name: its mode, its descent, its runs and its name by the rules (after `numberedNames`). */
+/**
+ * A new loop to name: its mode, its descent, its runs and its name by the rules (after `numberedNames`); `stem`, its
+ * name before `numberedNames` gave it a number, when it did: a loop numbered on is "<stem> <n>", never "… 2 2".
+ */
 export interface LoopToName {
   mode: Mode;
   line: readonly LonLat[];
   runs: number;
   name: string;
+  stem?: string;
 }
 
 /**
@@ -82,8 +86,9 @@ export interface LoopToName {
  * `copySharedM` of the old line, and as much of the old line within that of its descent, both by length (a point
  * every `stepM` along each): both ways, so a short spur can't take a long loop's name. The busiest loops choose first (a tie: their order), each taking the unused old
  * loop it shares most with (the smaller of the two shares; a tie: the old file's order); each old name is used once.
- * A loop that matched none keeps its rule name, numbered on, "<name> 2", "<name> 3", … where a carried name or
- * another loop's already has it. No last names, or names made by other rules (`version`), leave the rule names.
+ * A loop that matched none keeps its rule name; where a carried name already has it, it's numbered on: "<name> 2",
+ * "<name> 3", …, or for a name the rules numbered, the next free number of its stem ("<stem> 1", "<stem> 3", …).
+ * No last names, or names made by other rules (`version`), leave the rule names.
  */
 export function carriedNames(
   loops: readonly LoopToName[],
@@ -117,9 +122,11 @@ export function carriedNames(
   return out.map((name, k) => {
     if (name !== null) return name;
     if (!used.has(rule[k]!)) return rule[k]!;
-    let n = 2;
-    while (taken.has(`${rule[k]} ${n}`)) n++;
-    taken.add(`${rule[k]} ${n}`);
-    return `${rule[k]} ${n}`;
+    // a name the rules numbered goes on from its stem; a plain one from 2, the name itself being the first
+    const stem = loops[k]!.stem ?? rule[k]!;
+    let n = stem === rule[k] ? 2 : 1;
+    while (taken.has(`${stem} ${n}`)) n++;
+    taken.add(`${stem} ${n}`);
+    return `${stem} ${n}`;
   });
 }

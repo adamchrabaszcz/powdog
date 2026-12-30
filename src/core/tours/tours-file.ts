@@ -116,16 +116,17 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
   // names from what stays between rebuilds (#426): the top along the descent's first metres, the bottom by the base
   const tops = loops.map((loop) => ({ name: nameNearLine(descentStart(loop.main, s.facts.topSpanM), model.places, s.facts.topNameWithinM), ele: Math.round(t.z[loop.top]!) }));
   const bottoms = loops.map((loop, k) => bottomName(loop.base, model.places, s.facts.bottomNameWithinM, tops[k]!.name));
-  const ruleNames = numberedNames(
-    loops.map((loop, id) => ({
-      name: loopName(tops[id]!, bottoms[id]!, descentSide(loop.main), streamNear(loop.main, model.streams, s.facts.viaWithinM)),
-      at: loop.main[0]!,
-      trail: rideOutTrail(loop.out.map((c) => cellLonLat(t, c)), model.routes, s.facts.trailWithinM),
-    })),
-  );
-  // a loop whose line comes back from the live build keeps the name it had there (#443)
+  const toNumber = loops.map((loop, id) => ({
+    name: loopName(tops[id]!, bottoms[id]!, descentSide(loop.main), streamNear(loop.main, model.streams, s.facts.viaWithinM)),
+    at: loop.main[0]!,
+    trail: rideOutTrail(loop.out.map((c) => cellLonLat(t, c)), model.routes, s.facts.trailWithinM),
+  }));
+  const ruleNames = numberedNames(toNumber);
+  // a loop whose line comes back from the live build keeps the name it had there (#443); `stem`: the name before
+  // numberedNames numbered it (a number goes on the plain name, without the trail)
+  const numbered = (id: number) => ruleNames[id] !== toNumber[id]!.name && !ruleNames[id]!.startsWith(`${toNumber[id]!.name} · `);
   const names = carriedNames(
-    loops.map((loop, id) => ({ mode: loop.mode, line: loop.main, runs: loop.runs, name: ruleNames[id]! })),
+    loops.map((loop, id) => ({ mode: loop.mode, line: loop.main, runs: loop.runs, name: ruleNames[id]!, ...(numbered(id) && { stem: toNumber[id]!.name }) })),
     input.lastNames ?? null,
     s.loops,
   );

@@ -142,6 +142,16 @@ describe('carriedNames (#443)', () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
+  it('numbers a name the rules numbered on from its stem, never twice', () => {
+    // the live build had "… S 1" and "… S 2": A keeps "S 2" by its line, B's rule name is "S 2" too, and "S 1" is free
+    const a = fresh('Example Peak S 1', descent(0), 300);
+    const b = { ...fresh('Example Peak S 2', descent(2000), 100), stem: 'Example Peak S' };
+    expect(carry([a, b], last(old('Example Peak S 2', descent(0))))).toEqual(['Example Peak S 2', 'Example Peak S 1']);
+    // with "S 1" carried as well, B goes on to "S 3"
+    const c = fresh('Example Peak S 3', descent(4000), 50);
+    expect(carry([a, b, c], last(old('Example Peak S 2', descent(0)), old('Example Peak S 1', descent(4000))))).toEqual(['Example Peak S 2', 'Example Peak S 3', 'Example Peak S 1']);
+  });
+
   it('uses each old name once', () => {
     const names = carry([fresh('Example Peak S 1', descent(0), 300), fresh('Example Peak S 2', descent(20), 100)], last(old('Example Hut S', descent(0)), old('Example Hut S', descent(20))));
     expect(names).toEqual(['Example Hut S', 'Example Peak S 2']);
