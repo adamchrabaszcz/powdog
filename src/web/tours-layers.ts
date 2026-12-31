@@ -514,6 +514,15 @@ export function loopTitle(p: { name?: string | null; top?: { name: string | null
 }
 
 /**
+ * A loop's title once it leaves the app, as a GPX file's name and its track's (#457): `loopTitle` and its mode, "Example
+ * Peak W 1 1362 m (lift)". Names are unique within a mode only, so a split and a lift loop may share one; on a watch
+ * or in a folder, without the list's Split and Lift headings, the mode tells them apart. No mode: the title alone.
+ */
+export function exportTitle(p: { name?: string | null; top?: { name: string | null; ele: number } | null; mode?: string | null }): string {
+  return loopTitle(p) + (p.mode ? ' (' + p.mode + ')' : '');
+}
+
+/**
  * A layer's filter with a loop picked, or the loops of a pin being chosen from (a list of numbers): only their
  * features, by `key`; none, the filter as it is. The key `loops` is a pin's own list: any of the loops is in it.
  */

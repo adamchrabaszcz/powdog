@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, edgeVeil, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
+import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, edgeVeil, exportTitle, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT, WATCH_HELP } from './tours-map-script.ts';
 import { profileLabels, tourGpx, tourProfile } from './tour-export.ts';
 import { SPOT_CSS } from './style.ts';
@@ -14,7 +14,7 @@ describe('the tours map’s script', () => {
   });
 
   it('carries the tested steps for a picked loop as their own source', () => {
-    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, loopTitle, pinGroups, viewFor]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
+    for (const fn of [descentPieces, faceLines, loopFilter, climbShown, loopTitle, exportTitle, pinGroups, viewFor]) expect(TOURS_MAP_SCRIPT, fn.name).toContain(`const ${fn.name} = ${String(fn)};`);
   });
 
   it('carries the GPX and profile steps as their own source, which stand alone (#339)', () => {
@@ -94,6 +94,16 @@ describe('the tours map’s script', () => {
     // a file built before names
     expect(loopTitle({ top: { name: 'Example Peak', ele: 1362 } })).toBe('Example Peak 1362 m');
     expect(loopTitle({ top: { name: null, ele: 1362 } })).toBe('Unnamed top 1362 m');
+  });
+
+  it('names a GPX file and its track with the loop’s mode, so a split and a lift loop of one name don’t collide (#457)', () => {
+    const peak = { name: 'Example Peak W 1', top: { name: 'Example Peak', ele: 1362 } };
+    expect(exportTitle({ ...peak, mode: 'split' })).toBe('Example Peak W 1 1362 m (split)');
+    expect(exportTitle({ ...peak, mode: 'lift' })).toBe('Example Peak W 1 1362 m (lift)');
+    expect(exportTitle(peak)).toBe('Example Peak W 1 1362 m');
+    // the download's file name is made from it, and so is the track's name in the file
+    expect(TOURS_MAP_SCRIPT).toContain('title: exportTitle(p),');
+    expect(TOURS_MAP_SCRIPT).toContain('const slug = exportTitle(p).normalize(');
   });
 
   it('makes the view from the base and the 3D toggle, each keeping the other (#380)', () => {

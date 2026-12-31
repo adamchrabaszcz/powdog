@@ -9,7 +9,7 @@
 
 import type { ToursLayer } from '../core/tours/tours-file.ts';
 import { profileLabels, tourGpx, tourProfile } from './tour-export.ts';
-import { climbShown, descentPieces, edgeVeil, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
+import { climbShown, descentPieces, edgeVeil, exportTitle, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 
 /** The file's layers of a loop's way up and ride-out (`names` in the embedded config has the base, the descent and the ways down). */
 const UP_LAYER = 'loop-up' satisfies ToursLayer;
@@ -46,6 +46,7 @@ const faceLines = ${String(faceLines)};
 const loopFilter = ${String(loopFilter)};
 const climbShown = ${String(climbShown)};
 const loopTitle = ${String(loopTitle)};
+const exportTitle = ${String(exportTitle)};
 const pinGroups = ${String(pinGroups)};
 const viewFor = ${String(viewFor)};
 const edgeVeil = ${String(edgeVeil)};
@@ -154,12 +155,12 @@ function setUp(card, config) {
     const p = f.properties;
     const base = state.file.features.find((x) => x.properties.layer === config.names.base && x.properties.id === p.base);
     const meta = {
-      title: loopTitle(p),
+      title: exportTitle(p),
       built: (state.file.meta && state.file.meta.built) || "",
       base: base ? { name: base.properties.name, lon: base.geometry.coordinates[0], lat: base.geometry.coordinates[1], ele: base.properties.ele } : null,
       top: p.top || null,
     };
-    const slug = loopTitle(p).normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    const slug = exportTitle(p).normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
     const name = ((state.file.meta && state.file.meta.spot) || "tour") + "-" + (slug || "loop") + ".gpx";
     const url = URL.createObjectURL(new Blob([tourGpx(partsOf(p.loop), meta)], { type: "application/gpx+xml" }));
     const link = node("a", { href: url, download: name }, []);
