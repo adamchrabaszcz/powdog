@@ -13,6 +13,7 @@ import { DEFAULT_SCORING, MODES, type Ranking, type ScoringSettings, localise, r
 import type { ShortRangeRuns } from '../short-range.ts';
 import type { Spot } from '../spots.ts';
 import type { StationNotes, StationPicks } from '../stations.ts';
+import type { SplitLoop } from '../tours-builds.ts';
 import { forecastDates, snowWaterFallbacks, spotDays } from './days.ts';
 import type { PicksReport } from './report.ts';
 
@@ -72,6 +73,8 @@ export function picks(
     stations?: StationPicks;
     /** Each mapped resort's open status (#252, `liftStatus`); absent: none read, as before. One too old is left out here. */
     liftStatus?: LiftStatusTable;
+    /** Each spot's modelled split loops (#340, `splitTours` of config/tours-builds.json); absent: none, scored as before. */
+    tours?: Record<string, SplitLoop[]>;
   },
   s: ScoringSettings = DEFAULT_SCORING,
 ): PicksReport {
@@ -92,7 +95,19 @@ export function picks(
   // What's open (#252): never a status over `openStatus.maxAgeHours` old as current; each left out is a problem line.
   const open = currentStatuses(opts.liftStatus, Date.parse(opts.now), spotNames, s);
   const days = withData.flatMap((spot) =>
-    spotDays(spot, byId.get(spot.id)!, dates, s, levels(spot.id), runs(spot.id), notOutYet(spot), noLevel(spot), opts.stations?.[spot.id], open.table[spot.id]),
+    spotDays(
+      spot,
+      byId.get(spot.id)!,
+      dates,
+      s,
+      levels(spot.id),
+      runs(spot.id),
+      notOutYet(spot),
+      noLevel(spot),
+      opts.stations?.[spot.id],
+      open.table[spot.id],
+      opts.tours && Object.hasOwn(opts.tours, spot.id) ? opts.tours[spot.id] : undefined,
+    ),
   );
   // How each reading was used (#234): the same on every day of a spot, so the first day's.
   const stations: StationNotes = {};

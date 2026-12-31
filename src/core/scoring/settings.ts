@@ -6,6 +6,13 @@ import type { Model, Variable } from '../open-meteo.ts';
 import type { Quality, Surface } from '../snowpack/index.ts';
 import type { Ground } from '../spots.ts';
 
+/** What splitboard and dog share in scoring a spot's modelled loops (#340): degrees, and points for the snow at their ends. */
+export interface ToursScoring {
+  steepDeg: number;
+  thinTopPenalty: number;
+  thinStartPenalty: number;
+}
+
 export interface ScoringSettings {
   daytime: { fromHour: number; toHour: number; timeZone: string };
   /**
@@ -83,6 +90,13 @@ export interface ScoringSettings {
      */
     freeDriveHours: number;
     drivePenaltyPerHour: number;
+    /**
+     * The spot's modelled split loops (#340, ADR 0024), only where it has some: at a level of `avalanchePenaltyLevel`
+     * or more, every loop reaching `steepDeg` costs `allSteepPenalty` more (stricter only); on a spot with several
+     * sides, a loop down the day's side (not open slopes) adds `sideBonus`; no loop topping out in enough snow costs `thinTopPenalty`, the best one's start
+     * under the ground's minimum `thinStartPenalty`.
+     */
+    tours: ToursScoring & { allSteepPenalty: number; sideBonus: number };
   };
   dog: {
     /** The hard rules. `minSunPct` (#264): the least share of sun over the day's sunniest stretch, %. */
@@ -107,6 +121,12 @@ export interface ScoringSettings {
     windowHours: number;
     /** Longest drive from the home base for a dog day, hours (#43); farther spots are out. */
     maxDriveHours: number;
+    /**
+     * The spot's modelled split loops (#340, ADR 0024), only where it has some: every loop crossing a park zone
+     * that bans dogs costs `banPenalty` (modelled, not ridden: a penalty, not a rule); else a loop without a ban
+     * and under `steepDeg` adds `gentleBonus`; the snow at the loops' top and start as splitboard's.
+     */
+    tours: ToursScoring & { banPenalty: number; gentleBonus: number };
   };
   /**
    * Piste (#106): lift-served, on the groomed runs, for the days without powder. Sun on the day's sunniest

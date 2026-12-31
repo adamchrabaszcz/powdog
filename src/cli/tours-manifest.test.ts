@@ -59,7 +59,42 @@ const result = (built: string[], failed: { id: string; reason: string; cause?: '
 describe('spotOutcome', () => {
   it('takes a built spot’s file: its size, hash, OSM date and loops', () => {
     const file = read(fileText('aa', 3));
-    expect(spotOutcome('aa', result(['aa']), file)).toEqual({ id: 'aa', bytes: file.text.length, sha256: file.sha256, osmDate: '2026-12-20T08:00:00Z', loops: 3 });
+    expect(spotOutcome('aa', result(['aa']), file)).toEqual({ id: 'aa', bytes: file.text.length, sha256: file.sha256, osmDate: '2026-12-20T08:00:00Z', loops: 3, split: [] });
+  });
+
+  it('summarises the split loops for scoring, lift loops left out (#340)', () => {
+    const loop = (props: Record<string, unknown>) => ({ type: 'Feature', properties: { layer: 'loop-main', ...props } });
+    const text = JSON.stringify({
+      type: 'FeatureCollection',
+      meta: { spot: 'aa', osmDate: '2026-12-20T08:00:00Z' },
+      features: [
+        { type: 'Feature', properties: { layer: 'base', id: 0, mode: 'split', ele: 812 } },
+        { type: 'Feature', properties: { layer: 'base', id: 1, mode: 'lift', ele: 1010 } },
+        { type: 'Feature', properties: { layer: 'base', id: 2, mode: 'split', ele: 1040 } },
+        loop({ loop: 0, base: 0, mode: 'split', top: { name: 'Example Peak', ele: 1557 }, steepestDeg: 32, aspects: ['N', 'NE'], zones: [{ osm: 'relation/1', dogs: 'leash' }, { osm: 'relation/2', dogs: 'banned' }] }),
+        loop({ loop: 1, base: 1, mode: 'lift', top: { name: 'Example Ridge', ele: 1500 }, steepestDeg: 20, aspects: ['S'], zones: [] }),
+        loop({ loop: 2, base: 2, mode: 'split', top: { name: null, ele: 1362 }, steepestDeg: 24, aspects: ['W'], zones: [{ osm: 'relation/1', dogs: 'leash' }] }),
+      ],
+    });
+    const facts = fileFacts('aa', read(text));
+    expect(facts).toMatchObject({ loops: 3 });
+    expect((facts as { split: unknown }).split).toEqual([
+      { steepestDeg: 32, aspects: ['N', 'NE'], dogBan: true, startM: 812, topM: 1557 },
+      { steepestDeg: 24, aspects: ['W'], dogBan: false, startM: 1040, topM: 1362 },
+    ]);
+    const { manifest } = nextManifest({ spots: {} }, RUN, runOutcome([spotOutcome('aa', result(['aa']), read(text))]), CATALOGUE);
+    expect(manifest.spots.aa!.split).toHaveLength(2);
+    expect(validate(manifest)).toBe(true);
+  });
+
+  it('keeps an old entry as it is: one built before the summary gets no split (#340)', () => {
+    const before: ToursBuilds = { spots: { aa: old('800'), bb: old('800', { split: [{ steepestDeg: 25, aspects: ['S'], dogBan: false, startM: 900, topM: 1300 }] }, 'bb') } };
+    const { manifest } = nextManifest(before, RUN, { built: [], failed: [] }, CATALOGUE);
+    expect(manifest.spots.aa).toStrictEqual(before.spots.aa);
+    expect(manifest.spots.aa).not.toHaveProperty('split');
+    expect(manifest.spots.bb).toStrictEqual(before.spots.bb);
+    expect(manifestText(manifest)).not.toContain('"split": null');
+    expect(validate(manifest)).toBe(true);
   });
 
   it('counts the size in bytes, not characters', () => {

@@ -92,6 +92,14 @@ describe('config/scoring.json', () => {
     expect(scoringJson.lift.untrackedFromCm).toBeGreaterThan(0);
   });
 
+  it('scores the modelled loops with its own angle and points, each above zero (#340)', () => {
+    expect(DEFAULT_SCORING.splitboard.tours).toEqual(scoringJson.splitboard.tours);
+    expect(DEFAULT_SCORING.dog.tours).toEqual(scoringJson.dog.tours);
+    expect(Object.keys(scoringJson.splitboard.tours).sort()).toEqual(['allSteepPenalty', 'sideBonus', 'steepDeg', 'thinStartPenalty', 'thinTopPenalty']);
+    expect(Object.keys(scoringJson.dog.tours).sort()).toEqual(['banPenalty', 'gentleBonus', 'steepDeg', 'thinStartPenalty', 'thinTopPenalty']);
+    for (const value of [...Object.values(scoringJson.splitboard.tours), ...Object.values(scoringJson.dog.tours)]) expect(value).toBeGreaterThan(0);
+  });
+
   it('has a minimum depth for every kind of ground, and only those (#41)', () => {
     expect(Object.keys(scoringJson.ground.minDepthCm).sort()).toEqual([...GROUNDS].sort());
   });

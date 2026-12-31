@@ -1251,6 +1251,26 @@ describe('what’s open at a resort, through the pipeline (#252, ADR 0018)', () 
   });
 });
 
+describe('the modelled loops, through the pipeline (#340)', () => {
+  const praded = two.find((s) => s.id === 'praded')!;
+  const loops = [{ steepestDeg: 24, aspects: ['N' as const], dogBan: true, startM: 900, topM: 1450 }];
+  const run = (tours?: Record<string, typeof loops>) => picks(two, series, { now: NOW, days: 3, top: 3, problems, coverage, ...(tours && { tours }) });
+
+  it('puts a spot’s loops, its number of sides and its top’s height on each of its days', () => {
+    const [d] = spotDays(praded, series.find((x) => x.id === 'praded')!, ['2026-11-28'], DEFAULT_SCORING, undefined, undefined, [], [], {}, undefined, loops);
+    expect(d!.tours).toEqual({ split: loops });
+    expect(d!.spot).toMatchObject({ sides: praded.exposure.length, topM: praded.topElevationM });
+    expect(spotDays(praded, series.find((x) => x.id === 'praded')!, ['2026-11-28'])[0]!.tours).toBeUndefined();
+  });
+
+  it('scores a spot with loops by them, and changes nothing without: the recorded run ranks exactly as before', () => {
+    expect(run({})).toEqual(run());
+    const prad = (r: ReturnType<typeof run>) => Object.values(r.ranked.dog).flat().filter((x) => x.spotId === 'praded');
+    expect(prad(run({ praded: loops }))).not.toEqual(prad(run()));
+    expect(run({ praded: loops }).ranked.lift).toEqual(run().ranked.lift);
+  });
+});
+
 describe('the rain/snow split’s thresholds, on made-up weather (#243)', () => {
   // A night into Sunday 29 Nov. Praděd (1491 m): 2 mm an hour at −0.5 °C, under a freezing level 200 m above its
   // top, a cold valley under a slightly warmer layer, which the stations' snow days show is snow. Szrenica: 0.6 mm

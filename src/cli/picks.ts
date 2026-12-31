@@ -7,6 +7,8 @@ import { ensembleUrl, forecastUrl, mergeSeries, parseEnsemble, parseForecast } f
 import { basePointQuery, formatPicks, picks, picksDepthQuery, picksQuery, withBaseTemperatures } from '../core/picks/index.ts';
 import { planAheadQuery } from '../core/plan-ahead.ts';
 import type { Catalogue } from '../core/spots.ts';
+import { type ToursBuilds, splitTours } from '../core/tours-builds.ts';
+import toursBuilds from '../../config/tours-builds.json' with { type: 'json' };
 
 const DAYS = 3;
 const TOP = 3;
@@ -61,4 +63,6 @@ const [main, depth, ensemble, base, { home, problem }] = await Promise.all([
 const { series, problems, coverage } = withBaseTemperatures(mergeSeries(main, depth), base);
 const allProblems = [...problems, ...ensemble.problems, ...(problem ? [problem] : [])];
 const ensembles = ensemble.series.length ? ensemble.series : null;
-console.log(formatPicks(picks(spots, series, { now, days: DAYS, top: TOP, problems: allProblems, coverage, home, ensembles })));
+// The live tours builds' split loops (#340), as the collector scores with them.
+const tours = splitTours(toursBuilds as ToursBuilds);
+console.log(formatPicks(picks(spots, series, { now, days: DAYS, top: TOP, problems: allProblems, coverage, home, ensembles, tours })));
