@@ -2,28 +2,318 @@
   "$schema": "./tours-builds.schema.json",
   "spots": {
     "szrenica": {
-      "run": "52955423654",
-      "key": "builds/52955423654/szrenica.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/szrenica.json",
       "bytes": 864990,
-      "sha256": "3f55967ca0c1ec64124fcd1aa236ff1241d43c137e98254ca41c20d71a6e62ea",
-      "osmDate": "2026-12-31T11:35:23Z",
-      "loops": 12
+      "sha256": "e31bcff67427f6259e0bbb212c7cc3f036cdb969d92a87d11b88967c77da5510",
+      "osmDate": "2026-12-31T12:25:06Z",
+      "loops": 12,
+      "split": [
+        {
+          "steepestDeg": 19,
+          "aspects": [
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 679,
+          "topM": 1406
+        },
+        {
+          "steepestDeg": 26,
+          "aspects": [
+            "N",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 593,
+          "topM": 1500
+        },
+        {
+          "steepestDeg": 26,
+          "aspects": [
+            "N",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 679,
+          "topM": 1455
+        },
+        {
+          "steepestDeg": 41,
+          "aspects": [
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 593,
+          "topM": 1306
+        },
+        {
+          "steepestDeg": 21,
+          "aspects": [
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 833,
+          "topM": 1507
+        },
+        {
+          "steepestDeg": 30,
+          "aspects": [
+            "SE",
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 833,
+          "topM": 1495
+        },
+        {
+          "steepestDeg": 18,
+          "aspects": [
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 754,
+          "topM": 1320
+        },
+        {
+          "steepestDeg": 19,
+          "aspects": [
+            "NW",
+            "N",
+            "W"
+          ],
+          "dogBan": false,
+          "startM": 708,
+          "topM": 1344
+        },
+        {
+          "steepestDeg": 21,
+          "aspects": [
+            "S",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 833,
+          "topM": 1406
+        },
+        {
+          "steepestDeg": 20,
+          "aspects": [
+            "N",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 706,
+          "topM": 1309
+        }
+      ]
     },
     "sniezka-lomniczka": {
-      "run": "52955423654",
-      "key": "builds/52955423654/sniezka-lomniczka.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/sniezka-lomniczka.json",
       "bytes": 675457,
-      "sha256": "37ecd2d3928abd2747e723ca4a862cb4178859143b4e4bc7e625d94cc0c3bef3",
-      "osmDate": "2026-12-31T11:20:05Z",
-      "loops": 7
+      "sha256": "c5967ccd30dc6bdff92d510c1bd6c734dce8f568f77742b94a2716edaf44d598",
+      "osmDate": "2026-12-31T12:25:06Z",
+      "loops": 7,
+      "split": [
+        {
+          "steepestDeg": 34,
+          "aspects": [
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 686,
+          "topM": 1571
+        },
+        {
+          "steepestDeg": 29,
+          "aspects": [
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 814,
+          "topM": 1552
+        },
+        {
+          "steepestDeg": 30,
+          "aspects": [
+            "SW",
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 771,
+          "topM": 1255
+        },
+        {
+          "steepestDeg": 24,
+          "aspects": [
+            "N",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 703,
+          "topM": 1373
+        },
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "N",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 802,
+          "topM": 1362
+        },
+        {
+          "steepestDeg": 17,
+          "aspects": [
+            "SE",
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 867,
+          "topM": 1119
+        }
+      ]
     },
     "spindleruv-mlyn": {
-      "run": "52955423654",
-      "key": "builds/52955423654/spindleruv-mlyn.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/spindleruv-mlyn.json",
       "bytes": 1179646,
-      "sha256": "2ea5559657d5f7767cef7b4e339f69f2b2d1cbc329d9eb3e7112eec75bd2d6a3",
-      "osmDate": "2026-12-31T11:20:05Z",
-      "loops": 16
+      "sha256": "8c6baa9c62ee03bd2dd31aef52cf77e8eaa041e32ae4350e4b3c49a8ce265fc7",
+      "osmDate": "2026-12-31T12:24:05Z",
+      "loops": 16,
+      "split": [
+        {
+          "steepestDeg": 33,
+          "aspects": [
+            "SW",
+            "W"
+          ],
+          "dogBan": false,
+          "startM": 814,
+          "topM": 1544
+        },
+        {
+          "steepestDeg": 21,
+          "aspects": [
+            "S",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 833,
+          "topM": 1499
+        },
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "S",
+            "E"
+          ],
+          "dogBan": false,
+          "startM": 833,
+          "topM": 1495
+        },
+        {
+          "steepestDeg": 29,
+          "aspects": [
+            "W",
+            "S",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 814,
+          "topM": 1517
+        },
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "N",
+            "NE",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 767,
+          "topM": 1161
+        },
+        {
+          "steepestDeg": 25,
+          "aspects": [
+            "S",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 772,
+          "topM": 1229
+        },
+        {
+          "steepestDeg": 21,
+          "aspects": [
+            "SW",
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 833,
+          "topM": 1400
+        },
+        {
+          "steepestDeg": 31,
+          "aspects": [
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 733,
+          "topM": 1304
+        },
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 893,
+          "topM": 1400
+        },
+        {
+          "steepestDeg": 18,
+          "aspects": [
+            "S",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 748,
+          "topM": 1380
+        },
+        {
+          "steepestDeg": 19,
+          "aspects": [
+            "S",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 991,
+          "topM": 1212
+        },
+        {
+          "steepestDeg": 27,
+          "aspects": [
+            "E",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 787,
+          "topM": 1228
+        },
+        {
+          "steepestDeg": 33,
+          "aspects": [
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 892,
+          "topM": 1294
+        }
+      ]
     },
     "pec-pod-snezkou": {
       "run": "52955423654",
@@ -34,148 +324,974 @@
       "loops": 12
     },
     "destne": {
-      "run": "52955423654",
-      "key": "builds/52955423654/destne.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/destne.json",
       "bytes": 177486,
-      "sha256": "13437f460e52d925021455a4dfe6dc4fa2e489bf0189f5c1bfcadc79fc4c3c6a",
-      "osmDate": "2026-12-31T11:21:09Z",
-      "loops": 8
+      "sha256": "0dd5b66fbb208b66745d59e478e51e17646175996015333612398a85e06b80fc",
+      "osmDate": "2026-12-31T12:26:04Z",
+      "loops": 8,
+      "split": [
+        {
+          "steepestDeg": 26,
+          "aspects": [
+            "NW",
+            "W",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 693,
+          "topM": 1082
+        },
+        {
+          "steepestDeg": 20,
+          "aspects": [
+            "SW",
+            "W"
+          ],
+          "dogBan": false,
+          "startM": 693,
+          "topM": 1114
+        },
+        {
+          "steepestDeg": 20,
+          "aspects": [
+            "W",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 601,
+          "topM": 882
+        },
+        {
+          "steepestDeg": 19,
+          "aspects": [
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 657,
+          "topM": 854
+        }
+      ]
     },
     "praded": {
-      "run": "52955423654",
-      "key": "builds/52955423654/praded.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/praded.json",
       "bytes": 454178,
-      "sha256": "42b36b4e5f520581e338aa80cddf83e5dd31ad958d573910f04cdd499465ad4d",
-      "osmDate": "2026-12-31T11:22:09Z",
-      "loops": 6
+      "sha256": "9b0295c7d7dfdb9d52cadc6a968275d4ac70e5620580940d3ce039090e977400",
+      "osmDate": "2026-12-31T12:26:04Z",
+      "loops": 6,
+      "split": [
+        {
+          "steepestDeg": 35,
+          "aspects": [
+            "SE",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 817,
+          "topM": 1301
+        },
+        {
+          "steepestDeg": 27,
+          "aspects": [
+            "N",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 776,
+          "topM": 1487
+        },
+        {
+          "steepestDeg": 42,
+          "aspects": [
+            "E",
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 756,
+          "topM": 1272
+        },
+        {
+          "steepestDeg": 30,
+          "aspects": [
+            "NE",
+            "E"
+          ],
+          "dogBan": false,
+          "startM": 776,
+          "topM": 1465
+        }
+      ]
     },
     "cervenohorske-sedlo": {
-      "run": "52955423654",
-      "key": "builds/52955423654/cervenohorske-sedlo.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/cervenohorske-sedlo.json",
       "bytes": 195512,
-      "sha256": "f8613d771a4a89fa220f58dbaac734436b37c49c219b7b9d8597ae81cb86308a",
-      "osmDate": "2026-12-31T11:22:09Z",
-      "loops": 2
+      "sha256": "bf5b2514370d95cff12d92c5229bb6e79595384b5c1095aa42aa50a684b30900",
+      "osmDate": "2026-12-31T12:27:03Z",
+      "loops": 2,
+      "split": [
+        {
+          "steepestDeg": 29,
+          "aspects": [
+            "S",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 927,
+          "topM": 1116
+        }
+      ]
     },
     "ramzova": {
-      "run": "52955423654",
-      "key": "builds/52955423654/ramzova.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/ramzova.json",
       "bytes": 418288,
-      "sha256": "1d15cc92b08030a8a6464fc8dba927d772ec2dbb7355a790ca5d58c51aa068f8",
-      "osmDate": "2026-12-31T11:23:09Z",
-      "loops": 8
+      "sha256": "25259d87e5cc1fbe4a57efa6cb7bf99296006e65352d794c4cd071d12d50afd0",
+      "osmDate": "2026-12-31T12:27:03Z",
+      "loops": 8,
+      "split": [
+        {
+          "steepestDeg": 20,
+          "aspects": [
+            "NW",
+            "N",
+            "W",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 762,
+          "topM": 1269
+        },
+        {
+          "steepestDeg": 18,
+          "aspects": [
+            "W",
+            "NW",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 709,
+          "topM": 1269
+        },
+        {
+          "steepestDeg": 30,
+          "aspects": [
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 737,
+          "topM": 934
+        },
+        {
+          "steepestDeg": 24,
+          "aspects": [
+            "NE",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 521,
+          "topM": 1079
+        },
+        {
+          "steepestDeg": 25,
+          "aspects": [
+            "E",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 790,
+          "topM": 946
+        }
+      ]
     },
     "rokytnice-nad-jizerou": {
-      "run": "52955423654",
-      "key": "builds/52955423654/rokytnice-nad-jizerou.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/rokytnice-nad-jizerou.json",
       "bytes": 410151,
-      "sha256": "ed08a81568f7a9dab3bbf5cd9d8ad38c2787d7d1157f2349f8233124b14134fd",
-      "osmDate": "2026-12-31T11:22:09Z",
-      "loops": 7
+      "sha256": "7a21bf4d57839540584b95a0254da4bc0f8187dc265d135589bac0b9122901ff",
+      "osmDate": "2026-12-31T12:27:03Z",
+      "loops": 7,
+      "split": [
+        {
+          "steepestDeg": 24,
+          "aspects": [
+            "SW",
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 755,
+          "topM": 1433
+        },
+        {
+          "steepestDeg": 24,
+          "aspects": [
+            "SW",
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 621,
+          "topM": 1324
+        },
+        {
+          "steepestDeg": 26,
+          "aspects": [
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 755,
+          "topM": 1431
+        }
+      ]
     },
     "czarna-gora": {
-      "run": "52955423654",
-      "key": "builds/52955423654/czarna-gora.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/czarna-gora.json",
       "bytes": 375058,
-      "sha256": "477377d612e69d58e0e2337b3f7ae5960e8eb328eec8c3e72541e6c17fe30e3a",
-      "osmDate": "2026-12-31T11:23:09Z",
-      "loops": 12
+      "sha256": "b34a414a1d7a78170f70a42467faf577b9c5898857c796f9a7a7816b3d25fecd",
+      "osmDate": "2026-12-31T12:28:06Z",
+      "loops": 12,
+      "split": [
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "NW",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 588,
+          "topM": 1131
+        },
+        {
+          "steepestDeg": 20,
+          "aspects": [
+            "W",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 629,
+          "topM": 1153
+        },
+        {
+          "steepestDeg": 24,
+          "aspects": [
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 794,
+          "topM": 1174
+        },
+        {
+          "steepestDeg": 11,
+          "aspects": [
+            "E",
+            "S",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 806,
+          "topM": 1138
+        },
+        {
+          "steepestDeg": 27,
+          "aspects": [
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 794,
+          "topM": 1190
+        },
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "N",
+            "NW",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 714,
+          "topM": 944
+        },
+        {
+          "steepestDeg": 24,
+          "aspects": [
+            "N",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 806,
+          "topM": 1085
+        },
+        {
+          "steepestDeg": 20,
+          "aspects": [
+            "SW",
+            "S",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 640,
+          "topM": 1135
+        },
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "NE",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 784,
+          "topM": 1049
+        }
+      ]
     },
     "snieznik": {
-      "run": "52955423654",
-      "key": "builds/52955423654/snieznik.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/snieznik.json",
       "bytes": 486046,
-      "sha256": "5689e8183d23573cd4b8306ccb8adae93a9a32bbf696b45565a42b347346b38e",
-      "osmDate": "2026-12-31T11:24:12Z",
-      "loops": 6
+      "sha256": "f5d44a38118d2df1fe8d10abff5f354b66194f1ce5ff3e5b0167a2ac6d0c02f4",
+      "osmDate": "2026-12-31T12:28:06Z",
+      "loops": 6,
+      "split": [
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "W",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 701,
+          "topM": 1334
+        },
+        {
+          "steepestDeg": 31,
+          "aspects": [
+            "E",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 708,
+          "topM": 1414
+        },
+        {
+          "steepestDeg": 28,
+          "aspects": [
+            "NW",
+            "NE",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 704,
+          "topM": 1331
+        },
+        {
+          "steepestDeg": 26,
+          "aspects": [
+            "N",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 796,
+          "topM": 1421
+        },
+        {
+          "steepestDeg": 21,
+          "aspects": [
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 701,
+          "topM": 1204
+        },
+        {
+          "steepestDeg": 26,
+          "aspects": [
+            "NE",
+            "E"
+          ],
+          "dogBan": false,
+          "startM": 708,
+          "topM": 1302
+        }
+      ]
     },
     "pilsko": {
-      "run": "52955423654",
-      "key": "builds/52955423654/pilsko.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/pilsko.json",
       "bytes": 691792,
-      "sha256": "4b8f4ee957ba8162c1ec7732ee7356d7db5ae4e698303d701dc8ec96d5ad819f",
-      "osmDate": "2026-12-31T11:24:12Z",
-      "loops": 12
+      "sha256": "8ce10fbd0871aaf3b6120ad2529355d829caf472a8c498095387641241623e6f",
+      "osmDate": "2026-12-31T12:43:25Z",
+      "loops": 12,
+      "split": [
+        {
+          "steepestDeg": 25,
+          "aspects": [
+            "NE",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 650,
+          "topM": 1244
+        },
+        {
+          "steepestDeg": 27,
+          "aspects": [
+            "N",
+            "E",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 777,
+          "topM": 1460
+        },
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "NE",
+            "E"
+          ],
+          "dogBan": false,
+          "startM": 698,
+          "topM": 1095
+        },
+        {
+          "steepestDeg": 28,
+          "aspects": [
+            "N",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 777,
+          "topM": 1492
+        },
+        {
+          "steepestDeg": 19,
+          "aspects": [
+            "NE",
+            "E"
+          ],
+          "dogBan": false,
+          "startM": 777,
+          "topM": 1519
+        },
+        {
+          "steepestDeg": 21,
+          "aspects": [
+            "W",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 950,
+          "topM": 1541
+        }
+      ]
     },
     "rysianka": {
-      "run": "52955423654",
-      "key": "builds/52955423654/rysianka.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/rysianka.json",
       "bytes": 502914,
-      "sha256": "99e70dedbc100b8971cfa7c4c8349afd869f9204e844726d62493b0e28c45369",
-      "osmDate": "2026-12-31T11:24:12Z",
-      "loops": 4
+      "sha256": "95172cf46c7642fb44b8a1a7c9b939809a98dc6ee7152648e3cf9d0ca3837ab6",
+      "osmDate": "2026-12-31T12:29:06Z",
+      "loops": 4,
+      "split": [
+        {
+          "steepestDeg": 32,
+          "aspects": [
+            "S",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 742,
+          "topM": 1260
+        },
+        {
+          "steepestDeg": 30,
+          "aspects": [
+            "NE",
+            "E"
+          ],
+          "dogBan": false,
+          "startM": 782,
+          "topM": 1271
+        },
+        {
+          "steepestDeg": 30,
+          "aspects": [
+            "N",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 624,
+          "topM": 1302
+        },
+        {
+          "steepestDeg": 31,
+          "aspects": [
+            "S",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 742,
+          "topM": 1303
+        }
+      ]
     },
     "romanka": {
-      "run": "52955423654",
-      "key": "builds/52955423654/romanka.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/romanka.json",
       "bytes": 392420,
-      "sha256": "be1665b334c89f4cc4d202fcec290087139c4857f59561a3bdd16f4ffa2badff",
-      "osmDate": "2026-12-31T11:37:25Z",
-      "loops": 2
+      "sha256": "9a554f51d735d0efcafa4b5a58e054014e0a7c11809d739415a5d466ac3374c5",
+      "osmDate": "2026-12-31T12:29:06Z",
+      "loops": 2,
+      "split": [
+        {
+          "steepestDeg": 35,
+          "aspects": [
+            "E",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 782,
+          "topM": 1354
+        },
+        {
+          "steepestDeg": 29,
+          "aspects": [
+            "NW",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 624,
+          "topM": 1143
+        }
+      ]
     },
     "skrzyczne": {
-      "run": "52955423654",
-      "key": "builds/52955423654/skrzyczne.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/skrzyczne.json",
       "bytes": 1138032,
-      "sha256": "aacc697d2ec17a83283abb0ba26456cf9eb079452ab473a214d630b320112444",
-      "osmDate": "2026-12-31T11:37:25Z",
-      "loops": 23
+      "sha256": "6a841120fae066a86336f037ea0946efab6c3de593e1f1b0b16529465c624e5a",
+      "osmDate": "2026-12-31T12:30:06Z",
+      "loops": 23,
+      "split": [
+        {
+          "steepestDeg": 25,
+          "aspects": [
+            "W",
+            "NW",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 651,
+          "topM": 1203
+        },
+        {
+          "steepestDeg": 35,
+          "aspects": [
+            "N",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 612,
+          "topM": 1200
+        },
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "W",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 596,
+          "topM": 980
+        },
+        {
+          "steepestDeg": 23,
+          "aspects": [
+            "N",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 749,
+          "topM": 1044
+        },
+        {
+          "steepestDeg": 27,
+          "aspects": [
+            "NW",
+            "W"
+          ],
+          "dogBan": false,
+          "startM": 542,
+          "topM": 1244
+        },
+        {
+          "steepestDeg": 18,
+          "aspects": [
+            "SE",
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 534,
+          "topM": 1247
+        },
+        {
+          "steepestDeg": 18,
+          "aspects": [
+            "NW",
+            "W"
+          ],
+          "dogBan": false,
+          "startM": 841,
+          "topM": 1102
+        },
+        {
+          "steepestDeg": 36,
+          "aspects": [
+            "NW",
+            "NE",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 542,
+          "topM": 1244
+        },
+        {
+          "steepestDeg": 42,
+          "aspects": [
+            "NE",
+            "E"
+          ],
+          "dogBan": false,
+          "startM": 503,
+          "topM": 1235
+        },
+        {
+          "steepestDeg": 30,
+          "aspects": [
+            "NW",
+            "W"
+          ],
+          "dogBan": false,
+          "startM": 557,
+          "topM": 1244
+        },
+        {
+          "steepestDeg": 31,
+          "aspects": [
+            "SE",
+            "E"
+          ],
+          "dogBan": false,
+          "startM": 621,
+          "topM": 909
+        },
+        {
+          "steepestDeg": 30,
+          "aspects": [
+            "N",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 580,
+          "topM": 1205
+        }
+      ]
     },
     "kasprowy-wierch": {
-      "run": "52955423654",
-      "key": "builds/52955423654/kasprowy-wierch.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/kasprowy-wierch.json",
       "bytes": 1921597,
-      "sha256": "eb0f0cf7aa9ca18ac2d74015a860b54912777d3a87244d06622610c82782ca76",
-      "osmDate": "2026-12-31T11:24:12Z",
-      "loops": 12
+      "sha256": "f5807afbc54ad6f485da19be33a125befb8a6eae612f956b33f51d420f3eba4b",
+      "osmDate": "2026-12-31T12:30:06Z",
+      "loops": 12,
+      "split": [
+        {
+          "steepestDeg": 35,
+          "aspects": [
+            "NE",
+            "E"
+          ],
+          "dogBan": true,
+          "startM": 1013,
+          "topM": 1986
+        },
+        {
+          "steepestDeg": 29,
+          "aspects": [
+            "NW",
+            "N"
+          ],
+          "dogBan": true,
+          "startM": 1013,
+          "topM": 1924
+        },
+        {
+          "steepestDeg": 42,
+          "aspects": [
+            "N",
+            "NE"
+          ],
+          "dogBan": true,
+          "startM": 895,
+          "topM": 1696
+        },
+        {
+          "steepestDeg": 30,
+          "aspects": [
+            "N",
+            "NW",
+            "NE"
+          ],
+          "dogBan": true,
+          "startM": 927,
+          "topM": 1794
+        }
+      ]
     },
     "hala-gasienicowa": {
-      "run": "52955423654",
-      "key": "builds/52955423654/hala-gasienicowa.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/hala-gasienicowa.json",
       "bytes": 295927,
-      "sha256": "bb54b5f4fdfd8786ca8908a7949542bed31669e2834effb137130b6dc6f1f707",
-      "osmDate": "2026-12-31T11:26:18Z",
-      "loops": 1
+      "sha256": "2121abf4022fb5a03d06da14020551e5e8d30138068f2a0471fef377f9c26b3f",
+      "osmDate": "2026-12-31T12:31:08Z",
+      "loops": 1,
+      "split": [
+        {
+          "steepestDeg": 24,
+          "aspects": [
+            "N",
+            "NE",
+            "NW"
+          ],
+          "dogBan": true,
+          "startM": 902,
+          "topM": 1603
+        }
+      ]
     },
     "turbacz": {
-      "run": "52955423654",
-      "key": "builds/52955423654/turbacz.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/turbacz.json",
       "bytes": 423596,
-      "sha256": "cde174584448feb4cae07518e5e7a2572f7afd6e472f44f2b21a9982c2c1aa8a",
-      "osmDate": "2026-12-31T11:27:18Z",
-      "loops": 2
+      "sha256": "4bd09b8b29b405421d742131fbf672179d558b9c55d49a2f27586de59d953188",
+      "osmDate": "2026-12-31T12:32:08Z",
+      "loops": 2,
+      "split": [
+        {
+          "steepestDeg": 27,
+          "aspects": [
+            "N",
+            "NE",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 671,
+          "topM": 1206
+        },
+        {
+          "steepestDeg": 26,
+          "aspects": [
+            "N",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 652,
+          "topM": 1304
+        }
+      ]
     },
     "jasna-chopok": {
-      "run": "52955423654",
-      "key": "builds/52955423654/jasna-chopok.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/jasna-chopok.json",
       "bytes": 2096538,
-      "sha256": "d4c51003ee8b023c135533c44ade8fa9174f1ddf536fd01c7b5851d038704b55",
-      "osmDate": "2026-12-31T11:28:19Z",
-      "loops": 16
+      "sha256": "2962b96def3190229bf7a12a132ce204fd3db734fe8f1b934e2f28e33f7dedfd",
+      "osmDate": "2026-12-31T12:32:08Z",
+      "loops": 16,
+      "split": [
+        {
+          "steepestDeg": 35,
+          "aspects": [
+            "S",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 1075,
+          "topM": 1973
+        },
+        {
+          "steepestDeg": 42,
+          "aspects": [
+            "N",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 969,
+          "topM": 1927
+        },
+        {
+          "steepestDeg": 30,
+          "aspects": [
+            "N",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 1011,
+          "topM": 1886
+        },
+        {
+          "steepestDeg": 36,
+          "aspects": [
+            "N",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 936,
+          "topM": 1882
+        },
+        {
+          "steepestDeg": 42,
+          "aspects": [
+            "N",
+            "NE"
+          ],
+          "dogBan": false,
+          "startM": 969,
+          "topM": 1927
+        },
+        {
+          "steepestDeg": 40,
+          "aspects": [
+            "NW",
+            "W",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 969,
+          "topM": 1873
+        }
+      ]
     },
     "krippenstein": {
-      "run": "52955423654",
-      "key": "builds/52955423654/krippenstein.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/krippenstein.json",
       "bytes": 1302846,
-      "sha256": "e9940c997d76e2d9dd4b02fab643fd17f94341f5222a9d172c122d27845769f6",
-      "osmDate": "2026-12-31T11:39:27Z",
-      "loops": 8
+      "sha256": "09dc72ccbd319280c61bfc27fbc4b85d0e81e4b7fbeee756f6ff93444e8579d7",
+      "osmDate": "2026-12-31T12:33:14Z",
+      "loops": 8,
+      "split": [
+        {
+          "steepestDeg": 35,
+          "aspects": [
+            "NW",
+            "W",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 602,
+          "topM": 2064
+        },
+        {
+          "steepestDeg": 44,
+          "aspects": [
+            "NE",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 542,
+          "topM": 2043
+        },
+        {
+          "steepestDeg": 43,
+          "aspects": [
+            "NW",
+            "N"
+          ],
+          "dogBan": false,
+          "startM": 511,
+          "topM": 2003
+        },
+        {
+          "steepestDeg": 45,
+          "aspects": [
+            "N",
+            "NE",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 513,
+          "topM": 1741
+        }
+      ]
     },
     "kitzsteinhorn": {
-      "run": "52955423654",
-      "key": "builds/52955423654/kitzsteinhorn.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/kitzsteinhorn.json",
       "bytes": 2590770,
-      "sha256": "1be8ac11ab45bcc3ba10430d163f7332aa0018215599ddaa8305eb200a9b1fc6",
-      "osmDate": "2026-12-31T11:40:29Z",
-      "loops": 15
+      "sha256": "7dcb623986aaf9cf6b933d66f520d6466601802ce9e5a89703073dfc3d7d23ec",
+      "osmDate": "2026-12-31T12:33:14Z",
+      "loops": 15,
+      "split": [
+        {
+          "steepestDeg": 41,
+          "aspects": [
+            "NE",
+            "E"
+          ],
+          "dogBan": false,
+          "startM": 872,
+          "topM": 2611
+        },
+        {
+          "steepestDeg": 44,
+          "aspects": [
+            "W",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 910,
+          "topM": 2673
+        },
+        {
+          "steepestDeg": 38,
+          "aspects": [
+            "NW",
+            "W"
+          ],
+          "dogBan": false,
+          "startM": 852,
+          "topM": 2362
+        },
+        {
+          "steepestDeg": 64,
+          "aspects": [
+            "NE",
+            "E"
+          ],
+          "dogBan": false,
+          "startM": 1032,
+          "topM": 2604
+        },
+        {
+          "steepestDeg": 42,
+          "aspects": [
+            "W",
+            "NW"
+          ],
+          "dogBan": false,
+          "startM": 864,
+          "topM": 1876
+        }
+      ]
     },
     "stubai-glacier": {
-      "run": "52955423654",
-      "key": "builds/52955423654/stubai-glacier.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/stubai-glacier.json",
       "bytes": 2741619,
-      "sha256": "f28601d972a6315b1134e96fd36ae438055b32b4abc8ce7232176755e54a56cb",
-      "osmDate": "2026-12-31T11:29:14Z",
-      "loops": 8
+      "sha256": "e3610d1b58d767ab1dfd694a4361067d052b382e64f652a8611321cb5360e410",
+      "osmDate": "2026-12-31T12:33:14Z",
+      "loops": 8,
+      "split": []
     },
     "hintertux": {
       "run": "52955423654",
@@ -186,20 +1302,93 @@
       "loops": 7
     },
     "grosseck-speiereck": {
-      "run": "52955423654",
-      "key": "builds/52955423654/grosseck-speiereck.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/grosseck-speiereck.json",
       "bytes": 1518772,
-      "sha256": "12edb237349e084ad95ff8ac210756f6b137b019d74ea039ff71c53633ffc75c",
-      "osmDate": "2026-12-31T11:31:21Z",
-      "loops": 13
+      "sha256": "139caa7cabd71d73928c7385d158a6eb2dbdab4e48f10c3a627d562d3563c63a",
+      "osmDate": "2026-12-31T12:34:13Z",
+      "loops": 13,
+      "split": [
+        {
+          "steepestDeg": 39,
+          "aspects": [
+            "S",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 1051,
+          "topM": 2377
+        },
+        {
+          "steepestDeg": 40,
+          "aspects": [
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 1064,
+          "topM": 2205
+        },
+        {
+          "steepestDeg": 34,
+          "aspects": [
+            "SE",
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 1083,
+          "topM": 2124
+        },
+        {
+          "steepestDeg": 35,
+          "aspects": [
+            "S",
+            "SE"
+          ],
+          "dogBan": false,
+          "startM": 1051,
+          "topM": 2167
+        },
+        {
+          "steepestDeg": 35,
+          "aspects": [
+            "SE",
+            "S"
+          ],
+          "dogBan": false,
+          "startM": 1066,
+          "topM": 1980
+        },
+        {
+          "steepestDeg": 40,
+          "aspects": [
+            "S",
+            "SW"
+          ],
+          "dogBan": false,
+          "startM": 1051,
+          "topM": 2252
+        }
+      ]
     },
     "obertauern": {
-      "run": "52955423654",
-      "key": "builds/52955423654/obertauern.json",
+      "run": "52964278454",
+      "key": "builds/52964278454/obertauern.json",
       "bytes": 1715086,
-      "sha256": "486f612f26041ecb18052bfd4129a941313602b5734f3a2c41f5277c4e299b3e",
-      "osmDate": "2026-12-31T11:32:20Z",
-      "loops": 17
+      "sha256": "5e63da26fb2c4efea3ce274d02394e995a22efb43b01a2903bf63aeda69fb156",
+      "osmDate": "2026-12-31T12:35:15Z",
+      "loops": 17,
+      "split": [
+        {
+          "steepestDeg": 47,
+          "aspects": [
+            "NW",
+            "W"
+          ],
+          "dogBan": false,
+          "startM": 991,
+          "topM": 2300
+        }
+      ]
     }
   }
 }
