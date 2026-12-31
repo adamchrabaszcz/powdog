@@ -834,7 +834,7 @@ describe('the modelled loops in splitboard and dog (#340, ADR 0024)', () => {
       expect(steep.reasons[0]).toBe('avalanche danger 3');
       expect(steep.reasons).toContain('avalanche danger 3: choose low-angle terrain');
       // never softer: with a gentle loop the level's penalty still costs what it cost without loops
-      expect(gentle.score).toBe(split({ avalancheLevel: 3 }).score + 5);
+      expect(gentle.score).toBe(split({ avalancheLevel: 3 }).score);
     });
 
     it('takes the setting’s angle, and is off at level 2 and without a known level', () => {
@@ -844,16 +844,25 @@ describe('the modelled loops in splitboard and dog (#340, ADR 0024)', () => {
       expect(scoreDay(day('a', { snowpack: powder, avalancheLevel: 3, ...toured(loop({ steepestDeg: 38 })) }), 'splitboard', tuned).reasons).toContain('every modelled loop here reaches 35°');
     });
 
-    it('adds a little for a loop down the day’s side; on one side or open slopes any loop counts', () => {
+    it('adds a little for a loop down the day’s side, only where the spot has sides to choose', () => {
       const south = { side: { exposure: 'S' as const, note: null }, spot: { sides: 2 } };
       const down = split({ ...south, ...toured(loop({ aspects: ['N'] }), loop({ aspects: ['SW', 'S'] })) });
       const other = split({ ...south, ...toured(loop({ aspects: ['N', 'NE'] })) });
       expect(down.score - other.score).toBe(5);
       expect(down.reasons).toContain('a modelled loop down this side');
       expect(other.reasons).not.toContain('a modelled loop down this side');
-      expect(split({ side: { exposure: 'flat', note: null }, spot: { sides: 2 }, ...toured(loop({ aspects: ['N'] })) }).reasons).toContain('a modelled loop down this side');
-      expect(split({ side: { exposure: 'S', note: null }, spot: { sides: 1 }, ...toured(loop({ aspects: ['N'] })) }).reasons).toContain('a modelled loop down this side');
-      expect(split({ ...toured(loop({ aspects: ['N'] })) }).reasons).toContain('a modelled loop down this side');
+      expect(other.score).toBe(split(south).score);
+      // open slopes, one side, or no side: it would tell nothing apart, so no bonus
+      for (const over of [
+        { side: { exposure: 'flat' as const, note: null }, spot: { sides: 2 } },
+        { side: { exposure: 'S' as const, note: null }, spot: { sides: 1 } },
+        { side: { exposure: 'S' as const, note: null } },
+        {},
+      ]) {
+        const s = split({ ...over, ...toured(loop({ aspects: ['N', 'S'] })) });
+        expect(s.reasons, JSON.stringify(over)).not.toContain('a modelled loop down this side');
+        expect(s.score, JSON.stringify(over)).toBe(split(over).score);
+      }
     });
   });
 
@@ -925,7 +934,7 @@ describe('the modelled loops in splitboard and dog (#340, ADR 0024)', () => {
       const thin = scoreDay(day('a', { ...slope, snowpack: snowpack({ depthCm: 5 }), ...toured(loop({ startM: 850 })) }), 'splitboard');
       expect(thin.excluded).toBe(true);
       const without = scoreDay(day('a', { ...slope, snowpack: snowpack({ depthCm: 5 }) }), 'splitboard');
-      expect(thin.scoreIfAllowed! - without.scoreIfAllowed!).toBe(5); // the side's bonus only: no snow-at-the-ends penalty
+      expect(thin.scoreIfAllowed).toBe(without.scoreIfAllowed); // no snow-at-the-ends penalty
     });
   });
 
@@ -943,5 +952,14 @@ describe('the modelled loops in splitboard and dog (#340, ADR 0024)', () => {
     const slope = { snowpack: snowpack({ ...powder, depthCm: 60 }), base: { heightM: 800, depthCm: 0 }, spot: { topM: 1400 } };
     const snowLine = rank([day('low', { ...slope, ...toured(loop({ startM: 820 })) }), day('high', { ...slope, ...toured(loop({ startM: 1100 })) })], 'splitboard');
     expect(snowLine.map((s) => s.spotId)).toEqual(['high', 'low']);
+  });
+
+  it('ranks a one-sided spot with loops level with the same spot without a build: coverage isn’t conditions', () => {
+    // one side (S), loops down it, not all steep, snow everywhere: nothing the loops tell apart
+    const oneSide = { snowpack: powder, avalancheLevel: 3, side: { exposure: 'S' as const, note: null }, spot: { sides: 1 } };
+    const ranked = rank([day('built', { ...oneSide, ...toured(loop({ aspects: ['S'] }), loop({ steepestDeg: 33, aspects: ['S'] })) }), day('unbuilt', oneSide)], 'splitboard');
+    const [built, unbuilt] = ['built', 'unbuilt'].map((id) => ranked.find((s) => s.spotId === id)!);
+    expect(built!.score).toBe(unbuilt!.score);
+    expect(toursLines(built!.reasons)).toEqual([]);
   });
 });

@@ -92,8 +92,8 @@ export interface ScoringSettings {
     drivePenaltyPerHour: number;
     /**
      * The spot's modelled split loops (#340, ADR 0024), only where it has some: at a level of `avalanchePenaltyLevel`
-     * or more, every loop reaching `steepDeg` costs `allSteepPenalty` more (stricter only); a loop down the day's
-     * side adds `sideBonus`; no loop topping out in enough snow costs `thinTopPenalty`, the best one's start
+     * or more, every loop reaching `steepDeg` costs `allSteepPenalty` more (stricter only); on a spot with several
+     * sides, a loop down the day's side (not open slopes) adds `sideBonus`; no loop topping out in enough snow costs `thinTopPenalty`, the best one's start
      * under the ground's minimum `thinStartPenalty`.
      */
     tours: ToursScoring & { allSteepPenalty: number; sideBonus: number };

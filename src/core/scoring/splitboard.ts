@@ -47,7 +47,8 @@ export function scoreSplitboard(d: SpotDay, s: ScoringSettings): Tally {
 
 /**
  * The spot's modelled split loops (#340): only stricter on avalanche danger, never softer, so the level's penalty,
- * rule and note above stay as they are; a loop down the day's side adds a little; then the snow at their ends.
+ * rule and note above stay as they are; on a spot with sides to choose, a loop down the day's side adds a little;
+ * then the snow at their ends.
  */
 function toursParts(t: Tally, d: SpotDay, s: ScoringSettings, level: number | null): void {
   const loops = splitLoops(d);
@@ -56,9 +57,11 @@ function toursParts(t: Tally, d: SpotDay, s: ScoringSettings, level: number | nu
   if (level !== null && level >= s.splitboard.avalanchePenaltyLevel && loops.every((l) => l.steepestDeg >= c.steepDeg)) {
     add(t, -c.allSteepPenalty, `every modelled loop here reaches ${c.steepDeg}°`);
   }
-  // A spot ridden on one side, or the day's open slopes: any loop is on it.
+  // Only where it tells sides apart: on a one-sided spot or open slopes every built spot would get it, a spot
+  // without a build ranking lower on the same snow (coverage, not conditions).
   const side = d.side?.exposure;
-  const facing = side === undefined || side === 'flat' || (d.spot.sides ?? 1) <= 1 ? null : side;
-  if (loops.some((l) => facing === null || l.aspects.includes(facing))) add(t, c.sideBonus, 'a modelled loop down this side');
+  if (side !== undefined && side !== 'flat' && (d.spot.sides ?? 1) > 1 && loops.some((l) => l.aspects.includes(side))) {
+    add(t, c.sideBonus, 'a modelled loop down this side');
+  }
   toursSnowRule(t, d, s, c);
 }
