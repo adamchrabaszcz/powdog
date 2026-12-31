@@ -206,44 +206,58 @@ export function prTable(old: ToursBuilds, next: ToursBuilds, outcome: RunOutcome
   return `${lines.join('\n')}\n`;
 }
 
-/** A name as text in the pull request: `<`, `>` and `&` can't start HTML there. */
-const plain = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/**
+ * A name as text in the pull request's table, as it reads: no HTML (`<`, `>`, `&` as entities), no Markdown (`\`,
+ * backticks, `*`, `_`, `[`, `]` and the cell's `|` escaped), and no mention or issue link: a word joiner after `@`
+ * and `#`, which GitHub would otherwise turn into a notification or a link from the bot's pull request.
+ */
+const plain = (s: string) =>
+  s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/[\\`*_[\]|]/g, '\\$&')
+    .replace(/[@#]/g, '$&⁠');
 const loopKey = (l: NamedLoop) => `${l.mode}\u0000${l.name}`;
-const loopLabel = (l: NamedLoop) => `${plain(l.name)} (${l.mode})`;
 
 /**
  * Which loops came and went per spot since the live builds (#455), from the old and new names files: a loop keeps
  * its name while its line comes back (#443), so a name (with its mode) not there before is a new loop, one no longer
  * there is gone; the rest are the same loops and aren't listed. A failed spot keeps its old names, so lists nothing;
  * a spot new to the catalogue says so with its count; spots that left the catalogue are `prTable`'s. One summary
- * line, the list folded behind it. Old names made by other rules (another `version`) can't be compared: one line
- * says the names were reset. No old file: nothing to compare, nothing written.
+ * line, then a table folded behind it: one row per loop, a spot's added ones first, then its gone ones, the spot
+ * named on its first row only, so each name is its own line in any viewer. Old names made by other rules (another
+ * `version`) can't be compared: one line says the names were reset. No old file: nothing to compare, nothing written.
  */
 export function loopsChanged(old: ToursNames | null, next: ToursNames, catalogue: string[]): string {
   if (!old) return '';
   if (old.version !== next.version) return `**Loops changed:** names reset, naming rules ${old.version} → ${next.version}: every loop named afresh.\n`;
-  const lines: string[] = [];
-  let [added, gone] = [0, 0];
+  const rows: string[] = [];
+  let [spots, added, gone] = [0, 0, 0];
   for (const id of catalogue) {
     const after = next.spots[id] ?? [];
     const before = old.spots[id];
     if (!before) {
-      if (after.length) lines.push(`- \`${id}\`: new spot, ${after.length} loop${after.length === 1 ? '' : 's'}`);
+      if (after.length) {
+        spots++;
+        added += after.length;
+        rows.push(`| \`${id}\` | + | ${after.length} loop${after.length === 1 ? '' : 's'}, new spot | |`);
+      }
       continue;
     }
     const was = new Set(before.map(loopKey));
     const now = new Set(after.map(loopKey));
-    const plus = after.filter((l) => !was.has(loopKey(l)));
-    const minus = before.filter((l) => !now.has(loopKey(l)));
-    if (!plus.length && !minus.length) continue;
-    added += plus.length;
-    gone += minus.length;
-    const counts = [...(plus.length ? [`+${plus.length}`] : []), ...(minus.length ? [`−${minus.length}`] : [])].join(', ');
-    lines.push(`- \`${id}\` (${counts}): ${[...plus.map((l) => `+ ${loopLabel(l)}`), ...minus.map((l) => `− ${loopLabel(l)}`)].join(' · ')}`);
+    const changes = [...after.filter((l) => !was.has(loopKey(l))).map((l) => ['+', l] as const), ...before.filter((l) => !now.has(loopKey(l))).map((l) => ['−', l] as const)];
+    if (!changes.length) continue;
+    spots++;
+    const plus = changes.filter(([sign]) => sign === '+').length;
+    added += plus;
+    gone += changes.length - plus;
+    changes.forEach(([sign, l], k) => rows.push(`| ${k ? '' : `\`${id}\``} | ${sign} | ${plain(l.name)} | ${l.mode} |`));
   }
-  if (!lines.length) return '**Loops changed:** none, every spot kept its loops.\n';
-  const summary = `<b>Loops changed:</b> ${lines.length} spot${lines.length === 1 ? '' : 's'}, +${added} −${gone}`;
-  return `<details><summary>${summary}</summary>\n\n${lines.join('\n')}\n\n</details>\n`;
+  if (!rows.length) return '**Loops changed:** none, every spot kept its loops.\n';
+  const summary = `<b>Loops changed:</b> ${spots} spot${spots === 1 ? '' : 's'}, +${added} −${gone}`;
+  return `<details><summary>${summary}</summary>\n\n| Spot | | Loop | Mode |\n| --- | :---: | --- | --- |\n${rows.join('\n')}\n\n</details>\n`;
 }
 
 /** Of the run folders the bucket lists (`builds/<run>/`), those to delete: named by no manifest, not among the newest `newest`. */

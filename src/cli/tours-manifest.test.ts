@@ -261,12 +261,16 @@ describe('loopsChanged (#455)', () => {
   const names = (spots: Record<string, NamedLoop[]>, version = NAMES_VERSION): ToursNames => ({ version, spots });
   const before = names({ aa: [loop('Example Peak N'), loop('Example Ridge E', 'lift')], bb: [loop('Example Hut S')], gone: [loop('Example Gone W')] });
 
-  it('lists per spot the loops that came and went, names with their mode, behind one summary line', () => {
+  it('lists the loops that came and went in a table behind one summary line: a row each, added first, the spot named once', () => {
     const next = names({ aa: [loop('Example Peak N'), loop('Example Ridge E'), loop('Example Col W', 'lift')], bb: [loop('Example Hut S')], cc: [loop('Example New S'), loop('Example New N')] });
     expect(loopsChanged(before, next, CATALOGUE)).toBe(
-      '<details><summary><b>Loops changed:</b> 2 spots, +2 −1</summary>\n\n' +
-        '- `aa` (+2, −1): + Example Ridge E (split) · + Example Col W (lift) · − Example Ridge E (lift)\n' +
-        '- `cc`: new spot, 2 loops\n' +
+      '<details><summary><b>Loops changed:</b> 2 spots, +4 −1</summary>\n\n' +
+        '| Spot | | Loop | Mode |\n' +
+        '| --- | :---: | --- | --- |\n' +
+        '| `aa` | + | Example Ridge E | split |\n' +
+        '|  | + | Example Col W | lift |\n' +
+        '|  | − | Example Ridge E | lift |\n' +
+        '| `cc` | + | 2 loops, new spot | |\n' +
         '\n</details>\n',
     );
   });
@@ -282,10 +286,12 @@ describe('loopsChanged (#455)', () => {
     expect(loopsChanged(null, names({ aa: [loop('Example Peak N')] }), CATALOGUE)).toBe('');
   });
 
-  it('counts a spot that lost all its loops, and writes a name as text, never HTML', () => {
+  it('counts a spot that lost all its loops, and writes a name as text: no HTML, no Markdown, no mention or issue link', () => {
     const out = loopsChanged(names({ aa: [loop('Example <b>Peak</b> & Co N')] }), names({ aa: [] }), CATALOGUE);
     expect(out).toContain('<summary><b>Loops changed:</b> 1 spot, +0 −1</summary>');
-    expect(out).toContain('- `aa` (−1): − Example &lt;b&gt;Peak&lt;/b&gt; &amp; Co N (split)');
+    expect(out).toContain('| `aa` | − | Example &lt;b&gt;Peak&lt;/b&gt; &amp; Co N | split |');
+    const md = loopsChanged(names({ aa: [loop('[x](https://example.com) *a* _b_ `c` \\ | @someone #12')] }), names({ aa: [] }), CATALOGUE);
+    expect(md).toContain('| \\[x\\](https://example.com) \\*a\\* \\_b\\_ \\`c\\` \\\\ \\| @⁠someone #⁠12 | split |');
   });
 });
 
