@@ -74,7 +74,10 @@ export interface LastNames {
 export const loopName = (top: { name: string | null; ele: number }, bottom: string | null, side: DescentSide, via: string | null = null) =>
   `${top.name ?? `${top.ele} m`}${bottom ? ` – ${bottom}` : ''} ${side}${via ? ` via ${via}` : ''}`;
 
-/** A name as one mode has it (#457): the app shows a mode at a time, so names clash only within a mode. */
+/**
+ * A name as one mode has it (#457): the app lists loops under their mode's heading (Split, Lift), so names clash only
+ * within a mode; where a loop leaves the app (a GPX file), its mode goes with its name.
+ */
 const inMode = (mode: Mode | undefined, name: string) => `${mode ?? ''}\u0000${name}`;
 
 /** The indices of the names two or more loops of one mode share, a group per name and mode. */
