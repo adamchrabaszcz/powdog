@@ -7,7 +7,8 @@
 //     separated: id, local file, bucket key (`buildKey`).
 //   `--run <id> --spots "<ids>" [--artifacts <folder>] [--upload-failed <file>] --body <file>`: writes
 //     config/tours-builds.json, from the one there and the run's results, config/tours-names.json the same way (#443:
-//     each built spot's loops from its result's `names`), and the table for the pull request into the body file;
+//     each built spot's loops from its result's `names`), and the table for the pull request into the body file, with
+//     the loops that came and went per spot under it (#455);
 //     prints { built, failed: [{ id, reason, retried? }], removed } as JSON.
 //   `--prune <file> --manifest <file> [--manifest <file> …]`: of the run folders listed in the file (`builds/<run>/`,
 //     as the bucket lists them), those to delete: named in no manifest given and not among the newest `KEEP_RUNS`.
@@ -205,6 +206,46 @@ export function prTable(old: ToursBuilds, next: ToursBuilds, outcome: RunOutcome
   return `${lines.join('\n')}\n`;
 }
 
+/** A name as text in the pull request: `<`, `>` and `&` can't start HTML there. */
+const plain = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const loopKey = (l: NamedLoop) => `${l.mode}\u0000${l.name}`;
+const loopLabel = (l: NamedLoop) => `${plain(l.name)} (${l.mode})`;
+
+/**
+ * Which loops came and went per spot since the live builds (#455), from the old and new names files: a loop keeps
+ * its name while its line comes back (#443), so a name (with its mode) not there before is a new loop, one no longer
+ * there is gone; the rest are the same loops and aren't listed. A failed spot keeps its old names, so lists nothing;
+ * a spot new to the catalogue says so with its count; spots that left the catalogue are `prTable`'s. One summary
+ * line, the list folded behind it. Old names made by other rules (another `version`) can't be compared: one line
+ * says the names were reset. No old file: nothing to compare, nothing written.
+ */
+export function loopsChanged(old: ToursNames | null, next: ToursNames, catalogue: string[]): string {
+  if (!old) return '';
+  if (old.version !== next.version) return `**Loops changed:** names reset, naming rules ${old.version} → ${next.version}: every loop named afresh.\n`;
+  const lines: string[] = [];
+  let [added, gone] = [0, 0];
+  for (const id of catalogue) {
+    const after = next.spots[id] ?? [];
+    const before = old.spots[id];
+    if (!before) {
+      if (after.length) lines.push(`- \`${id}\`: new spot, ${after.length} loop${after.length === 1 ? '' : 's'}`);
+      continue;
+    }
+    const was = new Set(before.map(loopKey));
+    const now = new Set(after.map(loopKey));
+    const plus = after.filter((l) => !was.has(loopKey(l)));
+    const minus = before.filter((l) => !now.has(loopKey(l)));
+    if (!plus.length && !minus.length) continue;
+    added += plus.length;
+    gone += minus.length;
+    const counts = [...(plus.length ? [`+${plus.length}`] : []), ...(minus.length ? [`−${minus.length}`] : [])].join(', ');
+    lines.push(`- \`${id}\` (${counts}): ${[...plus.map((l) => `+ ${loopLabel(l)}`), ...minus.map((l) => `− ${loopLabel(l)}`)].join(' · ')}`);
+  }
+  if (!lines.length) return '**Loops changed:** none, every spot kept its loops.\n';
+  const summary = `<b>Loops changed:</b> ${lines.length} spot${lines.length === 1 ? '' : 's'}, +${added} −${gone}`;
+  return `<details><summary>${summary}</summary>\n\n${lines.join('\n')}\n\n</details>\n`;
+}
+
 /** Of the run folders the bucket lists (`builds/<run>/`), those to delete: named by no manifest, not among the newest `newest`. */
 export function pruneRuns(listed: string[], keep: ToursBuilds[], newest = KEEP_RUNS): string[] {
   // Only folders of this exact shape are ever touched; anything else in the bucket stays.
@@ -335,8 +376,10 @@ async function main(): Promise<void> {
   const { manifest, removed } = nextManifest(old, run, outcome, catalogue);
   writeFileSync(MANIFEST, manifestText(manifest));
   const loopsOf = (id: string) => namedLoopsOf(resultFile(id)?.names?.[id]);
-  writeFileSync(NAMES_FILE, namesText(nextNames(namesOfText(readOrNull(NAMES_FILE)), outcome, loopsOf, catalogue)));
-  writeFileSync(parsed.body!, prTable(old, manifest, outcome, removed, catalogue));
+  const oldNames = namesOfText(readOrNull(NAMES_FILE));
+  const names = nextNames(oldNames, outcome, loopsOf, catalogue);
+  writeFileSync(NAMES_FILE, namesText(names));
+  writeFileSync(parsed.body!, `${prTable(old, manifest, outcome, removed, catalogue)}\n${loopsChanged(oldNames, names, catalogue)}`);
   console.log(JSON.stringify({ built: outcome.built.map((b) => b.id), failed: outcome.failed, removed }));
 }
 

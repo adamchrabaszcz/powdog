@@ -10,6 +10,7 @@ import {
   KEEP_RUNS,
   cleanReason,
   fileFacts,
+  loopsChanged,
   manifestText,
   namesText,
   nextManifest,
@@ -252,6 +253,39 @@ describe('nextNames and namesText (#443)', () => {
 
   it('writes the empty file’s text for no names', () => {
     expect(namesText({ version: NAMES_VERSION, spots: {} })).toBe(`{\n  "$schema": "./tours-names.schema.json",\n  "version": ${NAMES_VERSION},\n  "spots": {}\n}\n`);
+  });
+});
+
+describe('loopsChanged (#455)', () => {
+  const loop = (name: string, mode: 'split' | 'lift' = 'split'): NamedLoop => ({ mode, name, side: 'N', line: [[19.1, 49.6], [19.1, 49.59]] });
+  const names = (spots: Record<string, NamedLoop[]>, version = NAMES_VERSION): ToursNames => ({ version, spots });
+  const before = names({ aa: [loop('Example Peak N'), loop('Example Ridge E', 'lift')], bb: [loop('Example Hut S')], gone: [loop('Example Gone W')] });
+
+  it('lists per spot the loops that came and went, names with their mode, behind one summary line', () => {
+    const next = names({ aa: [loop('Example Peak N'), loop('Example Ridge E'), loop('Example Col W', 'lift')], bb: [loop('Example Hut S')], cc: [loop('Example New S'), loop('Example New N')] });
+    expect(loopsChanged(before, next, CATALOGUE)).toBe(
+      '<details><summary><b>Loops changed:</b> 2 spots, +2 −1</summary>\n\n' +
+        '- `aa` (+2, −1): + Example Ridge E (split) · + Example Col W (lift) · − Example Ridge E (lift)\n' +
+        '- `cc`: new spot, 2 loops\n' +
+        '\n</details>\n',
+    );
+  });
+
+  it('leaves out a spot whose loops all came back, and a failed spot keeping its old names', () => {
+    expect(loopsChanged(before, names({ aa: before.spots.aa!, bb: before.spots.bb! }), CATALOGUE)).toBe('**Loops changed:** none, every spot kept its loops.\n');
+  });
+
+  it('says once that the names were reset when the old ones were made by other rules, and nothing without an old file', () => {
+    expect(loopsChanged(names(before.spots, NAMES_VERSION - 1), names({ aa: [loop('Example Peak N')] }), CATALOGUE)).toBe(
+      `**Loops changed:** names reset, naming rules ${NAMES_VERSION - 1} → ${NAMES_VERSION}: every loop named afresh.\n`,
+    );
+    expect(loopsChanged(null, names({ aa: [loop('Example Peak N')] }), CATALOGUE)).toBe('');
+  });
+
+  it('counts a spot that lost all its loops, and writes a name as text, never HTML', () => {
+    const out = loopsChanged(names({ aa: [loop('Example <b>Peak</b> & Co N')] }), names({ aa: [] }), CATALOGUE);
+    expect(out).toContain('<summary><b>Loops changed:</b> 1 spot, +0 −1</summary>');
+    expect(out).toContain('- `aa` (−1): − Example &lt;b&gt;Peak&lt;/b&gt; &amp; Co N (split)');
   });
 });
 
