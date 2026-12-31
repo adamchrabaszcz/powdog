@@ -55,3 +55,4 @@ What becomes easier, what becomes harder, what we now have to keep doing.
 - [0023. Spot suggestions from the app, filed by a GitHub App](0023-spot-suggestions-from-the-app.md)
 - [0024. Tours: modelled loops per spot, on a MapLibre map](0024-tours-modelled-loops.md)
 - [0025. Tours: builds kept in R2, a readable manifest reviewed](0025-tours-builds-in-r2.md)
+- [0026. Tours: feedback on loops, ridden and problems](0026-feedback-on-tours-loops.md)

@@ -5,9 +5,13 @@
 // switch to another base style replaces it), never at `load`, which waits for every tile. A picked loop's descent is split by grade,
 // its options on the face and its filter by the steps in tours-layers.ts, carried here as their own source. A
 // missing file, a failed file, no WebGL or a base map that doesn't load each say so; the list works without the map.
-// Plain DOM, no framework, no markup written as text; it fetches nothing but the file and MapLibre's own requests.
+// Once the file is in, it reads the spot's loop marks (#365, ADR 0026): a picked loop's details show everyone's ✓ and ⚑
+// counts and the user's own ✓ and ⚑ buttons, which set or undo a mark; no marks read (signed out, failed), none shown.
+// Plain DOM, no framework, no markup written as text; it fetches nothing but the file, the marks and MapLibre's own
+// requests.
 
 import type { ToursLayer } from '../core/tours/tours-file.ts';
+import { loopMarksOf, markLine, modelledLine, problemChips } from './loop-marks-view.ts';
 import { profileLabels, tourGpx, tourProfile } from './tour-export.ts';
 import { climbShown, descentPieces, edgeVeil, exportTitle, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 
@@ -30,6 +34,8 @@ const NO_WEBGL = "This browser can't draw the map: the loops are listed below.";
 const NO_MAP = "The map didn't load: the loops are listed below.";
 const NO_BASE = "The base map didn't load: the lines are on a plain background.";
 const LOADING = "Loading the tours map…";
+const NOT_SAVED = "Couldn't save: sign in again and retry.";
+const PICK_REASON = "Pick what's wrong first.";
 const BULLETINS = "https://www.avalanches.org/";
 const EMPTY = { type: "FeatureCollection", features: [] };
 const UP = ${JSON.stringify(UP_LAYER)};
@@ -50,6 +56,10 @@ const exportTitle = ${String(exportTitle)};
 const pinGroups = ${String(pinGroups)};
 const viewFor = ${String(viewFor)};
 const edgeVeil = ${String(edgeVeil)};
+const markLine = ${String(markLine)};
+const modelledLine = ${String(modelledLine)};
+const loopMarksOf = ${String(loopMarksOf)};
+const problemChips = ${String(problemChips)};
 
 const node = (tag, attrs, kids) => {
   const n = document.createElement(tag);
@@ -102,7 +112,7 @@ function setUp(card, config) {
   const say = (text) => {
     status.textContent = text;
   };
-  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, veil: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null, tilt: null };
+  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, veil: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null, tilt: null, marks: null, reporting: false };
   config.switches.forEach((s) => {
     state.on[s.id] = s.on;
   });
@@ -234,8 +244,109 @@ function setUp(card, config) {
     return [
       profile(data, climbShown(p.mode, p.gainM, config.liftHikeMinM)),
       ...(key.length ? [node("div", { class: "tpkey" }, [...key, node("span", { class: "tlevel" }, levelNodes())])] : []),
-      node("div", { class: "tgpxrow" }, [button, watch]),
+      node("div", { class: "tgpxrow" }, [button, watch, ...markButtons(f)]),
+      ...reportBox(f),
     ];
+  }
+
+  // A loop's marks from the spot's (#365), by its mode and name: null without them (signed out, failed) or a name.
+  const marksFor = (p) => (p.name ? loopMarksOf(state.marks, p.mode, p.name) : null);
+
+  // A mark set (PUT) or undone (DELETE); the answer is the spot's marks again, and the picked loop's details are redrawn.
+  function sendMark(method, body, f) {
+    say("");
+    fetch(config.marks.url, { method: method, headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" })
+      .then((res) => {
+        if (!(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(NOT_SAVED);
+        return res.json().then((answer) => {
+          if (!res.ok) return say(answer.error ? "Not saved: " + answer.error : NOT_SAVED);
+          state.marks = answer;
+          if (body.kind === "problem") state.reporting = false;
+          if (state.picked === f.properties.loop) details(f);
+        });
+      })
+      .catch(() => say(NOT_SAVED));
+  }
+
+  // The spot's marks, once per map open: none read, no counts and no buttons.
+  function loadMarks() {
+    fetch(config.marks.read, { credentials: "same-origin" })
+      .then((res) => {
+        if (!res.ok || !(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(NOT_SAVED);
+        return res.json();
+      })
+      .then(
+        (answer) => {
+          state.marks = answer;
+          if (state.picked !== null) details(mainOf(state.picked));
+        },
+        () => {},
+      );
+  }
+
+  // Everyone's marks under a loop's title: ✓ how many rode it, ⚑ the open problems by reason, a dangerous one red with ⚠.
+  function markChips(m) {
+    if (!m) return [];
+    const chips = problemChips(m.problems, config.marks.reasons, config.marks.dangerous).map((c) => node("span", { class: "tmchip" + (c.danger ? " danger" : "") }, [(c.danger ? "⚠ " : "⚑ ") + c.n + " " + c.label]));
+    if (m.ridden > 0) chips.unshift(node("span", { class: "tmchip" }, ["✓ " + m.ridden]));
+    return chips.length ? [node("div", { class: "tmarks" }, chips)] : [];
+  }
+
+  // The user's own marks beside the GPX: ✓ toggles ridden at once (a month when, once marked), ⚑ opens the report.
+  function markButtons(f) {
+    const p = f.properties;
+    const m = marksFor(p);
+    if (!m) return [];
+    const at = { spot: config.marks.spot, mode: p.mode, loop: p.name };
+    const line = () => markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints);
+    const ridden = node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.ridden), "aria-label": "Ridden it", title: "Ridden it" }, ["✓"]);
+    ridden.addEventListener("click", () => {
+      if (m.mine.ridden) sendMark("DELETE", Object.assign({ kind: "ridden" }, at), f);
+      else sendMark("PUT", Object.assign({ kind: "ridden", line: line() }, at), f);
+    });
+    const flag = node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.problem), "aria-expanded": String(state.reporting), "aria-label": "Report a problem", title: "Report a problem" }, ["⚑"]);
+    flag.addEventListener("click", () => {
+      state.reporting = !state.reporting;
+      details(f);
+    });
+    const kids = [ridden, flag];
+    if (m.mine.ridden) {
+      const when = node("input", { type: "month", max: new Date().toISOString().slice(0, 7), "aria-label": "When you rode it (optional)" }, []);
+      when.value = m.mine.ridden.month || "";
+      when.addEventListener("change", () => sendMark("PUT", Object.assign({ kind: "ridden", line: line() }, at, when.value ? { month: when.value } : {}), f));
+      kids.push(node("label", { class: "twhen" }, ["when? ", when]));
+    }
+    return kids;
+  }
+
+  // The report under the buttons, while ⚑ is open: the reasons as chips, an optional note, Send; Undo for one sent.
+  function reportBox(f) {
+    const p = f.properties;
+    const m = marksFor(p);
+    if (!m || !state.reporting) return [];
+    const at = { spot: config.marks.spot, mode: p.mode, loop: p.name };
+    let reason = m.mine.problem ? m.mine.problem.reason : null;
+    const chips = config.marks.reasons.map((r) => {
+      const chip = node("button", { type: "button", class: "tmchip" + (r[0] === config.marks.dangerous ? " danger" : ""), "aria-pressed": String(r[0] === reason) }, [r[1]]);
+      chip.addEventListener("click", () => {
+        reason = r[0];
+        chips.forEach((c, i) => c.setAttribute("aria-pressed", String(config.marks.reasons[i][0] === reason)));
+      });
+      return chip;
+    });
+    const note = node("textarea", { rows: "2", maxlength: String(config.marks.noteMax), placeholder: "Note (optional)", "aria-label": "Note (optional)" }, []);
+    const send = node("button", { type: "button" }, ["Send"]);
+    send.addEventListener("click", () => {
+      if (!reason) return say(PICK_REASON);
+      sendMark("PUT", Object.assign({ kind: "problem", reason: reason, line: markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints) }, at, note.value.trim() ? { note: note.value } : {}), f);
+    });
+    const acts = [send];
+    if (m.mine.problem) {
+      const undo = node("button", { type: "button", class: "tclose" }, ["Undo"]);
+      undo.addEventListener("click", () => sendMark("DELETE", Object.assign({ kind: "problem" }, at), f));
+      acts.push(undo);
+    }
+    return [node("div", { class: "treport" }, [node("div", { class: "treasons", role: "group", "aria-label": "What's wrong" }, chips), note, node("div", { class: "tsend" }, acts)])];
   }
 
   function details(f) {
@@ -261,7 +372,14 @@ function setUp(card, config) {
       line("Avalanche", levelNodes()),
     ];
     if (zones.length) facts.push(line("Park zones", [node("ul", { class: "tzones" }, zones)]));
-    box.replaceChildren(node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close]), node("dl", { class: "tfacts" }, facts), ...takeAlong(f, p, levelNodes), node("p", { class: "muted" }, [config.modelled]));
+    const m = marksFor(p);
+    box.replaceChildren(
+      node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close]),
+      ...markChips(m),
+      node("dl", { class: "tfacts" }, facts),
+      ...takeAlong(f, p, levelNodes),
+      node("p", { class: "muted" }, [modelledLine(config.modelled, m ? m.ridden : 0)]),
+    );
     box.hidden = false;
   }
 
@@ -432,6 +550,7 @@ function setUp(card, config) {
   function pick(n) {
     state.picked = n;
     state.choosing = null;
+    state.reporting = false;
     const f = n === null ? null : mainOf(n);
     state.pieces = f ? descentPieces(f.geometry.coordinates, f.properties.grade || []) : EMPTY;
     state.face = f ? faceLines(state.file.features, f.geometry.coordinates, config.faceWithinM, config.names.down) : [];
@@ -626,6 +745,7 @@ function setUp(card, config) {
             places();
             list();
             credits();
+            loadMarks();
             drawMap();
           },
           (error) => {

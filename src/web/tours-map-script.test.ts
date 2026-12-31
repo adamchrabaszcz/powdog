@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MAPLIBRE, TOURS_MAP, toursMapConfig, climbShown, descentPieces, edgeVeil, exportTitle, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 import { TOURS_MAP_PATH, TOURS_MAP_SCRIPT, WATCH_HELP } from './tours-map-script.ts';
 import { profileLabels, tourGpx, tourProfile } from './tour-export.ts';
+import { loopMarksOf, markLine, modelledLine, problemChips } from './loop-marks-view.ts';
 import { SPOT_CSS } from './style.ts';
 
 // The tours map's module (#338): read as text, as the Worker serves it.
@@ -54,7 +55,7 @@ describe('the tours map’s script', () => {
 
   it('puts the watch beside the GPX button in one row, as a round icon-only link with its accessible label (#437)', () => {
     expect(TOURS_MAP_SCRIPT).toContain('node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener", "aria-label": "How to get it on your watch", title: "How to get it on your watch" }, ["⌚"])');
-    expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "tgpxrow" }, [button, watch]),');
+    expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "tgpxrow" }, [button, watch, ...markButtons(f)]),');
     expect(TOURS_MAP_SCRIPT).not.toContain('to your watch"]');
   });
 
@@ -160,13 +161,17 @@ describe('the tours map’s script', () => {
     expect(rule('.thead b')).not.toMatch(/ellipsis|nowrap/);
   });
 
-  it('loads MapLibre and its stylesheet only on the tap, from the embedded addresses: no script host, no other fetch than the file', () => {
+  it('loads MapLibre and its stylesheet only on the tap, from the embedded addresses: no script host, no other fetch than the file and the marks', () => {
     // The module from the config (MAPLIBRE: our copy), imported when the file has come; nothing at the top.
     expect(TOURS_MAP_SCRIPT).toContain('import(config.maplibre.module)');
     expect(TOURS_MAP_SCRIPT).toContain('node("link", { rel: "stylesheet", href: config.maplibre.css }, [])');
     expect(TOURS_MAP_SCRIPT).not.toMatch(/^import /m);
-    expect(TOURS_MAP_SCRIPT.match(/fetch\(/g)).toHaveLength(1);
+    // the file, the spot's marks read once (#365), and a mark set or undone: our own addresses only
+    expect(TOURS_MAP_SCRIPT.match(/fetch\(/g)).toHaveLength(3);
     expect(TOURS_MAP_SCRIPT).toContain('fetch(config.url, { credentials: "same-origin" })');
+    expect(TOURS_MAP_SCRIPT).toContain('fetch(config.marks.read, { credentials: "same-origin" })');
+    expect(TOURS_MAP_SCRIPT).toContain('fetch(config.marks.url, { method: method, headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" })');
+    expect(toursMapConfig('praded', null).marks).toMatchObject({ spot: 'praded', read: '/api/me/loop-marks?spot=praded', url: '/api/me/loop-marks' });
     expect(TOURS_MAP_SCRIPT).not.toMatch(/https:\/\/(?!www\.avalanches\.org\/|github\.com\/adamchrabaszcz\/powdog\/blob\/main\/docs\/tours\.md#)/);
     expect(MAPLIBRE.module.startsWith('/vendor/')).toBe(true);
     expect(TOURS_MAP_SCRIPT.indexOf('drawMap();')).toBeGreaterThan(TOURS_MAP_SCRIPT.indexOf('opener.addEventListener('));
@@ -255,6 +260,86 @@ describe('the tours map’s script', () => {
 
   it('closes the chooser with Escape, back to all loops', () => {
     expect(TOURS_MAP_SCRIPT).toContain('document.addEventListener("keydown", (e) => {\n    if (e.key === "Escape" && state.choosing) pick(null);');
+  });
+
+  describe('loop marks (#365, ADR 0026)', () => {
+    const fn = (name: string, next: string) => TOURS_MAP_SCRIPT.slice(TOURS_MAP_SCRIPT.indexOf(`function ${name}(`), TOURS_MAP_SCRIPT.indexOf(next));
+
+    it('carries the marks’ steps as their own source, which stand alone', () => {
+      for (const step of [markLine, modelledLine, loopMarksOf, problemChips]) {
+        expect(TOURS_MAP_SCRIPT, step.name).toContain(`const ${step.name} = ${String(step)};`);
+        const source = String(step);
+        expect(source, step.name).not.toMatch(/\b(const|let|var)\s+\w+\s*=\s*(async\s*)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)/);
+        expect(source.slice(source.indexOf('{')), step.name).not.toMatch(/\bfunction\s+\w+\s*\(/);
+      }
+    });
+
+    it('reads the spot’s marks once the file is in, and shows nothing when they don’t come (signed out, failed)', () => {
+      expect(TOURS_MAP_SCRIPT.indexOf('loadMarks();')).toBeGreaterThan(TOURS_MAP_SCRIPT.indexOf('state.file = file;'));
+      expect(TOURS_MAP_SCRIPT).toContain('marks: null, reporting: false };');
+      const load = fn('loadMarks', 'function markChips(');
+      expect(load).toContain('if (!res.ok || !(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(NOT_SAVED);');
+      // a failure leaves state.marks null, and says nothing
+      expect(load).toContain('        () => {},\n');
+      expect(load).not.toContain('say(');
+      // no marks: no chips, no buttons, no report
+      expect(TOURS_MAP_SCRIPT).toContain('const marksFor = (p) => (p.name ? loopMarksOf(state.marks, p.mode, p.name) : null);');
+      expect(fn('markChips', 'function markButtons(')).toContain('if (!m) return [];');
+      expect(fn('markButtons', 'function reportBox(')).toContain('if (!m) return [];');
+      expect(fn('reportBox', 'function details(')).toContain('if (!m || !state.reporting) return [];');
+    });
+
+    it('puts ✓ and ⚑ beside the GPX in the details’ row only, round and icon-only with their labels', () => {
+      expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "tgpxrow" }, [button, watch, ...markButtons(f)]),');
+      const buttons = fn('markButtons', 'function reportBox(');
+      expect(buttons).toContain('node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.ridden), "aria-label": "Ridden it", title: "Ridden it" }, ["✓"])');
+      expect(buttons).toContain('"aria-label": "Report a problem", title: "Report a problem" }, ["⚑"])');
+      // ✓ toggles at once: set with the descent, or undone; the month only once marked
+      expect(buttons).toContain('if (m.mine.ridden) sendMark("DELETE", Object.assign({ kind: "ridden" }, at), f);');
+      expect(buttons).toContain('else sendMark("PUT", Object.assign({ kind: "ridden", line: line() }, at), f);');
+      expect(buttons).toContain('markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints)');
+      expect(buttons).toContain('if (m.mine.ridden) {\n      const when = node("input", { type: "month", max: new Date().toISOString().slice(0, 7)');
+      // not in the list's rows
+      expect(fn('row', 'function places(')).not.toMatch(/mark/i);
+    });
+
+    it('offers the fixed reasons as chips, an optional note and Send, and Undo for a problem sent', () => {
+      const report = fn('reportBox', 'function details(');
+      expect(report).toContain('config.marks.reasons.map((r) => {');
+      expect(report).toContain('node("textarea", { rows: "2", maxlength: String(config.marks.noteMax),');
+      expect(report).toContain('if (!reason) return say(PICK_REASON);');
+      expect(report).toContain('sendMark("PUT", Object.assign({ kind: "problem", reason: reason, line: markLine(');
+      expect(report).toContain('note.value.trim() ? { note: note.value } : {}');
+      expect(report).toContain('if (m.mine.problem) {');
+      expect(report).toContain('sendMark("DELETE", Object.assign({ kind: "problem" }, at), f)');
+      expect(report).not.toContain('month');
+    });
+
+    it('shows everyone’s ✓ and ⚑ counts under the title, never among the facts beside the avalanche level', () => {
+      const details = fn('details', 'function row(');
+      expect(details).toContain('node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close]),\n      ...markChips(m),\n      node("dl", { class: "tfacts" }, facts),');
+      const facts = details.slice(details.indexOf('const facts = ['), details.indexOf('const m = marksFor(p);'));
+      expect(facts).toContain('line("Avalanche", levelNodes())');
+      expect(facts).not.toMatch(/✓|mark/i);
+      const chips = fn('markChips', 'function markButtons(');
+      expect(chips).toContain('(c.danger ? "⚠ " : "⚑ ") + c.n + " " + c.label');
+      expect(chips).toContain('class: "tmchip" + (c.danger ? " danger" : "")');
+      expect(chips).toContain('if (m.ridden > 0) chips.unshift(node("span", { class: "tmchip" }, ["✓ " + m.ridden]));');
+    });
+
+    it('says how many rode it in the footer only when someone did, from modelledLine', () => {
+      expect(TOURS_MAP_SCRIPT).toContain('node("p", { class: "muted" }, [modelledLine(config.modelled, m ? m.ridden : 0)]),');
+      expect(TOURS_MAP_SCRIPT).not.toContain('[config.modelled]');
+    });
+
+    it('redraws the picked loop from the answer, and says a refusal in the Worker’s own words', () => {
+      const send = fn('sendMark', 'function loadMarks(');
+      expect(send).toContain('if (!res.ok) return say(answer.error ? "Not saved: " + answer.error : NOT_SAVED);');
+      expect(send).toContain('state.marks = answer;');
+      expect(send).toContain('if (state.picked === f.properties.loop) details(f);');
+      // a new pick closes the report
+      expect(TOURS_MAP_SCRIPT).toContain('state.picked = n;\n    state.choosing = null;\n    state.reporting = false;');
+    });
   });
 
   it('builds its markup as elements: no HTML written as text, nothing logged', () => {

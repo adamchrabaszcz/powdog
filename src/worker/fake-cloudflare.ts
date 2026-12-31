@@ -9,8 +9,9 @@ import ntfyTopic from '../../migrations/0003_user_ntfy_topic.sql?raw';
 import userSettings from '../../migrations/0004_user_settings.sql?raw';
 import accessRequests from '../../migrations/0005_access_requests.sql?raw';
 import spotSuggestions from '../../migrations/0006_spot_suggestions.sql?raw';
+import loopMarks from '../../migrations/0007_loop_marks.sql?raw';
 
-const MIGRATIONS = [init, serviceTokens, ntfyTopic, userSettings, accessRequests, spotSuggestions];
+const MIGRATIONS = [init, serviceTokens, ntfyTopic, userSettings, accessRequests, spotSuggestions, loopMarks];
 
 /** D1 accepts `?1` used twice; Node's SQLite doesn't, so each `?N` becomes `?` with its value repeated. */
 function statement(db: DatabaseSync, sql: string) {

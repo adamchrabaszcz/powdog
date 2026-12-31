@@ -265,6 +265,10 @@ export const LANDING_CSS = `
 .land .about{flex-direction:column;gap:6px;margin:12px 0 0;text-align:center}
 `;
 
+/** A loop mark's chip (#365): a count or a reason, the dangerous one red; on a loop's details and the admin's page. */
+const MARK_CHIP_CSS = `.tmchip{padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;background:var(--track);color:var(--ink)}
+.tmchip.danger{background:var(--low);color:#fff}`;
+
 /**
  * A spot's page's own look (#230), on top of `CSS`: one column that scrolls as a whole under its pinned bar (#387:
  * the way back, the spot's name small, the logo), a card per day with a row per mode, the range's snow card under
@@ -346,6 +350,17 @@ export const SPOT_CSS = `
 .tgpxrow{display:flex;align-items:stretch;gap:6px;margin-bottom:8px}
 .tgpx{padding:4px 12px;background:var(--track);color:var(--ink)}
 .twatch{display:inline-flex;align-items:center;justify-content:center;aspect-ratio:1;border-radius:50%;background:var(--track);color:var(--ink);text-decoration:none}
+.tmark{display:inline-flex;align-items:center;justify-content:center;aspect-ratio:1;padding:0 8px;border-radius:50%;background:var(--track);color:var(--ink)}
+.tmark[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.twhen{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+.twhen input{font:inherit;padding:2px 4px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.tmarks,.treasons{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+${MARK_CHIP_CSS}
+.treasons .tmchip[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.treasons .tmchip.danger[aria-pressed=true]{outline:2px solid var(--ink)}
+.treport{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.treport textarea{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.tsend{display:flex;gap:6px}
 .tstatus{margin:0}
 .tstatus:empty{height:0}
 `;
@@ -367,6 +382,9 @@ export const ASK_CSS = `
 .outcome .ico-bell{color:var(--snow)}
 .request{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px}
 .request>span:first-child{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.request .note{white-space:pre-wrap}
+.request .gone{color:var(--low);font-weight:600}
+${MARK_CHIP_CSS}
 .request .decline{background:var(--track);color:var(--ink)}
 .request a{color:var(--snow);font-weight:600;overflow-wrap:anywhere}
 .ask .pagestatus{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 16px);margin:0 auto}

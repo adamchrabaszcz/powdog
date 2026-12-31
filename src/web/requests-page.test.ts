@@ -33,3 +33,26 @@ describe('renderRequestsPage', () => {
     expect(renderRequestsPage([], 1)).toContain('<p class="card">No requests waiting.</p>');
   });
 });
+
+describe('renderRequestsPage’s loop problems (#365, ADR 0026)', () => {
+  const report = { id: 'p1', spot: 'praded', spotName: 'Praděd', mode: 'split' as const, loop: 'Example Peak <N>', reason: 'no-way-through', note: 'Fence & gate\nat 1200 m', createdAt: '2026-12-21T17:05:00.000Z', gone: false };
+  const page = renderRequestsPage([], 1, [report, { ...report, id: 'p2', reason: 'dangerous', note: null, gone: true }]);
+
+  it('lists each open problem: spot, loop and mode, its reason as a chip, the note and when, all escaped', () => {
+    expect(page).toContain('<h2>Loop problems</h2>');
+    expect(page).toContain(
+      '<div class="row request" data-report-row><span><b>Praděd · Example Peak &lt;N&gt;</b><span class="muted">split · Mon 21 Dec, 18:05</span>' +
+        '<span><span class="tmchip">⚑ no way through</span></span><span class="note">Fence &amp; gate\nat 1200 m</span></span>' +
+        '<span class="acts"><button type="button" data-loop-report="p1">Done</button></span></div>',
+    );
+  });
+
+  it('marks a dangerous one red with ⚠, and a loop the live build no longer has as gone', () => {
+    expect(page).toContain('<span class="muted">split · <span class="gone">loop gone</span> · Mon 21 Dec, 18:05</span><span><span class="tmchip danger">⚠ dangerous</span></span></span>');
+    expect(page.match(/<div class="row request" data-report-row>/g)).toHaveLength(2);
+  });
+
+  it('says when none are open', () => {
+    expect(renderRequestsPage([], 1)).toContain('<p class="card">No problems open.</p>');
+  });
+});

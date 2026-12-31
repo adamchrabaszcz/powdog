@@ -66,6 +66,7 @@ const STORED = [
   'Your favourite spots',
   'Until you’re let in: your email and when you asked, deleted once accepted or turned down',
   'The spots you suggested: each one’s name, its request’s number and when you sent it (never the name you credit)',
+  'The tours loops you marked ridden or reported: the loop and its line, when, the month you rode it, a problem’s reason and note (others see only counts; the admin sees problems without your name)',
 ];
 
 /**

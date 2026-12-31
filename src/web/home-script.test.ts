@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_SCRIPT, HOME_SCRIPT_HASH, PAGE_STATUS, hideWelcomeButton, requestButton, starButton } from './home-script.ts';
+import { HOME_SCRIPT, HOME_SCRIPT_HASH, PAGE_STATUS, hideWelcomeButton, reportDoneButton, requestButton, starButton } from './home-script.ts';
 import { suggestSpot } from './suggest-spot.ts';
 
 // The phone page's one script (#170, ADR 0015): pinned by its hash, so it can't change without it.
@@ -141,6 +141,27 @@ describe('the admin’s request buttons (#270)', () => {
   it('are buttons by the request’s id, never its email, escaped', () => {
     expect(requestButton('id-1', 'accept', 'Accept')).toBe('<button type="button" data-request="id-1" data-decision="accept">Accept</button>');
     expect(requestButton('a"b', 'decline', 'Turn down')).toBe('<button type="button" class="decline" data-request="a&quot;b" data-decision="decline">Turn down</button>');
+  });
+});
+
+describe('a loop problem’s Done on the admin’s page (#365)', () => {
+  const handler = HOME_SCRIPT.slice(HOME_SCRIPT.indexOf('const DONE_FAILED'), HOME_SCRIPT.indexOf('const SEARCH_FAILED'));
+
+  it('sends the problem’s id as JSON to the admin route and removes its row once closed', () => {
+    expect(handler).toContain('document.querySelectorAll("button[data-loop-report]")');
+    expect(handler).toContain('fetch("/api/admin/loop-reports", {');
+    expect(handler).toContain('method: "PUT"');
+    expect(handler).toContain('body: JSON.stringify({ id: button.getAttribute("data-loop-report") }),');
+    expect(handler).toContain('button.closest("[data-report-row]").remove();');
+    expect(handler).not.toContain('innerHTML');
+  });
+
+  it('says a failure in the page’s status line, the button usable again', () => {
+    expect(handler).toContain('.catch(() => {\n          button.disabled = false;\n          pageSay(DONE_FAILED);\n        });');
+  });
+
+  it('is a button by the problem’s id, escaped', () => {
+    expect(reportDoneButton('a"b')).toBe('<button type="button" data-loop-report="a&quot;b">Done</button>');
   });
 });
 
