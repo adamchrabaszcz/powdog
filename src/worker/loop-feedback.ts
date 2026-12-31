@@ -3,9 +3,8 @@
 // without values: no user, loop name or note.
 
 import { DEFAULT_MARK_LIMITS, type ListedReport, type MarkLimits, type MarkSpot, loopGone, markLimit, parseMark, parseReportDone, parseUndo, problemLabel } from '../core/loop-marks.ts';
-import { utcDayStart } from '../core/spot-suggestion.ts';
 import type { ToursNames } from '../core/tours-names.ts';
-import { closeReport, marksOf, marksSince, openReports, setMark, undoMark } from './loop-marks.ts';
+import { closeReport, marksOf, marksOn, openReports, setMark, undoMark, utcDay } from './loop-marks.ts';
 
 type Answer = { status: number; body: unknown };
 
@@ -33,7 +32,8 @@ const limitReached = (limit: 'user' | 'day', limits: MarkLimits) =>
   limit === 'user' ? `you’ve marked ${limits.perUserPerDay} loops today: try again tomorrow` : 'today’s loop marks are all in: try again tomorrow';
 
 /**
- * A mark set: checked strictly (400), written under the day's limits in one statement (429, naming which), answered
+ * A mark set: checked strictly, its loop one of the live build's (`names`, the bundled config/tours-names.json; 400),
+ * written under the day's limits in one statement (429, naming which), answered
  * with the spot's marks as `GET` gives them. A problem also gives the admin's notice, sent by the caller.
  */
 export async function saveMark(
@@ -42,15 +42,15 @@ export async function saveMark(
   userId: string,
   body: unknown,
   spots: readonly (MarkSpot & { name: string })[],
+  names: ToursNames | null,
   limits: MarkLimits = DEFAULT_MARK_LIMITS,
 ): Promise<Answer & { notice: ProblemNotice | null }> {
-  const parsed = parseMark(body, spots, deps.now);
+  const parsed = parseMark(body, spots, names, deps.now);
   if ('error' in parsed) return { status: 400, body: { error: parsed.error }, notice: null };
   const mark = parsed.ok;
-  const since = utcDayStart(deps.now);
-  if (!(await setMark(db, userId, mark, deps.now, since, limits))) {
+  if (!(await setMark(db, userId, mark, deps.now, limits))) {
     // Which limit, for the answer: the user's own first. Should a mark have gone meanwhile, the day's.
-    const limit = markLimit(await marksSince(db, userId, since), limits) ?? 'day';
+    const limit = markLimit(await marksOn(db, userId, utcDay(deps.now)), limits) ?? 'day';
     return { status: 429, body: { error: limitReached(limit, limits), limit }, notice: null };
   }
   const spot = spots.find((s) => s.id === mark.spot)!;
@@ -58,7 +58,10 @@ export async function saveMark(
   return { status: 200, body: await marksOf(db, userId, mark.spot), notice };
 }
 
-/** The user's own mark undone (400 when the input isn't one), answered with the spot's marks. */
+/**
+ * The user's own mark undone (400 when the input isn't one), answered with the spot's marks. Any name: a mark on a
+ * loop that's gone can still be removed.
+ */
 export async function unmark(db: D1Database, userId: string, body: unknown, spots: readonly MarkSpot[]): Promise<Answer> {
   const parsed = parseUndo(body, spots);
   if ('error' in parsed) return { status: 400, body: { error: parsed.error } };

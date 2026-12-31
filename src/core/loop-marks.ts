@@ -115,10 +115,11 @@ const PROBLEM_FIELDS = new Set(['spot', 'mode', 'loop', 'kind', 'reason', 'note'
 
 /**
  * A mark to set, checked strictly: `{spot, mode, loop, kind: "ridden", month?, line}` or `{spot, mode, loop, kind:
- * "problem", reason, note?, line}`. An unknown field, a wrong type or a value out of bounds is refused; the error
- * names the field, never the value, which came from the request.
+ * "problem", reason, note?, line}`. An unknown field, a wrong type or a value out of bounds is refused, and so is a
+ * loop the live build hasn't got (`names`, by spot, mode and name; without names, none is known); the error names the
+ * field, never the value, which came from the request.
  */
-export function parseMark(body: unknown, spots: readonly MarkSpot[], now: number): Parsed<LoopMark> {
+export function parseMark(body: unknown, spots: readonly MarkSpot[], names: ToursNames | null, now: number): Parsed<LoopMark> {
   if (!isObject(body)) return { error: 'send {"spot", "mode", "loop", "kind", "line"}, with "month" for ridden, "reason" and "note" for a problem' };
   if (!MARK_KINDS.includes(body.kind as MarkKind)) return { error: `kind: one of ${MARK_KINDS.join(', ')}` };
   const kind = body.kind as MarkKind;
@@ -126,6 +127,7 @@ export function parseMark(body: unknown, spots: readonly MarkSpot[], now: number
   if (Object.keys(body).some((k) => !fields.has(k))) return { error: `unknown field: send only ${[...fields].join(', ')}` };
   const ref = refOf(body, spots);
   if ('error' in ref) return ref;
+  if (loopGone(names, ref.ok.ref) !== false) return { error: 'loop: no such loop in the spot’s live build' };
   let reason: LoopProblem | null = null;
   let note: string | null = null;
   let month: string | null = null;

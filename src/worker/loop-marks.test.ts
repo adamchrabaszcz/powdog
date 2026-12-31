@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { LoopMark } from '../core/loop-marks.ts';
 import { fakeD1 } from './fake-cloudflare.ts';
-import { closeReport, marksOf, marksSince, openReports, setMark, undoMark } from './loop-marks.ts';
+import { closeReport, marksOf, marksOn, openReports, setMark, undoMark } from './loop-marks.ts';
 
-// The `loop_marks` table (#365, ADR 0026) on the real migration SQL: made-up users and loops.
+// The `loop_marks` table and its day counter (#365, ADR 0026) on the real migration SQL: made-up users and loops.
 
 const NOW = Date.parse('2026-12-31T12:00:00Z');
-const SINCE = '2026-12-31T00:00:00.000Z';
+const DAY = '2026-12-31';
 const LIMITS = { perUserPerDay: 30, perDay: 300 };
 const LINE: [number, number][] = [[17.23, 50.08], [17.235, 50.075]];
 
@@ -19,9 +19,11 @@ const setup = () => {
     sqlite.prepare("INSERT OR IGNORE INTO users (id, email, created_at) VALUES (?, ?, '2026-11-30T00:00:00Z')").run(id, `${id}@example.com`);
     return id;
   };
-  const set = (userId: string, mark: LoopMark, now = NOW, limits = LIMITS) => setMark(d1, user(userId), mark, now, SINCE, limits);
+  const set = (userId: string, mark: LoopMark, now = NOW, limits = LIMITS) => setMark(d1, user(userId), mark, now, limits);
+  const undo = (userId: string, mark: LoopMark) => undoMark(d1, userId, { spot: mark.spot, mode: mark.mode, loop: mark.loop, kind: mark.kind });
   const rows = () => sqlite.prepare('SELECT user_id, kind, reason, note, month, line, closed_at FROM loop_marks ORDER BY user_id, kind').all();
-  return { d1, sqlite, user, set, rows };
+  const counts = () => sqlite.prepare('SELECT user_id, day, n FROM loop_mark_counts ORDER BY user_id, day').all();
+  return { d1, sqlite, user, set, undo, rows, counts };
 };
 
 describe('loop marks in D1', () => {
@@ -93,13 +95,53 @@ describe('loop marks in D1', () => {
     await s.set('ana', ridden('Old'), NOW - 13 * 3_600_000, { perUserPerDay: 99, perDay: 99 });
     const mine = await Promise.all(['A', 'B', 'C', 'D'].map((loop, k) => s.set('ana', k % 2 ? ridden(loop) : problem('other', null, loop), NOW, limits)));
     expect(mine.filter(Boolean)).toHaveLength(3);
-    expect(await marksSince(s.d1, 'ana', SINCE)).toEqual({ mine: 3, all: 3 });
+    expect(await marksOn(s.d1, 'ana', DAY)).toEqual({ mine: 3, all: 3 });
     const all = await Promise.all(['bo', 'cy', 'di'].map((u) => s.set(u, ridden(), NOW, limits)));
     expect(all.filter(Boolean)).toHaveLength(2);
-    expect(await marksSince(s.d1, 'di', SINCE)).toMatchObject({ all: 5 });
+    expect(await marksOn(s.d1, 'di', DAY)).toEqual({ mine: 0, all: 5 });
+    expect(s.counts()).toEqual([
+      { user_id: 'ana', day: '2026-12-30', n: 1 },
+      { user_id: 'ana', day: DAY, n: 3 },
+      { user_id: 'bo', day: DAY, n: 1 },
+      { user_id: 'cy', day: DAY, n: 1 },
+    ]);
   });
 
-  it('goes with the account', async () => {
+  it('lets two marks at once at the user’s last slot through as one, the other changing nothing', async () => {
+    const s = setup();
+    const limits = { perUserPerDay: 2, perDay: 300 };
+    await s.set('ana', ridden('A'), NOW, limits);
+    const both = await Promise.all([s.set('ana', ridden('B'), NOW, limits), s.set('ana', problem('other', null, 'B'), NOW, limits)]);
+    expect(both.filter(Boolean)).toHaveLength(1);
+    expect(s.rows()).toHaveLength(2);
+    expect(s.counts()).toEqual([{ user_id: 'ana', day: DAY, n: 2 }]);
+  });
+
+  it('counts every set, a replacing one too, and an undo takes none back: undoing and sending again hits the limit', async () => {
+    const s = setup();
+    const limits = { perUserPerDay: 3, perDay: 300 };
+    for (let k = 0; k < 3; k++) {
+      expect(await s.set('ana', problem('dangerous'), NOW, limits)).toBe(true);
+      await s.undo('ana', problem('dangerous'));
+    }
+    expect(s.rows()).toEqual([]);
+    expect(await s.set('ana', problem('dangerous'), NOW, limits)).toBe(false);
+    expect(await marksOn(s.d1, 'ana', DAY)).toEqual({ mine: 3, all: 3 });
+    // replacing counts as well: a month added to a ridden mark is one more
+    const t = setup();
+    for (const month of [null, '2026-11', '2026-12']) expect(await t.set('bo', ridden('Example Peak N', month), NOW, limits)).toBe(true);
+    expect(await t.set('bo', ridden('Example Peak N', '2026-10'), NOW, limits)).toBe(false);
+    expect(t.rows()).toHaveLength(1);
+  });
+
+  it('counts nothing for the admin’s Done', async () => {
+    const s = setup();
+    await s.set('ana', problem('other'));
+    await closeReport(s.d1, (await openReports(s.d1))[0]!.id, NOW);
+    expect(s.counts()).toEqual([{ user_id: 'ana', day: DAY, n: 1 }]);
+  });
+
+  it('goes with the account, the day counter too', async () => {
     const s = setup();
     await s.set('ana', ridden());
     await s.set('ana', problem('closed', 'gate'));
@@ -107,5 +149,6 @@ describe('loop marks in D1', () => {
     s.sqlite.exec('PRAGMA foreign_keys = ON');
     s.sqlite.prepare("DELETE FROM users WHERE id = 'ana'").run();
     expect(s.rows()).toEqual([{ user_id: 'bo', kind: 'ridden', reason: null, note: null, month: null, line: JSON.stringify(LINE), closed_at: null }]);
+    expect(s.counts()).toEqual([{ user_id: 'bo', day: DAY, n: 1 }]);
   });
 });

@@ -43,7 +43,8 @@ describe('markLine', () => {
 
   it('makes a line core takes as a mark’s', () => {
     const line = markLine(descent(1200), LOOP_MARK_MAX.toleranceM, LOOP_MARK_MAX.points);
-    expect(parseMark({ spot: SPOT.id, mode: 'split', loop: 'Example Peak N', kind: 'ridden', line }, [SPOT], NOW)).toMatchObject({ ok: { line } });
+    const names = { version: 2, spots: { [SPOT.id]: [{ mode: 'split' as const, name: 'Example Peak N', side: 'N' as const, line: line as [number, number][] }] } };
+    expect(parseMark({ spot: SPOT.id, mode: 'split', loop: 'Example Peak N', kind: 'ridden', line }, [SPOT], names, NOW)).toMatchObject({ ok: { line } });
   });
 });
 

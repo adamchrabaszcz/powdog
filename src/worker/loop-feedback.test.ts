@@ -90,11 +90,34 @@ describe('a user’s loop marks at /api/me/loop-marks', () => {
     expect(s.ntfy).toEqual([]);
   });
 
-  it('takes 30 marks a user a day, then a 429 saying so', async () => {
+  it('takes 30 marks a user a day, undone ones too: undoing and sending again the 31st time is a 429 saying so, with no message', async () => {
     const s = setup();
-    for (let k = 0; k < 30; k++) expect((await s.call('PUT', '/api/me/loop-marks', { body: { ...ridden, loop: `Loop ${k}` } })).status).toBe(200);
-    expect(await s.call('PUT', '/api/me/loop-marks', { body: { ...ridden, loop: 'One more' } })).toMatchObject({ status: 429, json: { limit: 'user', error: 'you’ve marked 30 loops today: try again tomorrow' } });
-    expect(s.rows()).toHaveLength(30);
+    const undo = { spot: 'praded', mode: 'split', loop: 'Example Peak N', kind: 'problem' };
+    for (let k = 0; k < 30; k++) {
+      expect((await s.call('PUT', '/api/me/loop-marks', { body: problem })).status).toBe(200);
+      expect((await s.call('DELETE', '/api/me/loop-marks', { body: undo })).status).toBe(200);
+    }
+    expect(s.ntfy).toHaveLength(30);
+    expect(await s.call('PUT', '/api/me/loop-marks', { body: problem })).toMatchObject({ status: 429, json: { limit: 'user', error: 'you’ve marked 30 loops today: try again tomorrow' } });
+    expect(s.rows()).toEqual([]);
+    expect(s.ntfy).toHaveLength(30);
+  });
+
+  it('takes a mark only for one of the live build’s loops, but undoes a mark on any name, so a gone loop’s can go', async () => {
+    const s = setup();
+    for (const body of [{ ...ridden, loop: 'Not A Loop <x>' }, { ...ridden, mode: 'lift' }, { ...problem, loop: 'Gone Loop W' }]) {
+      const res = await s.call('PUT', '/api/me/loop-marks', { body });
+      expect(res).toMatchObject({ status: 400, json: { error: 'loop: no such loop in the spot’s live build' } });
+      expect(res.text).not.toMatch(/Not A Loop|Gone Loop/);
+    }
+    expect(s.rows()).toEqual([]);
+    expect(s.ntfy).toEqual([]);
+    // a mark left from an earlier build, its loop gone
+    s.sqlite
+      .prepare("INSERT INTO loop_marks (id, user_id, spot, mode, loop, kind, line, created_at) SELECT 'old', id, 'praded', 'split', 'Gone Loop W', 'ridden', '[]', '2026-12-01T00:00:00.000Z' FROM users WHERE email = 'rider@example.com'")
+      .run();
+    expect((await s.call('DELETE', '/api/me/loop-marks', { body: { spot: 'praded', mode: 'split', loop: 'Gone Loop W', kind: 'ridden' } })).status).toBe(200);
+    expect(s.rows()).toEqual([]);
   });
 
   it('tells the admin of each problem once by ntfy: the spot, the loop and the reason, never the note or the user', async () => {
@@ -136,7 +159,11 @@ describe('the admin’s loop problems at /api/admin/loop-reports', () => {
   it('lists open problems with the spot, mode, loop, reason, note and when, and whether the loop is gone; Done closes one', async () => {
     const s = setup();
     await s.call('PUT', '/api/me/loop-marks', { body: problem });
-    await s.call('PUT', '/api/me/loop-marks', { body: { ...problem, loop: 'Gone Loop W', reason: 'other', note: undefined }, email: 'other@example.com' });
+    // a problem sent on an earlier build, its loop gone from this one
+    s.sqlite.prepare("INSERT INTO users (id, email, created_at) VALUES ('other', 'other@example.com', '2026-11-30T00:00:00Z')").run();
+    s.sqlite
+      .prepare("INSERT INTO loop_marks (id, user_id, spot, mode, loop, kind, reason, line, created_at) VALUES ('old', 'other', 'praded', 'split', 'Gone Loop W', 'problem', 'other', '[]', ?)")
+      .run(new Date(NOW).toISOString());
     const list = await s.call('GET', '/api/admin/loop-reports', { email: ADMIN });
     // sent in the same instant: oldest first, then by id, so sorted by loop here
     const reports = (list.json.reports as { id: string; loop: string }[]).sort((a, b) => a.loop.localeCompare(b.loop));

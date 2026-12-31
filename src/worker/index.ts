@@ -115,8 +115,9 @@ const { spots } = catalogue as Catalogue;
 const TOURS_BUILDS = toursBuilds as ToursBuilds;
 
 /**
- * The live build's loop names (config/tours-names.json, written with the manifest, #443), bundled: only to tell the
- * admin which reported loops are gone (#365). A bad file is null: nothing said either way.
+ * The live build's loop names (config/tours-names.json, written with the manifest, #443), bundled: a mark is taken
+ * only for one of these loops, and the admin told which reported loops are gone (#365). A bad file is null: no mark
+ * taken, nothing said about gone loops.
  */
 const TOURS_NAMES = namesOf(toursNames);
 
@@ -440,7 +441,7 @@ export function worker(
         return reply(status, body);
       }
       if (route === 'PUT /api/me/loop-marks') {
-        const { status, body, notice } = await saveMark({ now: now() }, env.DB, user.id, await request.json().catch(() => null), spots);
+        const { status, body, notice } = await saveMark({ now: now() }, env.DB, user.id, await request.json().catch(() => null), spots, names);
         // A problem: the admin told by ntfy, once, without the note or the user; after the answer where the runtime
         // allows (waitUntil), a failure only logged, no value.
         if (notice && env.NTFY_TOPIC) {
