@@ -39,7 +39,9 @@ import {
   synopBlocks,
 } from '../core/stations.ts';
 import type { SharedRun } from '../core/store.ts';
+import { type SplitLoop, type ToursBuilds, splitTours } from '../core/tours-builds.ts';
 import stationsJson from '../../config/stations.json' with { type: 'json' };
+import toursBuildsJson from '../../config/tours-builds.json' with { type: 'json' };
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
 import { signature } from '../worker/sign.ts';
 
@@ -54,6 +56,9 @@ const baseFailed = (why: string): Parsed<SpotSeries> => ({
 
 /** The snow stations (#234): config/stations.json, checked against its schema and the spots in stations.test.ts. */
 const STATIONS = (stationsJson as StationCatalogue).stations;
+
+/** Each spot's modelled split loops (#340): the live tours builds' summaries in config/tours-builds.json, no R2 read. */
+const TOURS = splitTours(toursBuildsJson as ToursBuilds);
 
 /** Today and the next two days, as `npm run picks`. */
 export const COLLECT_DAYS = 3;
@@ -118,8 +123,11 @@ export async function collect(
   now: Date,
   spots: Spot[],
   retry: RetryOptions = {},
-  /** `stations`: the snow stations to read (#234); absent: config/stations.json's for these spots. */
-  opts: { ensemble?: boolean; stations?: Station[] } = {},
+  /**
+   * `stations`: the snow stations to read (#234); absent: config/stations.json's for these spots. `tours`: each
+   * spot's modelled split loops (#340); absent: config/tours-builds.json's.
+   */
+  opts: { ensemble?: boolean; stations?: Station[]; tours?: Record<string, SplitLoop[]> } = {},
 ): Promise<SharedRun> {
   const openMeteo = retrying(fetchFn, retry);
   // One day more than scored: Open-Meteo counts its days in UTC, so the evening run (22:17 UTC) would
@@ -169,6 +177,7 @@ export async function collect(
     shortRange: shortRange.runs,
     stations: stations.picks,
     liftStatus: open.table,
+    tours: opts.tours ?? TOURS,
   });
   // The forecast part only: from the start of today, UTC.
   const from = `${runAt.slice(0, 10)}T00:00:00Z`;

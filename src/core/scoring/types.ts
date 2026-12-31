@@ -5,6 +5,7 @@ import type { Model } from '../open-meteo.ts';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { DogRule, Exposure, Ground } from '../spots.ts';
 import type { ByHeight, StationNote, StationSource } from '../stations.ts';
+import type { SplitLoop } from '../tours-builds.ts';
 import type { Side } from './side.ts';
 
 /** The station a depth started from (#234, ADR 0017): our snowpack anchored on its reading, run forward. */
@@ -72,7 +73,11 @@ export interface DogWindow extends DaytimeWeather {
 
 /** Everything scoring needs about one spot on one day. Built by the pipeline; scoring only reads it. */
 export interface SpotDay {
-  spot: { id: string; name: string; lifts: boolean; dogs: DogRule; ground: Ground; pisteKm?: number; liftCount?: number };
+  /**
+   * The spot. `sides`: how many sides it's ridden on (#68, its `exposure`), absent: one. `topM`: its top's height, m
+   * a.s.l., where `depth` is (#340: the snow at a modelled loop's ends); absent: unknown, snow everywhere the top's.
+   */
+  spot: { id: string; name: string; lifts: boolean; dogs: DogRule; ground: Ground; pisteKm?: number; liftCount?: number; sides?: number; topM?: number };
   /** Local date, YYYY-MM-DD. */
   date: string;
   /** 0 = Sunday … 6 = Saturday, local. */
@@ -125,9 +130,15 @@ export interface SpotDay {
   /**
    * The snow at the spot's base (#231, ADR 0016), the same on every side: its height, m; our snowpack there at
    * 08:00, cm, from the top's weather moved down; how far down the day's new snow falls, m (absent without
-   * snowing hours). Approximate, for the views; scoring doesn't read it. Absent: no base below the top.
+   * snowing hours). Approximate, for the views and for the snow at a modelled loop's start and top in splitboard and
+   * dog (#340, `snowAtM`). Absent: no base below the top.
    */
   base?: { heightM: number; depthCm: number; snowFromM?: number };
+  /**
+   * The spot's modelled split loops (#340, ADR 0024), from its live build's summary in config/tours-builds.json, the
+   * same every day. Splitboard and dog read them. Absent: no tours model or no summary yet; nothing changes then.
+   */
+  tours?: { split: SplitLoop[] };
   /**
    * The stations' readings for this spot (#234, ADR 0017), the same every day: the top's and the base's, each
    * saying whether it anchors our snowpack there. Scoring reads `depth` instead. Absent: none usable.

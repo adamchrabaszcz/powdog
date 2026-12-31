@@ -9,6 +9,8 @@ import lrSzrenica from '../core/fixtures/liftradar-szrenica-2026-12-14.details.j
 import fixture from '../core/fixtures/open-meteo-forecast-past.json' with { type: 'json' };
 import { checkRun } from '../core/run-check.ts';
 import type { Catalogue } from '../core/spots.ts';
+import { type ToursBuilds, splitTours } from '../core/tours-builds.ts';
+import toursBuilds from '../../config/tours-builds.json' with { type: 'json' };
 import { fakeD1, fakeKV } from '../worker/fake-cloudflare.ts';
 import { type Env, worker } from '../worker/index.ts';
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../worker/ingest.ts';
@@ -408,6 +410,17 @@ describe('collect', () => {
       expect(run.ranking.piste['2026-11-28']!.find((s) => s.spotId === 'kasprowy-wierch')!.reasons[0]).toBe('resort closed');
       expect(checkRun(JSON.parse(JSON.stringify(run)))).toEqual({ run: JSON.parse(JSON.stringify(run)) });
     });
+  });
+
+  it('scores the spots by their modelled loops, given or from config/tours-builds.json (#340)', async () => {
+    const loops = [{ steepestDeg: 24, aspects: ['N' as const], dogBan: true, startM: 900, topM: 1450 }];
+    const toured = await collect(answering(200, fixture), NOW, two, {}, { tours: { praded: loops } });
+    const none = await collect(answering(200, fixture), NOW, two, {}, { tours: {} });
+    expect(toured.ranking.dog).not.toEqual(none.ranking.dog);
+    expect(toured.ranking.lift).toEqual(none.ranking.lift);
+    // the bundled manifest's summaries by default, whichever builds carry one yet
+    const bundled = await collect(answering(200, fixture), NOW, two);
+    expect(bundled.ranking).toEqual((await collect(answering(200, fixture), NOW, two, {}, { tours: splitTours(toursBuilds as ToursBuilds) })).ranking);
   });
 
   it('asks for one forecast day more than it scores: Open-Meteo’s days are UTC, the evening run needs the third local day', async () => {

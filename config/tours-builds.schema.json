@@ -26,7 +26,24 @@
         "bytes": { "type": "integer", "minimum": 1, "description": "The file's size, bytes." },
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The file's SHA-256, lowercase hex." },
         "osmDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$", "description": "The OpenStreetMap data's date, from the file's header, UTC." },
-        "loops": { "type": "integer", "minimum": 0, "description": "How many loops the file holds." }
+        "loops": { "type": "integer", "minimum": 0, "description": "How many loops the file holds." },
+        "split": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/splitLoop" },
+          "description": "Its split loops' facts for scoring (#340), one per split loop, in the file's order. Optional: a build written before it has none."
+        }
+      }
+    },
+    "splitLoop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steepestDeg", "aspects", "dogBan", "startM", "topM"],
+      "properties": {
+        "steepestDeg": { "type": "number", "minimum": 0, "maximum": 90, "description": "The steepest terrain under its descent, held over 60 m, degrees." },
+        "aspects": { "type": "array", "items": { "enum": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] }, "description": "The sides its descent faces." },
+        "dogBan": { "type": "boolean", "description": "Any park zone it crosses bans dogs." },
+        "startM": { "type": "number", "description": "Its base's height, m a.s.l." },
+        "topM": { "type": "number", "description": "Its top's height, m a.s.l." }
       }
     }
   }

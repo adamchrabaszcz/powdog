@@ -40,7 +40,8 @@
     "avalancheExcludeFromLevel": 4,
     "noBulletinPenalty": 10,
     "freeDriveHours": 3,
-    "drivePenaltyPerHour": 10
+    "drivePenaltyPerHour": 10,
+    "tours": { "steepDeg": 30, "allSteepPenalty": 10, "sideBonus": 5, "thinTopPenalty": 10, "thinStartPenalty": 10 }
   },
   "dog": {
     "gates": {
@@ -57,7 +58,8 @@
     "bestDaysAfterStorm": { "from": 2, "until": 4 },
     "noBulletinPenalty": 10,
     "windowHours": 4,
-    "maxDriveHours": 2.5
+    "maxDriveHours": 2.5,
+    "tours": { "steepDeg": 30, "banPenalty": 20, "gentleBonus": 5, "thinTopPenalty": 10, "thinStartPenalty": 10 }
   },
   "piste": {
     "weights": { "sun": 25, "visibility": 5, "calm": 15, "temperature": 15, "frostThenSun": 10, "freshSnow": 10, "weekday": 10, "size": 10 },

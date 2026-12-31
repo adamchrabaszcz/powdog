@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SpotSeries } from '../open-meteo.ts';
 import type { Snowpack } from '../snowpack/index.ts';
 import type { Ground } from '../spots.ts';
+import type { SplitLoop } from '../tours-builds.ts';
 import { DEFAULT_SCORING, MODES, type SpotDay, bestWindow, daytimeWeather, isLevelReason, isSafetyNote, localise, rank, scoreDay, withOverrides } from './index.ts';
 import { exclude, isNoLevelNote, isNotOutYetNote, note, result, tally } from './parts.ts';
 
@@ -801,5 +802,146 @@ describe('piste mode (#106)', () => {
     const thin = scoreDay(sunny('thin', { snowpack: snowpack({ depthCm: 0 }) }), 'piste');
     expect(thin.excluded).toBe(false);
     expect(thin.reasons).toContain('check which pistes and lifts are open');
+  });
+});
+
+describe('the modelled loops in splitboard and dog (#340, ADR 0024)', () => {
+  const loop = (over: Partial<SplitLoop> = {}): SplitLoop => ({ steepestDeg: 25, aspects: ['N'], dogBan: false, startM: 900, topM: 1400, ...over });
+  const toured = (...split: SplitLoop[]) => ({ tours: { split } });
+  const settled = snowpack({ depthCm: 50, newSnow24hCm: 0, newSnow72hCm: 25, surface: 'old' });
+  const dogDay = (id: string, over: Parameters<typeof day>[1] = {}) => day(id, { snowpack: settled, hoursSinceSnowfall: 60, ...over });
+  const toursLines = (reasons: string[]) => reasons.filter((r) => /modelled/.test(r));
+
+  it('changes nothing without loops: the same score and reasons as before, in both modes', () => {
+    for (const [mode, d] of [['splitboard', day('a', { snowpack: powder, avalancheLevel: 3 })], ['dog', dogDay('a')]] as const) {
+      const before = scoreDay(d, mode);
+      expect(scoreDay({ ...d, tours: { split: [] } }, mode)).toEqual(before);
+      expect(toursLines(before.reasons)).toEqual([]);
+    }
+    // the lift and piste modes never read them
+    expect(scoreDay(day('a', { snowpack: powder, ...toured(loop()) }), 'lift')).toEqual(scoreDay(day('a', { snowpack: powder }), 'lift'));
+  });
+
+  describe('splitboard', () => {
+    const split = (over: Parameters<typeof day>[1]) => scoreDay(day('a', { snowpack: powder, ...over }), 'splitboard');
+
+    it('at level 3, marks a spot down where every loop reaches 30°, the level’s own penalty and note kept', () => {
+      const steep = split({ avalancheLevel: 3, ...toured(loop({ steepestDeg: 30 }), loop({ steepestDeg: 38 })) });
+      const gentle = split({ avalancheLevel: 3, ...toured(loop({ steepestDeg: 30 }), loop({ steepestDeg: 25 })) });
+      expect(gentle.score - steep.score).toBe(10);
+      expect(steep.reasons).toContain('every modelled loop here reaches 30°');
+      expect(gentle.reasons).not.toContain('every modelled loop here reaches 30°');
+      expect(steep.reasons[0]).toBe('avalanche danger 3');
+      expect(steep.reasons).toContain('avalanche danger 3: choose low-angle terrain');
+      // never softer: with a gentle loop the level's penalty still costs what it cost without loops
+      expect(gentle.score).toBe(split({ avalancheLevel: 3 }).score + 5);
+    });
+
+    it('takes the setting’s angle, and is off at level 2 and without a known level', () => {
+      expect(split({ avalancheLevel: 2, ...toured(loop({ steepestDeg: 38 })) }).score).toBe(split({ avalancheLevel: 2, ...toured(loop()) }).score);
+      expect(split({ avalancheLevel: 'unknown', ...toured(loop({ steepestDeg: 38 })) }).reasons).not.toContain('every modelled loop here reaches 30°');
+      const tuned = withOverrides({ splitboard: { tours: { ...DEFAULT_SCORING.splitboard.tours, steepDeg: 35 } } });
+      expect(scoreDay(day('a', { snowpack: powder, avalancheLevel: 3, ...toured(loop({ steepestDeg: 38 })) }), 'splitboard', tuned).reasons).toContain('every modelled loop here reaches 35°');
+    });
+
+    it('adds a little for a loop down the day’s side; on one side or open slopes any loop counts', () => {
+      const south = { side: { exposure: 'S' as const, note: null }, spot: { sides: 2 } };
+      const down = split({ ...south, ...toured(loop({ aspects: ['N'] }), loop({ aspects: ['SW', 'S'] })) });
+      const other = split({ ...south, ...toured(loop({ aspects: ['N', 'NE'] })) });
+      expect(down.score - other.score).toBe(5);
+      expect(down.reasons).toContain('a modelled loop down this side');
+      expect(other.reasons).not.toContain('a modelled loop down this side');
+      expect(split({ side: { exposure: 'flat', note: null }, spot: { sides: 2 }, ...toured(loop({ aspects: ['N'] })) }).reasons).toContain('a modelled loop down this side');
+      expect(split({ side: { exposure: 'S', note: null }, spot: { sides: 1 }, ...toured(loop({ aspects: ['N'] })) }).reasons).toContain('a modelled loop down this side');
+      expect(split({ ...toured(loop({ aspects: ['N'] })) }).reasons).toContain('a modelled loop down this side');
+    });
+  });
+
+  describe('dog', () => {
+    it('marks a spot down, not out, where every loop crosses a zone that bans dogs', () => {
+      const banned = scoreDay(dogDay('a', toured(loop({ dogBan: true }), loop({ dogBan: true, steepestDeg: 20 }))), 'dog');
+      const plain = scoreDay(dogDay('a'), 'dog');
+      expect(banned.excluded).toBe(false);
+      expect(plain.score - banned.score).toBe(20);
+      expect(banned.reasons).toContain('every modelled loop crosses a park zone where dogs are banned');
+      expect(banned.reasons).not.toContain('a gentle modelled loop');
+    });
+
+    it('adds a little for a gentle loop without a ban; a steep one or a banned one doesn’t count', () => {
+      const plain = scoreDay(dogDay('a'), 'dog');
+      const gentle = scoreDay(dogDay('a', toured(loop({ dogBan: true, steepestDeg: 20 }), loop({ steepestDeg: 29 }))), 'dog');
+      expect(gentle.score - plain.score).toBe(5);
+      expect(gentle.reasons).toContain('a gentle modelled loop');
+      const steep = scoreDay(dogDay('a', toured(loop({ dogBan: true, steepestDeg: 20 }), loop({ steepestDeg: 30 }))), 'dog');
+      expect(steep.score).toBe(plain.score);
+      expect(toursLines(steep.reasons)).toEqual([]);
+    });
+
+    it('says nothing of the loops’ zones where the spot’s own rule bans dogs', () => {
+      const out = scoreDay(dogDay('a', { spot: { dogs: 'banned' }, ...toured(loop({ dogBan: true })) }), 'dog');
+      expect(out.reasons[0]).toBe('dogs are not allowed here');
+      expect(toursLines(out.reasons)).toEqual([]);
+    });
+  });
+
+  describe('the snow at the loops’ top and start, both modes', () => {
+    // 0 cm at the base (800 m) to 60 cm at the top (1400 m): 10 cm, grassy ground's minimum, at 900 m
+    const slope = { snowpack: snowpack({ ...powder, depthCm: 60 }), base: { heightM: 800, depthCm: 0 }, spot: { topM: 1400 } };
+    const both = (over: Parameters<typeof day>[1]) =>
+      [scoreDay(day('a', { ...slope, ...over }), 'splitboard'), scoreDay(day('a', { ...slope, hoursSinceSnowfall: 60, ...over, snowpack: snowpack({ ...settled, depthCm: 60 }) }), 'dog')];
+
+    it('marks a spot down whose loops start below the snow, naming the best start', () => {
+      for (const s of both(toured(loop({ startM: 850 }), loop({ startM: 830 })))) {
+        expect(s.reasons).toContain('5 cm at the modelled loops’ start, 850 m: carry the board higher');
+      }
+      const [inSnow, below] = [both(toured(loop({ startM: 1000 }))), both(toured(loop({ startM: 850 })))];
+      expect(inSnow[0]!.score - below[0]!.score).toBe(10);
+      expect(inSnow[1]!.score - below[1]!.score).toBe(10);
+      // one loop starting in snow is enough
+      for (const s of both(toured(loop({ startM: 850 }), loop({ startM: 1000 })))) expect(s.reasons.join(' ')).not.toMatch(/carry the board/);
+    });
+
+    it('marks a spot down whose loops all top out under the snow, naming the highest top', () => {
+      for (const s of both(toured(loop({ startM: 800, topM: 880 }), loop({ startM: 800, topM: 860 })))) {
+        expect(s.reasons).toContain('the modelled loops top out at 880 m with 8 cm');
+        expect(s.reasons.join(' ')).not.toMatch(/carry the board/);
+      }
+      // a rideable loop's start only counts: the low loop's isn't named
+      const [split] = both(toured(loop({ startM: 800, topM: 880 }), loop({ startM: 1000, topM: 1400 })));
+      expect(toursLines(split!.reasons).filter((r) => /top out|carry/.test(r))).toEqual([]);
+    });
+
+    it('holds the line at its ends, and without a base or a top height takes the top’s depth everywhere', () => {
+      const [aboveTop] = both(toured(loop({ startM: 1000, topM: 1600 })));
+      expect(aboveTop!.reasons.join(' ')).not.toMatch(/top out|carry/);
+      const low = toured(loop({ startM: 600, topM: 700 }));
+      const noBase = { snowpack: slope.snowpack, spot: slope.spot, ...low };
+      const noTop = { snowpack: slope.snowpack, base: slope.base, ...low };
+      for (const over of [noBase, noTop]) expect(scoreDay(day('a', over), 'splitboard').reasons.join(' ')).not.toMatch(/top out|carry/);
+      expect(scoreDay(day('a', { ...slope, ...low }), 'splitboard').reasons).toContain('the modelled loops top out at 700 m with 0 cm');
+    });
+
+    it('leaves it to the ground rule when the top itself is too thin', () => {
+      const thin = scoreDay(day('a', { ...slope, snowpack: snowpack({ depthCm: 5 }), ...toured(loop({ startM: 850 })) }), 'splitboard');
+      expect(thin.excluded).toBe(true);
+      const without = scoreDay(day('a', { ...slope, snowpack: snowpack({ depthCm: 5 }) }), 'splitboard');
+      expect(thin.scoreIfAllowed! - without.scoreIfAllowed!).toBe(5); // the side's bonus only: no snow-at-the-ends penalty
+    });
+  });
+
+  it('ranks spots of the same weather by their loops (the fixed ranking test)', () => {
+    // level 3: Steep's loops all reach 30°, Gentle has a 25° one; without loops the two tie
+    const level3 = { snowpack: powder, avalancheLevel: 3 };
+    const [a, b] = rank([day('steep', level3), day('gentle', level3)], 'splitboard');
+    expect(a!.score).toBe(b!.score);
+    const touring = rank([day('steep', { ...level3, ...toured(loop({ steepestDeg: 32 }), loop({ steepestDeg: 41 })) }), day('gentle', { ...level3, ...toured(loop({ steepestDeg: 32 }), loop({ steepestDeg: 25 })) })], 'splitboard');
+    expect(touring.map((s) => s.spotId)).toEqual(['gentle', 'steep']);
+    // the dog: every loop of Banned crosses a zone that bans dogs
+    const dogs = rank([dogDay('banned', toured(loop({ dogBan: true }))), dogDay('open', toured(loop({ steepestDeg: 32 })))], 'dog');
+    expect(dogs.map((s) => s.spotId)).toEqual(['open', 'banned']);
+    // Low's loops start below the snow line, High's in snow
+    const slope = { snowpack: snowpack({ ...powder, depthCm: 60 }), base: { heightM: 800, depthCm: 0 }, spot: { topM: 1400 } };
+    const snowLine = rank([day('low', { ...slope, ...toured(loop({ startM: 820 })) }), day('high', { ...slope, ...toured(loop({ startM: 1100 })) })], 'splitboard');
+    expect(snowLine.map((s) => s.spotId)).toEqual(['high', 'low']);
   });
 });

@@ -21,7 +21,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Catalogue } from '../core/spots.ts';
-import { RUN_ID, TOURS_BUILD_FIELDS, type ToursBuild, type ToursBuilds, buildKey, liveBuild } from '../core/tours-builds.ts';
+import { RUN_ID, type SplitLoop, TOURS_BUILD_FIELDS, type ToursBuild, type ToursBuilds, buildKey, liveBuild } from '../core/tours-builds.ts';
 import { NAMED_LOOP_FIELDS, type NamedLoop, type ToursNames, lastNamesOf, namedLoopsOf, namesOf } from '../core/tours-names.ts';
 import { NAMES_VERSION } from '../core/tours/loop-names.ts';
 import { type BuildResult, NAMES_FILE, checkIds } from './tours-build.ts';
@@ -55,9 +55,31 @@ export interface FileRead {
   sha256: string;
 }
 
+/** A built file's feature, as far as the manifest reads it. */
+type FileFeature = {
+  properties?: { layer?: unknown; mode?: unknown; id?: unknown; base?: unknown; ele?: unknown; top?: { ele?: unknown }; steepestDeg?: unknown; aspects?: unknown; zones?: { dogs?: unknown }[] };
+};
+
+/**
+ * The file's split loops for scoring (#340), in its order: each split `loop-main`'s steepest, aspects, whether a zone
+ * it crosses bans dogs, its base's height (the `base` feature its `base` names) and its top's. Lift loops are left out.
+ */
+export function splitLoopsOf(features: FileFeature[]): SplitLoop[] {
+  const baseEle = new Map(features.filter((f) => f.properties?.layer === 'base').map((f) => [f.properties!.id, f.properties!.ele as number]));
+  return features
+    .filter((f) => f.properties?.layer === 'loop-main' && f.properties.mode === 'split')
+    .map(({ properties: p }) => ({
+      steepestDeg: p!.steepestDeg as number,
+      aspects: p!.aspects as SplitLoop['aspects'],
+      dogBan: (p!.zones ?? []).some((z) => z.dogs === 'banned'),
+      startM: baseEle.get(p!.base)!,
+      topM: p!.top!.ele as number,
+    }));
+}
+
 /** A built file's facts, or why it can't be this spot's: its header names the spot and the OSM data's date. */
 export function fileFacts(id: string, { text, sha256 }: FileRead): BuiltFile | string {
-  let file: { meta?: { spot?: unknown; osmDate?: unknown }; features?: { properties?: { layer?: unknown } }[] };
+  let file: { meta?: { spot?: unknown; osmDate?: unknown }; features?: FileFeature[] };
   try {
     file = JSON.parse(text) as typeof file;
   } catch {
@@ -66,7 +88,7 @@ export function fileFacts(id: string, { text, sha256 }: FileRead): BuiltFile | s
   if (file.meta?.spot !== id) return "the built file isn't this spot's";
   if (typeof file.meta.osmDate !== 'string') return 'the built file has no OpenStreetMap date';
   const loops = (file.features ?? []).filter((f) => f.properties?.layer === 'loop-main').length;
-  return { id, bytes: new TextEncoder().encode(text).length, sha256, osmDate: file.meta.osmDate, loops };
+  return { id, bytes: new TextEncoder().encode(text).length, sha256, osmDate: file.meta.osmDate, loops, split: splitLoopsOf(file.features ?? []) };
 }
 
 /**
@@ -130,8 +152,11 @@ export function nextManifest(old: ToursBuilds, run: string, outcome: RunOutcome,
   const spots: Record<string, ToursBuild> = {};
   for (const id of catalogue) {
     const b = built.get(id);
-    const entry = b ? { run, key: buildKey(run, id), bytes: b.bytes, sha256: b.sha256, osmDate: b.osmDate, loops: b.loops } : liveBuild(old, id);
-    if (entry) spots[id] = Object.fromEntries(TOURS_BUILD_FIELDS.map((f) => [f, entry[f]])) as unknown as ToursBuild;
+    const entry: ToursBuild | null = b
+      ? { run, key: buildKey(run, id), bytes: b.bytes, sha256: b.sha256, osmDate: b.osmDate, loops: b.loops, ...(b.split && { split: b.split }) }
+      : liveBuild(old, id);
+    // an old entry keeps what it has: one built before the split summary (#340) gets no `split` key
+    if (entry) spots[id] = Object.fromEntries(TOURS_BUILD_FIELDS.filter((f) => entry[f] !== undefined).map((f) => [f, entry[f]])) as unknown as ToursBuild;
   }
   return { manifest: { spots }, removed };
 }

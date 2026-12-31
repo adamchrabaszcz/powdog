@@ -4,6 +4,7 @@
 
 import { aboveCloudsNote, add, avalancheNote, baseReason, exclude, fraction, groundRule, hhmm, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
+import { splitLoops, toursSnowRule } from './tours.ts';
 import type { SpotDay } from './types.ts';
 
 export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
@@ -51,5 +52,22 @@ export function scoreDog(d: SpotDay, s: ScoringSettings): Tally {
   if (d.avalancheLevel === 'unknown' && !d.avalancheNotOutYet && !d.avalancheNoLevel) add(t, -c.noBulletinPenalty, 'bulletin not loaded: keep to gentle terrain');
   if (d.spot.dogs === 'unknown') add(t, 0, 'dog rules here unknown: check before going');
   if (d.spot.dogs === 'leash') add(t, 0, 'dog on a leash here');
+  toursParts(t, d, s);
   return t;
+}
+
+/**
+ * The spot's modelled split loops (#340): every one crossing a park zone that bans dogs costs points, not the day
+ * (modelled, not ridden), and says nothing where the spot's own rule already bans them; else a gentle loop without
+ * a ban adds a little; then the snow at their ends.
+ */
+function toursParts(t: Tally, d: SpotDay, s: ScoringSettings): void {
+  const loops = splitLoops(d);
+  if (loops.length === 0) return;
+  const c = s.dog.tours;
+  if (d.spot.dogs !== 'banned') {
+    if (loops.every((l) => l.dogBan)) add(t, -c.banPenalty, 'every modelled loop crosses a park zone where dogs are banned');
+    else if (loops.some((l) => !l.dogBan && l.steepestDeg < c.steepDeg)) add(t, c.gentleBonus, 'a gentle modelled loop');
+  }
+  toursSnowRule(t, d, s, c);
 }

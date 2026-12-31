@@ -26,6 +26,7 @@ import { type Anchor, buildSnowpack, type Snowpack, type WeatherHour } from '../
 import { sideNote } from '../scoring/side.ts';
 import type { Exposure, Ground, Spot } from '../spots.ts';
 import type { ByHeight, StationNote, StationPick } from '../stations.ts';
+import type { SplitLoop } from '../tours-builds.ts';
 import { OPEN_METEO_SNOW_CM_PER_MM, metresToCm, snowfallCmToWaterMm } from '../units.ts';
 import { baseSeries, median, snowFromM } from './base.ts';
 
@@ -410,6 +411,8 @@ export function spotDays(
   stations: ByHeight<StationPick> = {},
   /** Its resort's current open status (#252, `currentStatuses`); absent: none, as before. */
   liftStatus?: LiftStatus,
+  /** Its modelled split loops from its live tours build (#340, `splitTours`); absent: none, as before. */
+  tours?: SplitLoop[],
 ): SpotDay[] {
   // Snow water first (#46) and our rain/snow split (#122), so the stand-in decides per hour on the water
   // each model really has.
@@ -448,6 +451,8 @@ export function spotDays(
         ground: spot.ground,
         ...(spot.pisteKm !== undefined && { pisteKm: spot.pisteKm }),
         ...(spot.liftCount !== undefined && { liftCount: spot.liftCount }),
+        sides: spot.exposure.length,
+        topM: spot.topElevationM,
       },
       date,
       weekday: local[morning]!.weekday,
@@ -464,6 +469,7 @@ export function spotDays(
       ...(base && { base: base.at(date, morning) }),
       ...(Object.keys(notes).length > 0 && { stations: notes }),
       ...(open && { liftStatus: open }),
+      ...(tours && { tours: { split: tours } }),
     };
     // Anchored from the reading's hour on: a morning before it is ours alone, as today (#234).
     const anchored = top.anchor !== undefined && top.anchor.hour < morning;

@@ -3,6 +3,7 @@
 
 import { aboveCloudsNote, add, avalancheNote, baseReason, exclude, fraction, groundRule, hhmm, knownLevel, levelRule, note, sunniness, type Tally, tally } from './parts.ts';
 import type { ScoringSettings } from './settings.ts';
+import { splitLoops, toursSnowRule } from './tours.ts';
 import type { SpotDay } from './types.ts';
 
 export function scoreSplitboard(d: SpotDay, s: ScoringSettings): Tally {
@@ -40,5 +41,24 @@ export function scoreSplitboard(d: SpotDay, s: ScoringSettings): Tally {
     // out with no level (#222), nor a spot with no bulletin region at all (#213): their notes say what to do.
     if (d.avalancheLevel === 'unknown' && !d.avalancheNotOutYet && !d.avalancheNoLevel) add(t, -c.noBulletinPenalty, 'bulletin not loaded: scored lower');
   } else if (level >= c.avalanchePenaltyLevel) add(t, -c.avalanchePenalty, levelRule(level, 'choose low-angle terrain'));
+  toursParts(t, d, s, level);
   return t;
+}
+
+/**
+ * The spot's modelled split loops (#340): only stricter on avalanche danger, never softer, so the level's penalty,
+ * rule and note above stay as they are; a loop down the day's side adds a little; then the snow at their ends.
+ */
+function toursParts(t: Tally, d: SpotDay, s: ScoringSettings, level: number | null): void {
+  const loops = splitLoops(d);
+  if (loops.length === 0) return;
+  const c = s.splitboard.tours;
+  if (level !== null && level >= s.splitboard.avalanchePenaltyLevel && loops.every((l) => l.steepestDeg >= c.steepDeg)) {
+    add(t, -c.allSteepPenalty, `every modelled loop here reaches ${c.steepDeg}°`);
+  }
+  // A spot ridden on one side, or the day's open slopes: any loop is on it.
+  const side = d.side?.exposure;
+  const facing = side === undefined || side === 'flat' || (d.spot.sides ?? 1) <= 1 ? null : side;
+  if (loops.some((l) => facing === null || l.aspects.includes(facing))) add(t, c.sideBonus, 'a modelled loop down this side');
+  toursSnowRule(t, d, s, c);
 }
