@@ -134,10 +134,11 @@ describe('loop marks in D1', () => {
     expect(t.rows()).toHaveLength(1);
   });
 
-  it('counts nothing for the admin’s Done', async () => {
+  it('clears the note with the admin’s Done, keeping the reason, and counts nothing for it', async () => {
     const s = setup();
-    await s.set('ana', problem('other'));
+    await s.set('ana', problem('other', 'Fence at 1200 m'));
     await closeReport(s.d1, (await openReports(s.d1))[0]!.id, NOW);
+    expect(s.rows()).toEqual([{ user_id: 'ana', kind: 'problem', reason: 'other', note: null, month: null, line: JSON.stringify(LINE), closed_at: new Date(NOW).toISOString() }]);
     expect(s.counts()).toEqual([{ user_id: 'ana', day: DAY, n: 1 }]);
   });
 

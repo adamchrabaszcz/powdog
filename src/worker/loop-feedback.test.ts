@@ -177,6 +177,8 @@ describe('the admin’s loop problems at /api/admin/loop-reports', () => {
     expect(page.text).toContain('<span class="note">Secret &lt;note&gt; by a rider</span>');
     expect(page.text).toContain('<span class="gone">loop gone</span>');
     expect(await s.call('PUT', '/api/admin/loop-reports', { email: ADMIN, body: { id: reports[0]!.id } })).toMatchObject({ status: 200, json: { done: reports[0]!.id } });
+    // closed: its note cleared, its reason kept
+    expect(s.rows()).toContainEqual({ kind: 'problem', reason: 'dangerous', note: null, closed_at: new Date(NOW).toISOString() });
     expect(await s.call('PUT', '/api/admin/loop-reports', { email: ADMIN, body: { id: reports[0]!.id } })).toMatchObject({ status: 404 });
     expect(await s.call('PUT', '/api/admin/loop-reports', { email: ADMIN, body: {} })).toMatchObject({ status: 400 });
     // closed: off the list and out of the map's chips

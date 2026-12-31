@@ -10,7 +10,7 @@ CREATE TABLE loop_marks (
   loop TEXT NOT NULL, -- the loop's name in the build the browser had
   kind TEXT NOT NULL, -- 'ridden' | 'problem'
   reason TEXT, -- a problem's reason, from the fixed list; NULL for ridden
-  note TEXT, -- a problem's note as typed, up to 300 characters; shown to the admin only
+  note TEXT, -- a problem's note as typed, up to 300 characters, until the admin closes it; shown to the admin only
   month TEXT, -- when they rode it, YYYY-MM, optional; shown to the user only
   line TEXT NOT NULL, -- the loop's descent as JSON [[lon, lat], …], simplified, 5 decimals
   created_at TEXT NOT NULL, -- ISO UTC, set again by every write; a problem sent again starts again

@@ -28,7 +28,7 @@ const MINE = "SELECT mode, loop, kind, reason, month FROM loop_marks WHERE user_
 const MINE_ON = 'SELECT COALESCE(SUM(n), 0) AS n FROM loop_mark_counts WHERE user_id = ?1 AND day = ?2';
 const ALL_ON = 'SELECT COALESCE(SUM(n), 0) AS n FROM loop_mark_counts WHERE day = ?1';
 const OPEN = "SELECT id, spot, mode, loop, reason, note, created_at FROM loop_marks WHERE kind = 'problem' AND closed_at IS NULL ORDER BY created_at, id";
-const DONE = "UPDATE loop_marks SET closed_at = ?2 WHERE id = ?1 AND kind = 'problem' AND closed_at IS NULL";
+const DONE = "UPDATE loop_marks SET closed_at = ?2, note = NULL WHERE id = ?1 AND kind = 'problem' AND closed_at IS NULL";
 
 /** An open problem as stored: the admin's list's row before its spot's name and whether its loop is gone. */
 export type OpenReport = Omit<ListedReport, 'spotName' | 'gone'>;
@@ -75,7 +75,10 @@ export async function openReports(db: D1Database): Promise<OpenReport[]> {
   return results.map((r) => ({ id: r.id, spot: r.spot, mode: r.mode, loop: r.loop, reason: r.reason, note: r.note, createdAt: r.created_at }));
 }
 
-/** The admin's Done: closes an open problem; whether there was one by that id. */
+/**
+ * The admin's Done: closes an open problem and clears its note (its sender can't reach Undo once it's closed), the
+ * reason kept; whether there was one by that id.
+ */
 export async function closeReport(db: D1Database, id: string, now: number): Promise<boolean> {
   const { meta } = await db.prepare(DONE).bind(id, new Date(now).toISOString()).run();
   return meta.changes === 1;
