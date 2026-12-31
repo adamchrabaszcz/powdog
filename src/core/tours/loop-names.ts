@@ -13,9 +13,9 @@ import type { LonLat, Mode } from './types.ts';
 /**
  * The naming rules' version, in config/tours-names.json (#443). Bump it whenever the rules above change: names made
  * by other rules are then not carried, so every loop is named by the new rules once. 2 (#447): a lift loop's bottom
- * is named around the station it ends at.
+ * is named around the station it ends at. 3 (#457): names are numbered, and taken, within a mode.
  */
-export const NAMES_VERSION = 2;
+export const NAMES_VERSION = 3;
 
 /**
  * How far a stored descent may stray from the drawn one, m (#443): a few points per loop. Lines are matched with a
@@ -74,10 +74,13 @@ export interface LastNames {
 export const loopName = (top: { name: string | null; ele: number }, bottom: string | null, side: DescentSide, via: string | null = null) =>
   `${top.name ?? `${top.ele} m`}${bottom ? ` – ${bottom}` : ''} ${side}${via ? ` via ${via}` : ''}`;
 
-/** The indices of the names two or more share, a group per name. */
-function clashes(names: readonly string[]): number[][] {
+/** A name as one mode has it (#457): the app shows a mode at a time, so names clash only within a mode. */
+const inMode = (mode: Mode | undefined, name: string) => `${mode ?? ''}\u0000${name}`;
+
+/** The indices of the names two or more loops of one mode share, a group per name and mode. */
+function clashes(names: readonly string[], modes: readonly (Mode | undefined)[]): number[][] {
   const byName = new Map<string, number[]>();
-  names.forEach((name, k) => byName.set(name, [...(byName.get(name) ?? []), k]));
+  names.forEach((name, k) => byName.set(inMode(modes[k], name), [...(byName.get(inMode(modes[k], name)) ?? []), k]));
   return [...byName.values()].filter((ks) => ks.length >= 2);
 }
 
@@ -86,12 +89,14 @@ function clashes(names: readonly string[]): number[][] {
  * follows (`trail`), "Szrenica – Jakuszyce N via Example Creek · red trail"; where that still leaves names shared (no
  * trail, or the same), those loops get their name without it and a number by where the descent starts (`at`, its
  * first point), 1 the westernmost, a tie north to south, then the loops' order. A name no other loop has stays as it is.
+ * Names are shared only within a `mode` (#457): a lift loop and a split loop may have the same name.
  */
-export function numberedNames(loops: readonly { name: string; at: LonLat; trail: string | null }[]): string[] {
+export function numberedNames(loops: readonly { name: string; at: LonLat; trail: string | null; mode?: Mode }[]): string[] {
   const out = loops.map((l) => l.name);
-  for (const ks of clashes(out)) for (const k of ks) if (loops[k]!.trail) out[k] = `${loops[k]!.name} · ${loops[k]!.trail}`;
+  const modes = loops.map((l) => l.mode);
+  for (const ks of clashes(out, modes)) for (const k of ks) if (loops[k]!.trail) out[k] = `${loops[k]!.name} · ${loops[k]!.trail}`;
   const at = (k: number) => loops[k]!.at;
-  for (const ks of clashes(out)) [...ks].sort((a, b) => at(a)[0] - at(b)[0] || at(b)[1] - at(a)[1] || a - b).forEach((k, n) => (out[k] = `${loops[k]!.name} ${n + 1}`));
+  for (const ks of clashes(out, modes)) [...ks].sort((a, b) => at(a)[0] - at(b)[0] || at(b)[1] - at(a)[1] || a - b).forEach((k, n) => (out[k] = `${loops[k]!.name} ${n + 1}`));
   return out;
 }
 
@@ -118,8 +123,9 @@ export interface LoopToName {
  * `copySharedM` of the old line, and as much of the old line within that of its descent, both by length (a point
  * every `stepM` along each): both ways, so a short spur can't take a long loop's name. The busiest loops choose first (a tie: their order), each taking the unused old
  * loop it shares most with (the smaller of the two shares; a tie: the old file's order); each old name is used once.
- * A loop that matched none keeps its rule name; where a carried name already has it, it's numbered on: "<name> 2",
- * "<name> 3", …, or for a name the rules numbered, the next free number of its stem ("<stem> 1", "<stem> 3", …).
+ * A loop that matched none keeps its rule name; where a carried name of its mode already has it, it's numbered on:
+ * "<name> 2", "<name> 3", …, or for a name the rules numbered, the next free number of its stem in its mode ("<stem> 1",
+ * "<stem> 3", …); another mode's names don't count (#457).
  * An old name whose side (`side`) the new descent has turned more than `sideMaxDeg` from isn't carried: the name
  * never says a side the line no longer goes down. Each name comes back with the side it says: a carried one's, else
  * the new descent's (`descentSide`). No last names, or names made by other rules (`version`), leave the rule names.
@@ -144,26 +150,27 @@ export function carriedNames(
     const loop = loops[k]!;
     let best: { old: NamedLoop; share: number } | null = null;
     for (const [j, old] of last.loops.entries()) {
-      if (old.mode !== loop.mode || used.has(old.name) || offSide(loop.line, old.side) > sideMaxDeg) continue;
+      if (old.mode !== loop.mode || used.has(inMode(old.mode, old.name)) || offSide(loop.line, old.side) > sideMaxDeg) continue;
       const share = Math.min(nearShare(lines[k]!, old.line, s.copySharedM), nearShare(oldLines[j]!, loop.line, s.copySharedM));
       if (share >= s.copyMaxSharedShare && (!best || share > best.share)) best = { old, share };
     }
     if (best) {
       out[k] = { name: best.old.name, side: best.old.side };
-      used.add(best.old.name);
+      used.add(inMode(best.old.mode, best.old.name));
     }
   }
-  // the unmatched keep their rule names where free; a clash with a carried name is numbered on
-  const taken = new Set([...used, ...rule.filter((name, k) => out[k] === null && !used.has(name))]);
+  // the unmatched keep their rule names where free in their mode; a clash with a carried name is numbered on
+  const key = (k: number, name: string) => inMode(loops[k]!.mode, name);
+  const taken = new Set([...used, ...rule.flatMap((name, k) => (out[k] === null && !used.has(key(k, name)) ? [key(k, name)] : []))]);
   return out.map((carried, k) => {
     if (carried !== null) return carried;
     const side = ruleSide[k]!;
-    if (!used.has(rule[k]!)) return { name: rule[k]!, side };
+    if (!used.has(key(k, rule[k]!))) return { name: rule[k]!, side };
     // a name the rules numbered goes on from its stem; a plain one from 2, the name itself being the first
     const stem = loops[k]!.stem ?? rule[k]!;
     let n = stem === rule[k] ? 2 : 1;
-    while (taken.has(`${stem} ${n}`)) n++;
-    taken.add(`${stem} ${n}`);
+    while (taken.has(key(k, `${stem} ${n}`))) n++;
+    taken.add(key(k, `${stem} ${n}`));
     return { name: `${stem} ${n}`, side };
   });
 }

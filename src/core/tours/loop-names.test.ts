@@ -96,11 +96,17 @@ describe('numberedNames (#384, #426)', () => {
   it('never gives a loop whose name no other has its trail', () => {
     expect(numberedNames([loop('Example Peak N', 19.02, 50, 'red trail'), loop('Example Peak S', 19.01, 50, 'red trail')])).toEqual(['Example Peak N', 'Example Peak S']);
   });
+
+  it('numbers within a mode: a split pair and a lift pair of one name are each 1 and 2, and a lone one of a mode no number (#457)', () => {
+    const of = (mode: Mode, west: number) => ({ ...loop('Example Peak W', west), mode });
+    expect(numberedNames([of('split', 19.01), of('lift', 19.03), of('split', 19.02), of('lift', 19.0)])).toEqual(['Example Peak W 1', 'Example Peak W 2', 'Example Peak W 2', 'Example Peak W 1']);
+    expect(numberedNames([of('split', 19.01), of('lift', 19.0)])).toEqual(['Example Peak W', 'Example Peak W']);
+  });
 });
 
 describe('NAMES_VERSION', () => {
-  it('is 2 since a lift loop’s bottom is named around the station it ends at (#447): the names reset once', () => {
-    expect(NAMES_VERSION).toBe(2);
+  it('is 3 since names are numbered within a mode (#457; 2 since #447): the names reset once', () => {
+    expect(NAMES_VERSION).toBe(3);
   });
 });
 
@@ -113,7 +119,7 @@ describe('carriedNames (#443)', () => {
   const old = (name: string, line: LonLat[], mode: Mode = 'split', side: DescentSide = 'S'): NamedLoop => ({ mode, name, side, line: [line[0]!, line.at(-1)!] });
   const fresh = (name: string, line: LonLat[], runs = 100, mode: Mode = 'split') => ({ mode, line, runs, name });
   const last = (...loops: NamedLoop[]) => ({ version: NAMES_VERSION, loops });
-  const carry = (loops: ReturnType<typeof fresh>[], from: ReturnType<typeof last> | null) => carriedNames(loops, from, S.loops).map((n) => n.name);
+  const carry = (loops: Parameters<typeof carriedNames>[0], from: ReturnType<typeof last> | null) => carriedNames(loops, from, S.loops).map((n) => n.name);
 
   it('gives a loop whose line comes back its old name, and one that matches none its rule name', () => {
     const names = carry([fresh('Example Peak S', descent(40)), fresh('Example Ridge S', descent(1000))], last(old('Example Peak – Example Hut S', descent(0))));
@@ -130,6 +136,23 @@ describe('carriedNames (#443)', () => {
 
   it('never carries a name to a loop of the other mode', () => {
     expect(carry([fresh('Example Peak S', descent(0), 100, 'lift')], last(old('Example Peak – Example Hut S', descent(0))))).toEqual(['Example Peak S']);
+  });
+
+  it('counts names taken within a mode only: a new lift loop keeps "W 1" beside a carried split "W 1", and both old "W 1"s carry (#457)', () => {
+    // the split pair's lines come back; the lift pair's don't, so they're named by the rules
+    const from = last(old('Example Peak W 1', descent(0)), old('Example Peak W 2', descent(2000)), old('Example Peak W 1', descent(4000), 'lift'), old('Example Peak W 2', descent(6000), 'lift'));
+    const names = carry(
+      [
+        fresh('Example Peak W 1', descent(0)),
+        fresh('Example Peak W 2', descent(2000)),
+        { ...fresh('Example Peak W 1', descent(9000), 100, 'lift'), stem: 'Example Peak W' },
+        { ...fresh('Example Peak W 2', descent(11000), 100, 'lift'), stem: 'Example Peak W' },
+      ],
+      from,
+    );
+    expect(names).toEqual(['Example Peak W 1', 'Example Peak W 2', 'Example Peak W 1', 'Example Peak W 2']);
+    // a lift loop whose line comes back carries its "W 1" though a split loop carried a "W 1" too
+    expect(carry([fresh('Example Peak W 1', descent(0)), { ...fresh('Example Peak W 1', descent(4000), 100, 'lift'), stem: 'Example Peak W' }], from)).toEqual(['Example Peak W 1', 'Example Peak W 1']);
   });
 
   it('matches by length both ways: a short spur from a long loop’s top takes no name, nor a long loop a spur’s', () => {

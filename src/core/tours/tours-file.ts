@@ -123,6 +123,7 @@ function loopFeatures(model: ModelResult, loops: Loop[], input: ToursInput, s: T
     name: loopName(tops[id]!, bottoms[id]!, descentSide(loop.main), streamNear(loop.main, model.streams, s.facts.viaWithinM)),
     at: loop.main[0]!,
     trail: rideOutTrail(loop.out.map((c) => cellLonLat(t, c)), model.routes, s.facts.trailWithinM),
+    mode: loop.mode,
   }));
   const ruleNames = numberedNames(toNumber);
   // a loop whose line comes back from the live build keeps the name it had there (#443); `stem`: the name before
