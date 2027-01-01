@@ -3,7 +3,8 @@
 // (`carriedNames`, loop-names.ts), and the tours workflow's pull request writes it next to config/tours-builds.json.
 // Committed, so a renamed loop shows in the pull request's diff. One shape for both, its JSON Schema
 // (config/tours-names.schema.json) checked against it in the tests. Outside src/core/tours/ on purpose, as
-// tours-builds.ts: a change here rebuilds no spot. The Worker never reads it. No I/O.
+// tours-builds.ts: a change here rebuilds no spot. The Worker reads only its names, to tell the admin which reported
+// loops are gone (#365, ADR 0026). No I/O.
 
 import { simplifyIndices } from './tours/geometry.ts';
 import { DESCENT_SIDES, type DescentSide, type LastNames, NAMES_TOLERANCE_M, type NamedLoop } from './tours/loop-names.ts';

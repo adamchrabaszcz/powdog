@@ -181,7 +181,7 @@ function toursCard(v: SpotView, tours: ToursCard, today: string, stale: string |
   return `<section class="card tours" data-tours-card>${kicker(`<span>${tours.loops === 1 ? '1 loop' : `${tours.loops} loops`}</span>`)}
 <button type="button" data-tours-open>Show the tours map</button>
 <div class="tbox" data-tours-box hidden><div class="tframe" data-tours-frame><div class="tbar"><span class="views" role="group" aria-label="View" data-tours-views>${views}</span><button type="button" class="t3d" data-tours-3d aria-pressed="false">${all['3d'].label}</button><button type="button" class="tlayers" data-tours-layers aria-expanded="false">Layers</button></div><div class="tsheet" data-tours-sheet hidden></div><div class="tmap" data-tours-map></div>${toursLegend(level)}</div><p class="muted tstatus" data-tours-status role="status" aria-live="polite"></p><div class="tdetails" data-tours-details hidden></div><div class="tlist" data-tours-list></div></div>
-<template data-tours-level>${level}</template><template data-tours-icon="lift">${icon('lift', 18)}</template><template data-tours-icon="split">${icon('splitboard', 18)}</template>
+<template data-tours-level>${level}</template><template data-tours-icon="lift">${icon('lift', 18)}</template><template data-tours-icon="split">${icon('splitboard', 18)}</template>${(['download', 'watch', 'tick', 'flag'] as const).map((k) => `<template data-tours-icon="${k}">${icon(k)}</template>`).join('')}
 <script type="application/json" id="pd-tours">${config}</script>
 <script type="module" src="${TOURS_MAP_PATH}"></script>
 </section>`;

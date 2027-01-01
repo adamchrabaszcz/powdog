@@ -8,6 +8,7 @@
 import type { AvalancheRegion } from '../core/spots.ts';
 import { TRAIL_COLOURS, TRAIL_COLOUR_HEX } from '../core/tours/osm.ts';
 import type { ToursLayer } from '../core/tours/tours-file.ts';
+import { loopMarksConfig } from './loop-marks-view.ts';
 
 /** A spot's tours file, as the Worker serves it from R2 (ADR 0025). */
 export const toursUrl = (spotId: string) => `/app/tours/${encodeURIComponent(spotId)}.json`;
@@ -395,6 +396,7 @@ export function toursMapConfig(spotId: string, avalanche: AvalancheRegion | null
     blank: { version: 8, sources: {}, layers: [{ id: 'pd-blank', type: 'background', paint: { 'background-color': s.blank } }] },
     avalanche,
     modelled: MODELLED_LOOP,
+    marks: loopMarksConfig(spotId),
   };
 }
 

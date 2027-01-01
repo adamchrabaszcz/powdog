@@ -5,9 +5,13 @@
 // switch to another base style replaces it), never at `load`, which waits for every tile. A picked loop's descent is split by grade,
 // its options on the face and its filter by the steps in tours-layers.ts, carried here as their own source. A
 // missing file, a failed file, no WebGL or a base map that doesn't load each say so; the list works without the map.
-// Plain DOM, no framework, no markup written as text; it fetches nothing but the file and MapLibre's own requests.
+// Once the file is in, it reads the spot's loop marks (#365, ADR 0026): a picked loop's details show everyone's ✓ and ⚑
+// counts and the user's own ✓ and ⚑ buttons, which set or undo a mark; no marks read (signed out, failed), none shown.
+// Plain DOM, no framework, no markup written as text; it fetches nothing but the file, the marks and MapLibre's own
+// requests.
 
 import type { ToursLayer } from '../core/tours/tours-file.ts';
+import { loopMarksOf, markLine, modelledLine, problemChips } from './loop-marks-view.ts';
 import { profileLabels, tourGpx, tourProfile } from './tour-export.ts';
 import { climbShown, descentPieces, edgeVeil, exportTitle, faceLines, loopFilter, loopTitle, pinGroups, viewFor } from './tours-layers.ts';
 
@@ -30,6 +34,8 @@ const NO_WEBGL = "This browser can't draw the map: the loops are listed below.";
 const NO_MAP = "The map didn't load: the loops are listed below.";
 const NO_BASE = "The base map didn't load: the lines are on a plain background.";
 const LOADING = "Loading the tours map…";
+const NOT_SAVED = "Couldn't save: sign in again and retry.";
+const PICK_REASON = "Pick what's wrong first.";
 const BULLETINS = "https://www.avalanches.org/";
 const EMPTY = { type: "FeatureCollection", features: [] };
 const UP = ${JSON.stringify(UP_LAYER)};
@@ -50,6 +56,10 @@ const exportTitle = ${String(exportTitle)};
 const pinGroups = ${String(pinGroups)};
 const viewFor = ${String(viewFor)};
 const edgeVeil = ${String(edgeVeil)};
+const markLine = ${String(markLine)};
+const modelledLine = ${String(modelledLine)};
+const loopMarksOf = ${String(loopMarksOf)};
+const problemChips = ${String(problemChips)};
 
 const node = (tag, attrs, kids) => {
   const n = document.createElement(tag);
@@ -63,6 +73,12 @@ const drawn = (tag, attrs, kids) => {
   Object.keys(attrs).forEach((k) => n.setAttribute(k, attrs[k]));
   n.append(...kids);
   return n;
+};
+
+// This month on the phone's own clock (YYYY-MM): the month picker's latest, so the new month is there from local midnight.
+const thisMonth = () => {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 };
 
 const webgl = () => {
@@ -102,7 +118,7 @@ function setUp(card, config) {
   const say = (text) => {
     status.textContent = text;
   };
-  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, veil: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null, tilt: null };
+  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, veil: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null, tilt: null, marks: null, reporting: false, confirming: false };
   config.switches.forEach((s) => {
     state.on[s.id] = s.on;
   });
@@ -228,14 +244,146 @@ function setUp(card, config) {
       chip.style.background = c[1];
       return chip;
     });
-    const button = node("button", { type: "button", class: "tgpx", "aria-label": "Download this tour as a GPX file" }, ["⤓ GPX"]);
+    const button = node("button", { type: "button", class: "tgpx", "aria-label": "Download this tour as a GPX file" }, [icon("download"), "GPX"]);
     button.addEventListener("click", () => download(f));
-    const watch = node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener", "aria-label": "How to get it on your watch", title: "How to get it on your watch" }, ["⌚"]);
+    const watch = node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener", "aria-label": "How to get it on your watch", title: "How to get it on your watch" }, [icon("watch")]);
     return [
       profile(data, climbShown(p.mode, p.gainM, config.liftHikeMinM)),
       ...(key.length ? [node("div", { class: "tpkey" }, [...key, node("span", { class: "tlevel" }, levelNodes())])] : []),
-      node("div", { class: "tgpxrow" }, [button, watch]),
+      node("div", { class: "tgpxrow" }, [button, watch, ...markButtons(f)]),
+      ...confirmBox(f),
+      ...reportBox(f),
     ];
+  }
+
+  // A loop's marks from the spot's (#365), by its mode and name: null without them (signed out, failed) or a name.
+  const marksFor = (p) => (p.name ? loopMarksOf(state.marks, p.mode, p.name) : null);
+
+  // A mark set (PUT) or undone (DELETE); the answer is the spot's marks again, and the picked loop's details are redrawn.
+  // The button tapped is off until the answer, so a double tap sends once; a refusal turns it back on.
+  function sendMark(method, body, f, button) {
+    say("");
+    if (button) button.disabled = true;
+    const failed = (words) => {
+      if (button) button.disabled = false;
+      say(words);
+    };
+    fetch(config.marks.url, { method: method, headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" })
+      .then((res) => {
+        if (!(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(NOT_SAVED);
+        return res.json().then((answer) => {
+          if (!res.ok) return failed(answer.error ? "Not saved: " + answer.error : NOT_SAVED);
+          state.marks = answer;
+          if (body.kind === "problem") state.reporting = false;
+          if (body.kind === "ridden") state.confirming = false;
+          if (state.picked === f.properties.loop) details(f);
+        });
+      })
+      .catch(() => failed(NOT_SAVED));
+  }
+
+  // The spot's marks, once per map open: none read, no counts and no buttons.
+  function loadMarks() {
+    fetch(config.marks.read, { credentials: "same-origin" })
+      .then((res) => {
+        if (!res.ok || !(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(NOT_SAVED);
+        return res.json();
+      })
+      .then(
+        (answer) => {
+          state.marks = answer;
+          if (state.picked !== null) details(mainOf(state.picked));
+        },
+        () => {},
+      );
+  }
+
+  // Everyone's marks under a loop's title: ✓ how many rode it, ⚑ the open problems by reason, a dangerous one red with ⚠.
+  function markChips(m) {
+    if (!m) return [];
+    const chips = problemChips(m.problems, config.marks.reasons, config.marks.dangerous).map((c) => node("span", { class: "tmchip" + (c.danger ? " danger" : "") }, [(c.danger ? "⚠ " : "⚑ ") + c.n + " " + c.label]));
+    if (m.ridden > 0) chips.unshift(node("span", { class: "tmchip" }, ["✓ " + m.ridden]));
+    return chips.length ? [node("div", { class: "tmarks" }, chips)] : [];
+  }
+
+  // The user's own marks beside the GPX: ✓ opens a confirm step (a mis-tap stores nothing) and undoes a mark at once
+  // (a month when, once marked); ⚑ opens the report.
+  function markButtons(f) {
+    const p = f.properties;
+    const m = marksFor(p);
+    if (!m) return [];
+    const at = { spot: config.marks.spot, mode: p.mode, loop: p.name };
+    const line = () => markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints);
+    // marked, ✓ is an undo, not a disclosure: no aria-expanded
+    const rideAttrs = Object.assign({ type: "button", class: "tmark", "aria-pressed": String(!!m.mine.ridden) }, m.mine.ridden ? {} : { "aria-expanded": String(state.confirming) }, { "aria-label": "Ridden it", title: "Ridden it" });
+    const ridden = node("button", rideAttrs, [icon("tick")]);
+    ridden.addEventListener("click", () => {
+      if (m.mine.ridden) return sendMark("DELETE", Object.assign({ kind: "ridden" }, at), f, ridden);
+      state.confirming = !state.confirming;
+      state.reporting = false;
+      details(f);
+    });
+    const flag = node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.problem), "aria-expanded": String(state.reporting), "aria-label": "Report a problem", title: "Report a problem" }, [icon("flag")]);
+    flag.addEventListener("click", () => {
+      state.reporting = !state.reporting;
+      state.confirming = false;
+      details(f);
+    });
+    const kids = [ridden, flag];
+    if (m.mine.ridden) {
+      const when = node("input", { type: "month", max: thisMonth(), "aria-label": "When you rode it (optional)" }, []);
+      when.value = m.mine.ridden.month || "";
+      when.addEventListener("change", () => sendMark("PUT", Object.assign({ kind: "ridden", line: line() }, at, when.value ? { month: when.value } : {}), f));
+      kids.push(node("label", { class: "twhen" }, ["when? ", when]));
+    }
+    return kids;
+  }
+
+  // The confirm step under the buttons, while ✓ is open on a loop not yet marked: the month (optional), Yes or Cancel.
+  function confirmBox(f) {
+    const p = f.properties;
+    const m = marksFor(p);
+    if (!m || !state.confirming || m.mine.ridden) return [];
+    const at = { spot: config.marks.spot, mode: p.mode, loop: p.name };
+    const when = node("input", { type: "month", max: thisMonth(), "aria-label": "When you rode it (optional)" }, []);
+    const yes = node("button", { type: "button" }, ["✓ Yes, I rode it"]);
+    yes.addEventListener("click", () => sendMark("PUT", Object.assign({ kind: "ridden", line: markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints) }, at, when.value ? { month: when.value } : {}), f, yes));
+    const cancel = node("button", { type: "button", class: "tclose" }, ["Cancel"]);
+    cancel.addEventListener("click", () => {
+      state.confirming = false;
+      details(f);
+    });
+    return [node("div", { class: "treport" }, [node("b", {}, ["Ridden this loop?"]), node("label", { class: "twhen" }, ["when? ", when]), node("div", { class: "tsend" }, [yes, cancel])])];
+  }
+
+  // The report under the buttons, while ⚑ is open: the reasons as chips, an optional note, Send; Undo for one sent.
+  function reportBox(f) {
+    const p = f.properties;
+    const m = marksFor(p);
+    if (!m || !state.reporting) return [];
+    const at = { spot: config.marks.spot, mode: p.mode, loop: p.name };
+    let reason = m.mine.problem ? m.mine.problem.reason : null;
+    const chips = config.marks.reasons.map((r) => {
+      const chip = node("button", { type: "button", class: "tmchip" + (r[0] === config.marks.dangerous ? " danger" : ""), "aria-pressed": String(r[0] === reason) }, [r[1]]);
+      chip.addEventListener("click", () => {
+        reason = r[0];
+        chips.forEach((c, i) => c.setAttribute("aria-pressed", String(config.marks.reasons[i][0] === reason)));
+      });
+      return chip;
+    });
+    const note = node("textarea", { rows: "2", maxlength: String(config.marks.noteMax), placeholder: "Note (optional)", "aria-label": "Note (optional)" }, []);
+    const send = node("button", { type: "button" }, ["Send"]);
+    send.addEventListener("click", () => {
+      if (!reason) return say(PICK_REASON);
+      sendMark("PUT", Object.assign({ kind: "problem", reason: reason, line: markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints) }, at, note.value.trim() ? { note: note.value } : {}), f, send);
+    });
+    const acts = [send];
+    if (m.mine.problem) {
+      const undo = node("button", { type: "button", class: "tclose" }, ["Undo"]);
+      undo.addEventListener("click", () => sendMark("DELETE", Object.assign({ kind: "problem" }, at), f));
+      acts.push(undo);
+    }
+    return [node("div", { class: "treport" }, [node("div", { class: "treasons", role: "group", "aria-label": "What's wrong" }, chips), note, node("div", { class: "tsend" }, acts)])];
   }
 
   function details(f) {
@@ -261,7 +409,14 @@ function setUp(card, config) {
       line("Avalanche", levelNodes()),
     ];
     if (zones.length) facts.push(line("Park zones", [node("ul", { class: "tzones" }, zones)]));
-    box.replaceChildren(node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close]), node("dl", { class: "tfacts" }, facts), ...takeAlong(f, p, levelNodes), node("p", { class: "muted" }, [config.modelled]));
+    const m = marksFor(p);
+    box.replaceChildren(
+      node("div", { class: "thead" }, [icon(p.mode), node("b", {}, [loopTitle(p)]), close]),
+      ...markChips(m),
+      node("dl", { class: "tfacts" }, facts),
+      ...takeAlong(f, p, levelNodes),
+      node("p", { class: "muted" }, [modelledLine(config.modelled, m ? m.ridden : 0)]),
+    );
     box.hidden = false;
   }
 
@@ -432,6 +587,8 @@ function setUp(card, config) {
   function pick(n) {
     state.picked = n;
     state.choosing = null;
+    state.reporting = false;
+    state.confirming = false;
     const f = n === null ? null : mainOf(n);
     state.pieces = f ? descentPieces(f.geometry.coordinates, f.properties.grade || []) : EMPTY;
     state.face = f ? faceLines(state.file.features, f.geometry.coordinates, config.faceWithinM, config.names.down) : [];
@@ -626,6 +783,7 @@ function setUp(card, config) {
             places();
             list();
             credits();
+            loadMarks();
             drawMap();
           },
           (error) => {

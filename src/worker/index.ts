@@ -3,10 +3,12 @@
 // their home base, turn their notifications on, hide the welcome card and star their spots from that page (#170, #172, #224, #268, ADR 0015), takes the collector's signed runs (#75),
 // starts the collector (#87) and watches for missed runs (#77). Anyone may ask for access at /ask; the admin
 // accepts or turns requests down at /app/requests (#270, ADR 0020). A signed-in user suggests a spot, filed as a
-// "Spot request" issue by the GitHub App powdog-suggest (#274, ADR 0023).
+// "Spot request" issue by the GitHub App powdog-suggest (#274, ADR 0023). A signed-in user marks a tours loop
+// ridden or reports a problem with it, which the admin is told of and closes (#365, ADR 0026).
 
 import catalogue from '../../config/spots.json' with { type: 'json' };
 import toursBuilds from '../../config/tours-builds.json' with { type: 'json' };
+import toursNames from '../../config/tours-names.json' with { type: 'json' };
 import { type AskOutcome, decideAsk, normaliseEmail, parseDecision } from '../core/access-request.ts';
 import { parseHomeBase } from '../core/drive.ts';
 import { parseFavouriteChange } from '../core/favourites.ts';
@@ -16,12 +18,14 @@ import { mergeSettings, parseSettingsChange } from '../core/settings.ts';
 import { spotView } from '../core/spot-view.ts';
 import type { Catalogue } from '../core/spots.ts';
 import { type ToursBuilds, liveBuild } from '../core/tours-builds.ts';
+import { type ToursNames, namesOf } from '../core/tours-names.ts';
 import type { AccessConfig, KeyLookup } from './access.ts';
 import { type AccessGroupConfig, addToAccessGroup } from './access-group.ts';
 import { withLock } from './access-lock.ts';
 import { addRequest, deleteRequest, getRequest, isUser, isWaiting, listRequests, requestsLastHour, userCount, waitingRequests } from './access-requests.ts';
 import { type Caller, type IdentityEnv, accessFor, identity, signedIn } from './identity.ts';
 import { ingest } from './ingest.ts';
+import { doneReport, listReports, problemMessage, readMarks, saveMark, unmark } from './loop-feedback.ts';
 import { notificationStep, notificationsOf, parseStep } from './notifications.ts';
 import { notify } from './notify.ts';
 import { verifyTurnstile } from './turnstile.ts';
@@ -90,20 +94,32 @@ const ROUTES = [
   'PUT /api/me/favourites',
   'GET /api/me/spot-search',
   'POST /api/me/spot-suggestions',
+  'GET /api/me/loop-marks',
+  'PUT /api/me/loop-marks',
+  'DELETE /api/me/loop-marks',
   'PUT /api/admin/requests',
+  'GET /api/admin/loop-reports',
+  'PUT /api/admin/loop-reports',
   'POST /api/ingest',
 ];
 
 /** The lock accepts take, one at a time (#270, ADR 0020). */
 const ACCESS_GROUP_LOCK = 'access-group';
 
-/** The admin's routes (#270): the admin only, anyone else a 404 as for a page that isn't there. */
-const ADMIN_ROUTES = [`GET ${REQUESTS_PATH}`, 'PUT /api/admin/requests'];
+/** The admin's routes (#270, #365): the admin only, anyone else a 404 as for a page that isn't there. */
+const ADMIN_ROUTES = [`GET ${REQUESTS_PATH}`, 'PUT /api/admin/requests', 'GET /api/admin/loop-reports', 'PUT /api/admin/loop-reports'];
 
 const { spots } = catalogue as Catalogue;
 
 /** Each spot's live tours build (config/tours-builds.json, #353), bundled: a merged manifest is live after a deploy. */
 const TOURS_BUILDS = toursBuilds as ToursBuilds;
+
+/**
+ * The live build's loop names (config/tours-names.json, written with the manifest, #443), bundled: a mark is taken
+ * only for one of these loops, and the admin told which reported loops are gone (#365). A bad file is null: no mark
+ * taken, nothing said about gone loops.
+ */
+const TOURS_NAMES = namesOf(toursNames);
 
 /** Whether an id is a catalogue spot: a favourite is only ever one (#268). */
 const isCatalogueSpot = (id: string) => spots.some((s) => s.id === id);
@@ -242,14 +258,22 @@ export async function toursFile(id: string, env: Pick<Env, 'TOURS'>, builds: Tou
 }
 
 /**
- * The Worker, with its clock, Access keys, outgoing fetch (ntfy), the wait between lock tries and the tours manifest
- * passed in so tests can fake them.
+ * The Worker, with its clock, Access keys, outgoing fetch (ntfy), the wait between lock tries, the tours manifest and
+ * the loops' names passed in so tests can fake them.
  */
 export function worker(
-  deps: { now?: () => number; keys?: (cfg: AccessConfig) => KeyLookup; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>; toursBuilds?: ToursBuilds } = {},
+  deps: {
+    now?: () => number;
+    keys?: (cfg: AccessConfig) => KeyLookup;
+    fetch?: typeof fetch;
+    sleep?: (ms: number) => Promise<void>;
+    toursBuilds?: ToursBuilds;
+    toursNames?: ToursNames | null;
+  } = {},
 ) {
   const now = deps.now ?? (() => Date.now());
   const builds = deps.toursBuilds ?? TOURS_BUILDS;
+  const names = deps.toursNames === undefined ? TOURS_NAMES : deps.toursNames;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const fetchFn = deps.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
   // One key cache for the token and the cookie.
@@ -398,7 +422,35 @@ export function worker(
       if (route === `GET ${TOURS_MAP_PATH}`) return toursMapScript();
 
       if (route === 'PUT /api/admin/requests') return decide(request, env);
-      if (route === `GET ${REQUESTS_PATH}`) return page(200, renderRequestsPage(await listRequests(env.DB), await userCount(env.DB)));
+      if (route === `GET ${REQUESTS_PATH}`) return page(200, renderRequestsPage(await listRequests(env.DB), await userCount(env.DB), await listReports(env.DB, spots, names)));
+
+      // Feedback on tours loops (#365, ADR 0026): the admin's open problems and Done.
+      if (route === 'GET /api/admin/loop-reports') return reply(200, { reports: await listReports(env.DB, spots, names) });
+      if (route === 'PUT /api/admin/loop-reports') {
+        const { status, body } = await doneReport(env.DB, await request.json().catch(() => null), now());
+        return reply(status, body);
+      }
+
+      // A user's marks on a spot's loops: the writes are already past the browser and same-origin JSON checks above.
+      if (route === 'GET /api/me/loop-marks') {
+        const { status, body } = await readMarks(env.DB, user.id, url, spots);
+        return reply(status, body);
+      }
+      if (route === 'DELETE /api/me/loop-marks') {
+        const { status, body } = await unmark(env.DB, user.id, await request.json().catch(() => null), spots);
+        return reply(status, body);
+      }
+      if (route === 'PUT /api/me/loop-marks') {
+        const { status, body, notice } = await saveMark({ now: now() }, env.DB, user.id, await request.json().catch(() => null), spots, names);
+        // A problem: the admin told by ntfy, once, without the note or the user; after the answer where the runtime
+        // allows (waitUntil), a failure only logged, no value.
+        if (notice && env.NTFY_TOPIC) {
+          const told = notify(fetchFn, env.NTFY_TOPIC, { ...problemMessage(notice), click: `${url.origin}${REQUESTS_PATH}` }).catch(() => console.warn('loop problem: ntfy failed'));
+          if (ctx) ctx.waitUntil(told);
+          else await told;
+        }
+        return reply(status, body);
+      }
 
       if (route === 'PUT /api/me/home') {
         const home = parseHomeBase(await request.json().catch(() => null));

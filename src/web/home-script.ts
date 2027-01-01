@@ -2,7 +2,8 @@
 // to about 1 km, as the home base; the notification buttons (#172) send their step, Copy puts the topic
 // on the clipboard, Hide saves the welcome card hidden (#224), and a star adds a spot to the user's favourites or
 // removes it (#268), flipping every star of that spot in place and then fetching /app to swap the new Your spots in (#276), and on the
-// admin's requests page Accept or Turn down sends the decision, an accepted row becoming a mailto link (#270); on More, Suggest a
+// admin's requests page Accept or Turn down sends the decision, an accepted row becoming a mailto link (#270), and a loop
+// problem's Done closes it (#365); on More, Suggest a
 // spot searches places, lists them as choices with "None fits" (a map link, or the phone's location) and sends the suggestion, its
 // markup in suggest-spot.ts (#274). Plain ES2017, no framework; the page reads fully
 // without it. The CSP lets in this exact text only, by its hash, so the two change together
@@ -192,6 +193,27 @@ export const HOME_SCRIPT = `(() => {
       );
     });
   });
+  const DONE_FAILED = "Couldn't close it: nothing changed, try again.";
+  document.querySelectorAll("button[data-loop-report]").forEach((button) => {
+    button.addEventListener("click", () => {
+      button.disabled = true;
+      fetch("/api/admin/loop-reports", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: button.getAttribute("data-loop-report") }),
+        credentials: "same-origin",
+      })
+        .then((res) => {
+          if (!res.ok || !(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(DONE_FAILED);
+          pageSay("");
+          button.closest("[data-report-row]").remove();
+        })
+        .catch(() => {
+          button.disabled = false;
+          pageSay(DONE_FAILED);
+        });
+    });
+  });
   const SEARCH_FAILED = "Place search failed: try again.";
   const NONE_FOUND = "No place found: pick None fits.";
   const NAME_FIRST = "Type the spot's name first.";
@@ -332,6 +354,12 @@ export const requestButton = (id: string, decision: 'accept' | 'decline', label:
   `<button type="button"${decision === 'decline' ? ' class="decline"' : ''} data-request="${esc(id)}" data-decision="${decision}">${label}</button>`;
 
 /**
+ * A loop problem's Done on the admin's page (#365): `data-loop-report` is the problem's id; closed, its row
+ * (`data-report-row`) goes; a failure says so in the page's status line, the button usable again.
+ */
+export const reportDoneButton = (id: string) => `<button type="button" data-loop-report="${esc(id)}">Done</button>`;
+
+/**
  * The page's one status line (#268): where a star says it couldn't save, as a star has no line of its own beside
  * it. One per page, empty (and taking no space) until the script writes to it, which clears it again.
  */
@@ -342,4 +370,4 @@ export const copyable = (escapedText: string) =>
   `<span class="copy"><code>${escapedText}</code><button type="button" data-copy>Copy</button><span class="muted" data-notify-status role="status"></span></span>`;
 
 /** The script's CSP source: `script-src` lets in this script and nothing else. */
-export const HOME_SCRIPT_HASH = "'sha256-+E9vw7XOeoLdBAU47bqrKPj65tid27E3oNY7XaL6f/U='";
+export const HOME_SCRIPT_HASH = "'sha256-UeaBaHZKDkuir/OvfZR4qMTNPssppWMu38DmJSO+Mb8='";

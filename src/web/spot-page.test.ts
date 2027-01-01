@@ -331,6 +331,8 @@ describe('the tours map’s card (#338)', () => {
     expect(html).toContain('aria-label="slopes over 30° (outlined), 35° and 40°"><span class="tsteep line" style="border-color:#e8c51a">30°</span><span class="tsteep" style="background:#f97316">35°</span><span class="tsteep" style="background:#d13a2a">40°</span>');
     expect(html).toContain('<template data-tours-icon="lift"><svg class="ico ico-lift"');
     expect(html).toContain('<template data-tours-icon="split"><svg class="ico ico-splitboard"');
+    // the loop row's line icons (#365): GPX, watch, ridden, report
+    for (const k of ['download', 'watch', 'tick', 'flag']) expect(html).toContain(`<template data-tours-icon="${k}"><svg class="ico ico-${k}"`);
   });
 
   it('embeds the layers as JSON and loads the map’s module from our own address: no other inline script', () => {
