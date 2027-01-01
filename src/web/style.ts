@@ -353,9 +353,9 @@ export const SPOT_CSS = `
 .tmark[aria-pressed=true]{background:var(--ink);color:var(--card)}
 .tgpxrow .ico{color:inherit}
 .tmark[aria-expanded=true]{outline:2px solid var(--ink)}
-.twhen{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+.twhen{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
 .tgpxrow .twhen{flex-basis:100%}
-.twhen input{font:inherit;padding:2px 4px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.twhen input{font:inherit;font-size:16px;height:36px;box-sizing:border-box;padding:0 12px;border:0;border-radius:18px;background:var(--track);color:var(--ink)}
 .tmarks,.treasons{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 ${MARK_CHIP_CSS}
 .treasons .tmchip[aria-pressed=true]{background:var(--ink);color:var(--card)}
