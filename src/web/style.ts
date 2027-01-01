@@ -347,12 +347,14 @@ export const SPOT_CSS = `
 .tprofile{display:block;width:100%;height:auto;margin:6px 0 4px}
 .tprofile text{font-size:11px;font-weight:600;fill:var(--ink)}
 .tpkey{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:8px;font-size:12px}
-.tgpxrow{display:flex;align-items:stretch;gap:6px;margin-bottom:8px}
-.tgpx{padding:4px 12px;background:var(--track);color:var(--ink)}
-.twatch{display:inline-flex;align-items:center;justify-content:center;aspect-ratio:1;border-radius:50%;background:var(--track);color:var(--ink);text-decoration:none}
-.tmark{display:inline-flex;align-items:center;justify-content:center;aspect-ratio:1;padding:0 8px;border-radius:50%;background:var(--track);color:var(--ink)}
+.tgpxrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.tgpx{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 14px 0 10px;border-radius:18px;white-space:nowrap;background:var(--track);color:var(--ink)}
+.tgpxrow .twatch,.tmark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border-radius:50%;background:var(--track);color:var(--ink);text-decoration:none}
 .tmark[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.tgpxrow .ico{color:inherit}
+.tmark[aria-expanded=true]{outline:2px solid var(--ink)}
 .twhen{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+.tgpxrow .twhen{flex-basis:100%}
 .twhen input{font:inherit;padding:2px 4px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 .tmarks,.treasons{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 ${MARK_CHIP_CSS}

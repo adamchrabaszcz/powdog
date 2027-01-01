@@ -112,7 +112,7 @@ function setUp(card, config) {
   const say = (text) => {
     status.textContent = text;
   };
-  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, veil: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null, tilt: null, marks: null, reporting: false };
+  const state = { view: "simple", base: "simple", three: false, picked: null, choosing: null, groups: [], pinData: EMPTY, pieces: EMPTY, veil: EMPTY, face: [], on: {}, file: null, map: null, pins: {}, ready: false, styleLoaded: false, blank: false, saved: null, tilt: null, marks: null, reporting: false, confirming: false };
   config.switches.forEach((s) => {
     state.on[s.id] = s.on;
   });
@@ -238,13 +238,14 @@ function setUp(card, config) {
       chip.style.background = c[1];
       return chip;
     });
-    const button = node("button", { type: "button", class: "tgpx", "aria-label": "Download this tour as a GPX file" }, ["⤓ GPX"]);
+    const button = node("button", { type: "button", class: "tgpx", "aria-label": "Download this tour as a GPX file" }, [icon("download"), "GPX"]);
     button.addEventListener("click", () => download(f));
-    const watch = node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener", "aria-label": "How to get it on your watch", title: "How to get it on your watch" }, ["⌚"]);
+    const watch = node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener", "aria-label": "How to get it on your watch", title: "How to get it on your watch" }, [icon("watch")]);
     return [
       profile(data, climbShown(p.mode, p.gainM, config.liftHikeMinM)),
       ...(key.length ? [node("div", { class: "tpkey" }, [...key, node("span", { class: "tlevel" }, levelNodes())])] : []),
       node("div", { class: "tgpxrow" }, [button, watch, ...markButtons(f)]),
+      ...confirmBox(f),
       ...reportBox(f),
     ];
   }
@@ -262,6 +263,7 @@ function setUp(card, config) {
           if (!res.ok) return say(answer.error ? "Not saved: " + answer.error : NOT_SAVED);
           state.marks = answer;
           if (body.kind === "problem") state.reporting = false;
+          if (body.kind === "ridden") state.confirming = false;
           if (state.picked === f.properties.loop) details(f);
         });
       })
@@ -292,21 +294,25 @@ function setUp(card, config) {
     return chips.length ? [node("div", { class: "tmarks" }, chips)] : [];
   }
 
-  // The user's own marks beside the GPX: ✓ toggles ridden at once (a month when, once marked), ⚑ opens the report.
+  // The user's own marks beside the GPX: ✓ opens a confirm step (a mis-tap stores nothing) and undoes a mark at once
+  // (a month when, once marked); ⚑ opens the report.
   function markButtons(f) {
     const p = f.properties;
     const m = marksFor(p);
     if (!m) return [];
     const at = { spot: config.marks.spot, mode: p.mode, loop: p.name };
     const line = () => markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints);
-    const ridden = node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.ridden), "aria-label": "Ridden it", title: "Ridden it" }, ["✓"]);
+    const ridden = node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.ridden), "aria-expanded": String(state.confirming), "aria-label": "Ridden it", title: "Ridden it" }, [icon("tick")]);
     ridden.addEventListener("click", () => {
-      if (m.mine.ridden) sendMark("DELETE", Object.assign({ kind: "ridden" }, at), f);
-      else sendMark("PUT", Object.assign({ kind: "ridden", line: line() }, at), f);
+      if (m.mine.ridden) return sendMark("DELETE", Object.assign({ kind: "ridden" }, at), f);
+      state.confirming = !state.confirming;
+      state.reporting = false;
+      details(f);
     });
-    const flag = node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.problem), "aria-expanded": String(state.reporting), "aria-label": "Report a problem", title: "Report a problem" }, ["⚑"]);
+    const flag = node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.problem), "aria-expanded": String(state.reporting), "aria-label": "Report a problem", title: "Report a problem" }, [icon("flag")]);
     flag.addEventListener("click", () => {
       state.reporting = !state.reporting;
+      state.confirming = false;
       details(f);
     });
     const kids = [ridden, flag];
@@ -317,6 +323,23 @@ function setUp(card, config) {
       kids.push(node("label", { class: "twhen" }, ["when? ", when]));
     }
     return kids;
+  }
+
+  // The confirm step under the buttons, while ✓ is open on a loop not yet marked: the month (optional), Yes or Cancel.
+  function confirmBox(f) {
+    const p = f.properties;
+    const m = marksFor(p);
+    if (!m || !state.confirming || m.mine.ridden) return [];
+    const at = { spot: config.marks.spot, mode: p.mode, loop: p.name };
+    const when = node("input", { type: "month", max: new Date().toISOString().slice(0, 7), "aria-label": "When you rode it (optional)" }, []);
+    const yes = node("button", { type: "button" }, ["✓ Yes, I rode it"]);
+    yes.addEventListener("click", () => sendMark("PUT", Object.assign({ kind: "ridden", line: markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints) }, at, when.value ? { month: when.value } : {}), f));
+    const cancel = node("button", { type: "button", class: "tclose" }, ["Cancel"]);
+    cancel.addEventListener("click", () => {
+      state.confirming = false;
+      details(f);
+    });
+    return [node("div", { class: "treport" }, [node("b", {}, ["Ridden this loop?"]), node("label", { class: "twhen" }, ["when? ", when]), node("div", { class: "tsend" }, [yes, cancel])])];
   }
 
   // The report under the buttons, while ⚑ is open: the reasons as chips, an optional note, Send; Undo for one sent.
@@ -551,6 +574,7 @@ function setUp(card, config) {
     state.picked = n;
     state.choosing = null;
     state.reporting = false;
+    state.confirming = false;
     const f = n === null ? null : mainOf(n);
     state.pieces = f ? descentPieces(f.geometry.coordinates, f.properties.grade || []) : EMPTY;
     state.face = f ? faceLines(state.file.features, f.geometry.coordinates, config.faceWithinM, config.names.down) : [];

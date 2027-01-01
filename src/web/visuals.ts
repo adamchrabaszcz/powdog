@@ -100,6 +100,11 @@ const PATHS = {
   starred: `<path d="${STAR}" fill="currentColor"/>`,
   more: '<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
   avalanche: '<path d="M12 2.5 22 20.5H2Z"/><path d="M12 9v5M12 17v.3"/>',
+  // The tours map's loop row (#365): download a GPX, get it on a watch, ridden it, report a problem.
+  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+  watch: '<rect x="7" y="6.5" width="10" height="11" rx="3"/><path d="M9 6.5 9.5 3h5l.5 3.5M9 17.5l.5 3.5h5l.5-3.5M12 9.5V12l1.5 1.5"/>',
+  tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  flag: '<path d="M6 21V4"/><path d="M6 4.5h11l-2.5 4 2.5 4H6"/>',
   // The bulletin's avalanche problems (#186): our own drawings, a slope with what's on it.
   'p-new_snow': '<path d="M2 21 22 10"/><path d="M8 3v8M4.5 5l7 4M4.5 9l7-4" stroke="var(--snow)"/>',
   'p-wind_slab': '<path d="M2 21 22 10"/><path d="M9.5 17.2l9-4.9 1 1.8-9 4.9Z" fill="currentColor"/><path d="M2 5h8a2 2 0 1 0-2-2M2 9h6"/>',

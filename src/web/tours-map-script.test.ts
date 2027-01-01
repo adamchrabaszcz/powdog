@@ -54,7 +54,7 @@ describe('the tours map’s script', () => {
   });
 
   it('puts the watch beside the GPX button in one row, as a round icon-only link with its accessible label (#437)', () => {
-    expect(TOURS_MAP_SCRIPT).toContain('node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener", "aria-label": "How to get it on your watch", title: "How to get it on your watch" }, ["⌚"])');
+    expect(TOURS_MAP_SCRIPT).toContain('node("a", { class: "twatch", href: WATCH, target: "_blank", rel: "noopener", "aria-label": "How to get it on your watch", title: "How to get it on your watch" }, [icon("watch")])');
     expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "tgpxrow" }, [button, watch, ...markButtons(f)]),');
     expect(TOURS_MAP_SCRIPT).not.toContain('to your watch"]');
   });
@@ -276,7 +276,7 @@ describe('the tours map’s script', () => {
 
     it('reads the spot’s marks once the file is in, and shows nothing when they don’t come (signed out, failed)', () => {
       expect(TOURS_MAP_SCRIPT.indexOf('loadMarks();')).toBeGreaterThan(TOURS_MAP_SCRIPT.indexOf('state.file = file;'));
-      expect(TOURS_MAP_SCRIPT).toContain('marks: null, reporting: false };');
+      expect(TOURS_MAP_SCRIPT).toContain('marks: null, reporting: false, confirming: false };');
       const load = fn('loadMarks', 'function markChips(');
       expect(load).toContain('if (!res.ok || !(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(NOT_SAVED);');
       // a failure leaves state.marks null, and says nothing
@@ -292,15 +292,32 @@ describe('the tours map’s script', () => {
     it('puts ✓ and ⚑ beside the GPX in the details’ row only, round and icon-only with their labels', () => {
       expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "tgpxrow" }, [button, watch, ...markButtons(f)]),');
       const buttons = fn('markButtons', 'function reportBox(');
-      expect(buttons).toContain('node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.ridden), "aria-label": "Ridden it", title: "Ridden it" }, ["✓"])');
-      expect(buttons).toContain('"aria-label": "Report a problem", title: "Report a problem" }, ["⚑"])');
-      // ✓ toggles at once: set with the descent, or undone; the month only once marked
-      expect(buttons).toContain('if (m.mine.ridden) sendMark("DELETE", Object.assign({ kind: "ridden" }, at), f);');
-      expect(buttons).toContain('else sendMark("PUT", Object.assign({ kind: "ridden", line: line() }, at), f);');
+      expect(buttons).toContain('node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.ridden), "aria-expanded": String(state.confirming), "aria-label": "Ridden it", title: "Ridden it" }, [icon("tick")])');
+      expect(buttons).toContain('"aria-label": "Report a problem", title: "Report a problem" }, [icon("flag")])');
+      // ✓ undoes at once, but setting one only opens the confirm step: a mis-tap sends nothing
+      expect(buttons).toContain('if (m.mine.ridden) return sendMark("DELETE", Object.assign({ kind: "ridden" }, at), f);\n      state.confirming = !state.confirming;');
+      expect(buttons).not.toContain('sendMark("PUT", Object.assign({ kind: "ridden", line: line() }, at), f)');
       expect(buttons).toContain('markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints)');
       expect(buttons).toContain('if (m.mine.ridden) {\n      const when = node("input", { type: "month", max: new Date().toISOString().slice(0, 7)');
+      // ⚑ closes the confirm step, and ✓ the report: one open at a time
+      expect(buttons).toContain('state.reporting = !state.reporting;\n      state.confirming = false;');
+      expect(buttons).toContain('state.confirming = !state.confirming;\n      state.reporting = false;');
       // not in the list's rows
       expect(fn('row', 'function places(')).not.toMatch(/mark/i);
+    });
+
+    it('sets ridden only from the confirm step’s Yes, with the descent and the month if given; Cancel sends nothing', () => {
+      expect(TOURS_MAP_SCRIPT).toContain('node("div", { class: "tgpxrow" }, [button, watch, ...markButtons(f)]),\n      ...confirmBox(f),\n      ...reportBox(f),');
+      const confirm = fn('confirmBox', 'function reportBox(');
+      expect(confirm).toContain('if (!m || !state.confirming || m.mine.ridden) return [];');
+      expect(confirm).toContain('node("b", {}, ["Ridden this loop?"])');
+      expect(confirm).toContain('sendMark("PUT", Object.assign({ kind: "ridden", line: markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints) }, at, when.value ? { month: when.value } : {}), f)');
+      const cancel = confirm.slice(confirm.indexOf('const cancel'), confirm.indexOf('return [node('));
+      expect(cancel).toContain('state.confirming = false;');
+      expect(cancel).not.toContain('sendMark');
+      // a mark saved, or a new pick, closes it
+      expect(fn('sendMark', 'function loadMarks(')).toContain('if (body.kind === "ridden") state.confirming = false;');
+      expect(TOURS_MAP_SCRIPT).toContain('state.reporting = false;\n    state.confirming = false;\n    const f = n === null');
     });
 
     it('offers the fixed reasons as chips, an optional note and Send, and Undo for a problem sent', () => {
