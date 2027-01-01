@@ -75,6 +75,12 @@ const drawn = (tag, attrs, kids) => {
   return n;
 };
 
+// This month on the phone's own clock (YYYY-MM): the month picker's latest, so the new month is there from local midnight.
+const thisMonth = () => {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+};
+
 const webgl = () => {
   try {
     const canvas = document.createElement("canvas");
@@ -254,20 +260,26 @@ function setUp(card, config) {
   const marksFor = (p) => (p.name ? loopMarksOf(state.marks, p.mode, p.name) : null);
 
   // A mark set (PUT) or undone (DELETE); the answer is the spot's marks again, and the picked loop's details are redrawn.
-  function sendMark(method, body, f) {
+  // The button tapped is off until the answer, so a double tap sends once; a refusal turns it back on.
+  function sendMark(method, body, f, button) {
     say("");
+    if (button) button.disabled = true;
+    const failed = (words) => {
+      if (button) button.disabled = false;
+      say(words);
+    };
     fetch(config.marks.url, { method: method, headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" })
       .then((res) => {
         if (!(res.headers.get("content-type") || "").startsWith("application/json")) throw new Error(NOT_SAVED);
         return res.json().then((answer) => {
-          if (!res.ok) return say(answer.error ? "Not saved: " + answer.error : NOT_SAVED);
+          if (!res.ok) return failed(answer.error ? "Not saved: " + answer.error : NOT_SAVED);
           state.marks = answer;
           if (body.kind === "problem") state.reporting = false;
           if (body.kind === "ridden") state.confirming = false;
           if (state.picked === f.properties.loop) details(f);
         });
       })
-      .catch(() => say(NOT_SAVED));
+      .catch(() => failed(NOT_SAVED));
   }
 
   // The spot's marks, once per map open: none read, no counts and no buttons.
@@ -302,9 +314,11 @@ function setUp(card, config) {
     if (!m) return [];
     const at = { spot: config.marks.spot, mode: p.mode, loop: p.name };
     const line = () => markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints);
-    const ridden = node("button", { type: "button", class: "tmark", "aria-pressed": String(!!m.mine.ridden), "aria-expanded": String(state.confirming), "aria-label": "Ridden it", title: "Ridden it" }, [icon("tick")]);
+    // marked, ✓ is an undo, not a disclosure: no aria-expanded
+    const rideAttrs = Object.assign({ type: "button", class: "tmark", "aria-pressed": String(!!m.mine.ridden) }, m.mine.ridden ? {} : { "aria-expanded": String(state.confirming) }, { "aria-label": "Ridden it", title: "Ridden it" });
+    const ridden = node("button", rideAttrs, [icon("tick")]);
     ridden.addEventListener("click", () => {
-      if (m.mine.ridden) return sendMark("DELETE", Object.assign({ kind: "ridden" }, at), f);
+      if (m.mine.ridden) return sendMark("DELETE", Object.assign({ kind: "ridden" }, at), f, ridden);
       state.confirming = !state.confirming;
       state.reporting = false;
       details(f);
@@ -317,7 +331,7 @@ function setUp(card, config) {
     });
     const kids = [ridden, flag];
     if (m.mine.ridden) {
-      const when = node("input", { type: "month", max: new Date().toISOString().slice(0, 7), "aria-label": "When you rode it (optional)" }, []);
+      const when = node("input", { type: "month", max: thisMonth(), "aria-label": "When you rode it (optional)" }, []);
       when.value = m.mine.ridden.month || "";
       when.addEventListener("change", () => sendMark("PUT", Object.assign({ kind: "ridden", line: line() }, at, when.value ? { month: when.value } : {}), f));
       kids.push(node("label", { class: "twhen" }, ["when? ", when]));
@@ -331,9 +345,9 @@ function setUp(card, config) {
     const m = marksFor(p);
     if (!m || !state.confirming || m.mine.ridden) return [];
     const at = { spot: config.marks.spot, mode: p.mode, loop: p.name };
-    const when = node("input", { type: "month", max: new Date().toISOString().slice(0, 7), "aria-label": "When you rode it (optional)" }, []);
+    const when = node("input", { type: "month", max: thisMonth(), "aria-label": "When you rode it (optional)" }, []);
     const yes = node("button", { type: "button" }, ["✓ Yes, I rode it"]);
-    yes.addEventListener("click", () => sendMark("PUT", Object.assign({ kind: "ridden", line: markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints) }, at, when.value ? { month: when.value } : {}), f));
+    yes.addEventListener("click", () => sendMark("PUT", Object.assign({ kind: "ridden", line: markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints) }, at, when.value ? { month: when.value } : {}), f, yes));
     const cancel = node("button", { type: "button", class: "tclose" }, ["Cancel"]);
     cancel.addEventListener("click", () => {
       state.confirming = false;
@@ -361,7 +375,7 @@ function setUp(card, config) {
     const send = node("button", { type: "button" }, ["Send"]);
     send.addEventListener("click", () => {
       if (!reason) return say(PICK_REASON);
-      sendMark("PUT", Object.assign({ kind: "problem", reason: reason, line: markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints) }, at, note.value.trim() ? { note: note.value } : {}), f);
+      sendMark("PUT", Object.assign({ kind: "problem", reason: reason, line: markLine(f.geometry.coordinates, config.marks.toleranceM, config.marks.maxPoints) }, at, note.value.trim() ? { note: note.value } : {}), f, send);
     });
     const acts = [send];
     if (m.mine.problem) {
